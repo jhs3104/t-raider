@@ -1,0 +1,9 @@
+.superpowers/
+.playwright-mcp/
+.DS_Store
+.idea/
+
+# secrets
+.env
+*.env
+secrets/

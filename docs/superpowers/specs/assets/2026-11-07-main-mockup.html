@@ -1,0 +1,109 @@
+<style>
+  .tr { --bg:#0f1012; --panel:#16171a; --line:#26282c; --tx:#e9e9e6; --mu:#8b8d93; --ac:#c9f26b; --up:#f2606b; --dn:#5b8dff;
+        background:var(--bg); color:var(--tx); border-radius:10px; overflow:hidden; display:grid; grid-template-columns:200px 1fr;
+        font-size:13px; line-height:1.45; font-variant-numeric:tabular-nums; min-height:640px; }
+  .tr * { box-sizing:border-box; }
+  .tr .side { border-right:1px solid var(--line); padding:18px 12px; display:flex; flex-direction:column; gap:4px; }
+  .tr .logo { font-weight:800; font-size:18px; letter-spacing:.04em; margin:0 6px 2px; }
+  .tr .logo i { color:var(--ac); font-style:normal; }
+  .tr .lab { font-size:10px; letter-spacing:.12em; color:var(--mu); margin:14px 8px 6px; }
+  .tr .nav { padding:9px 10px; border-radius:8px; color:#cfd0cc; }
+  .tr .nav.on { background:var(--ac); color:#111; font-weight:700; }
+  .tr .tk { display:flex; justify-content:space-between; padding:5px 10px; font-size:12px; }
+  .tr .tk span:first-child::before { content:"●"; font-size:8px; margin-right:7px; vertical-align:2px; color:var(--c,#888); }
+  .tr .tk .m { color:var(--mu); }
+  .tr .halt { margin-top:auto; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .tr .halt .st { font-size:11px; color:var(--mu); }
+  .tr .halt .st b { color:var(--ac); }
+  .tr .halt .btn { margin-top:8px; text-align:center; border:1px solid var(--up); color:var(--up); border-radius:7px; padding:6px; font-weight:700; }
+  .tr .main { padding:18px 20px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+  .tr .ttl { display:flex; align-items:baseline; gap:10px; }
+  .tr .ttl h4 { margin:0; font-size:17px; }
+  .tr .ttl .m { color:var(--mu); font-size:12px; }
+  .tr .idx { display:grid; grid-template-columns:repeat(3,1fr) 18px 1fr 18px 1fr; gap:8px; align-items:stretch; }
+  .tr .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .tr .card .n { font-size:12px; color:#cfd0cc; display:flex; justify-content:space-between; gap:6px; }
+  .tr .card .n em { font-style:normal; font-size:10px; color:var(--mu); border:1px solid var(--line); border-radius:4px; padding:0 4px; white-space:nowrap; }
+  .tr .card .v { font-size:16px; font-weight:700; margin-top:4px; }
+  .tr .card .c { font-size:12px; font-weight:600; }
+  .tr .up { color:var(--up); } .tr .dn { color:var(--dn); }
+  .tr .ar { align-self:center; text-align:center; color:var(--mu); }
+  .tr .link { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--ac); border-radius:8px; padding:9px 12px; font-size:12.5px; }
+  .tr .link b { color:var(--ac); font-weight:700; }
+  .tr .grid2 { display:grid; grid-template-columns:1fr 250px; gap:12px; }
+  .tr .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  .tr .tabs span { font-size:12px; padding:3px 10px; border-radius:20px; border:1px solid var(--line); color:var(--mu); }
+  .tr .tabs span.on { border-color:var(--ac); color:var(--ac); }
+  .tr .nw { display:grid; grid-template-columns:74px 1fr; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .tr .tag { font-size:11px; font-weight:700; border-radius:5px; padding:2px 0; text-align:center; height:fit-content; }
+  .tr .g { background:#f2606b22; color:var(--up); } .tr .b { background:#5b8dff22; color:var(--dn); } .tr .z { background:#ffffff10; color:var(--mu); }
+  .tr .nw .meta { font-size:11px; color:var(--mu); margin-top:2px; }
+  .tr .chip { font-size:10.5px; border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-left:4px; color:#cfd0cc; }
+  .tr .chip.own { border-color:var(--ac); color:var(--ac); }
+  .tr .src { font-size:10.5px; color:var(--mu); }
+  .tr .row { display:flex; justify-content:space-between; padding:5px 0; border-top:1px solid var(--line); font-size:12px; }
+  .tr .row:first-of-type { border-top:none; }
+  .tr .bar { height:5px; background:#ffffff12; border-radius:3px; margin:4px 0 2px; }
+  .tr .bar i { display:block; height:100%; width:12%; background:var(--ac); border-radius:3px; }
+</style>
+
+<h2>메인(시장 개요) 시안: 보내 주신 스타일로</h2>
+<p class="subtitle">어두운 바탕, 왼쪽 고정 메뉴, 연두색 포인트 한 가지, 촘촘한 카드 구성을 가져왔습니다. 숫자와 기사는 모두 예시입니다. 빨강=상승·호재, 파랑=하락·악재(국내 관례)로 두었는데, 보내 주신 화면은 미국식(빨강=하락)이라 이 점도 봐 주세요.</p>
+
+<div class="tr">
+  <aside class="side">
+    <div class="logo">t<i>-</i>raid</div>
+    <div class="lab">메뉴</div>
+    <div class="nav on">시장 개요</div>
+    <div class="nav">종목 · 차트</div>
+    <div class="nav">뉴스 · 호재/악재</div>
+    <div class="nav">자동매매</div>
+    <div class="nav">주문 기록</div>
+    <div class="lab">보유 종목</div>
+    <div class="tk" style="--c:#c9f26b"><span>OO전자</span><span class="up">+1.2%</span></div>
+    <div class="tk" style="--c:#7aa7ff"><span>NVDA</span><span class="dn">-1.4%</span></div>
+    <div class="lab">관심 종목</div>
+    <div class="tk" style="--c:#f0a35b"><span>TSLA</span><span class="m">테슬라</span></div>
+    <div class="tk" style="--c:#b68cff"><span>SK하이닉스</span><span class="m">관심</span></div>
+    <div class="halt">
+      <div class="st">자동매매 <b>켜짐</b> · 국내 장중</div>
+      <div class="st">오늘 손실 한도 12% 사용</div>
+      <div class="btn">비상 정지</div>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="ttl"><h4>시장 개요</h4><span class="m">11월 6일 (금) 09:42 기준 · 예시</span></div>
+
+    <div class="idx">
+      <div class="card"><div class="n">나스닥 <em>마감</em></div><div class="v">22,104.3</div><div class="c dn">-251.2 -1.12%</div></div>
+      <div class="card"><div class="n">S&amp;P500 <em>마감</em></div><div class="v">6,712.8</div><div class="c dn">-42.5 -0.63%</div></div>
+      <div class="card"><div class="n">나스닥100 <em>마감</em></div><div class="v">24,880.1</div><div class="c dn">-302.0 -1.20%</div></div>
+      <div class="ar">→</div>
+      <div class="card"><div class="n">코스피200 야간선물 <em>마감</em></div><div class="v">512.40</div><div class="c dn">-2.10 -0.41%</div></div>
+      <div class="ar">→</div>
+      <div class="card"><div class="n">코스피 <em>장중</em></div><div class="v">3,981.6</div><div class="c up">+33.2 +0.84%</div></div>
+    </div>
+
+    <div class="link"><b>미국장 영향</b> · 어젯밤 나스닥 -1.12%, 야간선물 -0.41%. 규칙에 따라 오늘 09:00~09:30 국내 신규 매수를 절반으로 줄였습니다.</div>
+
+    <div class="grid2">
+      <div>
+        <div class="tabs"><span class="on">전체</span><span>호재</span><span>악재</span><span>보유 종목</span><span>국내</span><span>미국</span></div>
+        <div class="nw"><span class="tag g">호재 0.86</span><div>OO전자, 3분기 영업이익 시장 예상 웃돌아 <span class="chip own">OO전자 · 보유</span><div class="meta">DART 공시 · 10분 전</div></div></div>
+        <div class="nw"><span class="tag b">악재 0.78</span><div>미 국채금리 급등에 기술주 약세 <span class="chip">NVDA</span><span class="chip">나스닥</span><div class="meta">Reuters · 32분 전</div></div></div>
+        <div class="nw"><span class="tag z">판단 보류 0.52</span><div>XX바이오, 임상 2상 일정 공개 <span class="chip">XX바이오</span><div class="meta">네이버 뉴스 · 1시간 전 · 확률이 낮아 매매에 쓰지 않음</div></div></div>
+        <div class="nw"><span class="tag g">호재 0.74</span><div>Tesla, 유럽 판매량 반등 <span class="chip">TSLA</span><div class="meta">SEC 8-K · 2시간 전</div></div></div>
+        <div class="src">호재/악재와 숫자는 Jev가 기사 내용을 읽고 판단한 값과 확률입니다. 원문 링크를 항상 함께 둡니다.</div>
+      </div>
+      <div class="card">
+        <div class="n" style="margin-bottom:6px">오늘 자동매매</div>
+        <div class="row"><span>국내 손익</span><span class="up">+32,000원</span></div>
+        <div class="row"><span>미국 손익 (어젯밤)</span><span class="dn">-$18.40</span></div>
+        <div class="row"><span>체결 주문</span><span>국내 3 · 미국 2</span></div>
+        <div class="row" style="display:block"><span>하루 손실 한도</span><div class="bar"><i></i></div><span class="src">-50,000원 중 -6,000원 사용</span></div>
+        <div class="row"><span>모드</span><span style="color:var(--ac)">모의</span></div>
+      </div>
+    </div>
+  </section>
+</div>
