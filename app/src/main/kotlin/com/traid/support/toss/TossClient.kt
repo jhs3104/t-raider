@@ -1,0 +1,123 @@
+package com.traid.support.toss
+
+import com.traid.common.Symbol
+import com.traid.support.config.TraidProperties
+import com.traid.support.http.HttpClients
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import org.springframework.web.client.RestClientResponseException
+import tools.jackson.databind.JsonNode
+import java.time.Clock
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * 토스증권 읽기 전용 클라이언트. GET과 토큰 발급만 한다. 모든 요청은 TossOrderPathGuard를 먼저 통과한다.
+ * 키가 비어 있으면(enabled=false) 호출은 요청을 보내지 않고 IllegalStateException을 던진다.
+ * 예외 메시지에는 경로와 상태 코드만 담고 토큰·비밀값·원본 예외는 담지 않는다.
+ */
+class TossClient(
+    private val props: TraidProperties.Toss,
+    private val http: RestClient,
+    clock: Clock = Clock.systemUTC(),
+) {
+    private val tokens = TossTokenCache(props, http, clock)
+
+    val enabled: Boolean get() = props.enabled
+
+    fun prices(symbols: List<Symbol>): List<TossPrice> =
+        if (symbols.isEmpty()) {
+            emptyList()
+        } else {
+            get("/api/v1/prices", listOf("symbols" to symbols.joinToString(",") { it.value }))
+                .path("result")
+                .items()
+                .map { it.toPrice() }
+        }
+
+    fun candles(
+        symbol: Symbol,
+        interval: String,
+        count: Int,
+        before: OffsetDateTime? = null,
+    ): TossCandlePage =
+        get(
+            "/api/v1/candles",
+            listOf("symbol" to symbol.value, "interval" to interval, "count" to count, "before" to before?.format(ISO)),
+        ).path("result").toCandlePage()
+
+    fun indicatorPrices(symbols: List<String>): List<TossPrice> =
+        get("/api/v1/market-indicators/prices", listOf("symbols" to symbols.joinToString(",")))
+            .path("result")
+            .items()
+            .map { it.toPrice() }
+
+    fun indicatorCandles(
+        symbol: String,
+        interval: String,
+        count: Int,
+        before: OffsetDateTime? = null,
+    ): TossCandlePage {
+        require(INDICATOR.matches(symbol)) { "지원하지 않는 지표 심볼" }
+        return get(
+            "/api/v1/market-indicators/$symbol/candles",
+            listOf("interval" to interval, "count" to count, "before" to before?.format(ISO)),
+        ).path("result").toCandlePage()
+    }
+
+    fun accounts(): List<TossAccount> = get("/api/v1/accounts").path("result").items().map { it.toAccount() }
+
+    fun holdings(accountSeq: Long): TossHoldings =
+        TossHoldings(
+            get("/api/v1/holdings", accountSeq = accountSeq)
+                .path("result")
+                .path("items")
+                .items()
+                .map { it.toHolding() },
+        )
+
+    fun exchangeRate(): TossExchangeRate =
+        get("/api/v1/exchange-rate", listOf("baseCurrency" to "USD", "quoteCurrency" to "KRW")).path("result").toExchangeRate()
+
+    fun usCalendar(date: LocalDate? = null): TossCalendar =
+        get("/api/v1/market-calendar/US", listOf("date" to date?.toString())).path("result").toCalendar(us = true)
+
+    fun krCalendar(date: LocalDate? = null): TossCalendar =
+        get("/api/v1/market-calendar/KR", listOf("date" to date?.toString())).path("result").toCalendar(us = false)
+
+    internal fun get(
+        path: String,
+        params: List<Pair<String, Any?>> = emptyList(),
+        accountSeq: Long? = null,
+    ): JsonNode {
+        TossOrderPathGuard.check(path)
+        check(props.enabled) { "토스 키가 설정되지 않았다" }
+        val token = tokens.token()
+        val query = params.filter { it.second != null }
+        val body =
+            try {
+                http
+                    .get()
+                    .uri { b ->
+                        b.path(path)
+                        query.forEachIndexed { i, (k, _) -> b.queryParam(k, "{p$i}") }
+                        b.build(query.indices.associate { "p$it" to query[it].second.toString() })
+                    }.headers { h ->
+                        h.setBearerAuth(token)
+                        accountSeq?.let { h.set(ACCOUNT_HEADER, it.toString()) }
+                    }.retrieve()
+                    .body(String::class.java)
+            } catch (e: RestClientException) {
+                val status = (e as? RestClientResponseException)?.statusCode?.value()
+                throw IllegalStateException("토스 요청 실패: $path ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
+            }
+        return body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("토스 요청 실패: $path 빈 응답")
+    }
+
+    private companion object {
+        const val ACCOUNT_HEADER = "X-Tossinvest-Account"
+        val ISO: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        val INDICATOR = Regex("^[A-Z0-9_]{1,20}$")
+    }
+}

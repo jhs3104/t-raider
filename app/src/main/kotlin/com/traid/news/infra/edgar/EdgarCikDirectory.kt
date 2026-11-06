@@ -1,7 +1,7 @@
 package com.traid.news.infra.edgar
 
-import com.traid.news.infra.HttpClients
 import com.traid.support.config.TraidProperties
+import com.traid.support.http.HttpClients
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component

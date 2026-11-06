@@ -1,4 +1,4 @@
-package com.traid.news.infra
+package com.traid.support.http
 
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
@@ -7,7 +7,7 @@ import java.net.http.HttpClient
 import java.time.Duration
 
 /** 수집 어댑터가 공유하는 HTTP 설정. 연결·읽기 타임아웃은 모두 10초. */
-internal object HttpClients {
+object HttpClients {
     val TIMEOUT: Duration = Duration.ofSeconds(10)
 
     val json: JsonMapper = JsonMapper.builder().build()

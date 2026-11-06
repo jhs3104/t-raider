@@ -22,6 +22,7 @@ data class TraidProperties(
     data class Toss(
         val clientId: String = "",
         val clientSecret: String = "",
+        val baseUrl: String = "https://openapi.tossinvest.com",
     ) {
         val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
     }
@@ -52,6 +53,7 @@ data class TraidProperties(
 
     data class Fred(
         val apiKey: String = "",
+        val baseUrl: String = "https://api.stlouisfed.org",
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
     }

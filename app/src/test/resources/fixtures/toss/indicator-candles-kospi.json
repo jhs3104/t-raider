@@ -1,0 +1,5 @@
+{"result":{"candles":[
+{"timestamp":"2026-11-06T00:00:00+09:00","openPrice":"3965.0","highPrice":"4010.0","lowPrice":"3960.0","closePrice":"4001.00","volume":"500000"},
+{"timestamp":"2026-11-05T00:00:00+09:00","openPrice":"3900.0","highPrice":"3970.0","lowPrice":"3890.0","closePrice":"3960.00","volume":"480000"},
+{"timestamp":"2026-11-04T00:00:00+09:00","openPrice":"3880.0","highPrice":"3910.0","lowPrice":"3870.0","closePrice":"3900.00","volume":"470000"}
+],"nextBefore":null}}

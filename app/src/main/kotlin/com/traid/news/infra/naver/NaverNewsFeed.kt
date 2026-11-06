@@ -10,8 +10,8 @@ import com.traid.news.command.domain.ExternalKeys
 import com.traid.news.command.domain.HtmlText
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
-import com.traid.news.infra.HttpClients
 import com.traid.support.config.TraidProperties
+import com.traid.support.http.HttpClients
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
