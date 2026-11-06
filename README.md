@@ -121,6 +121,8 @@ npm install
 npm run dev     # http://localhost:5173
 ```
 
+`run-local.ps1`은 UTF-8(BOM 포함)이며 Windows PowerShell 5.1과 pwsh 모두에서 동작한다.
+
 PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1`로 실행한다.
 
 ### 종목 목록 (universe)
