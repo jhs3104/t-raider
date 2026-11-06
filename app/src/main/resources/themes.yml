@@ -1,0 +1,27 @@
+# 테마 카탈로그. 사용자가 승인한 후보는 DB에 저장되어 이 목록과 합쳐진다.
+# symbols는 대표 종목 코드(없으면 빈 목록). 기사에서 모은 종목은 따로 더해진다.
+themes:
+  - id: ai-semiconductor
+    name: AI 반도체
+    keywords: [AI 반도체, HBM, GPU, 파운드리, 반도체]
+    symbols: []
+  - id: battery
+    name: 2차전지
+    keywords: [2차전지, 배터리, 양극재, 음극재, 전고체]
+    symbols: []
+  - id: defense
+    name: 방산
+    keywords: [방산, 방위산업, 무기, 미사일, K9, 수출 계약]
+    symbols: []
+  - id: nuclear
+    name: 원전
+    keywords: [원전, 원자력, SMR, 소형모듈원자로]
+    symbols: []
+  - id: bio
+    name: 바이오
+    keywords: [바이오, 신약, 임상, 제약, 바이오시밀러]
+    symbols: []
+  - id: robot
+    name: 로봇
+    keywords: [로봇, 휴머노이드, 자동화, 협동로봇]
+    symbols: []
