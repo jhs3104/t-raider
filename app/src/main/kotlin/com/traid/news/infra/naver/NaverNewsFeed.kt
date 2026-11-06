@@ -1,6 +1,7 @@
 package com.traid.news.infra.naver
 
 import com.traid.news.command.application.ArticleFeed
+import com.traid.news.command.application.CollectArticlesService
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
 import com.traid.news.command.application.TruncatedQuery
@@ -10,6 +11,7 @@ import com.traid.news.command.domain.ExternalKeys
 import com.traid.news.command.domain.HtmlText
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
+import com.traid.news.command.domain.TargetPriority
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import org.slf4j.LoggerFactory
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import java.net.URI
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,22 +32,28 @@ import java.time.format.DateTimeFormatter
  * 네이버 검색 API(뉴스). 대상마다 검색어를 최신순으로 start=1,101,...,901까지 넘겨 본다.
  *
  * 하루 호출 수는 KST 날짜 기준으로 메모리에서 센다. 앱을 다시 띄우면 0으로 돌아간다(허용).
- * 상한에 닿으면 남은 대상은 이번 주기에서 빼고, 빈 구간으로 기록되도록 TruncatedQuery로 돌려준다.
+ * 실행마다 쓸 수 있는 호출 수는 NaverRationing.allowance로 나눈다(하루 한도 / 하루 실행 횟수, 오늘 남은 호출 이하).
+ * 보유·관심·시장 키워드를 먼저 보고, 지수 구성 종목은 실행마다 이어서 돌아가며 본다(순번은 메모리에만 둔다).
+ * 이번 실행에서 못 본 대상은 대상마다가 아니라 "rationed:<n> targets" 누락 구간 한 줄로 돌려준다.
  */
 @Component
 @Profile("!fake")
 class NaverNewsFeed(
     private val config: TraidProperties.Naver,
     private val clock: Clock,
+    private val interval: Duration = Duration.ofMinutes(10),
 ) : ArticleFeed {
     @Autowired
-    constructor(props: TraidProperties, clock: Clock) : this(props.naver, clock)
+    constructor(props: TraidProperties, clock: Clock) : this(props.naver, clock, props.collection.interval)
 
     private val log = LoggerFactory.getLogger(NaverNewsFeed::class.java)
     private val client = HttpClients.restClient(config.baseUrl)
 
     private var countDay: LocalDate = LocalDate.MIN
     private var callsToday = 0
+
+    /** 다음 실행에서 처음 볼 지수 구성 종목의 자리. */
+    private var indexOffset = 0
 
     override val sourceType = SourceType.NAVER_NEWS
     override val enabled: Boolean get() = config.enabled
@@ -56,17 +65,38 @@ class NaverNewsFeed(
     ): FeedResult {
         val items = mutableListOf<RawArticle>()
         val truncated = mutableListOf<TruncatedQuery>()
-        val ordered = targets.sortedBy { it.priority.ordinal }
-        for ((i, target) in ordered.withIndex()) {
-            if (!reserveCall()) {
-                val rest = ordered.drop(i)
-                log.warn("Naver daily call limit {} reached; deferring {} targets to the next run", config.dailyCallLimit, rest.size)
-                rest.mapTo(truncated) { TruncatedQuery(it.query, to) }
-                break
-            }
-            fetchQuery(target, from, items, truncated, firstCallReserved = true)
+        val allowance = NaverRationing.allowance(config.dailyCallLimit, interval, remainingToday())
+        val run = RunBudget(allowance)
+        val plan = NaverRationing.plan(targets, indexOffset)
+        var visited = 0
+        var membersVisited = 0
+        for (target in plan) {
+            if (!run.reserve()) break
+            visited++
+            if (target.priority == TargetPriority.INDEX_MEMBER) membersVisited++
+            fetchQuery(target, from, items, truncated, run, firstCallReserved = true)
+        }
+        val members = plan.count { it.priority == TargetPriority.INDEX_MEMBER }
+        if (members > 0) indexOffset = (indexOffset + membersVisited) % members
+        val skipped = plan.size - visited
+        if (skipped > 0) {
+            log.info("Naver allowance {} calls this run; {} of {} targets wait for a later run", allowance, skipped, plan.size)
+            truncated += TruncatedQuery("rationed:$skipped targets", to, CollectArticlesService.GAP_RATIONED)
         }
         return FeedResult(items, truncated)
+    }
+
+    /** 이번 실행의 허용량 안에서, 그리고 하루 한도 안에서만 호출을 잡는다. */
+    private inner class RunBudget(
+        private val allowance: Int,
+    ) {
+        private var used = 0
+
+        fun reserve(): Boolean {
+            if (used >= allowance || !reserveCall()) return false
+            used++
+            return true
+        }
     }
 
     private fun fetchQuery(
@@ -74,13 +104,14 @@ class NaverNewsFeed(
         from: Instant,
         items: MutableList<RawArticle>,
         truncated: MutableList<TruncatedQuery>,
+        run: RunBudget,
         firstCallReserved: Boolean,
     ) {
         var start = 1
         var reserved = firstCallReserved
         var oldest: Instant? = null
         while (true) {
-            if (!reserved && !reserveCall()) {
+            if (!reserved && !run.reserve()) {
                 truncated += TruncatedQuery(target.query, oldest ?: from)
                 return
             }
@@ -143,14 +174,24 @@ class NaverNewsFeed(
 
     @Synchronized
     private fun reserveCall(): Boolean {
+        rollDay()
+        if (callsToday >= config.dailyCallLimit) return false
+        callsToday++
+        return true
+    }
+
+    @Synchronized
+    private fun remainingToday(): Int {
+        rollDay()
+        return (config.dailyCallLimit - callsToday).coerceAtLeast(0)
+    }
+
+    private fun rollDay() {
         val today = LocalDate.now(clock.withZone(KST))
         if (today != countDay) {
             countDay = today
             callsToday = 0
         }
-        if (callsToday >= config.dailyCallLimit) return false
-        callsToday++
-        return true
     }
 
     private companion object {

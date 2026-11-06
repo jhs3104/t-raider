@@ -2,6 +2,8 @@ package com.traid.news.infra
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.news.command.application.CollectArticlesService
+import com.traid.news.command.application.TruncatedQuery
 import com.traid.news.command.domain.ArticleKind
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.TargetPriority
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -36,7 +39,10 @@ class NaverNewsFeedTest {
     @AfterEach
     fun down() = server.shutdown()
 
-    private fun feed(limit: Int = 20000) = NaverNewsFeed(TraidProperties.Naver("id", "secret", limit, server.baseUrl()), clock)
+    private fun feed(
+        limit: Int = 20000,
+        interval: Duration = Duration.ofMinutes(10),
+    ) = NaverNewsFeed(TraidProperties.Naver("id", "secret", limit, server.baseUrl()), clock, interval)
 
     private val samsung = target("삼성전자", "005930", Market.KR)
 
@@ -142,15 +148,54 @@ class NaverNewsFeedTest {
     }
 
     @Test
-    fun dailyCallLimitDefersRemainingTargets() {
+    fun targetsBeyondTheAllowanceBecomeOneRationedGap() {
         server.enqueue(jsonResponse(fixture("naver/news.json")))
+        val from = now.minusSeconds(86400)
+        // 하루 1번 실행, 한도 1 → 이번 실행 허용량 1회
         val result =
-            feed(limit = 1).fetch(
-                now.minusSeconds(86400),
+            feed(limit = 1, interval = Duration.ofDays(1)).fetch(
+                from,
                 now,
-                listOf(samsung, target("SK하이닉스", "000660", Market.KR, TargetPriority.WATCHLIST)),
+                listOf(
+                    samsung,
+                    target("SK하이닉스", "000660", Market.KR, TargetPriority.WATCHLIST),
+                    target("NAVER", "035420", Market.KR, TargetPriority.INDEX_MEMBER),
+                ),
             )
         assertEquals(1, server.requestCount)
-        assertEquals(listOf("SK하이닉스"), result.truncated.map { it.query })
+        assertEquals(listOf(TruncatedQuery("rationed:2 targets", now, CollectArticlesService.GAP_RATIONED)), result.truncated)
+    }
+
+    @Test
+    fun indexMembersAreVisitedRoundRobinAcrossRuns() {
+        val queries = mutableListOf<String>()
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    queries += request.requestUrl!!.queryParameter("query")!!
+                    return jsonResponse(pageBody(1, 0, now, 0))
+                }
+            }
+        val members = (1..4).map { target("i$it", "00000$it", Market.KR, TargetPriority.INDEX_MEMBER) }
+        val targets = listOf(samsung) + members
+        // 하루 3번 실행, 한도 9 → 실행마다 3회. 보유 1개 + 구성 종목 2개씩.
+        val f = feed(limit = 9, interval = Duration.ofHours(8))
+        val runs =
+            (1..3).map {
+                queries.clear()
+                val result = f.fetch(now.minusSeconds(600), now, targets)
+                queries.toList() to result.truncated.map { t -> t.query to t.reason }
+            }
+        assertEquals(listOf("삼성전자", "i1", "i2"), runs[0].first)
+        assertEquals(listOf("삼성전자", "i3", "i4"), runs[1].first)
+        assertEquals(listOf("삼성전자", "i1", "i2"), runs[2].first)
+        runs.forEach { assertEquals(listOf("rationed:2 targets" to CollectArticlesService.GAP_RATIONED), it.second) }
+    }
+
+    @Test
+    fun noRationedGapWhenEveryTargetFits() {
+        server.enqueue(jsonResponse(fixture("naver/news.json")))
+        val result = feed().fetch(now.minusSeconds(86400), now, listOf(samsung))
+        assertTrue(result.truncated.isEmpty())
     }
 }

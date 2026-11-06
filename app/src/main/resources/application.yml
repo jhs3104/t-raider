@@ -38,7 +38,8 @@ traid:
     base-url: ${OLLAMA_BASE_URL:}
     model: ${OLLAMA_MODEL:}
   collection:
-    interval: PT10M
+    # 수집 간격. 네이버 하루 한도를 실행마다 나눠 쓰므로 종목 목록을 다 채웠으면(~300종목) PT30M 정도로 늘린다.
+    interval: ${COLLECTION_INTERVAL:PT10M}
   evaluation:
     interval: PT1H
     lookback: P30D

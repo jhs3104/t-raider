@@ -194,6 +194,16 @@ class CollectArticlesServiceTest {
     }
 
     @Test
+    fun rationedGapKeepsItsReasonAndCoversTheWholeWindow() {
+        val cursor = Instant.parse("2026-11-09T00:30:00Z")
+        val state = FakeState(mutableMapOf(SourceType.NAVER_NEWS to CollectionCursor(SourceType.NAVER_NEWS, cursor)), now)
+        val rationed = TruncatedQuery("rationed:120 targets", now, CollectArticlesService.GAP_RATIONED)
+        val feed = FakeFeed(result = FeedResult(emptyList(), listOf(rationed)))
+        service(listOf(feed), state = state).collect()
+        assertEquals(listOf(CollectionGap(SourceType.NAVER_NEWS, "rationed:120 targets", cursor, now, "RATIONED")), state.gaps)
+    }
+
+    @Test
     fun disabledFeedIsSkipped() {
         val feed = FakeFeed(sourceType = SourceType.DART, enabled = false)
         val report = service(listOf(feed)).collect()

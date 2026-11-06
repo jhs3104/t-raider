@@ -82,7 +82,7 @@ class CollectArticlesService(
                 }
             }
             for (t in result.truncated) {
-                state.saveGap(CollectionGap(feed.sourceType, t.query, from, t.oldestReached, GAP_TRUNCATED))
+                state.saveGap(CollectionGap(feed.sourceType, t.query, from, t.oldestReached, t.reason))
                 gaps++
             }
             state.saveCursor(CollectionCursor(feed.sourceType, now))
@@ -113,5 +113,6 @@ class CollectArticlesService(
 
     companion object {
         const val GAP_TRUNCATED = "TRUNCATED"
+        const val GAP_RATIONED = "RATIONED"
     }
 }
