@@ -28,6 +28,7 @@ import kotlin.test.assertTrue
 class TossIndexProviderTest {
     private lateinit var server: MockWebServer
     private var calendar: String? = "toss/calendar-kr-open.json"
+    private var priceBody: String? = null
 
     @BeforeEach
     fun up() {
@@ -38,7 +39,10 @@ class TossIndexProviderTest {
                     val p = request.path!!
                     return when {
                         p.startsWith("/oauth2/token") -> jsonResponse(fixture("toss/token.json"))
-                        p.startsWith("/api/v1/market-indicators/prices") -> jsonResponse(fixture("toss/indicator-price-kospi.json"))
+                        p.startsWith("/api/v1/market-indicators/prices") ->
+                            jsonResponse(
+                                priceBody ?: fixture("toss/indicator-price-kospi.json"),
+                            )
                         p.startsWith(
                             "/api/v1/market-indicators/KOSPI/candles",
                         ) -> jsonResponse(fixture("toss/indicator-candles-kospi.json"))
@@ -84,11 +88,34 @@ class TossIndexProviderTest {
     }
 
     @Test
-    fun usesLatestCandleWhenTodayHasNoCandleYet() {
-        // 월요일 개장 전: 최신 일봉 11-06이 오늘보다 앞이므로 그 종가 4001이 전일 종가다.
-        val q = provider("2026-11-08T23:30:00Z").quote(IndexId.KOSPI)
-        assertEquals(0, BigDecimal("-1").compareTo(q.change))
+    fun saturdayComparesFridayCloseWithThursdayClose() {
+        // 토요일: 현재가는 금요일 종가(타임스탬프 금 15:30 KST). 기준은 목요일 종가 3960이다.
+        val q = provider("2026-11-07T02:00:00Z").quote(IndexId.KOSPI)
+        assertEquals(0, BigDecimal("40").compareTo(q.change))
+        assertEquals(0, BigDecimal("0.0101").compareTo(q.changeRate))
+    }
+
+    @Test
+    fun mondayPreOpenComparesFridayCloseWithThursdayClose() {
+        val q = provider("2026-11-08T23:00:00Z").quote(IndexId.KOSPI) // 월 08:00 KST
+        assertEquals(0, BigDecimal("40").compareTo(q.change))
         assertEquals(SessionStatus.PRE_OPEN, q.status)
+    }
+
+    @Test
+    fun intradayComparesWithPreviousSessionClose() {
+        priceBody = """{"result":[{"symbol":"KOSPI","timestamp":"2026-11-06T10:00:00+09:00","lastPrice":"4010.00"}]}"""
+        val q = provider("2026-11-06T01:00:05Z").quote(IndexId.KOSPI)
+        assertEquals(0, BigDecimal("50").compareTo(q.change))
+        assertEquals(SessionStatus.OPEN, q.status)
+    }
+
+    @Test
+    fun nullTimestampFallsBackToTodayKst() {
+        priceBody = """{"result":[{"symbol":"KOSPI","timestamp":null,"lastPrice":"3990.00"}]}"""
+        // 토요일이라 오늘(11-07)보다 앞선 최신 일봉은 11-06 종가 4000
+        val q = provider("2026-11-07T02:00:00Z").quote(IndexId.KOSPI)
+        assertEquals(0, BigDecimal("-10").compareTo(q.change))
     }
 
     @Test
