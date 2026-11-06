@@ -1,0 +1,63 @@
+package com.traid.architecture
+
+import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.junit.AnalyzeClasses
+import com.tngtech.archunit.junit.ArchTest
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+
+@AnalyzeClasses(packages = ["com.traid"], importOptions = [ImportOption.DoNotIncludeTests::class])
+class ArchitectureTest {
+    @ArchTest
+    fun domainDoesNotDependOnSpringOrJpa(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("..command.domain..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework..", "jakarta.persistence..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // common·support는 컨텍스트가 아니라서 이 규칙의 대상에서 빠진다.
+    @ArchTest
+    fun contextsDoNotReachIntoOtherContextsCommand(classes: JavaClasses) {
+        CONTEXTS.forEach { context ->
+            val otherCommandPackages =
+                CONTEXTS.filter { it != context }.map { "com.traid.$it.command.." }
+            noClasses()
+                .that()
+                .resideInAPackage("com.traid.$context..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(*otherCommandPackages.toTypedArray())
+                .allowEmptyShould(true)
+                .check(classes)
+        }
+    }
+
+    @ArchTest
+    fun layersPointInward(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("..command.domain..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("..command.application..", "..infra..", "..ui..", "..query..")
+            .allowEmptyShould(true)
+            .check(classes)
+        noClasses()
+            .that()
+            .resideInAPackage("..command.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("..infra..", "..ui..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    private companion object {
+        val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account")
+    }
+}

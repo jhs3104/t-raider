@@ -1,0 +1,63 @@
+# 모든 비밀값은 환경변수로만 읽는다. 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 기동한다.
+# 프로필: local(PostgreSQL, application-local.yml로 덮어쓰기), fake(H2 메모리 DB + 가짜 어댑터)
+spring:
+  application:
+    name: t-raid
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/traid}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+traid:
+  toss:
+    client-id: ${TOSS_CLIENT_ID:}
+    client-secret: ${TOSS_CLIENT_SECRET:}
+  naver:
+    client-id: ${NAVER_CLIENT_ID:}
+    client-secret: ${NAVER_CLIENT_SECRET:}
+    daily-call-limit: 20000
+  dart:
+    api-key: ${DART_API_KEY:}
+  sec:
+    user-agent: ${SEC_USER_AGENT:}
+  fred:
+    api-key: ${FRED_API_KEY:}
+  ollama:
+    base-url: ${OLLAMA_BASE_URL:}
+    model: ${OLLAMA_MODEL:}
+  collection:
+    interval: PT10M
+  judgment:
+    threshold: 0.6
+    late-after: PT6H
+    primary-model: jev
+    models:
+      jev:
+        type: systemone
+        base-url: ${JEV_BASE_URL:}
+        api-key: ${JEV_API_KEY:}
+        monthly-call-limit: 50000
+      kev:
+        type: systemone
+        base-url: ${KEV_BASE_URL:}
+        monthly-call-limit: 50000
+      laya:
+        type: systemone
+        base-url: ${LAYA_BASE_URL:}
+        monthly-call-limit: 50000
+      ollama:
+        type: ollama
+        base-url: ${OLLAMA_BASE_URL:}
+        monthly-call-limit: 50000

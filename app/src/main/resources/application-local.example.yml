@@ -1,0 +1,8 @@
+# 복사해서 application-local.yml로 쓴다 (git이 무시한다). 값은 환경변수로 넣는 것이 기본이고,
+# 이 파일은 PostgreSQL 접속처럼 로컬에서만 다른 설정을 덮어쓸 때만 쓴다.
+# 실제 키는 이 예시 파일에 적지 않는다.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/traid}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}

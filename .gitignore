@@ -7,3 +7,9 @@
 .env
 *.env
 secrets/
+
+# build
+.gradle/
+build/
+.kotlin/
+application-local.yml

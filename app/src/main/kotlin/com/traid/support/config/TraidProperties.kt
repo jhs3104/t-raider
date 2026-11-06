@@ -1,0 +1,80 @@
+package com.traid.support.config
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+import java.math.BigDecimal
+import java.time.Duration
+
+/**
+ * 외부 키와 설정. 키가 비어 있으면 해당 출처의 enabled가 false이고 어댑터는 꺼진 채로 앱이 기동한다.
+ * 값은 환경변수로만 들어온다 (application.yml 참고).
+ */
+@ConfigurationProperties("traid")
+data class TraidProperties(
+    val toss: Toss = Toss(),
+    val naver: Naver = Naver(),
+    val dart: Dart = Dart(),
+    val sec: Sec = Sec(),
+    val fred: Fred = Fred(),
+    val judgment: Judgment = Judgment(),
+    val ollama: Ollama = Ollama(),
+    val collection: Collection = Collection(),
+) {
+    data class Toss(
+        val clientId: String = "",
+        val clientSecret: String = "",
+    ) {
+        val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+    }
+
+    data class Naver(
+        val clientId: String = "",
+        val clientSecret: String = "",
+        val dailyCallLimit: Int = 20000,
+    ) {
+        val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+    }
+
+    data class Dart(
+        val apiKey: String = "",
+    ) {
+        val enabled: Boolean get() = apiKey.isNotBlank()
+    }
+
+    data class Sec(
+        val userAgent: String = "",
+    ) {
+        val enabled: Boolean get() = userAgent.isNotBlank()
+    }
+
+    data class Fred(
+        val apiKey: String = "",
+    ) {
+        val enabled: Boolean get() = apiKey.isNotBlank()
+    }
+
+    data class Ollama(
+        val baseUrl: String = "",
+        val model: String = "",
+    ) {
+        val enabled: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
+    }
+
+    data class Judgment(
+        val threshold: BigDecimal = BigDecimal("0.6"),
+        val lateAfter: Duration = Duration.ofHours(6),
+        val primaryModel: String = "jev",
+        val models: Map<String, ModelProps> = emptyMap(),
+    )
+
+    /** type은 "systemone" 또는 "ollama". baseUrl이 비면 그 모델은 꺼진 상태다. */
+    data class ModelProps(
+        val baseUrl: String = "",
+        val apiKey: String = "",
+        val type: String = "systemone",
+        val monthlyCallLimit: Int = 50000,
+    )
+
+    data class Collection(
+        val interval: Duration = Duration.ofMinutes(10),
+    )
+}

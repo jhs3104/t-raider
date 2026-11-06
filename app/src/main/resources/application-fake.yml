@@ -1,0 +1,9 @@
+# PostgreSQL 없이 화면을 볼 때 쓴다: --spring.profiles.active=fake
+# Flyway SQL은 H2(PostgreSQL 모드)와 PostgreSQL 양쪽에서 도는 기본 타입만 쓴다.
+# 가짜 어댑터는 @Profile("fake") 빈으로 각 Task가 등록한다.
+spring:
+  datasource:
+    url: jdbc:h2:mem:traid;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
