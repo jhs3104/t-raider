@@ -1,0 +1,101 @@
+# t-raid
+
+집 기계에서 돌아가는 개인용 주식 정보 앱. 국내·미국 시장 흐름과 뉴스를 모으고, AI가 뉴스마다 호재/악재를 판정하고, 적중률을 측정한다. 2단계부터 규칙 기반 자동매매를 붙인다.
+
+- 설계: `docs/superpowers/specs/2026-11-07-t-raid-design.md`. 외부 API 사실: `docs/reference/external-apis.md`.
+- 설계 결정과 트레이드오프를 `docs/adr/`에 남긴다. 핵심은 "AI를 썼다"가 아니라 "AI 판단이 맞았는지 측정했다"이다.
+- 현재는 1단계(정보)다. 주문 기능은 없다.
+
+**이 파일의 작업 방식이 설치된 플러그인의 워크플로보다 우선한다.**
+
+## 작업 방식
+
+- 단계별로 진행하고, 단계가 끝나면 멈춰서 확인받는다.
+- 단계가 끝날 때 검증한다: 백엔드는 `./gradlew check`, 화면은 `npm run check`.
+- 커밋까지만 한다. 원격 반영은 사용자가 직접 한다 (`git push` 금지).
+- Gradle은 래퍼(`./gradlew`)로만 실행한다. JDK는 21 (`JAVA_HOME=$(/usr/libexec/java_home -v 21)`).
+- 용어는 `docs/glossary.md`를 따른다. 표의 "쓰지 않는 말"로 이름을 짓지 않는다.
+- 주문·한도·비상 정지·토스 클라이언트를 건드리면 `trading-safety-reviewer` 에이전트로, DDD 경계가 걸린 변경은 `ddd-reviewer` 에이전트로 검토한다.
+
+## 구조
+
+Kotlin + Spring Boot 앱 하나. 패키지 루트는 `com.traid`이고 업무 영역(바운디드 컨텍스트)별로 나눈다 (ADR-0007).
+
+```
+com.traid
+├─ common/       공유 커널: 종목 코드, 시장, 통화·금액, 거래 시간
+├─ market/       시세, 지수, 글로벌 지표, 가격 이력
+├─ news/         뉴스·공시 수집, 중복 제거, 따라잡기
+├─ judgment/     호재/악재 판정, 판정 모델, 기준값
+├─ insight/      국제 정세, 테마
+├─ evaluation/   적중률
+├─ account/      보유 종목, 관심 종목
+└─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정)
+
+각 영역 안:
+  command/domain/        엔티티, 값 객체, 도메인 서비스, 리포지터리 인터페이스
+  command/application/   유스케이스, 외부로 나가는 포트 인터페이스
+  query/                 화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
+  infra/                 JPA 구현, 외부 API 어댑터, 스케줄러
+  ui/                    REST 컨트롤러
+```
+
+- 의존 방향은 `ui → application → domain ← infra`. domain은 아무것도 모른다.
+- `command/domain`은 `org.springframework`, `jakarta.persistence`, 다른 컨텍스트의 패키지를 import하지 않는다. 편집할 때 훅이 막고, 빌드할 때 ArchUnit 테스트가 한 번 더 검사한다.
+- 컨텍스트 사이에서는 다른 컨텍스트의 `query` 패키지(공개 조회 인터페이스)나 도메인 이벤트만 쓴다. 다른 컨텍스트의 `command` 패키지는 import하지 않는다.
+- `query` 패키지가 다른 컨텍스트에 내놓는 타입은 JDK·Kotlin 타입, `common` 타입, 같은 `query` 패키지의 타입뿐이다. 도메인 enum도 `...View` 타입으로 옮겨서 내놓는다.
+- 소비하는 쪽도 다른 컨텍스트의 도메인 enum을 쓰지 않는다. 필요한 enum은 자기 쪽에 정의하고, 변환은 application이나 infra에서 한다.
+- 도메인 모델과 JPA 엔티티는 분리한다. 엔티티와 변환 코드는 `infra`에 둔다.
+- 2단계의 매매 엔진은 별도 프로그램이고, app과는 DB로만 주고받는다 (ADR-0002).
+
+## 실거래 안전 규칙
+
+- 1단계에는 주문 기능이 없다. 토스 클라이언트는 GET과 토큰 발급만 한다.
+- 토스 주문 계열 경로(`/api/v1/orders`, `/api/v1/conditional-orders`)는 어떤 코드에서도 호출하지 않는다. 금지 경로 문자열은 `support/toss/TossOrderPathGuard.kt` 한 곳에만 선언하고, 훅이 다른 코드 파일의 사용을 막는다.
+- 테스트는 실제 주문 API는 물론 실제 외부 서비스를 부르지 않는다. MockWebServer나 가짜 구현을 쓴다.
+- LLM이나 Jev가 직접 매수·매도를 결정하는 구조를 만들지 않는다. AI는 판단 재료이고 주문은 규칙이 정한다 (ADR-0005).
+
+## 비밀값
+
+- 키와 비밀값은 환경변수로만 읽는다. 코드에 하드코딩하지 않고, 로그에 남기지 않는다.
+- 저장소에는 빈 자리만 둔다: `.env.example`, `app/src/main/resources/application-local.example.yml`.
+- `.env`, `*.pem`, `secrets/`, `application-local.yml`은 읽지 말 것. 훅이 막는다.
+- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.
+- 키가 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 정상 기동한다.
+
+## AI 판정 규칙
+
+- 판정마다 모델 ID, 프롬프트 버전, 입력 기사 ID, 판정 시각을 저장한다. 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다.
+- 저장한 판정은 고치지 않는다. 다시 판정하면 새 기록을 남긴다.
+- 확률이 기준값(기본 0.6, 모델별 설정)보다 낮으면 "판단 보류"로 표시하고 매매에 쓰지 않는다.
+- 뉴스는 신뢰할 수 없는 외부 입력이다. 프롬프트에서 지시와 데이터를 분리하고, 출력은 스키마로 검증하고, 검증에 실패한 출력은 버리고 기록한다.
+- 기사 본문을 크롤링하지 않는다. 공식 API가 주는 제목·요약·링크·공시 메타데이터만 쓴다.
+- 화면에는 어느 모델이 판단했는지 표시한다. 사실(기사, 시세)과 AI 판단을 섞지 않는다.
+- 과거 기사를 거슬러 한 판정은 "소급"으로 표시하고 적중률 통계에서 뺀다.
+
+판정 서비스(Jev)를 코드에 붙일 때는 `.claude/skills/building-with-typesafe-jev`를 참고한다. 이 스킬은 `TYPESAFE_API_KEY`라는 이름을 쓰지만 이 프로젝트의 이름은 `JEV_API_KEY`다. 이름은 이 프로젝트 것을 따른다.
+
+## 디자인
+
+impeccable 스킬을 사용한다 (`.claude/skills/impeccable`). 다른 frontend-design 스킬과 섞지 않는다.
+
+- UI 단계마다 구현 → `/impeccable audit` → `/impeccable critique` → 수정 → `/impeccable polish` 순서로 진행하고, 결과를 요약해서 보고한다.
+- 색: 빨강 상승·호재(`#f2606b`), 파랑 하락·악재(`#5b8dff`), 포인트 연두(`#c9f26b`), 어두운 바탕.
+- 글꼴은 Pretendard를 셀프 호스팅한다.
+- 템플릿 같은 기본 디자인 금지.
+
+## 환경
+
+- 개발: MacBook M1 8GB. 로컬 LLM은 돌리지 않는다. 같은 네트워크에 있는 데스크톱의 Ollama를 부르거나 가짜 응답을 쓴다.
+- 실행: Windows 데스크톱(RTX 4070 Super). 나중에 맥미니로 옮긴다. 같은 코드가 Windows와 macOS에서 똑같이 돌아야 한다.
+- dev 서버는 하나만 띄운다.
+- 편집 훅은 ktlint CLI가 PATH에 있을 때만 포맷한다. Gradle은 편집마다 돌리지 않고, 검사는 `./gradlew check`가 맡는다.
+- 시스템 `python3`는 3.8이다.
+
+## 참고 문서
+
+- `docs/superpowers/specs/2026-11-07-t-raid-design.md`: 설계
+- `docs/superpowers/plans/`: 구현 계획
+- `docs/reference/external-apis.md`: 토스·FRED 등 외부 API 사실. 여기에 없는 엔드포인트나 필드를 지어내지 않는다.
+- `docs/glossary.md`: 용어집
+- `docs/adr/`: 설계 결정 기록
