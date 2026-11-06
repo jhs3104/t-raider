@@ -13,3 +13,13 @@ secrets/
 build/
 .kotlin/
 application-local.yml
+
+# web
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# impeccable 작업 산출물(스크린샷 등). 설계 기록(surfaces)은 남긴다
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/build/

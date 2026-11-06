@@ -1,0 +1,298 @@
+{
+ "schemaVersion": 2,
+ "generatedAt": "2026-11-06T18:02:49Z",
+ "title": "Design System: t-raid",
+ "extensions": {
+  "colorMeta": {
+   "accent-lime": {
+    "role": "primary",
+    "displayName": "Lime Signal",
+    "canonical": "#c9f26b",
+    "tonalRamp": [
+     "#2c3a10",
+     "#43561a",
+     "#5d7524",
+     "#7a962f",
+     "#98b83d",
+     "#b4d655",
+     "#c9f26b",
+     "#e6fbb8"
+    ]
+   },
+   "rise-red": {
+    "role": "semantic",
+    "displayName": "Rise Red",
+    "canonical": "#f2606b",
+    "tonalRamp": [
+     "#3a1215",
+     "#5c1c21",
+     "#82272f",
+     "#ab3540",
+     "#d24855",
+     "#f2606b",
+     "#f68f97",
+     "#fbc9cd"
+    ]
+   },
+   "fall-blue": {
+    "role": "semantic",
+    "displayName": "Fall Blue",
+    "canonical": "#5b8dff",
+    "tonalRamp": [
+     "#0f1d3d",
+     "#182d5e",
+     "#223f83",
+     "#2e54ab",
+     "#3f6dd6",
+     "#5b8dff",
+     "#8daeff",
+     "#c8d8ff"
+    ]
+   },
+   "caution-amber": {
+    "role": "semantic",
+    "displayName": "Caution Amber",
+    "canonical": "#e8b04a",
+    "tonalRamp": [
+     "#3a2a0c",
+     "#594114",
+     "#7c5a1d",
+     "#a07628",
+     "#c49336",
+     "#e8b04a",
+     "#f0c87e",
+     "#f8e4bd"
+    ]
+   },
+   "ground": {
+    "role": "neutral",
+    "displayName": "Ground",
+    "canonical": "#0f1012"
+   },
+   "rail": {
+    "role": "neutral",
+    "displayName": "Rail",
+    "canonical": "#0c0d0f"
+   },
+   "panel": {
+    "role": "neutral",
+    "displayName": "Panel",
+    "canonical": "#16171a"
+   },
+   "panel-raised": {
+    "role": "neutral",
+    "displayName": "Panel Raised",
+    "canonical": "#1c1d21"
+   },
+   "line": {
+    "role": "neutral",
+    "displayName": "Line",
+    "canonical": "#26282c"
+   },
+   "line-strong": {
+    "role": "neutral",
+    "displayName": "Line Strong",
+    "canonical": "#34373c"
+   },
+   "text": {
+    "role": "neutral",
+    "displayName": "Text",
+    "canonical": "#e9e9e6"
+   },
+   "text-2": {
+    "role": "neutral",
+    "displayName": "Text 2",
+    "canonical": "#cfd0cc"
+   },
+   "muted": {
+    "role": "neutral",
+    "displayName": "Muted",
+    "canonical": "#8f9197"
+   },
+   "faint": {
+    "role": "neutral",
+    "displayName": "Faint (decorative only)",
+    "canonical": "#6c6e74"
+   }
+  },
+  "typographyMeta": {
+   "page": {
+    "displayName": "Page",
+    "purpose": "화면 제목"
+   },
+   "value": {
+    "displayName": "Value",
+    "purpose": "지수 값, 종목 현재가 (고정폭)"
+   },
+   "title": {
+    "displayName": "Title",
+    "purpose": "칸 제목"
+   },
+   "body": {
+    "displayName": "Body",
+    "purpose": "기사 제목, 표 본문"
+   },
+   "label": {
+    "displayName": "Label",
+    "purpose": "단추, 칩, 등락 숫자"
+   },
+   "meta": {
+    "displayName": "Meta",
+    "purpose": "출처, 갱신 시각 (11px 하한)"
+   },
+   "identifier": {
+    "displayName": "Identifier",
+    "purpose": "모델 ID, 종목 코드, 심볼"
+   }
+  },
+  "shadows": [],
+  "motion": [
+   {
+    "name": "ease-out",
+    "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+    "purpose": "호버·선택 상태 전환"
+   },
+   {
+    "name": "t-fast",
+    "value": "150ms",
+    "purpose": "모든 상태 전환 길이"
+   }
+  ],
+  "breakpoints": [
+   {
+    "name": "rail-narrow",
+    "value": "1180px"
+   },
+   {
+    "name": "content-stack",
+    "value": "1100px"
+   },
+   {
+    "name": "rail-stack",
+    "value": "1023px"
+   },
+   {
+    "name": "top-nav",
+    "value": "900px"
+   },
+   {
+    "name": "compact",
+    "value": "640px"
+   }
+  ]
+ },
+ "components": [
+  {
+   "name": "Current Nav Item",
+   "kind": "nav",
+   "refersTo": "nav-item-current",
+   "description": "왼쪽 메뉴의 현재 화면. 연두 채움은 여기에만 쓴다.",
+   "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">시장 개요</a><a href=\"#\">글로벌 지표</a></nav>",
+   "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:184px;font-family:var(--font,'Pretendard Variable',system-ui);font-size:13px}.ds-nav a{padding:8px 10px;border-radius:8px;color:#cfd0cc;text-decoration:none;transition:background-color 150ms}.ds-nav a:hover{background:#1c1d21;color:#e9e9e6}.ds-nav a[aria-current=page]{background:#c9f26b;color:#111208;font-weight:700}.ds-nav a:focus-visible{outline:2px solid #c9f26b;outline-offset:2px}"
+  },
+  {
+   "name": "Button",
+   "kind": "button",
+   "refersTo": "button",
+   "description": "기본 단추(새로고침, 다음 쪽).",
+   "html": "<button class=\"ds-btn\">새로고침</button>",
+   "css": ".ds-btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid #34373c;background:transparent;color:#cfd0cc;font-size:12px;cursor:pointer;transition:background-color 150ms}.ds-btn:hover{background:#1c1d21;color:#e9e9e6}.ds-btn:focus-visible{outline:2px solid #c9f26b;outline-offset:2px}"
+  },
+  {
+   "name": "Filter Chip",
+   "kind": "chip",
+   "refersTo": "filter-chip",
+   "description": "하나만 고르는 뉴스 필터.",
+   "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">전체</button><button class=\"ds-chip\" aria-pressed=\"false\">호재</button></div>",
+   "css": ".ds-chips{display:flex;gap:6px}.ds-chip{height:26px;padding:0 11px;border-radius:999px;border:1px solid #26282c;background:transparent;color:#8f9197;font-size:12px;cursor:pointer}.ds-chip:hover{color:#e9e9e6;border-color:#34373c}.ds-chip[aria-pressed=true]{border-color:#c9f26b;color:#c9f26b;background:rgb(201 242 107/.1)}.ds-chip:focus-visible{outline:2px solid #c9f26b;outline-offset:2px}"
+  },
+  {
+   "name": "Verdict Badge",
+   "kind": "custom",
+   "refersTo": "verdict-positive",
+   "description": "판정 배지. 글자와 확률을 늘 함께.",
+   "html": "<span class=\"ds-v ds-v-up\">호재 0.86</span> <span class=\"ds-v ds-v-dn\">악재 0.78</span> <span class=\"ds-v ds-v-hold\">판단 보류 0.52</span> <span class=\"ds-v ds-v-wait\">판정 대기</span>",
+   "css": ".ds-v{display:inline-flex;align-items:center;justify-content:center;min-width:72px;height:22px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}.ds-v-up{background:rgb(242 96 107/.14);color:#f2606b}.ds-v-dn{background:rgb(91 141 255/.15);color:#5b8dff}.ds-v-hold{color:#8f9197;box-shadow:inset 0 0 0 1px #34373c}.ds-v-wait{color:#8f9197;border:1px dashed #34373c}"
+  },
+  {
+   "name": "Index Card",
+   "kind": "card",
+   "refersTo": "panel",
+   "description": "지수 카드: 이름·장 상태·값·등락·출처와 시각.",
+   "html": "<article class=\"ds-idx\"><div class=\"ds-idx-h\"><span>나스닥</span><em>마감</em></div><b>22,104.30</b><span class=\"ds-idx-c\">-251.20 -1.12%</span><small>시안 데이터 · 02:49</small></article>",
+   "css": ".ds-idx{display:flex;flex-direction:column;width:200px;padding:10px 12px 9px;background:#16171a;border:1px solid #26282c;border-radius:12px;color:#e9e9e6;font-variant-numeric:tabular-nums}.ds-idx-h{display:flex;justify-content:space-between;font-size:12px;color:#cfd0cc}.ds-idx-h em{font-style:normal;font-size:11px;color:#8f9197;border:1px solid #34373c;border-radius:4px;padding:0 5px}.ds-idx b{font-size:18px;margin-top:6px}.ds-idx-c{font-size:12px;font-weight:600;color:#5b8dff}.ds-idx small{margin-top:8px;font-size:11px;color:#8f9197}"
+  },
+  {
+   "name": "AI Note",
+   "kind": "custom",
+   "refersTo": "panel",
+   "description": "AI가 쓴 문장: 점선 왼쪽 선 + 쓴 모델 이름표.",
+   "html": "<p class=\"ds-ai\"><span>근거 · <code>ollama:qwen2.5-14b</code></span>금리 상승은 성장주 밸류에이션에 부담이다</p>",
+   "css": ".ds-ai{margin:0;padding:1px 0 1px 10px;border-left:1px dashed #34373c;font-size:12px;color:#cfd0cc;line-height:1.5}.ds-ai span{color:#8f9197;font-size:11px;margin-right:6px}.ds-ai code{font-family:ui-monospace,Menlo,monospace;font-size:11px}"
+  },
+  {
+   "name": "Sample Badge",
+   "kind": "chip",
+   "refersTo": "sample-badge",
+   "description": "서버에 닿지 못해 예시 데이터를 보여 줄 때.",
+   "html": "<span class=\"ds-sample\">예시 데이터</span>",
+   "css": ".ds-sample{display:inline-flex;font-size:12px;font-weight:600;color:#e8b04a;background:rgb(232 176 74/.12);border:1px solid rgb(232 176 74/.45);border-radius:5px;padding:1px 8px}"
+  }
+ ],
+ "narrative": {
+  "northStar": "밤사이 릴레이 점검판",
+  "overview": "어젯밤 미국장에서 야간선물을 거쳐 오늘 코스피로 넘어오는 흐름을, 아침에 화면 하나로 확인하는 개인용 점검판이다. 거의 검은 바탕 위에 한 단계 밝은 칸을 1px 선으로만 나누고, 그림자와 장식은 쓰지 않는다. 사실과 AI 판정을 섞지 않는 것이 가장 중요한 약속이다.",
+  "keyCharacteristics": [
+   "촘촘하다: 본문 13px, 메타 11px, 칸 안쪽 12–16px.",
+   "평평하다: 그림자 없음, 면의 밝기 차이와 1px 선으로만 깊이를 나눈다.",
+   "숫자는 늘 고정폭(tabular)이고, 등락에는 부호를 붙인다(+0.84%, -1.12%).",
+   "서명 동작: 지수 릴레이 줄. 연결선은 앞 구간의 등락 색으로 그린다."
+  ],
+  "rules": [
+   {
+    "name": "The Korean Convention Rule",
+    "body": "빨강은 오름·호재, 파랑은 내림·악재. 이 규칙을 따르지 않는 외부 위젯(트레이딩뷰)은 그 옆에 호박색 경고를 붙인다.",
+    "section": "colors"
+   },
+   {
+    "name": "The One Lime Rule",
+    "body": "연두는 '지금 고른 것'에만 쓴다. 장식이나 강조 글자에 쓰지 않는다.",
+    "section": "colors"
+   },
+   {
+    "name": "The Color Is Never Alone Rule",
+    "body": "호재/악재는 색과 함께 늘 글자(\"호재\", \"악재\")로 적는다.",
+    "section": "colors"
+   },
+   {
+    "name": "The Keep-All Rule",
+    "body": "한국어는 낱말 중간에서 줄을 바꾸지 않는다(word-break: keep-all).",
+    "section": "typography"
+   },
+   {
+    "name": "The 11px Floor Rule",
+    "body": "기능이 있는 글자(칩, 상태, 모델 ID)는 11px 아래로 내리지 않는다. 식별자 글꼴은 max(11px, 0.92em).",
+    "section": "typography"
+   },
+   {
+    "name": "The Flat Board Rule",
+    "body": "칸은 평평하다. 떠 보이게 하는 그림자, 유리, 그라데이션을 쓰지 않는다(뼈대 반짝임은 불러오는 중 표시라 예외).",
+    "section": "elevation"
+   }
+  ],
+  "dos": [
+   "Do 데이터 칸마다 출처와 마지막 갱신 시각을 11px 메타로 적는다.",
+   "Do 비어 있는 이유를 적는다: \"출처 미설정\", \"판정 대기\", \"아직 정리된 정세가 없습니다\".",
+   "Do 판정에는 늘 모델 ID와 확률을 붙이고, AI 문장에는 점선 선과 이름표를 붙인다.",
+   "Do 서버에 닿지 못하면 예시 데이터를 보여 주되 호박색 \"예시 데이터\" 배지를 붙인다.",
+   "Do 등락 숫자에는 부호와 고정폭 숫자를 쓴다(+0.84%, -1.12%)."
+  ],
+  "donts": [
+   "Don't 빨강을 하락이나 경고에 쓰지 않는다(이 앱에서 빨강은 상승·호재다). 경고는 호박색.",
+   "Don't 지수 카드에 차트를 넣지 않는다(설계 11절). 차트는 종목 화면에서.",
+   "Don't 기사 제목, 요약, LLM 근거를 HTML로 해석하지 않는다(dangerouslySetInnerHTML 금지).",
+   "Don't 2px 이상 색 테두리, 그림자, 그라데이션 글자, 유리 효과를 쓰지 않는다.",
+   "Don't 1단계 화면에 매수·매도를 부추기는 단추나 문구를 두지 않는다."
+  ]
+ }
+}

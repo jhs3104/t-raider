@@ -1,0 +1,110 @@
+import type {
+  Accuracy,
+  ApiErrorBody,
+  Briefing,
+  CandleInterval,
+  Candles,
+  Horizon,
+  NewsItem,
+  NewsQuery,
+  Overview,
+  Status,
+  ThemeCandidate,
+  ThemeCandidateApproval,
+  ThemeRow,
+  WatchlistItem,
+  WatchlistRequest,
+} from "./types";
+
+/** 서버가 답한 오류(400, 404 등). 메시지는 서버가 보낸 한국어 그대로. */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** 서버에 닿지 못함(꺼져 있거나 개발 서버 프록시가 연결하지 못함). 화면은 예시 데이터로 바꾼다. */
+export class ApiUnreachable extends Error {
+  constructor() {
+    super("서버에 연결하지 못했습니다");
+  }
+}
+
+// ---- 연결 상태: 메뉴 맨 아래 표시에 쓴다 ----
+
+export type Connection = "unknown" | "online" | "offline";
+let connection: Connection = "unknown";
+const listeners = new Set<() => void>();
+
+function setConnection(next: Connection) {
+  if (connection === next) return;
+  connection = next;
+  listeners.forEach((l) => l());
+}
+
+export const connectionStore = {
+  get: (): Connection => connection,
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: { Accept: "application/json", ...init?.headers }, ...init });
+  } catch {
+    setConnection("offline");
+    throw new ApiUnreachable();
+  }
+  const isJson = res.headers.get("content-type")?.includes("json") ?? false;
+  if (!res.ok) {
+    if (isJson) {
+      setConnection("online");
+      const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+      throw new ApiError(res.status, body?.error ?? `요청이 실패했습니다 (${res.status})`);
+    }
+    // JSON이 아닌 5xx는 개발 서버 프록시가 백엔드에 닿지 못한 경우다.
+    if (res.status >= 500) {
+      setConnection("offline");
+      throw new ApiUnreachable();
+    }
+    throw new ApiError(res.status, `요청이 실패했습니다 (${res.status})`);
+  }
+  setConnection("online");
+  if (res.status === 204 || !isJson) return undefined as T;
+  return (await res.json()) as T;
+}
+
+function query(params: Record<string, string | number | boolean | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+export const api = {
+  overview: () => request<Overview>("/api/overview"),
+  news: (q: NewsQuery = {}) =>
+    request<NewsItem[]>(`/api/news${query({ verdict: q.verdict, market: q.market, owned: q.owned || undefined, page: q.page, size: q.size })}`),
+  candles: (symbol: string, interval: CandleInterval, count: number) =>
+    request<Candles>(`/api/instruments/${encodeURIComponent(symbol)}/candles${query({ interval, count })}`),
+  themes: () => request<ThemeRow[]>("/api/themes"),
+  themeCandidates: () => request<ThemeCandidate[]>("/api/theme-candidates"),
+  approveThemeCandidate: (name: string) =>
+    request<ThemeCandidateApproval>(`/api/theme-candidates/${encodeURIComponent(name)}/approve`, { method: "POST" }),
+  briefings: () => request<Briefing[]>("/api/briefings"),
+  accuracy: (horizon: Horizon, includeLate: boolean) => request<Accuracy>(`/api/accuracy${query({ horizon, includeLate })}`),
+  watchlist: () => request<WatchlistItem[]>("/api/watchlist"),
+  addToWatchlist: (body: WatchlistRequest) =>
+    request<WatchlistItem[]>("/api/watchlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  removeFromWatchlist: (symbol: string) => request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
+  status: () => request<Status>("/api/status"),
+};

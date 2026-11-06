@@ -1,0 +1,58 @@
+import { Suspense, lazy, useEffect, useState } from "react";
+import { Skeleton } from "./components/ui";
+import { Sidebar } from "./layout/Sidebar";
+import { useRoute, type Route } from "./lib/router";
+import { Accuracy } from "./pages/Accuracy";
+import { GlobalIndicators } from "./pages/GlobalIndicators";
+import { Insight } from "./pages/Insight";
+import { News } from "./pages/News";
+import { Overview } from "./pages/Overview";
+import { Status } from "./pages/Status";
+
+// 차트 라이브러리는 종목 화면에서만 쓰므로 그 화면을 열 때 불러온다.
+const Instrument = lazy(() => import("./pages/Instrument").then((m) => ({ default: m.Instrument })));
+
+const TITLES: Record<Route["page"], string> = {
+  overview: "시장 개요",
+  global: "글로벌 지표",
+  instrument: "종목 · 차트",
+  news: "뉴스 · 호재/악재",
+  insight: "정세 · 테마",
+  accuracy: "적중률",
+  status: "상태",
+};
+
+export function App() {
+  const route = useRoute();
+  const [watchlistVersion, setWatchlistVersion] = useState(0);
+
+  useEffect(() => {
+    document.title = `${TITLES[route.page]} · t-raid`;
+    window.scrollTo(0, 0);
+  }, [route.page]);
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#main" onClick={(e) => {
+        e.preventDefault();
+        document.getElementById("main")?.focus();
+      }}>
+        본문으로 건너뛰기
+      </a>
+      <Sidebar route={route} watchlistVersion={watchlistVersion} />
+      <main className="main" id="main" tabIndex={-1}>
+        {route.page === "overview" ? <Overview /> : null}
+        {route.page === "global" ? <GlobalIndicators /> : null}
+        {route.page === "instrument" ? (
+          <Suspense fallback={<Skeleton height={420} />}>
+            <Instrument symbol={route.symbol} onWatchlistChange={() => setWatchlistVersion((v) => v + 1)} />
+          </Suspense>
+        ) : null}
+        {route.page === "news" ? <News /> : null}
+        {route.page === "insight" ? <Insight /> : null}
+        {route.page === "accuracy" ? <Accuracy /> : null}
+        {route.page === "status" ? <Status /> : null}
+      </main>
+    </div>
+  );
+}

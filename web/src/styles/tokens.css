@@ -1,0 +1,67 @@
+/* t-raid 디자인 토큰. 색 규칙: 빨강 상승·호재, 파랑 하락·악재, 연두 포인트 하나, 어두운 바탕. */
+
+@font-face {
+  font-family: "Pretendard Variable";
+  src: url("/fonts/PretendardVariable.woff2") format("woff2-variations"), url("/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* 바탕과 면 */
+  --bg: #0f1012;
+  --rail: #0c0d0f; /* 왼쪽 메뉴: 본문보다 한 단계 어둡게 */
+  --panel: #16171a;
+  --panel-raised: #1c1d21; /* 마우스를 올린 행, 눌린 칩 */
+  --line: #26282c;
+  --line-strong: #34373c;
+
+  /* 글자 */
+  --text: #e9e9e6;
+  --text-2: #cfd0cc;
+  --muted: #8f9197; /* 패널 위 5:1 이상 */
+  --faint: #6c6e74; /* 큰 글자·장식 전용 */
+
+  /* 뜻이 있는 색 */
+  --accent: #c9f26b;
+  --accent-ink: #111208; /* 연두 위 글자 */
+  --up: #f2606b;
+  --down: #5b8dff;
+  --warn: #e8b04a; /* 예시 데이터처럼 '정상이 아닌' 상태 */
+  --up-wash: rgb(242 96 107 / 0.14);
+  --down-wash: rgb(91 141 255 / 0.15);
+  --neutral-wash: rgb(255 255 255 / 0.065);
+  --accent-wash: rgb(201 242 107 / 0.1);
+  --warn-wash: rgb(232 176 74 / 0.12);
+
+  /* 글꼴 */
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-id: ui-monospace, "SF Mono", Menlo, Consolas, monospace; /* 모델 ID, 종목 코드 같은 식별자 */
+
+  /* 글자 크기: 1.15 안팎 비율의 고정 rem 단계 */
+  --fs-meta: 0.6875rem; /* 11px: 출처, 시각 */
+  --fs-label: 0.75rem; /* 12px: 라벨, 칩 */
+  --fs-body: 0.8125rem; /* 13px: 본문 */
+  --fs-title: 0.9375rem; /* 15px: 칸 제목 */
+  --fs-value: 1.125rem; /* 18px: 지수 값 */
+  --fs-page: 1.25rem; /* 20px: 화면 제목 */
+
+  /* 간격: 4px 단위 */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* 모양 */
+  --r-panel: 12px;
+  --r-control: 8px;
+  --r-tag: 5px;
+
+  --rail-w: 208px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 150ms;
+}
