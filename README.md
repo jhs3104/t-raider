@@ -15,8 +15,125 @@ Kotlin + Spring Boot 앱 하나를 DDD 방식으로 업무 영역별 패키지(`
 
 ## 상태
 
-1단계(정보) 진행 중. 주문 기능은 없다.
+1단계(정보) 구현 완료, 사용자 확인 대기. 주문 기능은 없다. 진행 내용은 `docs/superpowers/plans/2026-11-07-phase1-morning-report.md`에 있다.
 
 ## 실행 방법
 
-Task 14에서 채운다.
+### 필요한 것
+
+| 항목 | 용도 | 비고 |
+|---|---|---|
+| JDK 21 | 백엔드 | 필수 |
+| Node 22 | 화면 | 필수 |
+| PostgreSQL 16+ | 저장소 | `local` 프로필에만 필요. `fake`는 H2라 필요 없음 |
+| Ollama | 요약·테마·국제 정세 글 | 선택. 없으면 해당 기능만 꺼진다 |
+| Kev 서버 | 호재/악재 판정(무료 로컬) | 선택. 없으면 Jev나 다른 판정 모델만 쓴다 |
+| Laya 서버 | 예비 판정 모델 | 선택. 기본으로는 쓰지 않는다 |
+
+키가 비어 있으면 해당 어댑터만 꺼지고 앱은 정상 기동한다.
+
+### 0. 먼저 키 없이 화면만 보기 (`fake` 프로필)
+
+DB도 키도 필요 없다. H2 메모리 DB와 가짜 어댑터로 뜨고, 샘플 기사·판정이 들어 있다.
+
+```bash
+./scripts/run-fake.sh          # macOS. Windows는 .\gradlew.bat :app:bootRun --args="--spring.profiles.active=fake"
+cd web && npm install && npm run dev
+```
+
+브라우저에서 http://localhost:5173 을 연다. 화면(5173)이 `/api`를 백엔드(8080)로 넘긴다.
+
+### macOS
+
+```bash
+brew install openjdk@21 node@22 postgresql@16 ollama
+brew services start postgresql@16
+createdb traid
+brew services start ollama      # 또는 ollama serve
+ollama pull <모델 이름>
+```
+
+### Windows (4070 Super 데스크톱)
+
+PowerShell에서 실행한다.
+
+```powershell
+winget install EclipseAdoptium.Temurin.21.JDK
+winget install OpenJS.NodeJS          # 22 이상인지 node -v 로 확인
+winget install PostgreSQL.PostgreSQL.16
+winget install Ollama.Ollama
+```
+
+PostgreSQL 설치 중 정한 `postgres` 비밀번호를 기억해 둔다. DB 만들기:
+
+```powershell
+& "C:\Program Files\PostgreSQL\16\bin\createdb.exe" -U postgres traid
+# 또는 psql -U postgres -c "CREATE DATABASE traid;"
+ollama pull <모델 이름>
+```
+
+### Ollama 모델
+
+`ollama pull <모델 이름>`으로 받고 `ollama list`에 나온 이름을 `.env`의 `OLLAMA_MODEL`에 넣는다. 4비트 양자화한 14B급 모델(약 9GB)이 12GB VRAM에 들어간다. 다만 Kev(약 6.4GB)와 12GB에서 동시에 올리면 모자란다. 둘을 번갈아 돌리거나 Ollama 모델을 7~8B급으로 낮춘다. 맥미니(24GB)로 옮기면 둘 다 올라간다.
+
+### Kev / Laya (선택)
+
+Kev는 `/v1/systemone` 형식으로 응답하는 로컬 판정 서버다. 원본 저장소의 설치 안내를 따라 설치한 뒤 띄운다.
+
+```bash
+python -m kev.serve            # Apple Silicon은 MLX, NVIDIA는 CUDA. 포트는 설정값
+```
+
+`.env`의 `KEV_BASE_URL`을 서버 주소에 맞춘다(예시 값은 `http://localhost:8091`). Laya를 시험하려면:
+
+```bash
+pip install "laya[serve]"
+laya-serve                     # 기본 포트 8000
+```
+
+그리고 `LAYA_BASE_URL=http://localhost:8000`을 넣는다. 한국어에는 다국어 체크포인트를 써야 한다. 자세한 내용은 `docs/reference/external-apis.md`.
+
+### 실제 키로 실행 (`local` 프로필)
+
+1. `.env.example`을 `.env`로 복사하고 키를 채운다. 각 키의 발급 위치는 파일 안 주석에 있다. `.env`는 git이 무시한다.
+   - 비워 둔 키의 어댑터는 꺼진 채로 기동한다.
+   - PostgreSQL 접속은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`로 정한다.
+2. DB를 만든다: `createdb traid` (Windows는 위 안내).
+3. 서버를 순서대로 띄운다: Ollama → Kev(쓸 때) → app → web.
+
+```bash
+# macOS
+./scripts/run-local.sh
+```
+
+```powershell
+# Windows
+.\scripts\run-local.ps1
+```
+
+스크립트는 `.env`를 읽어 환경변수로 넘기고 `./gradlew :app:bootRun --args='--spring.profiles.active=local'`을 실행한다. 값은 화면에 출력하지 않는다. 처음 실행하면 Flyway가 테이블을 만든다.
+
+화면은 다른 터미널에서:
+
+```bash
+cd web
+npm install
+npm run dev     # http://localhost:5173
+```
+
+PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1`로 실행한다.
+
+### 종목 목록 (universe)
+
+코스피200·나스닥100 구성 종목은 `app/src/main/resources/universe/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목과 시장 키워드만 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
+
+### 검증
+
+```bash
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew clean check   # 백엔드 (Windows는 .\gradlew.bat clean check)
+cd web && npm run check                                             # 화면
+```
+
+### 주의: Windows 자동 재시작
+
+이 앱은 PC가 켜져 있을 때만 돈다. Windows Update가 밤사이 자동으로 재시작하면 그 동안의 뉴스·공시는 놓친다. 다시 켜지면 꺼져 있던 기간을 따라잡지만, 네이버 검색 API는 검색어당 넘겨 볼 수 있는 결과 수가 한정돼 오래 꺼져 있었으면 일부가 빠질 수 있다(빠졌을 가능성이 있는 구간은 기록된다). 설정 > Windows Update > 고급 옵션에서 "활성 시간"을 정하거나 재시작 알림을 켜 두는 것을 권한다. 맥미니로 옮기면 상시 실행이 가능하다.
