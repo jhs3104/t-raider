@@ -2,6 +2,7 @@ package com.traid.evaluation.command.application
 
 import com.traid.common.Market
 import com.traid.common.MarketSessions
+import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.evaluation.command.domain.Direction
 import com.traid.evaluation.command.domain.HitRule
@@ -43,32 +44,79 @@ class EvaluateJudgmentsService(
                 .all(now.minus(props.evaluation.lookback), now.plusSeconds(1))
                 .filter { !it.backfill }
         val existing = outcomes.findByJudgmentIds(candidates.map { it.id }).associateBy { it.judgmentId }
+        val pending = candidates.filter { existing[it.id]?.hit5d == null }
+        val series = SeriesCache(pending)
         var saved = 0
         var failed = 0
-        for (j in candidates) {
-            if (existing[j.id]?.hit5d != null) continue
+        for (j in pending) {
             try {
-                val outcome = evaluate(j) ?: continue
+                val outcome = evaluate(j, series) ?: continue
                 outcomes.save(outcome)
                 saved++
             } catch (e: Exception) {
                 failed++
-                log.warn("Evaluation failed for judgment {}: {}", j.id, e.message)
+                log.warn("Evaluation failed for judgment {}", j.id, e)
             }
         }
         return EvaluationReport(saved, failed)
     }
 
-    private fun evaluate(j: JudgmentView): Outcome? {
-        val now = clock.instant()
-        val m = j.targetMarket
-        val today = MarketSessions.tradingDateOf(m, now)
-        val from = MarketSessions.tradingDateOf(m, j.publishedAt).minusDays(LOOKBEHIND_DAYS)
-        val bench = settled(market.benchmarkDailyBars(m, from, today), m, today)
-        val symbol = j.targetSymbol
-        val series = if (symbol == null) bench else settled(market.dailyBars(symbol, m, from, today), m, today)
+    /** 한 번 도는 동안 벤치마크(시장별)와 종목(시장·종목별) 일봉을 한 번씩만 받는다. 실패도 기억한다. */
+    private inner class SeriesCache(
+        pending: List<JudgmentView>,
+    ) {
+        private val benchFrom = mutableMapOf<Market, LocalDate>()
+        private val stockFrom = mutableMapOf<Pair<Market, Symbol>, LocalDate>()
+        private val cache = mutableMapOf<Any, Result<List<PriceBar>>>()
 
-        val ref = ReferenceRule.reference(j.publishedAt, m, series) ?: return null
+        init {
+            for (j in pending) {
+                val from = MarketSessions.tradingDateOf(j.targetMarket, j.publishedAt).minusDays(LOOKBEHIND_DAYS)
+                benchFrom.merge(j.targetMarket, from) { x, y -> minOf(x, y) }
+                j.targetSymbol?.let { stockFrom.merge(j.targetMarket to it, from) { x, y -> minOf(x, y) } }
+            }
+        }
+
+        fun bench(m: Market): List<PriceBar> =
+            cache
+                .getOrPut(m) {
+                    runCatching {
+                        val today = MarketSessions.tradingDateOf(m, clock.instant())
+                        settled(market.benchmarkDailyBars(m, benchFrom.getValue(m), today), m, today)
+                    }
+                }.getOrThrow()
+
+        fun stock(
+            m: Market,
+            symbol: Symbol,
+        ): List<PriceBar> =
+            cache
+                .getOrPut(m to symbol) {
+                    runCatching {
+                        val today = MarketSessions.tradingDateOf(m, clock.instant())
+                        settled(market.dailyBars(symbol, m, stockFrom.getValue(m to symbol), today), m, today)
+                    }
+                }.getOrThrow()
+    }
+
+    private fun evaluate(
+        j: JudgmentView,
+        cache: SeriesCache,
+    ): Outcome? {
+        val m = j.targetMarket
+        val symbol = j.targetSymbol
+        val bench = cache.bench(m)
+        val series = if (symbol == null) bench else cache.stock(m, symbol)
+
+        val found = ReferenceRule.reference(j.publishedAt, m, series) ?: return null
+        // 시장 전체 판정은 일봉의 시가가 믿을 수 없어(FRED는 시가=종가) 기준일 전날 종가를 쓴다.
+        val ref =
+            if (symbol == null && found.kind == Reference.Kind.OPEN) {
+                val prev = bench.filter { it.date.isBefore(found.day) }.maxByOrNull { it.date } ?: return null
+                found.copy(price = prev.close)
+            } else {
+                found
+            }
         val benchBase = if (symbol == null) null else benchmarkBase(bench, ref)
         val direction = Direction.valueOf(j.verdict.name)
 

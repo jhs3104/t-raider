@@ -35,17 +35,20 @@ class EvaluateJudgmentsServiceTest {
         late: Boolean = false,
         backfill: Boolean = false,
         judgedAt: Instant = published.plusSeconds(60),
+        market: Market = Market.KR,
+        publishedAt: Instant = published,
+        modelId: String = "jev",
     ) = JudgmentView(
         id = UUID.randomUUID(),
         articleId = UUID.randomUUID(),
         targetSymbol = symbol,
-        targetMarket = Market.KR,
-        modelId = "jev",
+        targetMarket = market,
+        modelId = modelId,
         verdict = verdict,
         probability = BigDecimal("0.8"),
         withheld = withheld,
         reason = null,
-        publishedAt = published,
+        publishedAt = publishedAt,
         judgedAt = judgedAt,
         late = late,
         backfill = backfill,
@@ -80,6 +83,9 @@ class EvaluateJudgmentsServiceTest {
         var bench: List<DailyBarView>,
         var failSymbols: Set<Symbol> = emptySet(),
     ) : MarketQuery {
+        var stockCalls = 0
+        var benchCalls = 0
+
         override fun indexBoard() = emptyList<IndexQuoteView>()
 
         override fun dailyBars(
@@ -88,6 +94,7 @@ class EvaluateJudgmentsServiceTest {
             from: LocalDate,
             to: LocalDate,
         ): List<DailyBarView> {
+            stockCalls++
             check(symbol !in failSymbols) { "market data down" }
             return stock.filter { it.date in from..to }
         }
@@ -96,7 +103,10 @@ class EvaluateJudgmentsServiceTest {
             market: Market,
             from: LocalDate,
             to: LocalDate,
-        ) = bench.filter { it.date in from..to }
+        ): List<DailyBarView> {
+            benchCalls++
+            return bench.filter { it.date in from..to }
+        }
 
         override fun instrumentCandles(
             symbol: Symbol,
@@ -219,5 +229,42 @@ class EvaluateJudgmentsServiceTest {
         // 오늘(11-06) 장중이라 종가가 확정 전이므로 기준 가격을 잡지 않는다.
         service(FakeJudgments(listOf(j)), FakeMarket(stockBars.take(2), benchBars.take(2)), outcomes).evaluatePending()
         assertTrue(outcomes.map.isEmpty())
+    }
+
+    @Test
+    fun usMarketWideOpenReferenceIsPreviousCloseNotFredOpen() {
+        // FRED 일봉은 시가=종가. 한국 시각 금 10:00 발행 = 뉴욕 목 20:00(11-05 마감 뒤) -> R=11-06, OPEN
+        val fred =
+            listOf("2026-11-05" to "100", "2026-11-06" to "98", "2026-11-09" to "97", "2026-11-10" to "99")
+                .map { (d, c) -> bar(d, c, c) }
+        val j = view(symbol = null, market = Market.US, verdict = VerdictView.NEGATIVE)
+        val outcomes = FakeOutcomes()
+        service(FakeJudgments(listOf(j)), FakeMarket(emptyList(), fred), outcomes).evaluatePending()
+        val o = outcomes.map.getValue(j.id)
+        assertEquals(LocalDate.parse("2026-11-06"), o.referenceDay)
+        assertEquals(0, BigDecimal("100").compareTo(o.referencePrice))
+        assertEquals(0, BigDecimal("-0.03").compareTo(o.return1d)) // 97 / 100 - 1, 반응일 R의 하락도 센다
+        assertEquals(true, o.hit1d)
+    }
+
+    @Test
+    fun krMarketWideBeforeOpenUsesPreviousKospiClose() {
+        val kospi = listOf(bar("2026-11-05", "985", "990"), bar("2026-11-06", "995", "1000"), bar("2026-11-09", "1000", "1010"))
+        val j = view(symbol = null, publishedAt = Instant.parse("2026-11-05T23:00:00Z")) // KST 11-06 08:00
+        val outcomes = FakeOutcomes()
+        service(FakeJudgments(listOf(j)), FakeMarket(emptyList(), kospi), outcomes).evaluatePending()
+        val o = outcomes.map.getValue(j.id)
+        assertEquals(LocalDate.parse("2026-11-06"), o.referenceDay)
+        assertEquals(0, BigDecimal("990").compareTo(o.referencePrice))
+        assertEquals(0, BigDecimal("0.0202020202").compareTo(o.return1d?.setScale(10, java.math.RoundingMode.HALF_UP)))
+    }
+
+    @Test
+    fun fetchesEachSeriesOncePerRun() {
+        val js = listOf("jev", "kev", "laya").map { view(modelId = it) }
+        val market = FakeMarket(stockBars, benchBars)
+        service(FakeJudgments(js), market, FakeOutcomes()).evaluatePending()
+        assertEquals(1, market.stockCalls)
+        assertEquals(1, market.benchCalls)
     }
 }
