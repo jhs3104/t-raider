@@ -1,0 +1,199 @@
+package com.traid.judgment.infra.persistence
+
+import com.traid.common.Market
+import com.traid.common.Symbol
+import com.traid.judgment.command.application.CallCounterStore
+import com.traid.judgment.command.domain.Judgment
+import com.traid.judgment.command.domain.JudgmentRepository
+import com.traid.judgment.command.domain.JudgmentTarget
+import com.traid.judgment.command.domain.ThresholdPolicy
+import com.traid.judgment.command.domain.Verdict
+import com.traid.judgment.query.JudgmentQuery
+import com.traid.judgment.query.JudgmentView
+import com.traid.judgment.query.VerdictView
+import com.traid.support.config.TraidProperties
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+import java.time.YearMonth
+import java.util.UUID
+
+private const val REASON_MAX = 500
+private const val MARKET_WIDE = ""
+
+@Repository
+@Transactional
+class JudgmentRepositoryJpa(
+    private val jpa: JudgmentJpaRepository,
+) : JudgmentRepository {
+    @Transactional(readOnly = true)
+    override fun exists(
+        articleId: UUID,
+        target: JudgmentTarget,
+        modelId: String,
+    ): Boolean =
+        jpa.existsByArticleIdAndTargetSymbolAndTargetMarketAndModelId(
+            articleId,
+            target.symbolKey(),
+            target.market().name,
+            modelId,
+        )
+
+    override fun save(j: Judgment) {
+        jpa.save(j.toEntity())
+    }
+
+    @Transactional(readOnly = true)
+    override fun findByArticleIds(ids: Collection<UUID>): List<Judgment> =
+        if (ids.isEmpty()) emptyList() else jpa.findByArticleIdIn(ids).map { it.toDomain() }
+}
+
+@Repository
+@Transactional(readOnly = true)
+class JudgmentQueryJpa(
+    private val jpa: JudgmentJpaRepository,
+    private val policy: ThresholdPolicy,
+    private val props: TraidProperties,
+) : JudgmentQuery {
+    override fun forArticles(ids: Collection<UUID>): Map<UUID, List<JudgmentView>> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jpa
+                .findByArticleIdIn(ids)
+                .map { it.toDomain() }
+                .sortedBy { it.judgedAt }
+                .map { it.toView() }
+                .groupBy { it.articleId }
+        }
+
+    override fun primaryModelId(): String = props.judgment.primaryModel
+
+    override fun all(
+        from: Instant,
+        to: Instant,
+    ): List<JudgmentView> = jpa.findByJudgedAtGreaterThanEqualAndJudgedAtLessThanOrderByJudgedAtAsc(from, to).map { it.toDomain().toView() }
+
+    private fun Judgment.toView(): JudgmentView {
+        val symbol = (target as? JudgmentTarget.Stock)?.symbol
+        return JudgmentView(
+            id = id,
+            articleId = articleId,
+            targetSymbol = symbol,
+            targetMarket = target.market(),
+            modelId = modelId,
+            verdict = VerdictView.valueOf(verdict.name),
+            probability = probability,
+            withheld = isWithheld(policy),
+            reason = reason,
+            publishedAt = publishedAt,
+            judgedAt = judgedAt,
+            late = late,
+            backfill = backfill,
+        )
+    }
+}
+
+/**
+ * 호출 횟수. 한 문장 UPDATE로 올리고, 행이 없을 때만 INSERT한다.
+ * 동시에 첫 호출이 겹치면 한쪽 INSERT가 중복 키로 실패하므로 UPDATE를 다시 한다.
+ * 각 문장이 자동 커밋이라 실패한 INSERT가 트랜잭션을 망가뜨리지 않는다.
+ */
+@Repository
+class CallCounterStoreJdbc(
+    private val jdbc: JdbcTemplate,
+) : CallCounterStore {
+    override fun count(
+        modelId: String,
+        month: YearMonth,
+    ): Int =
+        jdbc
+            .query(
+                "select call_count from call_counter where model_id = ? and month_key = ?",
+                { rs, _ -> rs.getInt(1) },
+                modelId,
+                month.toString(),
+            ).firstOrNull() ?: 0
+
+    override fun increment(
+        modelId: String,
+        month: YearMonth,
+    ) {
+        val key = month.toString()
+        if (bump(modelId, key) > 0) return
+        try {
+            jdbc.update("insert into call_counter (model_id, month_key, call_count) values (?, ?, 1)", modelId, key)
+        } catch (_: DuplicateKeyException) {
+            check(bump(modelId, key) > 0) { "call counter row vanished" }
+        }
+    }
+
+    private fun bump(
+        modelId: String,
+        key: String,
+    ) = jdbc.update("update call_counter set call_count = call_count + 1 where model_id = ? and month_key = ?", modelId, key)
+}
+
+private fun JudgmentTarget.symbolKey(): String =
+    when (this) {
+        is JudgmentTarget.Stock -> symbol.value
+        is JudgmentTarget.MarketWide -> MARKET_WIDE
+    }
+
+private fun JudgmentTarget.market(): Market =
+    when (this) {
+        is JudgmentTarget.Stock -> market
+        is JudgmentTarget.MarketWide -> market
+    }
+
+private fun Judgment.toEntity() =
+    JudgmentEntity(
+        id = id,
+        articleId = articleId,
+        targetSymbol = target.symbolKey(),
+        targetMarket = target.market().name,
+        modelId = modelId,
+        promptVersion = promptVersion,
+        verdict = verdict.name,
+        probability = probability,
+        probPositive = probabilities[Verdict.POSITIVE],
+        probNegative = probabilities[Verdict.NEGATIVE],
+        probNeutral = probabilities[Verdict.NEUTRAL],
+        reason = reason?.takeCodePoints(REASON_MAX),
+        publishedAt = publishedAt,
+        judgedAt = judgedAt,
+        late = late,
+        backfill = backfill,
+    )
+
+private fun JudgmentEntity.toDomain(): Judgment {
+    val market = Market.valueOf(targetMarket)
+    return Judgment(
+        id = id,
+        articleId = articleId,
+        target = if (targetSymbol == MARKET_WIDE) JudgmentTarget.MarketWide(market) else JudgmentTarget.Stock(Symbol(targetSymbol), market),
+        modelId = modelId,
+        promptVersion = promptVersion,
+        verdict = Verdict.valueOf(verdict),
+        probability = probability,
+        probabilities =
+            listOfNotNull(
+                probPositive?.let { Verdict.POSITIVE to it },
+                probNegative?.let { Verdict.NEGATIVE to it },
+                probNeutral?.let { Verdict.NEUTRAL to it },
+            ).toMap(),
+        reason = reason,
+        publishedAt = publishedAt,
+        judgedAt = judgedAt,
+        late = late,
+        backfill = backfill,
+    )
+}
+
+private fun String.takeCodePoints(max: Int): String {
+    if (length <= max) return this
+    val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
+    return substring(0, end)
+}

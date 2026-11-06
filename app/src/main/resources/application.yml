@@ -43,6 +43,8 @@ traid:
     threshold: 0.6
     late-after: PT6H
     primary-model: jev
+    interval: PT5M
+    batch-size: 50
     models:
       jev:
         type: systemone

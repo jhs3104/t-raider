@@ -12,9 +12,12 @@ object HttpClients {
 
     val json: JsonMapper = JsonMapper.builder().build()
 
-    fun restClient(baseUrl: String? = null): RestClient {
+    fun restClient(
+        baseUrl: String? = null,
+        readTimeout: Duration = TIMEOUT,
+    ): RestClient {
         val factory = JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build())
-        factory.setReadTimeout(TIMEOUT)
+        factory.setReadTimeout(readTimeout)
         val builder = RestClient.builder().requestFactory(factory)
         if (baseUrl != null) builder.baseUrl(baseUrl.trimEnd('/'))
         return builder.build()
