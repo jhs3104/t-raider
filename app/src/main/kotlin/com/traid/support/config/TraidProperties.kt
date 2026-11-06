@@ -70,6 +70,7 @@ data class TraidProperties(
         val lateAfter: Duration = Duration.ofHours(6),
         val primaryModel: String = "jev",
         val models: Map<String, ModelProps> = emptyMap(),
+        val lookback: Duration = Duration.ofDays(7),
     )
 
     /** type은 "systemone" 또는 "ollama". baseUrl이 비면 그 모델은 꺼진 상태다. */
@@ -78,6 +79,7 @@ data class TraidProperties(
         val apiKey: String = "",
         val type: String = "systemone",
         val monthlyCallLimit: Int = 50000,
+        val threshold: BigDecimal? = null,
     )
 
     data class Collection(
