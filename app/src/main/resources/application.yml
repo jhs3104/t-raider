@@ -39,6 +39,9 @@ traid:
     model: ${OLLAMA_MODEL:}
   collection:
     interval: PT10M
+  evaluation:
+    interval: PT1H
+    lookback: P30D
   judgment:
     threshold: 0.6
     late-after: PT6H

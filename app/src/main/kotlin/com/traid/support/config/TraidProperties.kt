@@ -18,6 +18,7 @@ data class TraidProperties(
     val judgment: Judgment = Judgment(),
     val ollama: Ollama = Ollama(),
     val collection: Collection = Collection(),
+    val evaluation: Evaluation = Evaluation(),
 ) {
     data class Toss(
         val clientId: String = "",
@@ -84,5 +85,9 @@ data class TraidProperties(
 
     data class Collection(
         val interval: Duration = Duration.ofMinutes(10),
+    )
+
+    data class Evaluation(
+        val lookback: Duration = Duration.ofDays(30),
     )
 }

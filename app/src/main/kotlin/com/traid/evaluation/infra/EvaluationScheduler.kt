@@ -1,0 +1,25 @@
+package com.traid.evaluation.infra
+
+import com.traid.evaluation.command.application.EvaluateJudgmentsService
+import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+
+/** 시작 1분 뒤 한 번, 이후 이전 실행이 끝난 시점부터 traid.evaluation.interval(기본 PT1H)마다 평가한다. */
+@Component
+@ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
+class EvaluationScheduler(
+    private val service: EvaluateJudgmentsService,
+) {
+    private val log = LoggerFactory.getLogger(EvaluationScheduler::class.java)
+
+    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "\${traid.evaluation.interval:PT1H}")
+    fun run() {
+        try {
+            log.info("Evaluated judgments: {}", service.evaluatePending())
+        } catch (e: Exception) {
+            log.error("Evaluation run failed", e)
+        }
+    }
+}
