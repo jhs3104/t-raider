@@ -1,0 +1,14 @@
+{
+  "cik": "1045810",
+  "name": "NVIDIA CORP",
+  "filings": {
+    "recent": {
+      "accessionNumber": ["0001045810-26-000100", "0001045810-26-000099", "0001045810-26-000098", "0001045810-26-000010"],
+      "filingDate": ["2026-11-06", "2026-11-05", "2026-11-05", "2026-10-01"],
+      "acceptanceDateTime": ["2026-11-06T21:15:30.000Z", "2026-11-05T21:00:00.000Z", "2026-11-05T20:00:00.000Z", "2026-10-01T20:00:00.000Z"],
+      "form": ["8-K", "4", "10-Q", "8-K"],
+      "primaryDocument": ["nvda-20261106.htm", "xslF345X05/form4.xml", "nvda-20261105.htm", "nvda-20261001.htm"],
+      "primaryDocDescription": ["Current report", "Statement of changes in beneficial ownership", "Quarterly report", "Current report"]
+    }
+  }
+}

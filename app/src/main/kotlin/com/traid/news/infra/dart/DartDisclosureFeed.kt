@@ -1,0 +1,114 @@
+package com.traid.news.infra.dart
+
+import com.traid.common.Market
+import com.traid.common.Symbol
+import com.traid.news.command.application.ArticleFeed
+import com.traid.news.command.application.FeedResult
+import com.traid.news.command.application.RawArticle
+import com.traid.news.command.domain.ArticleKind
+import com.traid.news.command.domain.CollectionTarget
+import com.traid.news.command.domain.ExternalKeys
+import com.traid.news.command.domain.Language
+import com.traid.news.command.domain.SourceType
+import com.traid.news.command.domain.TargetPriority
+import com.traid.news.infra.HttpClients
+import com.traid.support.config.TraidProperties
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Profile
+import org.springframework.stereotype.Component
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * DART 공시 목록. 기간 전체를 한 번에 받아(날짜 단위, Asia/Seoul) 수집 대상 종목 코드만 남긴다.
+ * 목록 API는 접수 시각을 주지 않으므로 publishedAt은 rcept_dt의 한국 시간 00:00이다.
+ */
+@Component
+@Profile("!fake")
+class DartDisclosureFeed(
+    private val config: TraidProperties.Dart,
+) : ArticleFeed {
+    @Autowired
+    constructor(props: TraidProperties) : this(props.dart)
+
+    private val client = HttpClients.restClient(config.baseUrl)
+
+    override val sourceType = SourceType.DART
+    override val enabled: Boolean get() = config.enabled
+
+    override fun fetch(
+        from: Instant,
+        to: Instant,
+        targets: List<CollectionTarget>,
+    ): FeedResult {
+        val priorityByCode = HashMap<String, TargetPriority>()
+        for (t in targets) {
+            val symbol = t.symbol ?: continue
+            if (t.market != Market.KR) continue
+            priorityByCode.merge(symbol.value, t.priority) { a, b -> if (a.ordinal <= b.ordinal) a else b }
+        }
+        if (priorityByCode.isEmpty()) return FeedResult(emptyList(), emptyList())
+
+        val fromDate = from.atZone(KST).toLocalDate()
+        val toDate = to.atZone(KST).toLocalDate()
+        val startOfFrom = fromDate.atStartOfDay(KST).toInstant()
+        val items = mutableListOf<RawArticle>()
+        var page = 1
+        var totalPages = 1
+        while (page <= totalPages && page <= MAX_PAGES) {
+            val root =
+                client
+                    .get()
+                    .uri(
+                        "/api/list.json?crtfc_key={k}&bgn_de={b}&end_de={e}&page_no={p}&page_count={c}",
+                        config.apiKey,
+                        fromDate.format(DATE),
+                        toDate.format(DATE),
+                        page,
+                        PAGE_COUNT,
+                    ).retrieve()
+                    .body(String::class.java)
+                    ?.let { HttpClients.json.readTree(it) } ?: break
+            when (val status = root.path("status").asString("")) {
+                "000" -> Unit
+                "013" -> return FeedResult(emptyList(), emptyList())
+                else -> error("DART error status=$status message=${root.path("message").asString("")}")
+            }
+            totalPages = root.path("total_page").asInt(1)
+            for (row in root.path("list")) {
+                val code = row.path("stock_code").asString("").trim()
+                val priority = priorityByCode[code] ?: continue
+                val published = LocalDate.parse(row.path("rcept_dt").asString(""), DATE).atStartOfDay(KST).toInstant()
+                if (published < startOfFrom) continue
+                val reportName = row.path("report_nm").asString("").trim()
+                val rceptNo = row.path("rcept_no").asString("").trim()
+                items +=
+                    RawArticle(
+                        sourceType = SourceType.DART,
+                        externalKey = ExternalKeys.ofDart(rceptNo),
+                        kind = ArticleKind.DISCLOSURE,
+                        title = "[${row.path("corp_name").asString("").trim()}] $reportName",
+                        summary = reportName,
+                        url = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=$rceptNo",
+                        publisher = "DART",
+                        publishedAt = published,
+                        symbols = setOf(Symbol(code)),
+                        market = Market.KR,
+                        language = Language.KO,
+                        targetPriority = priority,
+                    )
+            }
+            page++
+        }
+        return FeedResult(items, emptyList())
+    }
+
+    private companion object {
+        const val PAGE_COUNT = 100
+        const val MAX_PAGES = 200
+        val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        val DATE: DateTimeFormatter = DateTimeFormatter.BASIC_ISO_DATE
+    }
+}

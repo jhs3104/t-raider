@@ -30,18 +30,22 @@ data class TraidProperties(
         val clientId: String = "",
         val clientSecret: String = "",
         val dailyCallLimit: Int = 20000,
+        val baseUrl: String = "https://openapi.naver.com",
     ) {
         val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
     }
 
     data class Dart(
         val apiKey: String = "",
+        val baseUrl: String = "https://opendart.fss.or.kr",
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
     }
 
     data class Sec(
         val userAgent: String = "",
+        val dataBaseUrl: String = "https://data.sec.gov",
+        val wwwBaseUrl: String = "https://www.sec.gov",
     ) {
         val enabled: Boolean get() = userAgent.isNotBlank()
     }

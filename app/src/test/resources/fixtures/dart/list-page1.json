@@ -1,0 +1,12 @@
+{
+  "status": "000",
+  "message": "정상",
+  "page_no": 1,
+  "page_count": 100,
+  "total_count": 3,
+  "total_page": 2,
+  "list": [
+    {"corp_cls": "Y", "corp_name": "삼성전자", "corp_code": "00126380", "stock_code": "005930", "report_nm": "주요사항보고서(자기주식취득결정)", "rcept_no": "20261106000123", "flr_nm": "삼성전자", "rcept_dt": "20261106", "rm": "유"},
+    {"corp_cls": "K", "corp_name": "대상없음", "corp_code": "00999999", "stock_code": "999999", "report_nm": "분기보고서", "rcept_no": "20261106000124", "flr_nm": "대상없음", "rcept_dt": "20261106", "rm": ""}
+  ]
+}

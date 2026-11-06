@@ -17,6 +17,7 @@ object EmbeddedPostgresHolder {
  */
 @TestPropertySource(
     properties = [
+        "traid.scheduling.enabled=false",
         "traid.toss.client-id=",
         "traid.toss.client-secret=",
         "traid.naver.client-id=",
