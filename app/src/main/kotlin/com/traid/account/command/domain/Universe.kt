@@ -1,0 +1,8 @@
+package com.traid.account.command.domain
+
+import com.traid.common.Instrument
+
+/** 지수 구성 종목(코스피200, 나스닥100). 사용자가 채운 파일에서 온다. */
+fun interface Universe {
+    fun members(): List<Instrument>
+}
