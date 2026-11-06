@@ -70,12 +70,13 @@ class JudgmentRepositoryJpaTest : DbTest() {
         modelId: String = "fake",
         probability: String = "0.8",
         judgedAt: Instant = t0.plusSeconds(60),
+        promptVersion: String = "v1",
     ) = Judgment(
         id = UUID.randomUUID(),
         articleId = articleId,
         target = target,
         modelId = modelId,
-        promptVersion = "v1",
+        promptVersion = promptVersion,
         verdict = Verdict.POSITIVE,
         probability = BigDecimal(probability),
         probabilities =
@@ -96,15 +97,28 @@ class JudgmentRepositoryJpaTest : DbTest() {
         val a = newArticle()
         val stock = JudgmentTarget.Stock(Symbol("005930"), Market.KR)
         val wide = JudgmentTarget.MarketWide(Market.KR)
-        assertFalse(repo.exists(a, stock, "fake"))
-        assertFalse(repo.exists(a, wide, "fake"))
+        assertFalse(repo.exists(a, stock, "fake", "v1"))
+        assertFalse(repo.exists(a, wide, "fake", "v1"))
         repo.save(judgment(a, stock))
         repo.save(judgment(a, wide))
-        assertTrue(repo.exists(a, stock, "fake"))
-        assertTrue(repo.exists(a, wide, "fake"))
-        assertFalse(repo.exists(a, stock, "other"))
-        assertFalse(repo.exists(a, JudgmentTarget.Stock(Symbol("000660"), Market.KR), "fake"))
-        assertFalse(repo.exists(a, JudgmentTarget.MarketWide(Market.US), "fake"))
+        assertTrue(repo.exists(a, stock, "fake", "v1"))
+        assertTrue(repo.exists(a, wide, "fake", "v1"))
+        assertFalse(repo.exists(a, stock, "other", "v1"))
+        assertFalse(repo.exists(a, JudgmentTarget.Stock(Symbol("000660"), Market.KR), "fake", "v1"))
+        assertFalse(repo.exists(a, JudgmentTarget.MarketWide(Market.US), "fake", "v1"))
+    }
+
+    @Test
+    fun samePromptVersionIsIdentityDifferentVersionIsNewRecord() {
+        val a = newArticle()
+        val stock = JudgmentTarget.Stock(Symbol("005930"), Market.KR)
+        repo.save(judgment(a, stock, promptVersion = "v1"))
+        repo.save(judgment(a, stock, promptVersion = "v2"))
+        assertTrue(repo.exists(a, stock, "fake", "v1"))
+        assertTrue(repo.exists(a, stock, "fake", "v2"))
+        assertFalse(repo.exists(a, stock, "fake", "v3"))
+        assertEquals(2, repo.findByArticleIds(listOf(a)).size)
+        assertFailsWith<Exception> { repo.save(judgment(a, stock, promptVersion = "v2")) }
     }
 
     @Test

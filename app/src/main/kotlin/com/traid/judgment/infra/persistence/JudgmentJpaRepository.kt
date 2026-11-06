@@ -5,11 +5,12 @@ import java.time.Instant
 import java.util.UUID
 
 interface JudgmentJpaRepository : JpaRepository<JudgmentEntity, UUID> {
-    fun existsByArticleIdAndTargetSymbolAndTargetMarketAndModelId(
+    fun existsByArticleIdAndTargetSymbolAndTargetMarketAndModelIdAndPromptVersion(
         articleId: UUID,
         targetSymbol: String,
         targetMarket: String,
         modelId: String,
+        promptVersion: String,
     ): Boolean
 
     fun findByArticleIdIn(ids: Collection<UUID>): List<JudgmentEntity>

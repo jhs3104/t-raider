@@ -18,7 +18,7 @@ create table judgment (
     backfill boolean not null
 );
 
-create unique index ux_judgment_article_target_model on judgment (article_id, target_symbol, target_market, model_id);
+create unique index ux_judgment_article_target_model on judgment (article_id, target_symbol, target_market, model_id, prompt_version);
 create index ix_judgment_judged_at on judgment (judged_at);
 
 create table call_counter (

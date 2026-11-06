@@ -48,7 +48,7 @@ class JudgeArticlesService(
             loop@ for (article in candidates) {
                 for (target in targetsOf(article)) {
                     if (calls >= batchSize) break@loop
-                    if (judgments.exists(article.id, target, model.modelId)) continue
+                    if (judgments.exists(article.id, target, model.modelId, model.promptVersion)) continue
                     if (!budget.tryConsume(model.modelId, now)) {
                         budgetHit = true
                         break@loop

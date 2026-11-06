@@ -101,6 +101,17 @@ class SystemOneDecisionModelTest {
     }
 
     @Test
+    fun probabilityOutsideUnitRangeThrowsForAnyLabel() {
+        server.enqueue(
+            answer(
+                """{"answers":{"impact":{"type":"choice","choice":"positive",
+                "probabilities":{"positive":0.7,"negative":1.4,"neutral":0.2}}}}""",
+            ),
+        )
+        assertFailsWith<IllegalStateException> { model().judge(input) }
+    }
+
+    @Test
     fun timeoutThrows() {
         server.enqueue(answer(ok).setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS))
         assertFailsWith<Exception> { model(timeout = Duration.ofSeconds(1)).judge(input) }

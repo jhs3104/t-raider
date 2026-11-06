@@ -46,7 +46,9 @@ internal object SystemOneProtocol {
         val map = linkedMapOf<Verdict, BigDecimal>()
         for ((label, node) in probs.properties()) {
             check(node.isNumber) { "probability is not a number" }
-            map[verdictOf(label)] = node.decimalValue()
+            val p = node.decimalValue()
+            check(p >= BigDecimal.ZERO && p <= BigDecimal.ONE) { "probability out of [0,1]" }
+            map[verdictOf(label)] = p
         }
         check(map.containsKey(verdict)) { "probabilities lack the chosen label" }
         return verdict to map

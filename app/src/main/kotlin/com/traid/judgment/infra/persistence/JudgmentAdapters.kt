@@ -33,12 +33,14 @@ class JudgmentRepositoryJpa(
         articleId: UUID,
         target: JudgmentTarget,
         modelId: String,
+        promptVersion: String,
     ): Boolean =
-        jpa.existsByArticleIdAndTargetSymbolAndTargetMarketAndModelId(
+        jpa.existsByArticleIdAndTargetSymbolAndTargetMarketAndModelIdAndPromptVersion(
             articleId,
             target.symbolKey(),
             target.market().name,
             modelId,
+            promptVersion,
         )
 
     override fun save(j: Judgment) {

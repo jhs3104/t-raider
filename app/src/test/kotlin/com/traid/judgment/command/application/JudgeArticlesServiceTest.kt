@@ -77,7 +77,10 @@ class JudgeArticlesServiceTest {
             articleId: UUID,
             target: JudgmentTarget,
             modelId: String,
-        ) = saved.any { it.articleId == articleId && it.target == target && it.modelId == modelId }
+            promptVersion: String,
+        ) = saved.any {
+            it.articleId == articleId && it.target == target && it.modelId == modelId && it.promptVersion == promptVersion
+        }
 
         override fun save(j: Judgment) {
             saved += j
@@ -107,7 +110,7 @@ class JudgeArticlesServiceTest {
         override val enabled: Boolean = true,
         var fail: Boolean = false,
     ) : DecisionModel {
-        override val promptVersion = "v1"
+        override var promptVersion = "v1"
         val inputs = mutableListOf<JudgmentInput>()
 
         override fun judge(input: JudgmentInput): ModelAnswer {
@@ -147,6 +150,20 @@ class JudgeArticlesServiceTest {
         assertEquals(2, repo.saved.count { it.articleId == two.id })
         assertTrue(repo.saved.any { it.articleId == none.id && it.target == JudgmentTarget.MarketWide(Market.KR) })
         assertTrue(model.inputs.any { it.targetLabel == "국내 시장 전체" })
+    }
+
+    @Test
+    fun rejudgesOnlyWhenPromptVersionChanges() {
+        val a = article(setOf("005930"))
+        val repo = FakeRepo()
+        val model = FakeModel("jev")
+        val svc = service(listOf(model), FakeArticles(listOf(a)), repo)
+        assertEquals(1, svc.judgePending().saved)
+        assertEquals(0, svc.judgePending().saved)
+        model.promptVersion = "v2"
+        assertEquals(1, svc.judgePending().saved)
+        assertEquals(listOf("v1", "v2"), repo.saved.map { it.promptVersion })
+        assertEquals(0, svc.judgePending().saved)
     }
 
     @Test

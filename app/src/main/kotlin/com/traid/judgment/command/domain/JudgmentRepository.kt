@@ -7,6 +7,7 @@ interface JudgmentRepository {
         articleId: UUID,
         target: JudgmentTarget,
         modelId: String,
+        promptVersion: String,
     ): Boolean
 
     fun save(j: Judgment)
