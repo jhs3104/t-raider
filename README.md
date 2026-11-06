@@ -84,7 +84,7 @@ Kev는 `/v1/systemone` 형식으로 응답하는 로컬 판정 서버다. 원본
 python -m kev.serve            # Apple Silicon은 MLX, NVIDIA는 CUDA. 포트는 설정값
 ```
 
-`.env`의 `KEV_BASE_URL`을 서버 주소에 맞춘다(예시 값은 `http://localhost:8091`). Laya를 시험하려면:
+Kev를 띄운 뒤 `.env`의 `KEV_BASE_URL`에 서버 주소를 넣는다(예: `http://localhost:8091`). 띄우기 전에는 비워 둬야 판정이 연결 실패로 시간을 쓰지 않는다. Laya를 시험하려면:
 
 ```bash
 pip install "laya[serve]"
@@ -98,6 +98,7 @@ laya-serve                     # 기본 포트 8000
 1. `.env.example`을 `.env`로 복사하고 키를 채운다. 각 키의 발급 위치는 파일 안 주석에 있다. `.env`는 git이 무시한다.
    - 비워 둔 키의 어댑터는 꺼진 채로 기동한다.
    - PostgreSQL 접속은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`로 정한다.
+   - 주 판정자는 `PRIMARY_MODEL`(기본 `jev`). Jev가 꺼져 있는 동안은 `kev`나 `ollama:<모델명>`을 넣는다. 고른 모델이 꺼져 있으면 jev → kev → laya → ollama 순서에서 처음 켜진 모델을 쓰고 기동 로그에 남긴다.
 2. DB를 만든다: `createdb traid` (Windows는 위 안내).
 3. 서버를 순서대로 띄운다: Ollama → Kev(쓸 때) → app → web.
 
