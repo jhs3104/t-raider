@@ -8,20 +8,25 @@ import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.JudgmentTarget
 import com.traid.judgment.command.domain.ThresholdPolicy
 import com.traid.judgment.command.domain.Verdict
+import com.traid.judgment.infra.DecisionModelRegistry
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
+import com.traid.judgment.query.ModelUsageView
 import com.traid.judgment.query.VerdictView
 import com.traid.support.config.TraidProperties
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 import java.time.Instant
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 
 private const val REASON_MAX = 500
 private const val MARKET_WIDE = ""
+private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
 
 @Repository
 @Transactional
@@ -58,6 +63,9 @@ class JudgmentQueryJpa(
     private val jpa: JudgmentJpaRepository,
     private val policy: ThresholdPolicy,
     private val props: TraidProperties,
+    private val registry: DecisionModelRegistry,
+    private val counters: CallCounterStore,
+    private val clock: Clock,
 ) : JudgmentQuery {
     override fun forArticles(ids: Collection<UUID>): Map<UUID, List<JudgmentView>> =
         if (ids.isEmpty()) {
@@ -70,6 +78,13 @@ class JudgmentQueryJpa(
                 .map { it.toView() }
                 .groupBy { it.articleId }
         }
+
+    override fun modelUsage(): List<ModelUsageView> {
+        val month = YearMonth.from(clock.instant().atZone(SEOUL))
+        return registry.models.map {
+            ModelUsageView(it.modelId, it.enabled, counters.count(it.modelId, month), registry.limits[it.modelId])
+        }
+    }
 
     override fun primaryModelId(): String = props.judgment.primaryModel
 

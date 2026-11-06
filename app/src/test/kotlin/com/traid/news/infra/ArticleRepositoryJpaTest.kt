@@ -114,6 +114,19 @@ class ArticleRepositoryJpaTest : DbTest() {
     }
 
     @Test
+    fun queryExposesCursorsAndRecentGaps() {
+        val until = Instant.parse("2026-11-07T01:00:00Z")
+        state.saveCursor(CollectionCursor(SourceType.DART, until))
+        state.saveGap(CollectionGap(SourceType.DART, "q-gap", base, until, "TRUNCATED"))
+        val cursor = query.collectionCursors().single { it.source == SourceTypeView.DART }
+        assertEquals(until, cursor.lastCollectedUntil)
+        val gap = query.recentGaps(50).first { it.query == "q-gap" }
+        assertEquals(SourceTypeView.DART, gap.source)
+        assertEquals("TRUNCATED", gap.reason)
+        assertEquals(1, query.recentGaps(1).size)
+    }
+
+    @Test
     fun savesVeryLongUrlAndKeyIntact() {
         val tag = UUID.randomUUID().toString()
         val url = "https://x.example/" + (0 until 3000).joinToString("") { ((it * 7919) % 26 + 'a'.code).toChar().toString() } + tag

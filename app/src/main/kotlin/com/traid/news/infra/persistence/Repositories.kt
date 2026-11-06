@@ -18,6 +18,8 @@ interface ArticleJpaRepository : JpaRepository<ArticleEntity, UUID> {
 
 interface CollectionCursorJpaRepository : JpaRepository<CollectionCursorEntity, String>
 
-interface CollectionGapJpaRepository : JpaRepository<CollectionGapEntity, UUID>
+interface CollectionGapJpaRepository : JpaRepository<CollectionGapEntity, UUID> {
+    fun findAllByOrderByRecordedAtDesc(page: org.springframework.data.domain.Pageable): List<CollectionGapEntity>
+}
 
 interface OperationStateJpaRepository : JpaRepository<OperationStateEntity, String>

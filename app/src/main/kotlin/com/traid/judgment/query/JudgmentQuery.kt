@@ -32,6 +32,14 @@ data class JudgmentView(
     val backfill: Boolean,
 )
 
+/** 판정 모델 한 개의 이번 달 사용량. limit이 null이면 한도가 없다. */
+data class ModelUsageView(
+    val modelId: String,
+    val enabled: Boolean,
+    val callsThisMonth: Int,
+    val limit: Int?,
+)
+
 /** 다른 컨텍스트에 공개하는 판정 조회. */
 interface JudgmentQuery {
     fun forArticles(ids: Collection<UUID>): Map<UUID, List<JudgmentView>>
@@ -43,4 +51,7 @@ interface JudgmentQuery {
         from: Instant,
         to: Instant,
     ): List<JudgmentView>
+
+    /** 등록된 판정 모델마다 켜짐 여부와 이번 달(서울 기준) 호출 수. */
+    fun modelUsage(): List<ModelUsageView> = emptyList()
 }

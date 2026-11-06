@@ -14,7 +14,9 @@ import com.traid.news.command.domain.TargetPriority
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
+import com.traid.news.query.CollectionGapView
 import com.traid.news.query.LanguageView
+import com.traid.news.query.SourceCollectionView
 import com.traid.news.query.SourceTypeView
 import com.traid.news.query.TargetPriorityView
 import jakarta.persistence.EntityManager
@@ -108,6 +110,8 @@ class CollectionStateRepositoryJpa(
 @Transactional(readOnly = true)
 class ArticleQueryJpa(
     private val jpa: ArticleJpaRepository,
+    private val cursors: CollectionCursorJpaRepository,
+    private val gaps: CollectionGapJpaRepository,
     private val em: EntityManager,
 ) : ArticleQuery {
     override fun recentCandidates(
@@ -142,6 +146,14 @@ class ArticleQueryJpa(
         q.maxResults = size
         return q.resultList.map { it.toView() }
     }
+
+    override fun collectionCursors(): List<SourceCollectionView> =
+        cursors.findAll().map { SourceCollectionView(SourceTypeView.valueOf(it.sourceType), it.lastCollectedUntil) }
+
+    override fun recentGaps(limit: Int): List<CollectionGapView> =
+        gaps.findAllByOrderByRecordedAtDesc(PageRequest.of(0, limit)).map {
+            CollectionGapView(SourceTypeView.valueOf(it.sourceType), it.query, it.fromAt, it.toAt, it.reason, it.recordedAt)
+        }
 
     private fun ArticleEntity.toView() =
         ArticleView(

@@ -32,6 +32,22 @@ data class ArticleView(
     val targetPriority: TargetPriorityView,
 )
 
+/** 출처별로 마지막으로 수집을 끝낸 시각. 한 번도 성공하지 못한 출처는 없다. */
+data class SourceCollectionView(
+    val source: SourceTypeView,
+    val lastCollectedUntil: Instant,
+)
+
+/** 수집하다 못 가져온 구간. */
+data class CollectionGapView(
+    val source: SourceTypeView,
+    val query: String?,
+    val from: Instant,
+    val to: Instant,
+    val reason: String,
+    val recordedAt: Instant,
+)
+
 /** 다른 컨텍스트에 공개하는 기사 조회. 판정을 이미 했는지는 news가 모른다. */
 interface ArticleQuery {
     /** since 이후 발행된 기사, 최신 먼저. */
@@ -48,4 +64,10 @@ interface ArticleQuery {
         page: Int,
         size: Int,
     ): List<ArticleView>
+
+    /** 출처별 수집 커서(마지막 수집 시각). */
+    fun collectionCursors(): List<SourceCollectionView> = emptyList()
+
+    /** 최근에 기록된 수집 누락 구간, 최신 먼저. */
+    fun recentGaps(limit: Int): List<CollectionGapView> = emptyList()
 }

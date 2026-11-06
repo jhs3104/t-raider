@@ -191,4 +191,15 @@ class JudgmentRepositoryJpaTest : DbTest() {
         }
         assertEquals(40, counters.count(model, month))
     }
+
+    @Test
+    fun modelUsageCountsThisMonthPerRegisteredModel() {
+        val thisMonth = YearMonth.now(java.time.ZoneId.of("Asia/Seoul"))
+        val before = query.modelUsage().single { it.modelId == "jev" }
+        counters.increment("jev", thisMonth)
+        val after = query.modelUsage().single { it.modelId == "jev" }
+        assertEquals(before.callsThisMonth + 1, after.callsThisMonth)
+        assertEquals(50000, after.limit)
+        assertFalse(after.enabled)
+    }
 }
