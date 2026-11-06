@@ -26,12 +26,15 @@ class CollectArticlesServiceTest {
     private val now = Instant.parse("2026-11-09T01:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
 
-    private class FakeArticles : ArticleRepository {
+    private class FakeArticles(
+        val rejects: Set<String> = emptySet(),
+    ) : ArticleRepository {
         val saved = mutableListOf<Article>()
 
         override fun existsByExternalKey(k: ExternalKey) = saved.any { it.externalKey == k }
 
         override fun save(a: Article) {
+            if (a.externalKey.value in rejects) throw IllegalStateException("value too long for column")
             saved += a
         }
     }
@@ -233,6 +236,18 @@ class CollectArticlesServiceTest {
         assertEquals(now, state.cursors.getValue(SourceType.DART).lastCollectedUntil)
         assertEquals(1, report.saved)
         assertEquals(listOf(SourceType.NAVER_NEWS), report.skippedFeeds)
+    }
+
+    @Test
+    fun unsavableArticleIsCountedAndTheRestStillSaved() {
+        val articles = FakeArticles(rejects = setOf("bad"))
+        val state = FakeState(startedAt = now)
+        val feed = FakeFeed(result = FeedResult(listOf(raw("a"), raw("bad"), raw("c")), emptyList()))
+        val report = service(listOf(feed), articles, state).collect()
+        assertEquals(listOf("a", "c"), articles.saved.map { it.externalKey.value })
+        assertEquals(2, report.saved)
+        assertEquals(1, report.failed)
+        assertEquals(now, state.cursors.getValue(SourceType.NAVER_NEWS).lastCollectedUntil)
     }
 
     @Test

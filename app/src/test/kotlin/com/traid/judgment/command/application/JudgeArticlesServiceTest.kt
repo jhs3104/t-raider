@@ -1,5 +1,9 @@
 package com.traid.judgment.command.application
 
+import com.traid.account.query.AccountQuery
+import com.traid.account.query.HoldingView
+import com.traid.account.query.WatchlistView
+import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.command.domain.Judgment
@@ -31,20 +35,37 @@ class JudgeArticlesServiceTest {
         symbols: Set<String> = emptySet(),
         market: Market? = Market.KR,
         backfill: Boolean = false,
+        priority: TargetPriorityView = TargetPriorityView.WATCHLIST,
+        publishedAt: Instant = now.minusSeconds(3600),
+        title: String = "t",
     ) = ArticleView(
         id = UUID.randomUUID(),
-        title = "t",
+        title = title,
         summary = "s",
         url = "https://example.com/a",
         sourceType = SourceTypeView.NAVER_NEWS,
         publisher = "p",
-        publishedAt = now.minusSeconds(3600),
+        publishedAt = publishedAt,
         symbols = symbols.map { Symbol(it) }.toSet(),
         market = market,
         language = LanguageView.KO,
         backfill = backfill,
-        targetPriority = TargetPriorityView.WATCHLIST,
+        targetPriority = priority,
     )
+
+    private class FakeAccount(
+        val universe: List<Instrument> = emptyList(),
+        val watchlist: List<WatchlistView> = emptyList(),
+        val holdings: List<HoldingView> = emptyList(),
+    ) : AccountQuery {
+        override fun holdings() = holdings
+
+        override fun watchlist() = watchlist
+
+        override fun universe() = universe
+
+        override fun ownedSymbols() = holdings.map { it.symbol }.toSet()
+    }
 
     private class FakeArticles(
         val list: List<ArticleView>,
@@ -109,12 +130,14 @@ class JudgeArticlesServiceTest {
         override val modelId: String,
         override val enabled: Boolean = true,
         var fail: Boolean = false,
+        var unreachable: Boolean = false,
     ) : DecisionModel {
         override var promptVersion = "v1"
         val inputs = mutableListOf<JudgmentInput>()
 
         override fun judge(input: JudgmentInput): ModelAnswer {
             inputs += input
+            if (unreachable) throw ModelUnreachableException("$modelId unreachable: ConnectException")
             if (fail) error("boom")
             return ModelAnswer(
                 Verdict.POSITIVE,
@@ -130,11 +153,13 @@ class JudgeArticlesServiceTest {
         repo: JudgmentRepository = FakeRepo(),
         limits: Map<String, Int> = emptyMap(),
         store: CallCounterStore = FakeStore(),
+        account: AccountQuery = FakeAccount(),
     ) = JudgeArticlesService(
         models,
         articles,
         repo,
         CallBudget(limits, store, clock),
+        account,
         TraidProperties(),
         clock,
     )
@@ -255,5 +280,89 @@ class JudgeArticlesServiceTest {
         val model = FakeModel("jev")
         service(listOf(model), FakeArticles(list)).judgePending(batchSize = 2)
         assertEquals(2, model.inputs.size)
+    }
+
+    @Test
+    fun connectionRefusedDoesNotConsumeBudget() {
+        val a = article(setOf("005930"))
+        val store = FakeStore()
+        val model = FakeModel("kev", unreachable = true)
+        val report = service(listOf(model), FakeArticles(listOf(a)), store = store, limits = mapOf("kev" to 10)).judgePending()
+        assertEquals(1, model.inputs.size)
+        assertEquals(1, report.failed)
+        assertEquals(0, store.count("kev", YearMonth.of(2026, 11)))
+    }
+
+    @Test
+    fun answeredCallsCountAgainstBudgetEvenWhenTheyFail() {
+        val store = FakeStore()
+        val ok = FakeModel("jev")
+        val bad = FakeModel("bad", fail = true)
+        val list = listOf(article(setOf("005930")), article(setOf("000660")))
+        service(listOf(ok, bad), FakeArticles(list), store = store, limits = mapOf("jev" to 10, "bad" to 10)).judgePending()
+        assertEquals(2, store.count("jev", YearMonth.of(2026, 11)))
+        assertEquals(2, store.count("bad", YearMonth.of(2026, 11)))
+    }
+
+    @Test
+    fun breakerStopsModelAfterThreeConsecutiveFailures() {
+        val list = (1..6).map { article(setOf("00593$it")) }
+        val down = FakeModel("kev", unreachable = true)
+        val up = FakeModel("jev")
+        val report = service(listOf(down, up), FakeArticles(list)).judgePending()
+        assertEquals(3, down.inputs.size)
+        assertEquals(6, up.inputs.size)
+        assertEquals(listOf("kev"), report.stoppedAfterFailures)
+        assertEquals(3, report.failed)
+        assertEquals(6, report.saved)
+    }
+
+    @Test
+    fun successResetsTheFailureStreak() {
+        val list = (1..6).map { article(setOf("00593$it")) }
+        var call = 0
+        val flaky =
+            object : DecisionModel {
+                override val modelId = "flaky"
+                override val promptVersion = "v1"
+                override val enabled = true
+
+                override fun judge(input: JudgmentInput): ModelAnswer {
+                    call++
+                    if (call % 3 != 0) error("boom")
+                    return ModelAnswer(Verdict.NEUTRAL, mapOf(Verdict.NEUTRAL to BigDecimal("0.7")), null)
+                }
+            }
+        val report = service(listOf(flaky), FakeArticles(list)).judgePending()
+        assertEquals(6, call)
+        assertTrue(report.stoppedAfterFailures.isEmpty())
+    }
+
+    @Test
+    fun stockLabelUsesKnownNameElseCode() {
+        val a = article(setOf("005930", "000660", "NVDA"), market = null)
+        val account =
+            FakeAccount(
+                universe = listOf(Instrument(Symbol("005930"), Market.KR, "삼성전자")),
+                watchlist = listOf(WatchlistView(Symbol("NVDA"), Market.US, "NVIDIA", now)),
+            )
+        val model = FakeModel("jev")
+        service(listOf(model), FakeArticles(listOf(a)), account = account).judgePending()
+        assertEquals(setOf("삼성전자(005930)", "000660", "NVIDIA(NVDA)"), model.inputs.map { it.targetLabel }.toSet())
+    }
+
+    @Test
+    fun candidatesAreJudgedByTargetPriorityThenNewestFirst() {
+        val keyword = article(priority = TargetPriorityView.MARKET_KEYWORD, publishedAt = now.minusSeconds(60), title = "keyword")
+        val indexOld =
+            article(setOf("000001"), priority = TargetPriorityView.INDEX_MEMBER, publishedAt = now.minusSeconds(900), title = "index-old")
+        val indexNew =
+            article(setOf("000002"), priority = TargetPriorityView.INDEX_MEMBER, publishedAt = now.minusSeconds(300), title = "index-new")
+        val holding =
+            article(setOf("000003"), priority = TargetPriorityView.HOLDING, publishedAt = now.minusSeconds(3000), title = "holding")
+        val watch = article(setOf("000004"), priority = TargetPriorityView.WATCHLIST, publishedAt = now.minusSeconds(1200), title = "watch")
+        val model = FakeModel("jev")
+        service(listOf(model), FakeArticles(listOf(keyword, indexOld, indexNew, holding, watch))).judgePending()
+        assertEquals(listOf("holding", "watch", "index-new", "index-old", "keyword"), model.inputs.map { it.title })
     }
 }

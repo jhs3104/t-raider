@@ -83,4 +83,29 @@ class WriteBriefingsServiceTest {
         WriteBriefingsService(articles, StubWriter(enabled = false), repo, clock).writePending()
         assertEquals(0, articles.calls)
     }
+
+    @Test
+    fun runStopsAfterThreeConsecutiveFailures() {
+        // 키워드가 있는 카테고리 다섯 개에 기사를 하나씩 둔다.
+        val titles = listOf("금리 인상", "환율 급등", "전쟁 확대", "관세 부과", "유가 하락")
+        val articles = FakeArticles(titles.map { article(it, TargetPriorityView.MARKET_KEYWORD) })
+        val failing =
+            object : BriefingWriter {
+                override val enabled = true
+                var calls = 0
+
+                override fun write(
+                    category: GeopoliticsCategory,
+                    articles: List<ArticleView>,
+                ): GeopoliticsBriefing? {
+                    calls++
+                    error("connection refused")
+                }
+            }
+        val report = WriteBriefingsService(articles, failing, repo, clock).writePending()
+        assertEquals(3, failing.calls)
+        assertEquals(3, report.failed)
+        assertTrue(report.stopped)
+        assertTrue(repo.saved.isEmpty())
+    }
 }

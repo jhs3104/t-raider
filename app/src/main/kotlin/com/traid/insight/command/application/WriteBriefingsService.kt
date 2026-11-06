@@ -11,6 +11,8 @@ import java.time.Duration
 data class BriefingReport(
     val written: Int,
     val failed: Int,
+    /** 연속 실패가 MAX_CONSECUTIVE_FAILURES번 나서 이번 실행을 멈췄으면 true. */
+    val stopped: Boolean = false,
 )
 
 /** 카테고리마다 최근 24시간 시장 키워드 기사 중 제목에 카테고리 키워드가 있는 최대 15건으로 브리핑을 한 건씩 쓴다. */
@@ -31,16 +33,23 @@ class WriteBriefingsService(
                 .sortedByDescending { it.publishedAt }
         var written = 0
         var failed = 0
+        var streak = 0
         for (category in GeopoliticsCategory.entries.filter { it.keywords.isNotEmpty() }) {
             val selected = recent.filter { a -> category.keywords.any { a.title.contains(it, ignoreCase = true) } }.take(MAX_ARTICLES)
             if (selected.isEmpty()) continue
+            if (streak >= MAX_CONSECUTIVE_FAILURES) {
+                log.warn("Briefings stopped after {} consecutive failures; the rest waits for the next run", streak)
+                return BriefingReport(written, failed, stopped = true)
+            }
             try {
                 writer.write(category, selected)?.let {
                     briefings.save(it)
                     written++
                 }
+                streak = 0
             } catch (e: Exception) {
                 failed++
+                streak++
                 log.warn("Briefing failed for {}: {}", category, e.javaClass.simpleName)
             }
         }
@@ -51,5 +60,6 @@ class WriteBriefingsService(
         val WINDOW: Duration = Duration.ofHours(24)
         const val LIMIT = 500
         const val MAX_ARTICLES = 15
+        const val MAX_CONSECUTIVE_FAILURES = 3
     }
 }

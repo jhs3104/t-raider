@@ -26,6 +26,7 @@ class TossHoldingsSourceTest {
     private lateinit var server: MockWebServer
     private val accountCalls = AtomicInteger()
     private val holdingCalls = AtomicInteger()
+    private var holdingsBody: String? = null
     private var now = Instant.parse("2026-11-07T00:00:00Z")
     private val clock =
         object : Clock() {
@@ -54,7 +55,7 @@ class TossHoldingsSourceTest {
                         }
                         p.startsWith("/api/v1/holdings") -> {
                             holdingCalls.incrementAndGet()
-                            jsonResponse(fixture("toss/holdings.json"))
+                            jsonResponse(holdingsBody ?: fixture("toss/holdings.json"))
                         }
                         else -> MockResponse().setResponseCode(404)
                     }
@@ -99,5 +100,38 @@ class TossHoldingsSourceTest {
         assertEquals(1, accountCalls.get())
         val seqs = generateSequence { server.takeRequest(10, java.util.concurrent.TimeUnit.MILLISECONDS) }.toList()
         assertTrue(seqs.filter { it.path!!.startsWith("/api/v1/holdings") }.all { it.getHeader("X-Tossinvest-Account") == "2" })
+    }
+
+    @Test
+    fun marketCountryIsMatchedCaseInsensitivelyWithAliases() {
+        assertEquals(Market.KR, TossHoldingsSource.marketOf("kr", null, "AAPL"))
+        assertEquals(Market.KR, TossHoldingsSource.marketOf("KOR", null, "AAPL"))
+        assertEquals(Market.KR, TossHoldingsSource.marketOf(" Korea ", null, "AAPL"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf("us", null, "005930"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf("USA", null, "005930"))
+    }
+
+    @Test
+    fun unknownCountryFallsBackToCurrency() {
+        assertEquals(Market.KR, TossHoldingsSource.marketOf(null, "krw", "AAPL"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf("NASDAQ", "USD", "005930"))
+    }
+
+    @Test
+    fun noCountryOrCurrencyFallsBackToSymbolShape() {
+        assertEquals(Market.KR, TossHoldingsSource.marketOf(null, null, "005930"))
+        assertEquals(Market.KR, TossHoldingsSource.marketOf("??", "", "0126Z0"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf(null, null, "AAPL"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf(null, "JPY", "BRK.B"))
+        assertEquals(Market.US, TossHoldingsSource.marketOf(null, null, "GOOGLE"))
+    }
+
+    @Test
+    fun holdingsWithUnusualMarketCountryAreKept() {
+        val samsung = """{"symbol":"005930","name":"삼성전자","marketCountry":"KOR","currency":"KRW","quantity":"10","lastPrice":"71200"}"""
+        val nvidia = """{"symbol":"NVDA","name":"NVIDIA","currency":"USD","quantity":"2","lastPrice":"140"}"""
+        holdingsBody = """{"result":{"items":[$samsung,$nvidia]}}"""
+        val held = source().holdings().associate { it.symbol.value to it.market }
+        assertEquals(mapOf("005930" to Market.KR, "NVDA" to Market.US), held)
     }
 }

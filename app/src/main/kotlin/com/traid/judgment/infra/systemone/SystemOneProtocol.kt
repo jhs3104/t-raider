@@ -7,7 +7,8 @@ import java.math.BigDecimal
 
 /** System One(Jev, Kev, Laya 공통) 요청·응답 형식. 프롬프트 버전의 내용은 바꾸지 않는다. */
 internal object SystemOneProtocol {
-    const val PROMPT_VERSION = "sysone-impact-v1"
+    /** v2: target이 종목 코드만에서 "종목명(코드)"로 바뀌었다. */
+    const val PROMPT_VERSION = "sysone-impact-v2"
     const val PATH = "/v1/systemone"
     private const val QUESTION_ID = "impact"
 

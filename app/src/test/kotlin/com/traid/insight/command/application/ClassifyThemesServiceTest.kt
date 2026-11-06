@@ -86,4 +86,28 @@ class ClassifyThemesServiceTest {
         assertEquals(0, service(FakeArticles(listOf(article("z"))), off).classifyPending().classified)
         assertTrue(off.calls.isEmpty())
     }
+
+    @Test
+    fun runStopsAfterThreeConsecutiveFailures() {
+        val list = (1..6).map { article("a$it", publishedAt = NOW.minusSeconds(it * 60L)) }
+        val classifier = StubClassifier { error("connection refused") }
+        val report = service(FakeArticles(list), classifier).classifyPending()
+        assertEquals(3, classifier.calls.size)
+        assertEquals(3, report.failed)
+        assertTrue(report.stopped)
+    }
+
+    @Test
+    fun successResetsTheFailureStreak() {
+        val list = (1..6).map { article("a$it", publishedAt = NOW.minusSeconds(it * 60L)) }
+        var n = 0
+        val classifier =
+            StubClassifier {
+                n++
+                if (n % 3 == 0) ThemeClassification(emptyList(), null) else error("boom")
+            }
+        val report = service(FakeArticles(list), classifier).classifyPending()
+        assertEquals(6, classifier.calls.size)
+        assertEquals(false, report.stopped)
+    }
 }

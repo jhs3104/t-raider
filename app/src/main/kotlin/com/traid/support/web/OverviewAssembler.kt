@@ -1,7 +1,9 @@
 package com.traid.support.web
 
 import com.traid.account.query.AccountQuery
+import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.common.zone
 import com.traid.insight.query.InsightQuery
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** 여러 컨텍스트의 query를 모아 화면용 모양으로 조립한다. 어느 컨텍스트에도 속하지 않아 support에 둔다. */
 @Component
@@ -111,10 +115,17 @@ class OverviewAssembler(
         return fixed + judgments.modelUsage().map { SourceStatusDto(it.modelId, it.enabled, null, null) }
     }
 
+    /** "어젯밤"이라고 쓰지 않고 관측 날짜를 적는다. 주말·휴장 다음 날에도 어느 날 종가인지 분명하다. */
     private fun usImpact(board: List<IndexQuoteView>): UsImpactDto {
         val nasdaq = board.firstOrNull { it.id == "NASDAQ_COMPOSITE" }
         val night = board.firstOrNull { it.id == "KOSPI200_NIGHT_FUTURES" }
-        val text = "어젯밤 나스닥 ${describe(nasdaq)}, 야간선물 ${describe(night)}"
+        val closeDate =
+            nasdaq
+                ?.asOf
+                ?.takeIf { nasdaq.configured && nasdaq.changeRate != null }
+                ?.let { " (${US_DATE.format(it.atZone(Market.US.zone()))} 종가)" }
+                .orEmpty()
+        val text = "나스닥 ${describe(nasdaq)}$closeDate, 야간선물 ${describe(night)}"
         return UsImpactDto(nasdaq?.changeRate, night?.changeRate, text)
     }
 
@@ -173,6 +184,7 @@ class OverviewAssembler(
         const val WITHHELD_LABEL = "판단 보류"
         private const val OVERVIEW_NEWS = 10
         private const val OVERVIEW_THEMES = 5
+        private val US_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
 
         /** 부호를 붙인 소수 두 자리 퍼센트. 0.0112 -> "+1.12%". */
         fun percent(rate: BigDecimal): String {

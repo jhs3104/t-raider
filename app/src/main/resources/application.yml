@@ -45,7 +45,8 @@ traid:
   judgment:
     threshold: 0.6
     late-after: PT6H
-    primary-model: jev
+    # 화면·통계의 기준 판정 모델. 꺼져 있으면 설정 순서(jev, kev, laya, ollama)에서 처음 켜진 모델을 쓴다.
+    primary-model: ${PRIMARY_MODEL:jev}
     interval: PT5M
     batch-size: 50
     models:

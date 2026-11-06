@@ -38,6 +38,16 @@ class TossTokenCache(
         return lock.withLock { fresh() ?: issue() }
     }
 
+    /**
+     * 서버가 401로 거절한 토큰을 버린다. 그사이 다른 호출이 이미 새 토큰을 받았으면 그 토큰은 두고,
+     * 거절당한 토큰이 아직 캐시에 있을 때만 지운다.
+     */
+    fun invalidate(rejected: String) {
+        lock.withLock {
+            if (token?.value == rejected) token = null
+        }
+    }
+
     private fun fresh(): String? = token?.takeIf { clock.instant().isBefore(it.refreshAt) }?.value
 
     private fun issue(): String {

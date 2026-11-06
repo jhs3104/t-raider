@@ -72,7 +72,7 @@ class SystemOneDecisionModelTest {
         server.enqueue(answer(ok))
         val m = model()
         val result = m.judge(input)
-        assertEquals("sysone-impact-v1", m.promptVersion)
+        assertEquals("sysone-impact-v2", m.promptVersion)
         assertEquals(Verdict.POSITIVE, result.verdict)
         assertEquals(0, BigDecimal("0.7").compareTo(result.probabilities[Verdict.POSITIVE]))
         assertEquals(0, BigDecimal("0.1").compareTo(result.probabilities[Verdict.NEGATIVE]))
@@ -115,6 +115,28 @@ class SystemOneDecisionModelTest {
     fun timeoutThrows() {
         server.enqueue(answer(ok).setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS))
         assertFailsWith<Exception> { model(timeout = Duration.ofSeconds(1)).judge(input) }
+    }
+
+    @Test
+    fun connectionRefusedIsUnreachable() {
+        val m = model()
+        server.shutdown()
+        assertFailsWith<com.traid.judgment.command.application.ModelUnreachableException> { m.judge(input) }
+    }
+
+    @Test
+    fun readTimeoutIsUnreachable() {
+        server.enqueue(answer(ok).setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS))
+        assertFailsWith<com.traid.judgment.command.application.ModelUnreachableException> {
+            model(timeout = Duration.ofSeconds(1)).judge(input)
+        }
+    }
+
+    @Test
+    fun httpErrorIsNotUnreachable() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val e = assertFailsWith<Exception> { model().judge(input) }
+        assertTrue(e !is com.traid.judgment.command.application.ModelUnreachableException)
     }
 
     @Test

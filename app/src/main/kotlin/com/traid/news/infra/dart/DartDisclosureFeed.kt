@@ -26,7 +26,9 @@ import java.time.format.DateTimeFormatter
 
 /**
  * DART 공시 목록. 기간 전체를 한 번에 받아(날짜 단위, Asia/Seoul) 수집 대상 종목 코드만 남긴다.
- * 목록 API는 접수 시각을 주지 않으므로 publishedAt은 rcept_dt의 한국 시간 00:00이다.
+ * 목록 API는 접수 시각 없이 접수 날짜(rcept_dt)만 준다. 접수일이 이번 수집의 to와 같은 날(한국 시간)이면
+ * publishedAt은 처음 본 시각인 to이고, 그보다 앞선 날짜는 그날 한국 시간 00:00이다.
+ * 같은 날 00:00으로 두면 장중에 나온 공시의 기준 가격이 공시 전 시가가 되어 미래를 보게 된다.
  */
 @Component
 @Profile("!fake")
@@ -71,7 +73,8 @@ class DartDisclosureFeed(
             for (row in root.path("list")) {
                 val code = row.path("stock_code").asString("").trim()
                 val priority = priorityByCode[code] ?: continue
-                val published = LocalDate.parse(row.path("rcept_dt").asString(""), DATE).atStartOfDay(KST).toInstant()
+                val received = LocalDate.parse(row.path("rcept_dt").asString(""), DATE)
+                val published = if (received == toDate) to else received.atStartOfDay(KST).toInstant()
                 if (published < startOfFrom) continue
                 val reportName = row.path("report_nm").asString("").trim()
                 val rceptNo = row.path("rcept_no").asString("").trim()

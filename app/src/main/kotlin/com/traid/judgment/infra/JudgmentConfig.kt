@@ -1,5 +1,6 @@
 package com.traid.judgment.infra
 
+import com.traid.account.query.AccountQuery
 import com.traid.judgment.command.application.CallBudget
 import com.traid.judgment.command.application.CallCounterStore
 import com.traid.judgment.command.application.JudgeArticlesService
@@ -43,7 +44,8 @@ class JudgmentConfig {
         articles: ArticleQuery,
         judgments: JudgmentRepository,
         budget: CallBudget,
+        account: AccountQuery,
         props: TraidProperties,
         clock: Clock,
-    ) = JudgeArticlesService(registry.models, articles, judgments, budget, props, clock)
+    ) = JudgeArticlesService(registry.models, articles, judgments, budget, account, props, clock)
 }

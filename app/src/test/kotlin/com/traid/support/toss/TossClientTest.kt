@@ -6,7 +6,10 @@ import com.traid.news.infra.fixture
 import com.traid.news.infra.jsonResponse
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -15,6 +18,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -197,4 +201,51 @@ class TossClientTest {
             .MockResponse()
             .setResponseCode(401)
             .setBody("""{"client_secret":"my-secret"}""")
+
+    /** 토큰은 tok-1, tok-2, ... 순서로 발급한다. accept에 든 토큰만 조회를 통과하고 나머지는 401. */
+    private fun authServer(accept: Set<String>): Pair<AtomicInteger, AtomicInteger> {
+        val issued = AtomicInteger()
+        val apiCalls = AtomicInteger()
+        val unauthorized =
+            MockResponse()
+                .setResponseCode(401)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"unauthorized"}""")
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path!!.startsWith("/oauth2/token")) {
+                        val n = issued.incrementAndGet()
+                        return jsonResponse("""{"access_token":"tok-$n","token_type":"Bearer","expires_in":3600}""")
+                    }
+                    apiCalls.incrementAndGet()
+                    val bearer = request.getHeader("Authorization")?.removePrefix("Bearer ")
+                    return if (bearer in accept) jsonResponse(fixture("toss/accounts.json")) else unauthorized
+                }
+            }
+        return issued to apiCalls
+    }
+
+    @Test
+    fun unauthorizedDropsTokenAndRetriesOnceWithFreshToken() {
+        val (issued, apiCalls) = authServer(accept = setOf("tok-2"))
+        val c = client()
+        assertEquals(1, c.accounts().size)
+        assertEquals(2, issued.get())
+        assertEquals(2, apiCalls.get())
+        // 새 토큰은 캐시에 남아 다음 호출에 다시 쓴다.
+        c.accounts()
+        assertEquals(2, issued.get())
+        assertEquals(3, apiCalls.get())
+    }
+
+    @Test
+    fun secondUnauthorizedFailsWithoutLooping() {
+        val (issued, apiCalls) = authServer(accept = emptySet())
+        val e = assertFailsWith<IllegalStateException> { client().accounts() }
+        assertTrue(e.message!!.contains("status=401"))
+        assertTrue(!e.message!!.contains("tok-"))
+        assertEquals(2, issued.get())
+        assertEquals(2, apiCalls.get())
+    }
 }

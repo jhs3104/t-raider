@@ -29,6 +29,7 @@ class TossHoldingsSource(
     private var accountSeq: Long? = null
     private var cached: List<HoldingView> = emptyList()
     private var fetchedAt: Instant? = null
+    private val reportedCountries = mutableSetOf<String>()
 
     override val enabled: Boolean get() = toss.enabled
 
@@ -60,20 +61,56 @@ class TossHoldingsSource(
     }
 
     private fun TossHolding.toView(): HoldingView? {
-        val m = marketCountry?.let { c -> Market.entries.firstOrNull { it.name == c.uppercase() } }
         val s = runCatching { Symbol(symbol) }.getOrNull()
-        if (m == null || s == null) {
-            log.warn("보유 종목을 건너뛴다: 시장 또는 종목 코드를 알 수 없음")
+        if (s == null) {
+            log.warn("보유 종목을 건너뛴다: 종목 코드를 알 수 없음")
             return null
         }
+        if (countryOf(marketCountry) == null) reportUnknownCountry(marketCountry)
+        val m = marketOf(marketCountry, currency, symbol)
         val avg = averagePurchasePrice ?: BigDecimal.ZERO
         val last = lastPrice ?: avg
         val rate = if (avg.signum() == 0) BigDecimal.ZERO else (last - avg).divide(avg, MathContext.DECIMAL64)
         return HoldingView(s, m, name, quantity, avg, last, rate)
     }
 
-    private companion object {
-        const val BROKERAGE = "BROKERAGE"
-        val TTL: Duration = Duration.ofMinutes(5)
+    /** 모르는 marketCountry 원본 값은 값마다 한 번만 남긴다(통화나 종목 코드 모양으로 시장을 정했다는 뜻). */
+    private fun reportUnknownCountry(raw: String?) {
+        val shown = raw?.trim()?.take(COUNTRY_LOG_MAX) ?: "(없음)"
+        if (reportedCountries.add(shown)) {
+            log.warn("토스 보유 종목의 marketCountry '{}'를 모른다. 통화, 그다음 종목 코드 모양으로 시장을 정한다", shown)
+        }
+    }
+
+    companion object {
+        private const val BROKERAGE = "BROKERAGE"
+        private const val COUNTRY_LOG_MAX = 20
+        private val TTL: Duration = Duration.ofMinutes(5)
+        private val KR_COUNTRY = setOf("KR", "KOR", "KOREA")
+        private val US_COUNTRY = setOf("US", "USA")
+        private val KR_SYMBOL = Regex("^(?=.*[0-9])[A-Za-z0-9]{6}$")
+
+        private fun countryOf(raw: String?): Market? =
+            when (raw?.trim()?.uppercase()) {
+                in KR_COUNTRY -> Market.KR
+                in US_COUNTRY -> Market.US
+                else -> null
+            }
+
+        /**
+         * 시장 정하기: marketCountry(대소문자 무시, KR/KOR/KOREA, US/USA) → 통화(KRW, USD) →
+         * 종목 코드 모양(숫자가 섞인 영숫자 6자리면 국내, 아니면 미국).
+         */
+        internal fun marketOf(
+            marketCountry: String?,
+            currency: String?,
+            symbol: String,
+        ): Market =
+            countryOf(marketCountry)
+                ?: when (currency?.trim()?.uppercase()) {
+                    "KRW" -> Market.KR
+                    "USD" -> Market.US
+                    else -> if (KR_SYMBOL.matches(symbol.trim())) Market.KR else Market.US
+                }
     }
 }

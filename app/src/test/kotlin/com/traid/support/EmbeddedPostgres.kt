@@ -14,6 +14,7 @@ object EmbeddedPostgresHolder {
 /**
  * embedded PostgreSQL + Flyway를 쓰는 테스트의 기반 클래스.
  * traid.* 키(모델별 URL·키 포함)는 환경변수가 설정돼 있어도 비운다 (실제 외부 서비스를 부르지 않는다).
+ * 주 판정 모델도 셸의 PRIMARY_MODEL과 상관없이 jev로 고정한다.
  */
 @TestPropertySource(
     properties = [
@@ -35,6 +36,7 @@ object EmbeddedPostgresHolder {
         "traid.judgment.models.laya.api-key=",
         "traid.judgment.models.ollama.base-url=",
         "traid.judgment.models.ollama.api-key=",
+        "traid.judgment.primary-model=jev",
     ],
 )
 annotation class BlankExternalKeys

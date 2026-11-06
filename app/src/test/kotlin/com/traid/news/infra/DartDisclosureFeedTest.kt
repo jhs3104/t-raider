@@ -57,6 +57,26 @@ class DartDisclosureFeedTest {
     }
 
     @Test
+    fun receivedTodayIsStampedWithTheRunsToTime() {
+        server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
+        server.enqueue(jsonResponse(fixture("dart/list-page2.json")))
+        // to = 2026-11-07 12:00 KST. rcept_dt 20261107(오늘)은 처음 본 시각(to), 20261106(지난날)은 그날 00:00 KST.
+        val byKey = feed().fetch(from, to, targets).items.associateBy { it.externalKey.value }
+        assertEquals(to, byKey.getValue("dart:20261107000045").publishedAt)
+        assertEquals(Instant.parse("2026-11-05T15:00:00Z"), byKey.getValue("dart:20261106000123").publishedAt)
+    }
+
+    @Test
+    fun receivedBeforeTodayKeepsMidnightKst() {
+        server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
+        server.enqueue(jsonResponse(fixture("dart/list-page2.json")))
+        // to가 다음 날(11-08 09:00 KST)이면 rcept_dt 20261107도 지난날이라 00:00 KST다.
+        val nextDay = Instant.parse("2026-11-08T00:00:00Z")
+        val byKey = feed().fetch(from, nextDay, targets).items.associateBy { it.externalKey.value }
+        assertEquals(Instant.parse("2026-11-06T15:00:00Z"), byKey.getValue("dart:20261107000045").publishedAt)
+    }
+
+    @Test
     fun pagesThroughTotalPage() {
         server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
         server.enqueue(jsonResponse(fixture("dart/list-page2.json")))

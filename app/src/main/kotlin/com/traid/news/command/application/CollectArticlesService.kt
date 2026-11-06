@@ -16,6 +16,8 @@ data class CollectionReport(
     val skippedDuplicates: Int,
     val gaps: Int,
     val skippedFeeds: List<SourceType>,
+    /** 저장하다 실패한 기사 수. 실패한 기사는 건너뛰고 커서는 그대로 나아간다. */
+    val failed: Int = 0,
 )
 
 class CollectArticlesService(
@@ -35,6 +37,7 @@ class CollectArticlesService(
         var saved = 0
         var duplicates = 0
         var gaps = 0
+        var failed = 0
         val skipped = mutableListOf<SourceType>()
 
         for (feed in feeds) {
@@ -69,8 +72,14 @@ class CollectArticlesService(
                     duplicates++
                     continue
                 }
-                articles.save(item.toArticle(now, item.publishedAt < operationStartedAt))
-                saved++
+                try {
+                    articles.save(item.toArticle(now, item.publishedAt < operationStartedAt))
+                    saved++
+                } catch (e: Exception) {
+                    // 한 건 때문에 나머지와 커서를 잃지 않는다. 기사 내용은 로그에 남기지 않는다.
+                    log.warn("Feed {} article could not be saved; skipped: {}", feed.sourceType, e.javaClass.simpleName)
+                    failed++
+                }
             }
             for (t in result.truncated) {
                 state.saveGap(CollectionGap(feed.sourceType, t.query, from, t.oldestReached, GAP_TRUNCATED))
@@ -78,7 +87,7 @@ class CollectArticlesService(
             }
             state.saveCursor(CollectionCursor(feed.sourceType, now))
         }
-        return CollectionReport(saved, duplicates, gaps, skipped)
+        return CollectionReport(saved, duplicates, gaps, skipped, failed)
     }
 
     private fun RawArticle.toArticle(

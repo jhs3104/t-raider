@@ -3,9 +3,11 @@ package com.traid.judgment.infra.ollama
 import com.traid.judgment.command.application.DecisionModel
 import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
+import com.traid.judgment.command.application.ModelUnreachableException
 import com.traid.judgment.command.domain.Verdict
 import com.traid.support.http.HttpClients
 import org.springframework.http.MediaType
+import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.math.MathContext
@@ -36,13 +38,18 @@ class OllamaDecisionModel(
                     ),
             )
         val response =
-            client
-                .post()
-                .uri("/api/chat")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .retrieve()
-                .body(JsonNode::class.java)
+            try {
+                client
+                    .post()
+                    .uri("/api/chat")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(JsonNode::class.java)
+            } catch (e: ResourceAccessException) {
+                // 연결 거부·타임아웃: 응답을 받지 못했다.
+                throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
+            }
         val content = response?.get("message")?.get("content")?.asString() ?: error("Ollama response has no content")
         return parse(HttpClients.json.readTree(content))
     }
@@ -77,7 +84,8 @@ class OllamaDecisionModel(
     }
 
     companion object {
-        const val PROMPT_VERSION = "ollama-impact-v1"
+        /** v2: target이 종목 코드만에서 "종목명(코드)"로 바뀌었다. */
+        const val PROMPT_VERSION = "ollama-impact-v2"
         val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
         private const val REASON_MAX = 120
 

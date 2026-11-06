@@ -3,8 +3,10 @@ package com.traid.judgment.infra.systemone
 import com.traid.judgment.command.application.DecisionModel
 import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
+import com.traid.judgment.command.application.ModelUnreachableException
 import com.traid.support.http.HttpClients
 import org.springframework.http.MediaType
+import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 
@@ -25,14 +27,19 @@ class SystemOneDecisionModel(
 
     override fun judge(input: JudgmentInput): ModelAnswer {
         val response =
-            client
-                .post()
-                .uri(SystemOneProtocol.PATH)
-                .contentType(MediaType.APPLICATION_JSON)
-                .headers { if (apiKey.isNotBlank()) it.setBearerAuth(apiKey) }
-                .body(SystemOneProtocol.request(input))
-                .retrieve()
-                .body(JsonNode::class.java)
+            try {
+                client
+                    .post()
+                    .uri(SystemOneProtocol.PATH)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .headers { if (apiKey.isNotBlank()) it.setBearerAuth(apiKey) }
+                    .body(SystemOneProtocol.request(input))
+                    .retrieve()
+                    .body(JsonNode::class.java)
+            } catch (e: ResourceAccessException) {
+                // 연결 거부·타임아웃: 응답을 받지 못했다. 원본 예외는 달지 않는다.
+                throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
+            }
         val (verdict, probabilities) = SystemOneProtocol.parse(response)
         return ModelAnswer(verdict, probabilities, null)
     }

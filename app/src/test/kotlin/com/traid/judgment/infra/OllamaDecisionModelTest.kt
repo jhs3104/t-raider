@@ -43,12 +43,19 @@ class OllamaDecisionModelTest {
     }
 
     @Test
+    fun connectionRefusedIsUnreachable() {
+        val m = model()
+        server.shutdown()
+        assertFailsWith<com.traid.judgment.command.application.ModelUnreachableException> { m.judge(input) }
+    }
+
+    @Test
     fun ollamaSendsJsonSchemaFormat() {
         server.enqueue(reply("""{"verdict":"negative","probability":0.9,"reason":"실적 악화 우려"}"""))
         val m = model()
         val result = m.judge(input)
         assertEquals("ollama:qwen3:8b", m.modelId)
-        assertEquals("ollama-impact-v1", m.promptVersion)
+        assertEquals("ollama-impact-v2", m.promptVersion)
         assertEquals(Verdict.NEGATIVE, result.verdict)
         assertEquals("실적 악화 우려", result.reason)
 

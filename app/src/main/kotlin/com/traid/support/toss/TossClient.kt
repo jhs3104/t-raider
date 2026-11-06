@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter
  * 토스증권 읽기 전용 클라이언트. GET과 토큰 발급만 한다. 모든 요청은 TossOrderPathGuard를 먼저 통과한다.
  * 키가 비어 있으면(enabled=false) 호출은 요청을 보내지 않고 IllegalStateException을 던진다.
  * 예외 메시지에는 경로와 상태 코드만 담고 토큰·비밀값·원본 예외는 담지 않는다.
+ * 401을 받으면 캐시한 토큰을 버리고 새 토큰으로 딱 한 번 다시 보낸다. 또 401이면 그대로 실패한다.
  */
 class TossClient(
     private val props: TraidProperties.Toss,
@@ -93,21 +94,17 @@ class TossClient(
     ): JsonNode {
         TossOrderPathGuard.check(path)
         check(props.enabled) { "토스 키가 설정되지 않았다" }
-        val token = tokens.token()
         val query = params.filter { it.second != null }
+        val token = tokens.token()
         val body =
             try {
-                http
-                    .get()
-                    .uri { b ->
-                        b.path(path)
-                        query.forEachIndexed { i, (k, _) -> b.queryParam(k, "{p$i}") }
-                        b.build(query.indices.associate { "p$it" to query[it].second.toString() })
-                    }.headers { h ->
-                        h.setBearerAuth(token)
-                        accountSeq?.let { h.set(ACCOUNT_HEADER, it.toString()) }
-                    }.retrieve()
-                    .body(String::class.java)
+                try {
+                    send(path, query, accountSeq, token)
+                } catch (e: RestClientResponseException) {
+                    if (e.statusCode.value() != UNAUTHORIZED) throw e
+                    tokens.invalidate(token)
+                    send(path, query, accountSeq, tokens.token())
+                }
             } catch (e: RestClientException) {
                 val status = (e as? RestClientResponseException)?.statusCode?.value()
                 throw IllegalStateException("토스 요청 실패: $path ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
@@ -115,8 +112,27 @@ class TossClient(
         return body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("토스 요청 실패: $path 빈 응답")
     }
 
+    private fun send(
+        path: String,
+        query: List<Pair<String, Any?>>,
+        accountSeq: Long?,
+        token: String,
+    ): String? =
+        http
+            .get()
+            .uri { b ->
+                b.path(path)
+                query.forEachIndexed { i, (k, _) -> b.queryParam(k, "{p$i}") }
+                b.build(query.indices.associate { "p$it" to query[it].second.toString() })
+            }.headers { h ->
+                h.setBearerAuth(token)
+                accountSeq?.let { h.set(ACCOUNT_HEADER, it.toString()) }
+            }.retrieve()
+            .body(String::class.java)
+
     private companion object {
         const val ACCOUNT_HEADER = "X-Tossinvest-Account"
+        const val UNAUTHORIZED = 401
         val ISO: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
         val INDICATOR = Regex("^[A-Z0-9_]{1,20}$")
     }
