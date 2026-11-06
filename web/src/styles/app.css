@@ -291,6 +291,11 @@ a.tick:hover {
   border-radius: var(--r-tag);
   padding: 1px 8px;
 }
+/* 연결 끊김: 데이터는 실제지만 오래됐을 수 있다. 예시 데이터와 구분해 바탕을 칠하지 않는다. */
+.badge-sample--stale {
+  background: transparent;
+  font-weight: 500;
+}
 
 /* ---------- 버튼, 칩 ---------- */
 

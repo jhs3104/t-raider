@@ -25,7 +25,10 @@ export class ApiError extends Error {
   }
 }
 
-/** 서버에 닿지 못함(꺼져 있거나 개발 서버 프록시가 연결하지 못함). 화면은 예시 데이터로 바꾼다. */
+/**
+ * 서버에 닿지 못함(꺼져 있거나 개발 서버 프록시가 연결하지 못함).
+ * 이 탭에서 서버가 한 번도 답하지 않았으면 화면은 예시 데이터를, 답한 적이 있으면 마지막 데이터와 연결 끊김 표시를 보인다.
+ */
 export class ApiUnreachable extends Error {
   constructor() {
     super("서버에 연결하지 못했습니다");
@@ -52,6 +55,15 @@ export const connectionStore = {
   },
 };
 
+// ---- 이 탭(페이지 세션)에서 서버가 마지막으로 정상 응답한 시각. 새로 고치면 처음부터 ----
+
+let lastServerAnswerAt: Date | null = null;
+
+/** 한 번도 정상 응답을 받지 못했으면 null. 그때만 예시 데이터를 쓴다. */
+export function lastServerDataAt(): Date | null {
+  return lastServerAnswerAt;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -74,6 +86,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(res.status, `요청이 실패했습니다 (${res.status})`);
   }
+  lastServerAnswerAt = new Date();
   setConnection("online");
   if (res.status === 204 || !isJson) return undefined as T;
   return (await res.json()) as T;

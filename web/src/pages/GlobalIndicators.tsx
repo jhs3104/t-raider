@@ -63,9 +63,7 @@ function miniConfig(it: Indicator) {
     largeChartUrl: "",
     noTimeScale: true,
     chartOnly: false,
-    // 추세선은 이 앱 색 규칙대로: 오르면 빨강, 내리면 파랑.
-    growingTrendLineColor: "rgba(242, 96, 107, 1)",
-    fallingTrendLineColor: "rgba(91, 141, 255, 1)",
+    // 추세선 색은 지정하지 않는다. 카드 안의 숫자와 선이 모두 트레이딩뷰 기본색(초록 상승 · 빨강 하락)으로 같게 보이도록.
     underLineColor: "rgba(207, 208, 204, 0.06)",
     underLineBottomColor: "rgba(207, 208, 204, 0)",
   };
@@ -103,7 +101,7 @@ export function GlobalIndicators() {
   return (
     <>
       <PageHead title="글로벌 지표" asOf={openedAt} asOfLabel="화면 엶">
-        <span className="warn-note">위젯 안 등락 숫자 · 히트맵 색은 트레이딩뷰 기본(초록 상승 · 빨강 하락)</span>
+        <span className="warn-note">트레이딩뷰 위젯은 초록 상승 · 빨강 하락 (이 앱과 반대)</span>
       </PageHead>
 
       {GROUPS.map((g) => (
@@ -159,7 +157,7 @@ export function GlobalIndicators() {
       </Panel>
 
       <p className="source-note">
-        출처: 트레이딩뷰 위젯(보기 전용). 숫자는 위젯이 트레이딩뷰에서 직접 받아 그리며, 지표에 따라 지연될 수 있습니다. 이 프로그램은 위젯 안의 숫자를 꺼내 쓰지 않습니다. 추세선은 이 앱 색(빨강 상승 · 파랑 하락)으로 그리지만, 위젯 안 등락 숫자와 S&P500 히트맵의 색은 트레이딩뷰 기본값(초록 상승 · 빨강 하락)이라 반대입니다. 나스닥100 선물, SOX, VIX, 미 국채 금리, 달러 인덱스는 트레이딩뷰가 위젯에 내주지 않아 카드에 적은 대용 심볼로 봅니다. 화면을 연 시각 {formatClock(openedAt)}.
+        출처: 트레이딩뷰 위젯(보기 전용). 숫자는 위젯이 트레이딩뷰에서 직접 받아 그리며, 지표에 따라 지연될 수 있습니다. 이 프로그램은 위젯 안의 숫자를 꺼내 쓰지 않습니다. 이 화면의 트레이딩뷰 위젯(미니 차트의 숫자와 추세선, S&P500 히트맵)은 모두 트레이딩뷰 기본색인 초록 상승 · 빨강 하락이라, 빨강 상승 · 파랑 하락인 이 앱의 다른 화면과 반대입니다. 나스닥100 선물, SOX, VIX, 미 국채 금리, 달러 인덱스는 트레이딩뷰가 위젯에 내주지 않아 카드에 적은 대용 심볼로 봅니다. 화면을 연 시각 {formatClock(openedAt)}.
       </p>
     </>
   );

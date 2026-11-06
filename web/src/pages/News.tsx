@@ -5,7 +5,7 @@ import type { MarketCode, NewsQuery } from "../api/types";
 import { NewsRow } from "../components/NewsRow";
 import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Skeleton, Toggle } from "../components/ui";
 import { formatClock } from "../lib/format";
-import { useApi, useNow, useSessionState } from "../lib/useApi";
+import { disconnectedOf, useApi, useNow, useSessionState } from "../lib/useApi";
 
 type VerdictFilter = "all" | NonNullable<NewsQuery["verdict"]>;
 type MarketFilter = "all" | MarketCode;
@@ -36,7 +36,7 @@ export function News() {
 
   return (
     <>
-      <PageHead title="뉴스 · 호재/악재" asOf={news.loadedAt} asOfLabel="불러옴" sample={news.sample} loading={news.loading} onRefresh={news.reload} />
+      <PageHead title="뉴스 · 호재/악재" asOf={news.loadedAt} asOfLabel="불러옴" sample={news.sample} disconnected={disconnectedOf(news)} loading={news.loading} onRefresh={news.reload} />
       <Panel
         title="뉴스와 판정"
         meta={news.loadedAt ? `${page + 1}쪽 · 쪽마다 ${PAGE_SIZE}건 · ${formatClock(news.loadedAt)} 갱신` : undefined}
@@ -73,7 +73,7 @@ export function News() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <Empty title={page > 0 ? "이 쪽에는 뉴스가 없습니다" : "조건에 맞는 뉴스가 없습니다"}>
+          news.error ? null : <Empty title={page > 0 ? "이 쪽에는 뉴스가 없습니다" : "조건에 맞는 뉴스가 없습니다"}>
             {page > 0 ? "앞 쪽으로 돌아가세요." : "필터를 줄이거나 전체를 보세요. 판정 필터는 주 판정자의 판정 기준입니다."}
           </Empty>
         ) : (

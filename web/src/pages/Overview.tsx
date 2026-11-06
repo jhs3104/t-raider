@@ -4,11 +4,11 @@ import { sampleNews, sampleOverview } from "../api/sample";
 import type { Briefing, IndexQuote, NewsItem, NewsQuery, Overview as OverviewData, SourceStatus, ThemeRow } from "../api/types";
 import { IndexCard } from "../components/IndexCard";
 import { NewsRow } from "../components/NewsRow";
-import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
+import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Skeleton } from "../components/ui";
 import { changeTone, formatChangeRate, formatClock, formatRatio, formatRelativeTime } from "../lib/format";
 import { IMPACT_LABEL } from "../lib/labels";
 import { href } from "../lib/router";
-import { useApi, useNow, useSessionState } from "../lib/useApi";
+import { disconnectedOf, useApi, useNow, useSessionState } from "../lib/useApi";
 
 type Filter = "all" | "positive" | "negative" | "owned" | "kr" | "us";
 
@@ -38,7 +38,7 @@ export function Overview() {
 
   return (
     <>
-      <PageHead title="시장 개요" asOf={data?.asOf} sample={overview.sample} loading={overview.loading} onRefresh={overview.reload} />
+      <PageHead title="시장 개요" asOf={data?.asOf} sample={overview.sample} disconnected={disconnectedOf(overview)} loading={overview.loading} onRefresh={overview.reload} />
       {overview.error ? <ErrorBox message={overview.error} onRetry={overview.reload} /> : null}
       {data ? <Board data={data} now={now} sample={overview.sample} /> : overview.loading ? <BoardSkeleton /> : null}
     </>
@@ -124,21 +124,36 @@ function ImpactLine({ text, asOf }: { text: string; asOf: string }) {
 
 function NewsPanel({ initial, asOf, now, sample, primaryModel }: { initial: NewsItem[]; asOf: string; now: Date; sample: boolean; primaryModel: string | null }) {
   const [filter, setFilter] = useSessionState<Filter>("overview.newsFilter", "all");
+  const all = filter === "all";
+  // '전체'는 개요 응답의 뉴스를 그대로 쓴다. 다른 필터는 개요와 상관없이 자기 주기로 다시 읽는다
+  // (개요가 갱신될 때마다 조건이 바뀐 것으로 보지 않게 initial은 '전체'일 때만 조건에 넣는다).
   const filtered = useApi(
-    () => (filter === "all" ? Promise.resolve(initial) : api.news({ ...FILTER_QUERY[filter], size: NEWS_SIZE })),
-    () => (filter === "all" ? initial : sampleNews(FILTER_QUERY[filter]).slice(0, NEWS_SIZE)),
-    [filter, initial],
+    () => (all ? Promise.resolve(initial) : api.news({ ...FILTER_QUERY[filter], size: NEWS_SIZE })),
+    () => (all ? initial : sampleNews(FILTER_QUERY[filter]).slice(0, NEWS_SIZE)),
+    [filter, all ? initial : null],
+    all ? undefined : 60_000,
   );
-  const items = filtered.data ?? initial;
+  const items = filtered.data ?? (all ? initial : []);
+  // 이 패널이 보여 주는 데이터가 예시인지: '전체'면 개요가, 아니면 필터 요청이 예시일 때.
+  const panelSample = all ? sample : filtered.sample;
   const label = FILTERS.find((f) => f.value === filter)!.label;
-  const updated = filter === "all" || !filtered.loadedAt ? asOf : filtered.loadedAt;
+  const updated = all || !filtered.loadedAt ? asOf : filtered.loadedAt;
 
   return (
-    <Panel title="뉴스 판정" meta={`최근 ${NEWS_SIZE}건 · ${formatClock(updated)} 갱신`} aside={<a href={href.news}>전체 뉴스</a>}>
+    <Panel
+      title="뉴스 판정"
+      meta={`최근 ${NEWS_SIZE}건 · ${formatClock(updated)} 갱신`}
+      aside={
+        <span className="chips" style={{ alignItems: "center" }}>
+          {panelSample ? <SampleBadge /> : !all && filtered.disconnected ? <DisconnectedBadge lastLoadedAt={filtered.loadedAt} /> : null}
+          <a href={href.news}>전체 뉴스</a>
+        </span>
+      }
+    >
       <ChipGroup label="뉴스 필터" hideLabel options={FILTERS} value={filter} onChange={setFilter} />
       {filtered.error ? <ErrorBox message={filtered.error} onRetry={filtered.reload} /> : null}
       {items.length === 0 ? (
-        <Empty title={filter === "all" ? "아직 모은 뉴스가 없습니다" : `'${label}' 뉴스가 없습니다`}>
+        filtered.error ? null : <Empty title={filter === "all" ? "아직 모은 뉴스가 없습니다" : `'${label}' 뉴스가 없습니다`}>
           {filter === "all" ? "네이버 뉴스·DART·SEC EDGAR 출처가 설정되면 수집한 순서대로 여기에 쌓입니다." : "다른 필터를 고르거나 전체를 보세요."}
         </Empty>
       ) : (
@@ -150,7 +165,7 @@ function NewsPanel({ initial, asOf, now, sample, primaryModel }: { initial: News
       )}
       <p className="source-note news-foot">
         호재/악재와 확률은 {primaryModel ? <span className="id">{primaryModel}</span> : "주 판정자"}가 기사 제목·요약만 읽고 낸 판정입니다. 확률이 기준값보다 낮으면 판단 보류로 두고 매매에 쓰지 않습니다. 제목을 누르면 원문이 새 탭에서 열립니다.
-        {sample ? " 지금은 예시 기사입니다." : ""}
+        {panelSample ? " 지금은 예시 기사입니다." : ""}
       </p>
     </Panel>
   );

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { api, connectionStore } from "../api/client";
+import { api, connectionStore, lastServerDataAt } from "../api/client";
 import { sampleWatchlist } from "../api/sample";
 import { formatClock } from "../lib/format";
 import { href, type Route } from "../lib/router";
@@ -69,7 +69,7 @@ export function Sidebar({ route, watchlistVersion }: { route: Route; watchlistVe
                 <span className="dot dot--off" aria-hidden="true" />
                 서버 연결 안 됨
               </span>
-              <span>예시 데이터를 보여 주는 중</span>
+              <span>{lastServerDataAt() ? "마지막으로 받은 데이터를 보여 주는 중" : "예시 데이터를 보여 주는 중"}</span>
             </>
           ) : connection === "online" ? (
             <>

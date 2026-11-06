@@ -3,7 +3,7 @@ import { ApiError, ApiUnreachable, api } from "../api/client";
 import { sampleBriefings, sampleThemeCandidates, sampleThemes } from "../api/sample";
 import { Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
 import { formatClock, formatShortDateTime } from "../lib/format";
-import { useApi } from "../lib/useApi";
+import { disconnectedOf, useApi } from "../lib/useApi";
 import { BriefingItem, ThemeTable } from "./Overview";
 
 export function Insight() {
@@ -21,14 +21,22 @@ export function Insight() {
 
   return (
     <>
-      <PageHead title="정세 · 테마" asOf={briefings.loadedAt} asOfLabel="불러옴" sample={sample} loading={briefings.loading || themes.loading} onRefresh={reload} />
+      <PageHead
+        title="정세 · 테마"
+        asOf={briefings.loadedAt}
+        asOfLabel="불러옴"
+        sample={sample}
+        disconnected={disconnectedOf(briefings, themes, candidates)}
+        loading={briefings.loading || themes.loading}
+        onRefresh={reload}
+      />
       <div className="grid-2">
         <Panel title="국제 정세" meta={latest ? `${formatShortDateTime(latest)} 정리` : undefined}>
           {briefings.error ? <ErrorBox message={briefings.error} onRetry={briefings.reload} /> : null}
           {briefings.loading && !briefings.data ? (
             <Skeleton height={240} />
           ) : (briefings.data ?? []).length === 0 ? (
-            <Empty title="아직 정리된 정세가 없습니다">시장 키워드(금리, 환율, 유가, 관세, 전쟁 등) 기사가 모이면 로컬 LLM이 몇 시간마다, 그리고 기계가 켜질 때 정리합니다.</Empty>
+            briefings.error ? null : <Empty title="아직 정리된 정세가 없습니다">시장 키워드(금리, 환율, 유가, 관세, 전쟁 등) 기사가 모이면 로컬 LLM이 몇 시간마다, 그리고 기계가 켜질 때 정리합니다.</Empty>
           ) : (
             <ul className="brief-list">
               {briefings.data!.map((b) => (
@@ -45,7 +53,7 @@ export function Insight() {
             {themes.loading && !themes.data ? (
               <Skeleton height={200} />
             ) : (themes.data ?? []).length === 0 ? (
-              <Empty title="등록된 테마가 없습니다">테마 목록은 설정 파일에서 관리합니다.</Empty>
+              themes.error ? null : <Empty title="등록된 테마가 없습니다">테마 목록은 설정 파일에서 관리합니다.</Empty>
             ) : (
               <ThemeTable themes={themes.data!} showSymbols />
             )}
@@ -55,7 +63,7 @@ export function Insight() {
           <Panel title="테마 후보" meta={candidates.loadedAt ? `${formatClock(candidates.loadedAt)} 불러옴` : undefined}>
             {candidates.error ? <ErrorBox message={candidates.error} onRetry={candidates.reload} /> : null}
             {(candidates.data ?? []).length === 0 ? (
-              <Empty title="제안된 테마 후보가 없습니다">목록에 없는 새 테마가 기사에 보이면 로컬 LLM이 후보로 제안합니다. 승인해야 테마가 됩니다.</Empty>
+              candidates.error ? null : <Empty title="제안된 테마 후보가 없습니다">목록에 없는 새 테마가 기사에 보이면 로컬 LLM이 후보로 제안합니다. 승인해야 테마가 됩니다.</Empty>
             ) : (
               <table className="table">
                 <thead>

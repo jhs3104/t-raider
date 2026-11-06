@@ -26,7 +26,7 @@ export interface IndexQuote {
 export interface UsImpact {
   nasdaqChangeRate: number | null;
   nightFuturesChangeRate: number | null;
-  /** 사실만 적은 한 줄. 예: "어젯밤 나스닥 -1.12%, 야간선물 -0.41%", "출처 미설정", "데이터 없음". */
+  /** 사실만 적은 한 줄. 예: "나스닥 -1.12% (11월 6일 종가), 야간선물 출처 미설정". 값이 없으면 "출처 미설정", "데이터 없음". */
   text: string;
 }
 

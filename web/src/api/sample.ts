@@ -176,7 +176,7 @@ export function sampleOverview(now = new Date()): Overview {
       { id: "KOSPI200_NIGHT_FUTURES", label: "코스피200 야간선물", value: 512.4, change: -2.1, changeRate: -0.0041, status: "CLOSED", statusLabel: "마감", source: "예시", configured: true, asOf },
       { id: "KOSPI", label: "코스피", value: 3981.6, change: 33.2, changeRate: 0.0084, status: "OPEN", statusLabel: "장중", source: "예시", configured: true, asOf },
     ],
-    usImpact: { nasdaqChangeRate: -0.0112, nightFuturesChangeRate: -0.0041, text: "어젯밤 나스닥 -1.12%, 야간선물 -0.41%" },
+    usImpact: { nasdaqChangeRate: -0.0112, nightFuturesChangeRate: -0.0041, text: "나스닥 -1.12% (11월 6일 종가), 야간선물 -0.41%" },
     news: sampleNewsAll(now),
     themes: sampleThemes(),
     briefings: sampleBriefings(now),

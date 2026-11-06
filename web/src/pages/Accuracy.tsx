@@ -4,7 +4,7 @@ import { sampleAccuracy } from "../api/sample";
 import type { AccuracyRow, Horizon } from "../api/types";
 import { Empty, ErrorBox, PageHead, Panel, Segmented, Skeleton, Toggle } from "../components/ui";
 import { formatClock, formatRatio } from "../lib/format";
-import { useApi } from "../lib/useApi";
+import { disconnectedOf, useApi } from "../lib/useApi";
 
 const MARKET_LABEL: Record<string, string> = { KR: "국내 (코스피 대비)", US: "미국 (나스닥 대비)" };
 
@@ -17,7 +17,7 @@ export function Accuracy() {
 
   return (
     <>
-      <PageHead title="적중률" asOf={acc.loadedAt} asOfLabel="불러옴" sample={acc.sample} loading={acc.loading} onRefresh={acc.reload}>
+      <PageHead title="적중률" asOf={acc.loadedAt} asOfLabel="불러옴" sample={acc.sample} disconnected={disconnectedOf(acc)} loading={acc.loading} onRefresh={acc.reload}>
         <Segmented
           label="평가 기간"
           options={[

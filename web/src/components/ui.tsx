@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { disconnectedLabel, type Disconnection } from "../lib/apiState";
 import { formatDateTime } from "../lib/format";
 
 export function SampleBadge() {
@@ -9,18 +10,29 @@ export function SampleBadge() {
   );
 }
 
+/** 서버 연결이 끊겨 마지막으로 받은 실제 데이터를 그대로 보여 주는 중. 예시 데이터로 바꾸지 않는다. */
+export function DisconnectedBadge({ lastLoadedAt }: Disconnection) {
+  return (
+    <span className="badge-sample badge-sample--stale num" role="status" title="서버에 연결하지 못했습니다. 마지막으로 받은 실제 데이터를 그대로 보여 주며, 다시 연결되면 저절로 갱신합니다.">
+      {disconnectedLabel(lastLoadedAt)}
+    </span>
+  );
+}
+
 interface PageHeadProps {
   title: string;
   /** 이 화면 데이터의 기준 시각. */
   asOf?: string | Date | null;
   asOfLabel?: string;
   sample?: boolean;
+  /** 서버 연결이 끊긴 데이터가 있으면 그 마지막 갱신 시각. */
+  disconnected?: Disconnection | null;
   loading?: boolean;
   onRefresh?: () => void;
   children?: ReactNode;
 }
 
-export function PageHead({ title, asOf, asOfLabel = "기준", sample, loading, onRefresh, children }: PageHeadProps) {
+export function PageHead({ title, asOf, asOfLabel = "기준", sample, disconnected, loading, onRefresh, children }: PageHeadProps) {
   return (
     <header className="page-head">
       <h1>{title}</h1>
@@ -30,6 +42,7 @@ export function PageHead({ title, asOf, asOfLabel = "기준", sample, loading, o
         </span>
       ) : null}
       {sample ? <SampleBadge /> : null}
+      {disconnected ? <DisconnectedBadge lastLoadedAt={disconnected.lastLoadedAt} /> : null}
       <div className="page-head__tools">
         {children}
         {onRefresh ? (

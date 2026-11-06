@@ -4,7 +4,7 @@ import { sampleCandles, sampleWatchlist } from "../api/sample";
 import type { CandleInterval, WatchlistItem } from "../api/types";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
 import { VerdictBadge } from "../components/VerdictBadge";
-import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Segmented, Skeleton } from "../components/ui";
+import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
 import { changeTone, formatChangeRate, formatClock, formatNumber, formatShortDateTime } from "../lib/format";
 import { marketOf } from "../lib/labels";
 import { href } from "../lib/router";
@@ -138,7 +138,7 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             </span>
           </>
         ) : null}
-        {data.sample ? <span className="badge-sample">예시 데이터</span> : null}
+        {data.sample ? <SampleBadge /> : data.disconnected ? <DisconnectedBadge lastLoadedAt={data.loadedAt} /> : null}
         <span style={{ marginLeft: "auto" }}>
           <WatchButton symbol={symbol} watched={!!watched} sample={watchlistSample} onChange={onWatchlistChange} />
         </span>
@@ -166,7 +166,7 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
         {data.loading && !data.data ? (
           <Skeleton height={420} />
         ) : candles.length === 0 ? (
-          <div className="chart-empty">
+          data.error ? null : <div className="chart-empty">
             <Empty title="시세가 없습니다">토스증권 출처가 설정되지 않았거나 종목 코드가 맞지 않습니다. 국내는 6자리 숫자(005930), 미국은 티커(NVDA)로 엽니다.</Empty>
           </div>
         ) : (
