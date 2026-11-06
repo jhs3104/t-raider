@@ -12,6 +12,7 @@ import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
+import com.traid.news.infra.persistence.takeCodePoints
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.SourceTypeView
@@ -110,5 +111,23 @@ class ArticleRepositoryJpaTest : DbTest() {
         val first = state.operationStartedAt()
         assertNotNull(first)
         assertEquals(first, state.operationStartedAt())
+    }
+
+    @Test
+    fun savesVeryLongUrlAndKeyIntact() {
+        val tag = UUID.randomUUID().toString()
+        val url = "https://x.example/" + (0 until 3000).joinToString("") { ((it * 7919) % 26 + 'a'.code).toChar().toString() } + tag
+        val a = article(url, Instant.parse("2020-01-01T00:00:00Z")).copy(url = url)
+        repo.save(a)
+        assertTrue(repo.existsByExternalKey(ExternalKey(url)))
+        assertEquals(url, query.byIds(listOf(a.id)).single().url)
+    }
+
+    @Test
+    fun truncationDoesNotSplitSurrogatePairs() {
+        val s = "a" + "\uD83D\uDE00".repeat(3)
+        assertEquals("a", s.takeCodePoints(2))
+        assertEquals("a\uD83D\uDE00", s.takeCodePoints(3))
+        assertEquals(s, s.takeCodePoints(10))
     }
 }

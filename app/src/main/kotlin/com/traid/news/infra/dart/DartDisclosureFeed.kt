@@ -16,6 +16,9 @@ import com.traid.support.config.TraidProperties
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClientException
+import org.springframework.web.client.RestClientResponseException
+import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,19 +61,7 @@ class DartDisclosureFeed(
         var page = 1
         var totalPages = 1
         while (page <= totalPages && page <= MAX_PAGES) {
-            val root =
-                client
-                    .get()
-                    .uri(
-                        "/api/list.json?crtfc_key={k}&bgn_de={b}&end_de={e}&page_no={p}&page_count={c}",
-                        config.apiKey,
-                        fromDate.format(DATE),
-                        toDate.format(DATE),
-                        page,
-                        PAGE_COUNT,
-                    ).retrieve()
-                    .body(String::class.java)
-                    ?.let { HttpClients.json.readTree(it) } ?: break
+            val root = requestPage(fromDate, toDate, page) ?: break
             when (val status = root.path("status").asString("")) {
                 "000" -> Unit
                 "013" -> return FeedResult(emptyList(), emptyList())
@@ -104,6 +95,30 @@ class DartDisclosureFeed(
         }
         return FeedResult(items, emptyList())
     }
+
+    /** crtfc_key가 URL에 들어가므로, 실패 예외에는 URL이 담긴 원본 예외를 달지 않는다. */
+    private fun requestPage(
+        fromDate: LocalDate,
+        toDate: LocalDate,
+        page: Int,
+    ): JsonNode? =
+        try {
+            client
+                .get()
+                .uri(
+                    "/api/list.json?crtfc_key={k}&bgn_de={b}&end_de={e}&page_no={p}&page_count={c}",
+                    config.apiKey,
+                    fromDate.format(DATE),
+                    toDate.format(DATE),
+                    page,
+                    PAGE_COUNT,
+                ).retrieve()
+                .body(String::class.java)
+                ?.let { HttpClients.json.readTree(it) }
+        } catch (e: RestClientException) {
+            val status = (e as? RestClientResponseException)?.statusCode?.value()
+            throw IllegalStateException("DART request failed: ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
+        }
 
     private companion object {
         const val PAGE_COUNT = 100

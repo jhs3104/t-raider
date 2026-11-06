@@ -27,7 +27,6 @@ import java.util.UUID
 
 private const val TITLE_MAX = 500
 private const val SUMMARY_MAX = 2000
-private const val URL_MAX = 2000
 private const val PUBLISHER_MAX = 200
 
 @Repository
@@ -48,10 +47,10 @@ class ArticleRepositoryJpa(
             sourceType = sourceType.name,
             externalKey = externalKey.value,
             kind = kind.name,
-            title = title.take(TITLE_MAX),
-            summary = summary.take(SUMMARY_MAX),
-            url = url.take(URL_MAX),
-            publisher = publisher?.take(PUBLISHER_MAX),
+            title = title.takeCodePoints(TITLE_MAX),
+            summary = summary.takeCodePoints(SUMMARY_MAX),
+            url = url,
+            publisher = publisher?.takeCodePoints(PUBLISHER_MAX),
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             market = market?.name,
@@ -83,7 +82,7 @@ class CollectionStateRepositoryJpa(
             CollectionGapEntity(
                 id = UUID.randomUUID(),
                 sourceType = g.sourceType.name,
-                query = g.query?.take(500),
+                query = g.query?.takeCodePoints(500),
                 fromAt = g.from,
                 toAt = g.to,
                 reason = g.reason,
@@ -159,4 +158,11 @@ class ArticleQueryJpa(
             backfill = backfill,
             targetPriority = TargetPriorityView.valueOf(TargetPriority.valueOf(targetPriority).name),
         )
+}
+
+/** 서로게이트 쌍을 자르지 않고 최대 max개의 UTF-16 단위로 줄인다. */
+internal fun String.takeCodePoints(max: Int): String {
+    if (length <= max) return this
+    val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
+    return substring(0, end)
 }

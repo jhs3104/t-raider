@@ -90,4 +90,23 @@ class DartDisclosureFeedTest {
         val result = feed().fetch(Instant.parse("2026-11-06T16:00:00Z"), to, targets) // 11-07 01:00 KST
         assertEquals(listOf("dart:20261107000045"), result.items.map { it.externalKey.value })
     }
+
+    @Test
+    fun failureMessagesNeverContainTheApiKey() {
+        server.shutdown() // 연결 거부
+        val ex = assertFailsWith<Exception> { feed().fetch(from, to, targets) }
+        var t: Throwable? = ex
+        while (t != null) {
+            assertTrue(t.message?.contains("dart-key") != true, "leaked in ${t.javaClass}: ${t.message}")
+            t = t.cause
+        }
+    }
+
+    @Test
+    fun httpErrorMessageHasNoKey() {
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(500))
+        val ex = assertFailsWith<IllegalStateException> { feed().fetch(from, to, targets) }
+        assertTrue(ex.message!!.contains("500"))
+        assertTrue(!ex.message!!.contains("dart-key"))
+    }
 }

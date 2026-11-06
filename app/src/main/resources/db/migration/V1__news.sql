@@ -1,11 +1,11 @@
 create table article (
     id uuid primary key,
     source_type varchar(20) not null,
-    external_key varchar(1000) not null,
+    external_key varchar not null,
     kind varchar(20) not null,
     title varchar(500) not null,
     summary varchar(2000) not null,
-    url varchar(2000) not null,
+    url varchar not null,
     publisher varchar(200),
     published_at timestamp with time zone not null,
     collected_at timestamp with time zone not null,
