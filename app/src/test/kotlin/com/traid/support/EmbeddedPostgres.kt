@@ -4,6 +4,7 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.TestPropertySource
 
 /** 테스트용 PostgreSQL. 프로세스당 한 번만 띄운다. Docker가 필요 없다. */
 object EmbeddedPostgresHolder {
@@ -12,9 +13,9 @@ object EmbeddedPostgresHolder {
 
 /**
  * embedded PostgreSQL + Flyway를 쓰는 테스트의 기반 클래스.
- * traid.* 키는 환경변수가 설정돼 있어도 비운다 (실제 외부 서비스를 부르지 않는다).
+ * traid.* 키(모델별 URL·키 포함)는 환경변수가 설정돼 있어도 비운다 (실제 외부 서비스를 부르지 않는다).
  */
-@SpringBootTest(
+@TestPropertySource(
     properties = [
         "traid.toss.client-id=",
         "traid.toss.client-secret=",
@@ -25,8 +26,20 @@ object EmbeddedPostgresHolder {
         "traid.fred.api-key=",
         "traid.ollama.base-url=",
         "traid.ollama.model=",
+        "traid.judgment.models.jev.base-url=",
+        "traid.judgment.models.jev.api-key=",
+        "traid.judgment.models.kev.base-url=",
+        "traid.judgment.models.kev.api-key=",
+        "traid.judgment.models.laya.base-url=",
+        "traid.judgment.models.laya.api-key=",
+        "traid.judgment.models.ollama.base-url=",
+        "traid.judgment.models.ollama.api-key=",
     ],
 )
+annotation class BlankExternalKeys
+
+@SpringBootTest
+@BlankExternalKeys
 abstract class DbTest {
     companion object {
         @JvmStatic

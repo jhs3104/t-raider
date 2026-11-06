@@ -1,5 +1,6 @@
 package com.traid
 
+import com.traid.support.BlankExternalKeys
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -8,6 +9,7 @@ import javax.sql.DataSource
 import kotlin.test.assertTrue
 
 @SpringBootTest
+@BlankExternalKeys
 @ActiveProfiles("fake")
 class FakeProfileTest {
     @Autowired
