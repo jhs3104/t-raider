@@ -218,6 +218,7 @@ export type GlobalIndicatorId =
   | "USD_KRW"
   | "KOSPI"
   | "KOSDAQ"
+  | "KOREA_ETF"
   | "GOLD"
   | "OIL"
   | "BITCOIN"

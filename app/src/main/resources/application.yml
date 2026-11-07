@@ -34,6 +34,10 @@ traid:
     user-agent: ${SEC_USER_AGENT:}
   fred:
     api-key: ${FRED_API_KEY:}
+  kis:
+    app-key: ${KIS_APP_KEY:}
+    app-secret: ${KIS_APP_SECRET:}
+    night-futures-code: ${KIS_NIGHT_FUTURES_CODE:}
   upbit:
     enabled: true
   ollama:

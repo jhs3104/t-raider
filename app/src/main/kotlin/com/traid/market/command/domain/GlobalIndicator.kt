@@ -31,6 +31,7 @@ enum class GlobalIndicatorId(
     USD_KRW("원/달러 환율", IndicatorGroup.RATES_FX, "원", "토스 참고 환율"),
     KOSPI("코스피", IndicatorGroup.KR_INDEX, "pt", null),
     KOSDAQ("코스닥", IndicatorGroup.KR_INDEX, "pt", null),
+    KOREA_ETF("한국 ETF (EWY)", IndicatorGroup.KR_INDEX, "$", "미국 상장 한국 ETF · 환율 포함"),
     GOLD("금", IndicatorGroup.COMMODITY_CRYPTO, "$", "GLD ETF로 대신"),
     OIL("WTI 유가", IndicatorGroup.COMMODITY_CRYPTO, "$", "USO ETF로 대신"),
     BITCOIN("비트코인", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화"),

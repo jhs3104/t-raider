@@ -110,6 +110,7 @@ class OverviewAssembler(
                 SourceStatusDto("DART", props.dart.enabled, cursors[SourceTypeView.DART], null),
                 SourceStatusDto("SEC EDGAR", props.sec.enabled, cursors[SourceTypeView.EDGAR], null),
                 SourceStatusDto("FRED", props.fred.enabled, null, null),
+                SourceStatusDto("한국투자증권", props.kis.enabled, null, null),
                 SourceStatusDto("Ollama", props.ollama.enabled, null, null),
             )
         return fixed + judgments.modelUsage().map { SourceStatusDto(it.modelId, it.enabled, null, null) }

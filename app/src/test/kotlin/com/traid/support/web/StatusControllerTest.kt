@@ -50,6 +50,7 @@ class StatusControllerTest {
             jsonPath("$.sources[?(@.name=='DART')].lastSuccessAt") { value("2026-11-07T00:00:00Z") }
             jsonPath("$.sources[?(@.name=='SEC EDGAR')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='FRED')].configured") { value(false) }
+            jsonPath("$.sources[?(@.name=='한국투자증권')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='Ollama')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='jev')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='ollama:qwen')].configured") { value(true) }

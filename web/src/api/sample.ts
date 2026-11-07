@@ -313,6 +313,7 @@ const SAMPLE_INDICATOR_GROUPS: { id: IndicatorGroupId; label: string; rows: Samp
     rows: [
       ["KOSPI", "코스피", "pt", null, 3981.6, 33.2, "INTRADAY"],
       ["KOSDAQ", "코스닥", "pt", null, 902.45, -3.18, "INTRADAY"],
+      ["KOREA_ETF", "한국 ETF (EWY)", "$", "미국 상장 한국 ETF · 환율 포함", 71.3, 0.85, "INTRADAY"],
     ],
   },
   {

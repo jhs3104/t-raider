@@ -62,7 +62,7 @@ class FakeMarketDataTest {
                 clock,
             )
         val views = q.globalIndicators()
-        assertEquals(15, views.size)
+        assertEquals(16, views.size)
         assertTrue(views.all { it.configured && it.value != null && it.series.size > 1 })
         assertTrue(
             views.all { v ->

@@ -38,7 +38,7 @@ class GlobalIndicatorBoardServiceTest {
         val mine = setOf(GlobalIndicatorId.KOSPI, GlobalIndicatorId.BITCOIN, GlobalIndicatorId.US_2Y)
         val board = GlobalIndicatorBoardService(listOf(Stub(mine), Stub(GlobalIndicatorId.entries.toSet() - mine)), clock).board()
         assertEquals(GlobalIndicatorId.entries, board.map { it.id })
-        assertEquals(15, board.size)
+        assertEquals(16, board.size)
         val groups = board.map { it.id.group }
         assertEquals(groups.sortedBy { it.ordinal }, groups, "같은 묶음끼리 이어진다")
         assertEquals(listOf("미국 위험 신호", "금리 · 환율", "국내 지수", "원자재 · 코인"), IndicatorGroup.entries.map { it.label })
@@ -71,12 +71,12 @@ class GlobalIndicatorBoardServiceTest {
         val p = Stub(GlobalIndicatorId.entries.toSet())
         val service = GlobalIndicatorBoardService(listOf(p), clock)
         service.board()
-        assertEquals(15, p.calls)
+        assertEquals(16, p.calls)
         clock.now = clock.now.plus(Duration.ofSeconds(59))
         service.board()
-        assertEquals(15, p.calls)
+        assertEquals(16, p.calls)
         clock.now = clock.now.plusSeconds(2)
         service.board()
-        assertEquals(30, p.calls)
+        assertEquals(32, p.calls)
     }
 }

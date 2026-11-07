@@ -76,6 +76,7 @@ class FakeGlobalIndicators(
                 GlobalIndicatorId.USD_KRW to Sample("1384.90", "4.90"),
                 GlobalIndicatorId.KOSPI to Sample("3981.60", "33.20"),
                 GlobalIndicatorId.KOSDAQ to Sample("902.45", "-3.18"),
+                GlobalIndicatorId.KOREA_ETF to Sample("71.30", "0.85"),
                 GlobalIndicatorId.GOLD to Sample("312.80", "1.45"),
                 GlobalIndicatorId.OIL to Sample("73.15", "-0.62"),
                 GlobalIndicatorId.BITCOIN to Sample("133450000", "-1550000", scale = 0),

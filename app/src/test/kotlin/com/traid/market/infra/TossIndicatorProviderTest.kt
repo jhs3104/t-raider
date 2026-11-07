@@ -187,6 +187,13 @@ class TossIndicatorProviderTest {
     }
 
     @Test
+    fun ewyComesFromTossEtfPrices() {
+        val s = provider().snapshot(GlobalIndicatorId.KOREA_ETF)
+        assertEquals(0, BigDecimal("520").compareTo(s.value))
+        assertTrue(paths.any { it.startsWith("/api/v1/prices") && it.contains("EWY") })
+    }
+
+    @Test
     fun unconfiguredWithoutKeysMakesNoRequest() {
         val s = provider(keys = false).snapshot(GlobalIndicatorId.NASDAQ100)
         assertFalse(s.configured)
@@ -198,6 +205,7 @@ class TossIndicatorProviderTest {
     fun supportsTossIds() {
         val p = provider()
         assertTrue(p.supports(GlobalIndicatorId.KOSDAQ))
+        assertTrue(p.supports(GlobalIndicatorId.KOREA_ETF))
         assertFalse(p.supports(GlobalIndicatorId.VIX))
         assertFalse(p.supports(GlobalIndicatorId.BITCOIN))
     }

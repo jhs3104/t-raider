@@ -15,6 +15,7 @@ data class TraidProperties(
     val dart: Dart = Dart(),
     val sec: Sec = Sec(),
     val fred: Fred = Fred(),
+    val kis: Kis = Kis(),
     val upbit: Upbit = Upbit(),
     val judgment: Judgment = Judgment(),
     val ollama: Ollama = Ollama(),
@@ -58,6 +59,18 @@ data class TraidProperties(
         val baseUrl: String = "https://api.stlouisfed.org",
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
+    }
+
+    /** 한국투자증권. 코스피200 야간선물 실시간 체결용. nightFuturesCode가 비면 마스터에서 최근월을 고른다. */
+    data class Kis(
+        val appKey: String = "",
+        val appSecret: String = "",
+        val restBaseUrl: String = "https://openapi.koreainvestment.com:9443",
+        val wsUrl: String = "ws://ops.koreainvestment.com:21000",
+        val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
+        val nightFuturesCode: String = "",
+    ) {
+        val enabled: Boolean get() = appKey.isNotBlank() && appSecret.isNotBlank()
     }
 
     /** 키가 필요 없는 공개 시세. 기본으로 켜져 있고 테스트에서는 끈다. */
