@@ -23,3 +23,7 @@ web/dist/
 .impeccable/review/
 .impeccable/mocks/
 .impeccable/build/
+
+# 외부 스킬은 저장소에 넣지 않는다 (라이선스 고지 필요). skills-lock.json으로 다시 설치한다.
+.claude/skills/impeccable/
+.claude/skills/building-with-typesafe-jev/
