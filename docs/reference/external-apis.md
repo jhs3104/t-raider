@@ -74,3 +74,16 @@
 - `POST {baseUrl}/api/chat` 본문 `{"model": "...", "messages": [{"role":"system","content":...},{"role":"user","content":...}], "stream": false, "format": <JSON Schema 객체>}`
 - 응답 `{"message": {"role":"assistant","content":"<format에 맞는 JSON 문자열>"}, ...}`
 - 기본 주소 `http://localhost:11434`. 모델 이름은 설정값.
+
+## 업비트 Open API (코인 시세, 키 없음)
+
+출처: 2026-11-07 실제 호출로 확인.
+
+- 현재가: `GET https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-ETH` → 배열 `[{market, trade_price, prev_closing_price, signed_change_price, signed_change_rate, change("RISE"|"EVEN"|"FALL"), timestamp(ms), trade_date_kst, trade_time_kst, ...}]`. 숫자는 JSON 숫자. `signed_change_rate`는 소수비율.
+- 분봉: `GET https://api.upbit.com/v1/candles/minutes/{unit}?market=KRW-BTC&count=200` (unit 1·3·5·10·15·30·60·240) → 최신 먼저 `[{candle_date_time_utc, candle_date_time_kst, opening_price, high_price, low_price, trade_price(종가), timestamp, ...}]`.
+- 일봉: `GET https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=30` → 같은 형태에 `prev_closing_price, change_price, change_rate`가 더 있다.
+- 가격은 원화다. 공개 API 요청 한도가 있으니 짧게 캐시해서 쓴다.
+
+## FRED 추가 시리즈 (글로벌 지표용)
+
+- `VIXCLS`(VIX 종가), `DGS10`(미 10년물), `DGS2`(미 2년물). 응답 형식은 위 FRED 절과 같다. 값이 `"."`인 날은 건너뛴다. 일별 값이라 카드에 "일별"로 표시한다.
