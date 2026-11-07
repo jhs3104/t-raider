@@ -28,6 +28,8 @@ data class TraidProperties(
         val baseUrl: String = "https://openapi.tossinvest.com",
     ) {
         val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+
+        override fun toString() = "Toss(clientId=${mask(clientId)}, clientSecret=${mask(clientSecret)}, baseUrl=$baseUrl)"
     }
 
     data class Naver(
@@ -37,6 +39,9 @@ data class TraidProperties(
         val baseUrl: String = "https://openapi.naver.com",
     ) {
         val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+
+        override fun toString() =
+            "Naver(clientId=${mask(clientId)}, clientSecret=${mask(clientSecret)}, dailyCallLimit=$dailyCallLimit, baseUrl=$baseUrl)"
     }
 
     data class Dart(
@@ -44,6 +49,8 @@ data class TraidProperties(
         val baseUrl: String = "https://opendart.fss.or.kr",
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
+
+        override fun toString() = "Dart(apiKey=${mask(apiKey)}, baseUrl=$baseUrl)"
     }
 
     data class Sec(
@@ -59,6 +66,8 @@ data class TraidProperties(
         val baseUrl: String = "https://api.stlouisfed.org",
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
+
+        override fun toString() = "Fred(apiKey=${mask(apiKey)}, baseUrl=$baseUrl)"
     }
 
     /** 한국투자증권. 코스피200 야간선물 실시간 체결용. nightFuturesCode가 비면 마스터에서 최근월을 고른다. */
@@ -71,6 +80,10 @@ data class TraidProperties(
         val nightFuturesCode: String = "",
     ) {
         val enabled: Boolean get() = appKey.isNotBlank() && appSecret.isNotBlank()
+
+        override fun toString() =
+            "Kis(appKey=${mask(appKey)}, appSecret=${mask(appSecret)}, restBaseUrl=$restBaseUrl, wsUrl=$wsUrl, " +
+                "masterUrl=$masterUrl, nightFuturesCode=$nightFuturesCode)"
     }
 
     /** 키가 필요 없는 공개 시세. 기본으로 켜져 있고 테스트에서는 끈다. */
@@ -101,7 +114,10 @@ data class TraidProperties(
         val type: String = "systemone",
         val monthlyCallLimit: Int = 50000,
         val threshold: BigDecimal? = null,
-    )
+    ) {
+        override fun toString() =
+            "ModelProps(baseUrl=$baseUrl, apiKey=${mask(apiKey)}, type=$type, monthlyCallLimit=$monthlyCallLimit, threshold=$threshold)"
+    }
 
     data class Collection(
         val interval: Duration = Duration.ofMinutes(10),
@@ -111,3 +127,6 @@ data class TraidProperties(
         val lookback: Duration = Duration.ofDays(30),
     )
 }
+
+/** 비밀값은 로그·toString에 나오지 않게 비어 있지 않으면 ***로 가린다. */
+private fun mask(secret: String) = if (secret.isBlank()) "" else "***"

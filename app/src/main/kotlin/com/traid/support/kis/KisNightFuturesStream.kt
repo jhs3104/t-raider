@@ -133,7 +133,7 @@ class KisNightFuturesStream(
         private val buffer = StringBuilder()
 
         override fun onOpen(webSocket: WebSocket) {
-            webSocket.sendText(subscribe, true)
+            webSocket.sendText(subscribe, true).thenRun { attempt.set(0) }
             webSocket.request(1)
         }
 
@@ -185,7 +185,8 @@ class KisNightFuturesStream(
         raw: String,
     ) {
         if (KisMessages.isPingPong(raw)) {
-            webSocket.sendPong(ByteBuffer.wrap(raw.toByteArray()))
+            runCatching { webSocket.sendPong(ByteBuffer.wrap(raw.toByteArray())) }
+                .onFailure { log.warn("한투 야간선물 퐁 전송 실패: {}", it.javaClass.simpleName) }
             return
         }
         val ticks = KisMessages.parseTicks(raw)
