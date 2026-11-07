@@ -1,3 +1,3 @@
-rootProject.name = "t-raid"
+rootProject.name = "t-raider"
 
 include("app")

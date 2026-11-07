@@ -23,8 +23,8 @@ export function Sidebar({ route, watchlist }: { route: Route; watchlist: ApiStat
   return (
     <aside className="rail-col" aria-label="메뉴">
       <div className="rail">
-        <a className="logo" href={href.overview} aria-label="t-raid 시장 개요">
-          t<i>-</i>raid
+        <a className="logo" href={href.overview} aria-label="t-raider 시장 개요">
+          t<i>-</i>raider
         </a>
         <nav aria-label="화면">
           <ul className="nav">

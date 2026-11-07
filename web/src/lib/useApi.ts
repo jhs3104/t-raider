@@ -73,7 +73,7 @@ export function useApi<T>(load: () => Promise<T>, fallback: () => T, deps: unkno
 export function useSessionState<T>(key: string, initial: T): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(() => {
     try {
-      const raw = window.sessionStorage.getItem(`t-raid.${key}`);
+      const raw = window.sessionStorage.getItem(`t-raider.${key}`);
       return raw == null ? initial : (JSON.parse(raw) as T);
     } catch {
       return initial;
@@ -83,7 +83,7 @@ export function useSessionState<T>(key: string, initial: T): [T, (v: T) => void]
     (v: T) => {
       setValue(v);
       try {
-        window.sessionStorage.setItem(`t-raid.${key}`, JSON.stringify(v));
+        window.sessionStorage.setItem(`t-raider.${key}`, JSON.stringify(v));
       } catch {
         // 저장소를 못 쓰면 기억만 하지 않는다.
       }

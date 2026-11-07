@@ -2,7 +2,7 @@
 # 프로필: local(PostgreSQL, application-local.yml로 덮어쓰기), fake(H2 메모리 DB + 가짜 어댑터)
 spring:
   application:
-    name: t-raid
+    name: t-raider
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/traid}
     username: ${DB_USERNAME:}
