@@ -31,9 +31,20 @@
 - 응답 `{observations: [{date:"YYYY-MM-DD", value:"6712.80"}]}`. 휴장일 값은 `"."`이므로 건너뛴다.
 - 시리즈: `NASDAQCOM`(나스닥 종합), `SP500`, `NASDAQ100`. 일별 종가라서 "어젯밤 미국장 마감" 용도로만 쓴다. 장중 값은 아니다.
 
-## 코스피200 야간선물
+## 코스피200 야간선물 (한국투자증권 Open API)
 
-미확인. 토스 API에는 없다. 후보는 한국투자증권 Open API(사용자가 키 보유)지만 엔드포인트를 확인하지 못했다. 1단계에서는 "출처 미설정"으로 표시한다.
+출처: 한국투자증권 공식 저장소 github.com/koreainvestment/open-trading-api (`examples_llm/kis_auth.py`, `examples_llm/auth/auth_ws_token`, `examples_llm/domestic_futureoption/krx_ngt_futures_ccnl`, `kis_devlp.yaml`, `stocks_info/domestic_index_future_code.py`), 2026-11-07 확인. 실제 키로는 아직 호출하지 않았다.
+
+- 토스 API에는 선물이 없다. KRX 야간파생시장(2025-06-09 개시, 18:00~익일 06:00)의 코스피200 선물은 한투 웹소켓으로 받는다.
+- 실전 REST 도메인 `https://openapi.koreainvestment.com:9443`, 실전 웹소켓 `ws://ops.koreainvestment.com:21000`(모의 `31000`, 모의에서 야간 데이터 지원은 미확인).
+- 웹소켓 접속키: `POST {REST}/oauth2/Approval`, JSON 본문 `{"grant_type":"client_credentials","appkey":"…","secretkey":"…"}`(시크릿 필드 이름이 `secretkey`다) → `{"approval_key":"…"}`. 24시간 쓴다. 접근 토큰(`/oauth2/tokenP`)은 필요 없다.
+- 구독 메시지(웹소켓으로 보내는 JSON): `{"header":{"approval_key":"…","custtype":"P","tr_type":"1","content-type":"utf-8"},"body":{"input":{"tr_id":"H0MFCNT0","tr_key":"<종목코드>"}}}`. `tr_type` `"1"` 등록, `"2"` 해제.
+- 받는 메시지:
+  - 데이터: 첫 글자가 `0`(평문) 또는 `1`(암호문)인 문자열 `0|H0MFCNT0|<건수>|<값^값^…>`. 값은 `^`로 나뉘고, 건수가 2 이상이면 레코드가 이어 붙는다(레코드당 49개). 체결 시세는 평문(`0`)이다.
+  - 그 밖은 JSON. `header.tr_id`가 `PINGPONG`이면 받은 그대로 퐁(pong) 프레임으로 돌려준다.
+- `H0MFCNT0`(KRX 야간선물 실시간 체결) 필드 순서(49개): `futs_shrn_iscd`(종목코드), `bsop_hour`(HHMMSS), `futs_prdy_vrss`(전일 대비), `prdy_vrss_sign`(대비 부호), `futs_prdy_ctrt`(전일 대비율, % 단위로 추정 — 실키로 확인), `futs_prpr`(현재가), `futs_oprc`, `futs_hgpr`, `futs_lwpr`, `last_cnqn`, `acml_vol`, … , `dynm_mxpr`, `dynm_llam`, `dynm_prc_limt_yn`. 1~6번째만 쓴다. 부호 코드는 한투 관례상 1 상한, 2 상승, 3 보합, 4 하한, 5 하락(확인 필요).
+- 종목코드: 지수선물옵션 마스터 `https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip`(키 없음, zip 안 `fo_idx_code_mts.mst`, cp949, `|` 구분). 열: 상품종류|단축코드|표준코드|한글종목명|ATM구분|행사가|월물구분코드|기초자산 단축코드|기초자산명. 코스피200 선물은 상품종류 `1`, 기초자산명 `KOSPI200`이고 월물구분코드 `1`이 최근월이다(2026-11-07 기준 `1|A01612|KR4A016C0004|F 202612| |00000.00|1|2001|KOSPI200`). 야간 체결의 `tr_key`가 이 단축코드(`A01612`)와 같은지는 실키로 확인해야 한다(공식 예제는 옛 형식 `101W9000`을 쓴다).
+- 주문·잔고 계열(`/uapi/…/trading/…`)은 호출하지 않는다.
 
 ## 네이버 검색 API (뉴스)
 
