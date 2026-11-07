@@ -202,3 +202,66 @@ export interface Status {
 export interface ApiErrorBody {
   error: string;
 }
+
+// ---- 글로벌 지표 (GET /api/global-indicators, app/.../support/web/ApiModels.kt의 GlobalIndicatorsDto) ----
+
+export type IndicatorGroupId = "US_RISK" | "RATES_FX" | "KR_INDEX" | "COMMODITY_CRYPTO";
+export type GlobalIndicatorId =
+  | "NASDAQ100"
+  | "SEMICONDUCTOR"
+  | "VIX"
+  | "US_10Y"
+  | "US_2Y"
+  | "KR_BOND_3Y"
+  | "KR_BOND_10Y"
+  | "DOLLAR"
+  | "USD_KRW"
+  | "KOSPI"
+  | "KOSDAQ"
+  | "GOLD"
+  | "OIL"
+  | "BITCOIN"
+  | "ETHEREUM";
+/** "%"는 금리(change는 %p 차이, changeRate는 null), "원"은 환율·코인, "$"는 대신 쓴 미국 ETF, "pt"는 지수. */
+export type IndicatorUnit = "$" | "pt" | "%" | "원";
+/** INTRADAY는 분 단위 추세선, DAILY는 일별 값. */
+export type Granularity = "INTRADAY" | "DAILY";
+
+export interface SeriesPoint {
+  time: string;
+  value: number;
+}
+
+export interface GlobalIndicator {
+  id: GlobalIndicatorId;
+  label: string;
+  unit: IndicatorUnit;
+  /** 대신 쓴 ETF, 일별 값 같은 사실. 없으면 null. */
+  note: string | null;
+  /** configured=true인데 null이면 조회에 실패한 것. */
+  value: number | null;
+  change: number | null;
+  /** 소수 비율(0.0084 = 0.84%). 금리는 null. */
+  changeRate: number | null;
+  /** 이 지표 값의 시각. 화면의 신선도는 이것으로 본다. */
+  asOf: string | null;
+  granularity: Granularity;
+  /** 추세선. 오래된 것부터. */
+  series: SeriesPoint[];
+  /** "토스증권", "FRED (일별)", "업비트", 꺼져 있으면 "출처 미설정", 실패면 "조회 실패". */
+  source: string;
+  configured: boolean;
+}
+
+export interface IndicatorGroup {
+  id: IndicatorGroupId;
+  label: string;
+  indicators: GlobalIndicator[];
+}
+
+export interface GlobalIndicators {
+  /** 응답을 만든 시각(요청 시각). 지표마다의 시각은 GlobalIndicator.asOf. */
+  asOf: string;
+  /** 항상 4묶음, 순서: US_RISK, RATES_FX, KR_INDEX, COMMODITY_CRYPTO. */
+  groups: IndicatorGroup[];
+}

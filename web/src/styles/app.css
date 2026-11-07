@@ -515,21 +515,6 @@ a.tick:hover {
   line-height: 1.55;
   max-width: 64em;
 }
-.warn-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-meta);
-  color: var(--warn);
-}
-.warn-note::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
-}
-
 .empty {
   padding: var(--s4) 0 var(--s2);
   color: var(--muted);
@@ -615,14 +600,18 @@ a.tick:hover {
   color: var(--down);
 }
 
-.index-card {
+/* 지수 카드(시장 개요)와 글로벌 지표 카드가 같은 면을 쓴다 */
+.index-card,
+.ind-card {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   padding: 10px 12px 9px;
+  min-width: 0;
+}
+.index-card {
   display: flex;
   flex-direction: column;
-  min-width: 0;
 }
 .index-card__head {
   display: flex;
@@ -1127,63 +1116,110 @@ a.sym:hover {
 
 /* ---------- 글로벌 지표 ---------- */
 
+.ind-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
 .group-label {
   font-size: var(--fs-label);
+  font-weight: 500;
   color: var(--muted);
   letter-spacing: 0.02em;
-  margin: var(--s2) 0 calc(var(--s2) * -1 + 2px);
 }
-.mini-grid {
+.ind-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--s2);
 }
-.mini {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  overflow: hidden;
-  min-width: 0;
+/* 카드 하나가 격자의 네 줄(머리 · 값 · 추세선 · 각주)을 차지하고 그 줄을 나눠 쓴다(subgrid).
+   그래서 값이나 각주가 두 줄로 넘어가는 카드가 있어도 같은 줄의 카드끼리 추세선과 각주의 높이가 맞는다. */
+.ind-card {
+  grid-row: span 4;
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 0;
 }
-.mini__head {
+.ind-card__head {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 6px;
-  padding: 8px 12px 0;
+}
+.ind-card__name {
   font-size: var(--fs-label);
+  font-weight: 500;
   color: var(--text-2);
-}
-.mini__sym {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  flex: none;
-}
-.mini__note {
-  padding: 0 12px;
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.mini__widget {
-  height: 156px;
+.ind-card__time {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
 }
-.tv {
+.ind-card__quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-top: 4px;
+}
+.ind-card__value {
+  font-size: var(--fs-value);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.ind-card__change {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+.ind-card__state {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 8px;
+}
+/* 대신 쓴 ETF 메모는 사실이라 말줄임으로 가리지 않고 줄을 바꾼다 */
+.ind-card__foot {
+  grid-row: 4;
+  padding-top: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* 추세선: 축 없이 모양만. 색은 카드의 등락 방향 */
+.sparkline {
+  display: block;
   width: 100%;
-  height: 100%;
-  /* 트레이딩뷰 위젯 문서는 밝은 색 체계라서, 맞춰 두지 않으면 브라우저가 투명 위젯 뒤를 흰색으로 칠한다 */
-  color-scheme: light;
+  height: 40px;
+  margin-top: 6px;
+  overflow: visible;
 }
-.tv .tradingview-widget-container__widget {
-  width: 100%;
-  height: 100%;
+.sparkline path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
-.heatmap {
-  height: 520px;
-  border-radius: var(--r-control);
-  overflow: hidden;
-  background: var(--bg);
+.sparkline--up {
+  color: var(--up);
+}
+.sparkline--down {
+  color: var(--down);
+}
+.sparkline--neutral {
+  color: var(--muted);
+}
+.sparkline--empty {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-meta);
+  color: var(--muted);
 }
 
 /* ---------- 종목·차트 ---------- */
@@ -1228,7 +1264,7 @@ a.sym:hover {
   .main {
     padding: var(--s4) var(--s4) var(--s6);
   }
-  .mini-grid {
+  .ind-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .grid-2 {
@@ -1289,7 +1325,7 @@ a.sym:hover {
   .relay__link {
     display: none;
   }
-  .mini-grid {
+  .ind-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -6,11 +6,17 @@ import type {
   Briefing,
   CandleInterval,
   Candles,
+  GlobalIndicatorId,
+  GlobalIndicators,
+  Granularity,
   Horizon,
+  IndicatorGroupId,
+  IndicatorUnit,
   Judgment,
   NewsItem,
   NewsQuery,
   Overview,
+  SeriesPoint,
   Status,
   ThemeCandidate,
   ThemeRow,
@@ -272,5 +278,92 @@ export function sampleStatus(now = new Date()): Status {
       { modelId: "jev", enabled: true, callsThisMonth: 1240, limit: 3000 },
       { modelId: "ollama:qwen2.5-14b", enabled: true, callsThisMonth: 1310, limit: null },
     ],
+  };
+}
+
+// ---- 글로벌 지표: 이름·단위·메모는 서버(GlobalIndicatorId)와 같고, 숫자와 추세선은 예시다 ----
+
+type SampleIndicatorRow = [GlobalIndicatorId, string, IndicatorUnit, string | null, number, number, Granularity];
+
+const SAMPLE_INDICATOR_GROUPS: { id: IndicatorGroupId; label: string; rows: SampleIndicatorRow[] }[] = [
+  {
+    id: "US_RISK",
+    label: "미국 위험 신호",
+    rows: [
+      ["NASDAQ100", "나스닥100", "$", "QQQ ETF로 대신", 518.4, -6.2, "INTRADAY"],
+      ["SEMICONDUCTOR", "반도체", "$", "SOX 지수 대신 SOXX ETF", 254.1, -4.85, "INTRADAY"],
+      ["VIX", "VIX 변동성", "pt", "FRED 일별 종가", 21.35, 1.42, "DAILY"],
+    ],
+  },
+  {
+    id: "RATES_FX",
+    label: "금리 · 환율",
+    rows: [
+      ["US_10Y", "미 10년물 금리", "%", "FRED 일별", 4.38, 0.04, "DAILY"],
+      ["US_2Y", "미 2년물 금리", "%", "FRED 일별", 3.91, 0.02, "DAILY"],
+      ["KR_BOND_3Y", "한국 국채 3년", "%", "일별", 2.84, -0.01, "DAILY"],
+      ["KR_BOND_10Y", "한국 국채 10년", "%", "일별", 3.12, 0.02, "DAILY"],
+      ["DOLLAR", "달러", "$", "달러 인덱스 대신 UUP ETF", 28.62, 0.09, "INTRADAY"],
+      ["USD_KRW", "원/달러 환율", "원", "토스 참고 환율", 1384.9, 4.9, "INTRADAY"],
+    ],
+  },
+  {
+    id: "KR_INDEX",
+    label: "국내 지수",
+    rows: [
+      ["KOSPI", "코스피", "pt", null, 3981.6, 33.2, "INTRADAY"],
+      ["KOSDAQ", "코스닥", "pt", null, 902.45, -3.18, "INTRADAY"],
+    ],
+  },
+  {
+    id: "COMMODITY_CRYPTO",
+    label: "원자재 · 코인",
+    rows: [
+      ["GOLD", "금", "$", "GLD ETF로 대신", 312.8, 1.45, "INTRADAY"],
+      ["OIL", "WTI 유가", "$", "USO ETF로 대신", 73.15, -0.62, "INTRADAY"],
+      ["BITCOIN", "비트코인", "원", "업비트 원화", 133_450_000, -1_550_000, "INTRADAY"],
+      ["ETHEREUM", "이더리움", "원", "업비트 원화", 4_850_000, 50_000, "INTRADAY"],
+    ],
+  },
+];
+
+/** 전일 값에서 현재 값으로 걸어오는 선에 흔들림을 얹은 예시 추세선. 마지막 점이 현재 값이다. */
+function sampleSeries(value: number, change: number, granularity: Granularity, seed: number, now: Date): SeriesPoint[] {
+  const daily = granularity === "DAILY";
+  const count = daily ? 30 : 48;
+  const step = daily ? 24 * 60 * MIN : 10 * MIN;
+  const previous = value - change;
+  return Array.from({ length: count }, (_, i) => {
+    const progress = i / (count - 1);
+    const wobble = Math.sin((i + seed) / 3) * Math.abs(change) * 0.6 * (1 - progress);
+    const v = i === count - 1 ? value : previous + change * progress + wobble;
+    return { time: new Date(now.getTime() - (count - 1 - i) * step).toISOString(), value: Math.round(v * 1000) / 1000 };
+  });
+}
+
+export function sampleGlobalIndicators(now = new Date()): GlobalIndicators {
+  const asOf = now.toISOString();
+  let seed = 0;
+  return {
+    asOf,
+    groups: SAMPLE_INDICATOR_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      indicators: g.rows.map(([id, label, unit, note, value, change, granularity]) => ({
+        id,
+        label,
+        unit,
+        note,
+        value,
+        change,
+        // 금리는 %p 차이만 있다(서버와 같음).
+        changeRate: unit === "%" ? null : Math.round((change / (value - change)) * 10_000) / 10_000,
+        asOf,
+        granularity,
+        series: sampleSeries(value, change, granularity, seed++, now),
+        source: "예시",
+        configured: true,
+      })),
+    })),
   };
 }

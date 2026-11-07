@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+import { formatIndicatorChange, formatIndicatorValue, indicatorFootnote, indicatorTime, seriesSpan, sparklinePath } from "./sparkline";
+
+/** "M0,40 L50,0" → [[0, 40], [50, 0]] */
+function coords(path: string): number[][] {
+  return path
+    .trim()
+    .split(/\s*[ML]\s*/)
+    .filter((s) => s.length > 0)
+    .map((pair) => pair.split(",").map(Number));
+}
+
+describe("sparklinePath", () => {
+  it("sparklineHandlesFlatAndShortSeries", () => {
+    // 점이 없으면 그리지 않는다.
+    expect(sparklinePath([], 100, 40)).toBe("");
+    // 점 하나, 모두 같은 값: 가운데 수평선. 나눗셈이 0이 되어도 NaN이 나오지 않는다.
+    expect(sparklinePath([5], 100, 40)).toBe("M0,20 L100,20");
+    expect(sparklinePath([3, 3, 3], 100, 40)).toBe("M0,20 L100,20");
+    expect(sparklinePath([3, 3, 3], 100, 40)).not.toContain("NaN");
+  });
+
+  it("starts with M and has one coordinate per point", () => {
+    const path = sparklinePath([1, 4, 2, 3, 5], 200, 40);
+    expect(path.startsWith("M")).toBe(true);
+    expect(coords(path)).toHaveLength(5);
+  });
+
+  it("spreads points across the width and puts the high at the top and the low at the bottom", () => {
+    expect(coords(sparklinePath([1, 3, 2], 100, 40))).toEqual([
+      [0, 40],
+      [50, 0],
+      [100, 20],
+    ]);
+  });
+
+  it("rounds coordinates to two decimals", () => {
+    expect(sparklinePath([1, 2, 3, 4], 100, 30)).toBe("M0,30 L33.33,20 L66.67,10 L100,0");
+  });
+});
+
+describe("formatIndicatorValue", () => {
+  it("shows rates with three decimals and a percent sign", () => {
+    expect(formatIndicatorValue(4.868, "%")).toBe("4.868%");
+    expect(formatIndicatorValue(4.38, "%")).toBe("4.380%");
+  });
+
+  it("shows the won rate with two decimals and coins as whole won", () => {
+    expect(formatIndicatorValue(1384.9, "원")).toBe("1,384.90원");
+    expect(formatIndicatorValue(9999.5, "원")).toBe("9,999.50원");
+    expect(formatIndicatorValue(133450000, "원")).toBe("133,450,000원");
+    expect(formatIndicatorValue(10000, "원")).toBe("10,000원");
+  });
+
+  it("shows ETF dollars and index points with two decimals", () => {
+    expect(formatIndicatorValue(518.4, "$")).toBe("$518.40");
+    expect(formatIndicatorValue(3981.6, "pt")).toBe("3,981.60");
+    expect(formatIndicatorValue(21.35, "pt")).toBe("21.35");
+  });
+
+  it("shows a dash when there is no value", () => {
+    expect(formatIndicatorValue(null, "%")).toBe("—");
+    expect(formatIndicatorValue(null, "원")).toBe("—");
+  });
+});
+
+describe("formatIndicatorChange", () => {
+  it("shows a rate change in percent points with three decimals", () => {
+    expect(formatIndicatorChange(0.025, null, "%")).toBe("+0.025%p");
+    expect(formatIndicatorChange(-0.01, null, "%")).toBe("-0.010%p");
+  });
+
+  it("shows the change and the change rate with signs", () => {
+    expect(formatIndicatorChange(380.5, 0.0422, "$")).toBe("+380.50 +4.22%");
+    expect(formatIndicatorChange(-6.2, -0.0118, "$")).toBe("-6.20 -1.18%");
+    expect(formatIndicatorChange(33.2, 0.0084, "pt")).toBe("+33.20 +0.84%");
+  });
+
+  it("uses the same decimals as the won value", () => {
+    expect(formatIndicatorChange(4.9, 0.0036, "원", 1384.9)).toBe("+4.90 +0.36%");
+    expect(formatIndicatorChange(-1550000, -0.0115, "원", 133450000)).toBe("-1,550,000 -1.15%");
+    // 코인 등락이 1만 원보다 작아도 값이 정수면 정수로 보인다.
+    expect(formatIndicatorChange(3500, 0.0007, "원", 4850000)).toBe("+3,500 +0.07%");
+  });
+
+  it("shows whichever part is known and a dash when nothing is", () => {
+    expect(formatIndicatorChange(33.2, null, "pt")).toBe("+33.20");
+    expect(formatIndicatorChange(null, 0.0084, "pt")).toBe("+0.84%");
+    expect(formatIndicatorChange(null, null, "$")).toBe("—");
+    expect(formatIndicatorChange(null, null, "%")).toBe("—");
+  });
+
+  it("does not sign an unchanged value", () => {
+    expect(formatIndicatorChange(0, 0, "pt")).toBe("0.00 0.00%");
+    expect(formatIndicatorChange(0, null, "%")).toBe("0.000%p");
+  });
+});
+
+describe("indicatorFootnote", () => {
+  it("joins the source, the update unit and the substitution note", () => {
+    expect(indicatorFootnote("토스증권", "INTRADAY", "QQQ ETF로 대신")).toBe("토스증권 · 장중 · QQQ ETF로 대신");
+    expect(indicatorFootnote("토스증권", "INTRADAY", null)).toBe("토스증권 · 장중");
+  });
+
+  it("drops a part whose words are already shown", () => {
+    expect(indicatorFootnote("FRED (일별)", "DAILY", "FRED 일별")).toBe("FRED (일별)");
+    expect(indicatorFootnote("토스증권", "DAILY", "일별")).toBe("토스증권 · 일별");
+    expect(indicatorFootnote("FRED (일별)", "DAILY", "FRED 일별 종가")).toBe("FRED (일별) · FRED 일별 종가");
+  });
+
+  it("leaves out the update unit when there is no value", () => {
+    expect(indicatorFootnote("조회 실패", null, "QQQ ETF로 대신")).toBe("조회 실패 · QQQ ETF로 대신");
+  });
+});
+
+describe("indicatorTime", () => {
+  // 2026-11-07T05:24Z = 11월 7일 14:24 (한국 시간)
+  const now = new Date("2026-11-07T05:24:00Z");
+
+  it("shows only the Korean clock for a value from today", () => {
+    expect(indicatorTime("2026-11-07T05:20:00Z", now)).toBe("14:20");
+    // 한국 날짜로 같은 날(11월 7일 06:00)
+    expect(indicatorTime("2026-11-06T21:00:00Z", now)).toBe("06:00");
+  });
+
+  it("adds the Korean date for a value from an earlier day", () => {
+    // 11월 6일 06:00 (한국 시간)
+    expect(indicatorTime("2026-11-05T21:00:00Z", now)).toBe("11월 6일 06:00");
+  });
+});
+
+describe("seriesSpan", () => {
+  const now = new Date("2026-11-07T05:24:00Z");
+
+  it("names the first and last point times and the point count", () => {
+    const series = [
+      { time: "2026-11-06T21:34:00Z", value: 1 },
+      { time: "2026-11-07T00:00:00Z", value: 2 },
+      { time: "2026-11-07T05:24:00Z", value: 3 },
+    ];
+    expect(seriesSpan(series, now)).toBe("06:34 ~ 14:24 · 점 3개");
+  });
+
+  it("keeps the date of an earlier day", () => {
+    const series = [
+      { time: "2026-10-08T21:00:00Z", value: 1 },
+      { time: "2026-11-06T21:00:00Z", value: 2 },
+    ];
+    expect(seriesSpan(series, now)).toBe("10월 9일 06:00 ~ 06:00 · 점 2개");
+  });
+
+  it("is empty without points", () => {
+    expect(seriesSpan([], now)).toBe("");
+  });
+});
