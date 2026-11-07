@@ -1,5 +1,5 @@
 import type { Granularity, SeriesPoint } from "../api/types";
-import { formatChange, formatChangeRate, formatClock, formatNumber, formatShortDateTime, type Tone } from "./format";
+import { formatChange, formatChangeRate, formatClock, formatNumber, formatShortDateTime, round2, roundTo, seoulDay, type Tone } from "./format";
 
 // 글로벌 지표 카드의 계산: 추세선 경로와 값·등락·각주·시각 문구. React와 상관없는 순수 함수로 두어 테스트한다.
 
@@ -7,7 +7,7 @@ const DASH = "—";
 
 /** 좌표는 소수 둘째 자리까지. -0은 0으로. */
 function coord(n: number): string {
-  const r = Math.round(n * 100) / 100;
+  const r = round2(n);
   return String(r === 0 ? 0 : r);
 }
 
@@ -67,17 +67,14 @@ function changeDigits(unit: string, change: number, value: number | null): numbe
   return digitsOf(unit, known(value) ? value : change);
 }
 
-/** 화면에 적는 자리에서 반올림한 값. format.ts의 부호 규칙과 같은 반올림이다. */
-const shown = (n: number, digits: number) => Number(n.toFixed(digits));
-
 /**
  * 등락 색. 반올림해서 화면에 적는 값으로 정해 글자의 부호와 색이 늘 같다
  * (0.00001 오른 값은 "0.00 0.00%"로 부호 없이 적히므로 보합 회색). 값이 없으면 보합.
  */
 export function indicatorTone(change: number | null, changeRate: number | null, unit: string, value: number | null = null): Tone {
   const signs: number[] = [];
-  if (known(change)) signs.push(Math.sign(shown(change, unit === "%" ? 3 : changeDigits(unit, change, value))));
-  if (unit !== "%" && known(changeRate)) signs.push(Math.sign(shown(changeRate * 100, 2)));
+  if (known(change)) signs.push(Math.sign(roundTo(change, unit === "%" ? 3 : changeDigits(unit, change, value))));
+  if (unit !== "%" && known(changeRate)) signs.push(Math.sign(roundTo(changeRate * 100, 2)));
   const sign = signs.find((x) => x !== 0) ?? 0;
   return sign > 0 ? "up" : sign < 0 ? "down" : "neutral";
 }
@@ -101,9 +98,6 @@ export function indicatorFootnote(source: string, granularity: Granularity | nul
   }
   return kept.join(" · ");
 }
-
-const KST_OFFSET_MS = 9 * 3600_000;
-const seoulDay = (d: Date) => new Date(d.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 
 /** 지표 값의 시각. 한국 날짜로 오늘이면 "14:20", 아니면 "11월 6일 06:00". */
 export function indicatorTime(asOf: string, now: Date): string {

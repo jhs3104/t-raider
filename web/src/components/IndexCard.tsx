@@ -1,11 +1,10 @@
 import type { IndexQuote } from "../api/types";
+import { StatusChip } from "./StatusChip";
 import { changeTone, formatChange, formatChangeRate, formatClock, formatNumber } from "../lib/format";
 
 /** 지수 카드 하나: 이름, 장 상태, 값, 등락, 등락률, 출처와 갱신 시각. 차트는 넣지 않는다(설계 11절). */
 export function IndexCard({ quote }: { quote: IndexQuote }) {
-  const status = quote.statusLabel ? (
-    <span className={`status-chip${quote.status === "OPEN" ? " status-chip--open" : ""}`}>{quote.statusLabel}</span>
-  ) : null;
+  const status = quote.statusLabel ? <StatusChip status={quote.status} label={quote.statusLabel} /> : null;
 
   if (!quote.configured) {
     return (

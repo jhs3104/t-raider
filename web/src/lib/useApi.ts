@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiUnreachable, lastServerDataAt } from "../api/client";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ApiError, ApiUnreachable, lastServerDataAt } from "../api/client";
 import { initialDataState, reduceData, type DataEvent, type DataState } from "./apiState";
 
 export type ApiState<T> = Omit<DataState<T>, "key"> & { reload: () => void };
@@ -50,10 +50,20 @@ export function useApi<T>(load: () => Promise<T>, fallback: () => T, deps: unkno
     };
   }, [...deps, tick]);
 
+  // 보이지 않는 탭은 다시 읽지 않고, 다시 보이면 한 번 읽는다.
   useEffect(() => {
     if (!refreshMs) return;
-    const id = window.setInterval(reload, refreshMs);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(() => {
+      if (!document.hidden) reload();
+    }, refreshMs);
+    const onVisible = () => {
+      if (!document.hidden) reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refreshMs, reload]);
 
   return { ...state, reload };
@@ -83,12 +93,52 @@ export function useSessionState<T>(key: string, initial: T): [T, (v: T) => void]
   return [value, set];
 }
 
-/** 상대 시각("10분 전")이 저절로 바뀌도록 분마다 다시 그린다. */
-export function useNow(intervalMs = 30_000): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), intervalMs);
-    return () => window.clearInterval(id);
-  }, [intervalMs]);
-  return now;
+/** 쓰기 요청의 실패를 화면에 적을 문구로. */
+export function describeApiError(e: unknown): string {
+  return e instanceof ApiUnreachable ? "서버에 연결하지 못했습니다" : e instanceof ApiError ? e.message : "실패했습니다";
+}
+
+/** 버튼 하나가 보내는 쓰기 요청의 진행·실패 상태. run은 성공하면 true. */
+export function useAction(): { busy: boolean; error: string | null; run: (fn: () => Promise<unknown>) => Promise<boolean> } {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      setError(describeApiError(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, error, run };
+}
+
+// 상대 시각("10분 전")이 저절로 바뀌도록 모든 화면이 하나의 30초 시계를 나눠 쓴다. 구독자가 없으면 멈춘다.
+const NOW_INTERVAL_MS = 30_000;
+const nowListeners = new Set<() => void>();
+let nowValue = new Date();
+let nowTimer: number | undefined;
+
+function subscribeNow(listener: () => void) {
+  nowListeners.add(listener);
+  if (nowListeners.size === 1) {
+    nowValue = new Date();
+    nowTimer = window.setInterval(() => {
+      nowValue = new Date();
+      nowListeners.forEach((l) => l());
+    }, NOW_INTERVAL_MS);
+  }
+  return () => {
+    nowListeners.delete(listener);
+    if (nowListeners.size === 0) window.clearInterval(nowTimer);
+  };
+}
+
+export function useNow(): Date {
+  return useSyncExternalStore(subscribeNow, () => nowValue);
 }

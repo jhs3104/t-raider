@@ -5,6 +5,7 @@ import type { MarketCode, NewsQuery } from "../api/types";
 import { NewsRow } from "../components/NewsRow";
 import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Skeleton, Toggle } from "../components/ui";
 import { formatClock } from "../lib/format";
+import { VERDICT_FILTER_OPTIONS } from "../lib/labels";
 import { useApi, useNow, useSessionState } from "../lib/useApi";
 import { combineDisconnected } from "../lib/apiState";
 
@@ -45,12 +46,7 @@ export function News() {
         <div className="toolbar" style={{ marginBottom: 6 }}>
           <ChipGroup
             label="판정"
-            options={[
-              { value: "all", label: "전체" },
-              { value: "POSITIVE", label: "호재" },
-              { value: "NEGATIVE", label: "악재" },
-              { value: "WITHHELD", label: "판단 보류" },
-            ]}
+            options={VERDICT_FILTER_OPTIONS}
             value={verdict}
             onChange={change(setVerdict)}
           />

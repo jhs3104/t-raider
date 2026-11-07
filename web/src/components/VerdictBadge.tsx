@@ -1,5 +1,5 @@
 import type { Verdict } from "../api/types";
-import { formatProbability, verdictTone } from "../lib/format";
+import { verdictTone } from "../lib/format";
 
 interface VerdictLike {
   verdict: Verdict;
@@ -18,7 +18,7 @@ export function VerdictBadge({ judgment }: { judgment: VerdictLike | null }) {
   }
   const tone = verdictTone(judgment.verdict, judgment.withheld);
   const cls = judgment.withheld ? "verdict--withheld" : `verdict--${tone}`;
-  const p = formatProbability(judgment.probability);
+  const p = judgment.probability.toFixed(2);
   return (
     <span className={`verdict ${cls}`} aria-label={`${judgment.label}, 확률 ${p}`}>
       <span aria-hidden="true">{judgment.label}</span>

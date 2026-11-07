@@ -4,7 +4,6 @@ import {
   formatChangeRate,
   formatDateTime,
   formatNumber,
-  formatProbability,
   formatRatio,
   formatRelativeTime,
   verdictTone,
@@ -79,9 +78,9 @@ describe("number helpers", () => {
     expect(formatChange(null, 2)).toBe("—");
   });
 
-  it("prints a probability with two decimals", () => {
-    expect(formatProbability(0.86)).toBe("0.86");
-    expect(formatProbability(0.9)).toBe("0.90");
+  it("prints a change rate with the requested digits and no negative zero", () => {
+    expect(formatChangeRate(0.126, 0)).toBe("+13%");
+    expect(formatChangeRate(-0.001, 0)).toBe("0%");
   });
 
   it("prints a ratio as a percentage with one decimal", () => {

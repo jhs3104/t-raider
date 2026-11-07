@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ApiError, ApiUnreachable, api } from "../api/client";
+import { api } from "../api/client";
 import { sampleBriefings, sampleThemeCandidates, sampleThemes } from "../api/sample";
 import { Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
 import { formatClock, formatShortDateTime } from "../lib/format";
-import { useApi } from "../lib/useApi";
+import { useAction, useApi } from "../lib/useApi";
 import { combineDisconnected } from "../lib/apiState";
 import { BriefingItem, ThemeTable } from "./Overview";
 
@@ -103,8 +103,7 @@ export function Insight() {
 }
 
 function ApproveButton({ name, disabled, onDone }: { name: string; disabled: boolean; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   return (
     <span className="chips" style={{ justifyContent: "flex-end", alignItems: "center" }}>
       {error ? <span className="flag">{error}</span> : null}
@@ -114,16 +113,7 @@ function ApproveButton({ name, disabled, onDone }: { name: string; disabled: boo
         disabled={disabled || busy}
         title={disabled ? "서버에 연결되면 승인할 수 있습니다" : `${name}을(를) 테마 목록에 넣습니다`}
         onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await api.approveThemeCandidate(name);
-            onDone();
-          } catch (e) {
-            setError(e instanceof ApiUnreachable ? "서버 연결 안 됨" : e instanceof ApiError ? e.message : "실패");
-          } finally {
-            setBusy(false);
-          }
+          if (await run(() => api.approveThemeCandidate(name))) onDone();
         }}
       >
         승인

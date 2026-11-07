@@ -1,6 +1,7 @@
 import type { GlobalIndicator } from "../api/types";
 import { formatIndicatorChange, formatIndicatorValue, indicatorFootnote, indicatorTime, indicatorTone, seriesSpan, trendSpan } from "../lib/sparkline";
 import { Sparkline } from "./Sparkline";
+import { StatusChip } from "./StatusChip";
 
 /**
  * 글로벌 지표 카드 하나: 이름과 값의 시각, 현재값, 등락(부호와 색), 추세선, 출처·분봉/일별·추세선 기간·대신 쓴 ETF 메모.
@@ -14,7 +15,7 @@ export function IndicatorCard({ indicator: it, now }: { indicator: GlobalIndicat
       </h3>
       <div className="ind-card__meta">
         {it.statusLabel ? (
-          <span className={`status-chip${it.status === "OPEN" ? " status-chip--open" : ""}`}>{it.statusLabel}</span>
+          <StatusChip status={it.status} label={it.statusLabel} />
         ) : null}
         {time && it.asOf ? (
           <time className="ind-card__time num" dateTime={it.asOf}>

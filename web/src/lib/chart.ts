@@ -1,9 +1,11 @@
 import type { Candle, CandleInterval, CandleJudgment } from "../api/types";
+import { KST_OFFSET_MS, round2 } from "./format";
+import { IMPACT_LABEL, WITHHELD_SHORT } from "./labels";
 
 /** Lightweight Charts에 넘기는 시각: 일봉은 "YYYY-MM-DD", 분봉은 한국 시간으로 옮긴 초. */
 type ChartTime = string | number;
 
-const KST_OFFSET_S = 9 * 3600;
+const KST_OFFSET_S = KST_OFFSET_MS / 1000;
 
 /**
  * 일봉은 한국 날짜로 찍는다(토스 일봉이 한국 자정이든 UTC 자정이든 같은 날짜가 된다).
@@ -27,7 +29,7 @@ export function movingAverage(candles: Candle[], period: number, interval: Candl
   candles.forEach((c, i) => {
     sum += c.close;
     if (i >= period) sum -= candles[i - period]!.close;
-    if (i >= period - 1) out.push({ time: chartTime(c.time, interval), value: Math.round((sum / period) * 100) / 100 });
+    if (i >= period - 1) out.push({ time: chartTime(c.time, interval), value: round2(sum / period) });
   });
   return out;
 }
@@ -60,10 +62,10 @@ export function judgmentMarkers(candles: Candle[], judgments: CandleJudgment[], 
     if (idx < 0) continue;
     const time = chartTime(candles[idx]!.time, interval);
     let marker: Marker;
-    if (j.withheld) marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: "보류" };
-    else if (j.verdict === "POSITIVE") marker = { time, position: "belowBar", shape: "arrowUp", color: palette.up, text: "호재" };
-    else if (j.verdict === "NEGATIVE") marker = { time, position: "aboveBar", shape: "arrowDown", color: palette.down, text: "악재" };
-    else marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: "중립" };
+    if (j.withheld) marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: WITHHELD_SHORT };
+    else if (j.verdict === "POSITIVE") marker = { time, position: "belowBar", shape: "arrowUp", color: palette.up, text: IMPACT_LABEL.POSITIVE };
+    else if (j.verdict === "NEGATIVE") marker = { time, position: "aboveBar", shape: "arrowDown", color: palette.down, text: IMPACT_LABEL.NEGATIVE };
+    else marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: IMPACT_LABEL.NEUTRAL };
     markers.push({ at: starts[idx]!, marker });
   }
   return markers.sort((a, b) => a.at - b.at).map((m) => m.marker);

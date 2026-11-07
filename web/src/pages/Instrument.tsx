@@ -1,23 +1,29 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { ApiError, ApiUnreachable, api } from "../api/client";
-import { sampleCandles, sampleWatchlist } from "../api/sample";
+import { api } from "../api/client";
+import { sampleCandles } from "../api/sample";
 import type { CandleInterval, WatchlistItem } from "../api/types";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
 import { changeTone, formatChangeRate, formatClock, formatNumber, formatShortDateTime } from "../lib/format";
-import { marketOf } from "../lib/labels";
+import { isKrCode, marketOf } from "../lib/labels";
 import { href } from "../lib/router";
-import { useApi } from "../lib/useApi";
+import { useAction, useApi, type ApiState } from "../lib/useApi";
 
 const COUNTS = [60, 120, 200] as const;
 const DEFAULT_SYMBOL = "005930";
 
-export function Instrument({ symbol: routeSymbol, onWatchlistChange }: { symbol: string | null; onWatchlistChange: () => void }) {
+export function Instrument({
+  symbol: routeSymbol,
+  watchlist,
+  onWatchlistChange,
+}: {
+  symbol: string | null;
+  watchlist: ApiState<WatchlistItem[]>;
+  onWatchlistChange: () => void;
+}) {
   const [interval, setInterval] = useState<CandleInterval>("1d");
   const [count, setCount] = useState<number>(120);
-  const [watchVersion, setWatchVersion] = useState(0);
-  const watchlist = useApi(() => api.watchlist(), () => sampleWatchlist(), [watchVersion]);
   const symbol = routeSymbol ?? watchlist.data?.[0]?.symbol ?? (watchlist.loading ? null : DEFAULT_SYMBOL);
 
   return (
@@ -35,10 +41,7 @@ export function Instrument({ symbol: routeSymbol, onWatchlistChange }: { symbol:
           onCount={setCount}
           watchlist={watchlist.data ?? []}
           watchlistSample={watchlist.sample}
-          onWatchlistChange={() => {
-            setWatchVersion((v) => v + 1);
-            onWatchlistChange();
-          }}
+          onWatchlistChange={onWatchlistChange}
         />
       ) : (
         <Skeleton height={420} />
@@ -55,7 +58,7 @@ function SymbolForm({ current }: { current: string | null }) {
     const s = value.trim().toUpperCase();
     if (!s) return;
     // 국내는 6자리 숫자, 미국은 영문 티커(점·하이픈 허용).
-    if (!/^(\d{6}|[A-Z][A-Z.-]{0,9})$/.test(s)) {
+    if (!isKrCode(s) && !/^[A-Z][A-Z.-]{0,9}$/.test(s)) {
       setInvalid(true);
       return;
     }
@@ -250,20 +253,13 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
 function WatchButton({ symbol, watched, sample, onChange }: { symbol: string; watched: boolean; sample: boolean; onChange: () => void }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const action = useAction();
+  const { busy, error } = action;
 
   const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
+    if (await action.run(fn)) {
       setAdding(false);
       onChange();
-    } catch (e) {
-      setError(e instanceof ApiUnreachable ? "서버에 연결하지 못했습니다" : e instanceof ApiError ? e.message : "실패했습니다");
-    } finally {
-      setBusy(false);
     }
   };
 

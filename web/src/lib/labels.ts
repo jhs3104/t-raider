@@ -12,9 +12,24 @@ export const IMPACT_LABEL: Record<Impact, string> = {
   NEUTRAL: "중립",
 };
 
-/** 국내 종목 코드는 6자리 숫자다. 그 밖은 미국 종목으로 본다. */
+/** 판정이 기준값에 못 미쳐 매매에 쓰지 않는 상태의 이름. 차트 표시에는 짧은 이름을 쓴다. */
+export const WITHHELD_LABEL = "판단 보류";
+export const WITHHELD_SHORT = "보류";
+
+/** 호재/악재/판단 보류로 뉴스를 거르는 선택지. */
+export const VERDICT_FILTER_OPTIONS: { value: "all" | "POSITIVE" | "NEGATIVE" | "WITHHELD"; label: string }[] = [
+  { value: "all", label: "전체" },
+  { value: "POSITIVE", label: IMPACT_LABEL.POSITIVE },
+  { value: "NEGATIVE", label: IMPACT_LABEL.NEGATIVE },
+  { value: "WITHHELD", label: WITHHELD_LABEL },
+];
+
+/** 국내 종목 코드는 6자리 숫자다. */
+export const isKrCode = (symbol: string): boolean => /^\d{6}$/.test(symbol);
+
+/** 국내 종목 코드가 아니면 미국 종목으로 본다. */
 export function marketOf(symbol: string): "KR" | "US" {
-  return /^\d{6}$/.test(symbol) ? "KR" : "US";
+  return isKrCode(symbol) ? "KR" : "US";
 }
 
 /**

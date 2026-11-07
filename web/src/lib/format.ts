@@ -14,9 +14,15 @@ function numberFormat(digits: number): Intl.NumberFormat {
   return f;
 }
 
+/** 화면에 적는 자리(digits)에서 반올림한 값. 글자의 부호와 색이 같은 반올림을 보게 하려고 한 곳에 둔다. */
+export const roundTo = (value: number, digits: number): number => Number(value.toFixed(digits));
+
+/** 좌표·이동평균처럼 소수 둘째 자리까지 반올림. */
+export const round2 = (value: number): number => Math.round(value * 100) / 100;
+
 /** 반올림한 결과가 0이면 부호를 떼어 "-0.00"이 나오지 않게 한다. */
 function signed(value: number, digits: number, suffix = ""): string {
-  const rounded = Number(value.toFixed(digits));
+  const rounded = roundTo(value, digits);
   const body = numberFormat(digits).format(Math.abs(rounded));
   if (rounded > 0) return `+${body}${suffix}`;
   if (rounded < 0) return `-${body}${suffix}`;
@@ -24,9 +30,9 @@ function signed(value: number, digits: number, suffix = ""): string {
 }
 
 /** 비율(0.0084)을 부호 붙은 백분율("+0.84%")로. 값이 없으면 "—". */
-export function formatChangeRate(rate: number | null | undefined): string {
+export function formatChangeRate(rate: number | null | undefined, digits = 2): string {
   if (rate == null || Number.isNaN(rate)) return DASH;
-  return signed(rate * 100, 2, "%");
+  return signed(rate * 100, digits, "%");
 }
 
 /** 등락 폭(33.2)을 부호 붙은 숫자("+33.20")로. */
@@ -41,10 +47,8 @@ export function formatNumber(value: number | null | undefined, digits = 0): stri
   return numberFormat(digits).format(value);
 }
 
-/** 판정 확률(0.86 → "0.86"). */
-export function formatProbability(p: number): string {
-  return p.toFixed(2);
-}
+/** 비율을 CSS 너비·위치(`style.width`)로: 0.625 → "62.5%". */
+export const cssPercent = (ratio: number): string => `${ratio * 100}%`;
 
 /** 적중률·호재 비율 같은 비율(0.625 → "62.5%"). */
 export function formatRatio(ratio: number | null | undefined): string {
@@ -96,6 +100,12 @@ function seoulParts(date: Date): SeoulParts {
     weekday: get("weekday"),
   };
 }
+
+/** 한국 시간은 UTC+9 고정(서머타임 없음). */
+export const KST_OFFSET_MS = 9 * 3600_000;
+
+/** 한국 날짜 "2026-11-06". */
+export const seoulDay = (d: Date): string => new Date(d.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 
 function toDate(iso: string | Date): Date {
   return iso instanceof Date ? iso : new Date(iso);

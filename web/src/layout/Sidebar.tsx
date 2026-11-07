@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { api, connectionStore, lastServerDataAt } from "../api/client";
-import { sampleWatchlist } from "../api/sample";
+import { connectionStore, lastServerDataAt } from "../api/client";
+import type { WatchlistItem } from "../api/types";
 import { formatClock } from "../lib/format";
 import { href, type Route } from "../lib/router";
-import { useApi } from "../lib/useApi";
+import type { ApiState } from "../lib/useApi";
 
 const NAV: { page: Route["page"]; label: string; to: string }[] = [
   { page: "overview", label: "시장 개요", to: href.overview },
@@ -16,8 +16,7 @@ const NAV: { page: Route["page"]; label: string; to: string }[] = [
 ];
 
 /** 왼쪽 고정 메뉴: 화면 이동, 보유 종목, 관심 종목, 서버 연결 상태. */
-export function Sidebar({ route, watchlistVersion }: { route: Route; watchlistVersion: number }) {
-  const watchlist = useApi(() => api.watchlist(), () => sampleWatchlist(), [watchlistVersion], 5 * 60_000);
+export function Sidebar({ route, watchlist }: { route: Route; watchlist: ApiState<WatchlistItem[]> }) {
   const connection = useSyncExternalStore(connectionStore.subscribe, connectionStore.get);
   const current = route.page === "instrument" ? route.symbol : null;
 

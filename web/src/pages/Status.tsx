@@ -1,7 +1,7 @@
 import { api } from "../api/client";
 import { sampleStatus } from "../api/sample";
 import { Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
-import { formatClock, formatNumber, formatRelativeTime, formatShortDateTime } from "../lib/format";
+import { cssPercent, formatClock, formatNumber, formatRelativeTime, formatShortDateTime } from "../lib/format";
 import { useApi, useNow } from "../lib/useApi";
 import { combineDisconnected } from "../lib/apiState";
 
@@ -83,7 +83,7 @@ export function Status() {
                           <td style={{ verticalAlign: "middle" }}>
                             {used == null ? null : (
                               <div className="meter" role="img" aria-label={`한도의 ${Math.round(used * 100)}% 사용`}>
-                                <i style={{ width: `${used * 100}%`, background: used >= 0.9 ? "var(--warn)" : undefined }} />
+                                <i style={{ width: cssPercent(used), background: used >= 0.9 ? "var(--warn)" : undefined }} />
                               </div>
                             )}
                           </td>

@@ -5,7 +5,7 @@ import type { Briefing, IndexQuote, NewsItem, NewsQuery, Overview as OverviewDat
 import { IndexCard } from "../components/IndexCard";
 import { NewsRow } from "../components/NewsRow";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Skeleton } from "../components/ui";
-import { changeTone, formatChangeRate, formatClock, formatRatio, formatRelativeTime } from "../lib/format";
+import { changeTone, cssPercent, formatChangeRate, formatClock, formatRatio, formatRelativeTime } from "../lib/format";
 import { IMPACT_LABEL } from "../lib/labels";
 import { href } from "../lib/router";
 import { useApi, useNow, useSessionState } from "../lib/useApi";
@@ -15,8 +15,8 @@ type Filter = "all" | "positive" | "negative" | "owned" | "kr" | "us";
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "전체" },
-  { value: "positive", label: "호재" },
-  { value: "negative", label: "악재" },
+  { value: "positive", label: IMPACT_LABEL.POSITIVE },
+  { value: "negative", label: IMPACT_LABEL.NEGATIVE },
   { value: "owned", label: "보유 종목" },
   { value: "kr", label: "국내" },
   { value: "us", label: "미국" },
@@ -269,7 +269,7 @@ export function ThemeTable({ themes, showSymbols = false }: { themes: ThemeRow[]
           <tr key={t.themeId} className={t.articles7d === 0 ? "is-quiet" : undefined}>
             <td>{t.name}</td>
             <td className="r num">{t.articles7d}건</td>
-            <td className={`r num ${changeTone(t.growth)}`}>{t.growth == null ? "—" : `${t.growth > 0 ? "+" : ""}${Math.round(t.growth * 100)}%`}</td>
+            <td className={`r num ${changeTone(t.growth)}`}>{formatChangeRate(t.growth, 0)}</td>
             <td className="r">
               {t.positiveRatio == null ? (
                 <span className="muted">—</span>
@@ -277,7 +277,7 @@ export function ThemeTable({ themes, showSymbols = false }: { themes: ThemeRow[]
                 <span className="ratio">
                   <span className="num">{formatRatio(t.positiveRatio).replace(".0%", "%")}</span>
                   <span className="ratio__bar" aria-hidden="true">
-                    <i style={{ width: `${Math.round(t.positiveRatio * 100)}%` }} />
+                    <i style={{ width: cssPercent(t.positiveRatio) }} />
                   </span>
                 </span>
               )}

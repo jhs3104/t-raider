@@ -1,7 +1,10 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { api } from "./api/client";
+import { sampleWatchlist } from "./api/sample";
 import { Skeleton } from "./components/ui";
 import { Sidebar } from "./layout/Sidebar";
 import { useRoute, type Route } from "./lib/router";
+import { useApi } from "./lib/useApi";
 import { Accuracy } from "./pages/Accuracy";
 import { GlobalIndicators } from "./pages/GlobalIndicators";
 import { Insight } from "./pages/Insight";
@@ -25,6 +28,8 @@ const TITLES: Record<Route["page"], string> = {
 export function App() {
   const route = useRoute();
   const [watchlistVersion, setWatchlistVersion] = useState(0);
+  // 사이드바와 종목 화면이 같은 관심 종목을 보므로 한 번만 읽는다.
+  const watchlist = useApi(() => api.watchlist(), () => sampleWatchlist(), [watchlistVersion], 5 * 60_000);
 
   useEffect(() => {
     document.title = `${TITLES[route.page]} · t-raid`;
@@ -39,13 +44,13 @@ export function App() {
       }}>
         본문으로 건너뛰기
       </a>
-      <Sidebar route={route} watchlistVersion={watchlistVersion} />
+      <Sidebar route={route} watchlist={watchlist} />
       <main className="main" id="main" tabIndex={-1}>
         {route.page === "overview" ? <Overview /> : null}
         {route.page === "global" ? <GlobalIndicators /> : null}
         {route.page === "instrument" ? (
           <Suspense fallback={<Skeleton height={420} />}>
-            <Instrument symbol={route.symbol} onWatchlistChange={() => setWatchlistVersion((v) => v + 1)} />
+            <Instrument symbol={route.symbol} watchlist={watchlist} onWatchlistChange={() => setWatchlistVersion((v) => v + 1)} />
           </Suspense>
         ) : null}
         {route.page === "news" ? <News /> : null}

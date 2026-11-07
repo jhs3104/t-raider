@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { sampleAccuracy } from "../api/sample";
 import type { AccuracyRow, Horizon } from "../api/types";
 import { Empty, ErrorBox, PageHead, Panel, Segmented, Skeleton, Toggle } from "../components/ui";
-import { formatClock, formatRatio } from "../lib/format";
+import { cssPercent, formatClock, formatRatio } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { combineDisconnected } from "../lib/apiState";
 
@@ -142,8 +142,8 @@ function Calibration({ rows }: { rows: AccuracyRow[] }) {
                 </td>
                 <td style={{ verticalAlign: "middle" }}>
                   <div className="calib" role="img" aria-label={r.hitRate == null ? "값 없음" : `적중률 ${formatRatio(r.hitRate)}, 기대 ${mid != null ? formatRatio(mid) : "—"}`}>
-                    {r.hitRate != null ? <span className="calib__bar" style={{ width: `${r.hitRate * 100}%` }} /> : null}
-                    {mid != null ? <span className="calib__expect" style={{ left: `${mid * 100}%` }} /> : null}
+                    {r.hitRate != null ? <span className="calib__bar" style={{ width: cssPercent(r.hitRate) }} /> : null}
+                    {mid != null ? <span className="calib__expect" style={{ left: cssPercent(mid) }} /> : null}
                   </div>
                 </td>
               </tr>
