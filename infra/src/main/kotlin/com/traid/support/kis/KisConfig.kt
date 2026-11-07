@@ -17,6 +17,12 @@ class KisConfig {
     fun kisApprovalClient(props: TraidProperties) = KisApprovalClient(props.kis, HttpClients.restClient(props.kis.restBaseUrl))
 
     @Bean
+    fun kisRestClient(
+        props: TraidProperties,
+        clock: Clock,
+    ) = KisRestClient(props.kis, HttpClients.restClient(props.kis.restBaseUrl), clock)
+
+    @Bean
     fun kisFuturesCodeResolver(props: TraidProperties) = KisFuturesCodeResolver(props.kis)
 }
 

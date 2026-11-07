@@ -78,6 +78,7 @@ data class TraidProperties(
         val wsUrl: String = "ws://ops.koreainvestment.com:21000",
         val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
         val nightFuturesCode: String = "",
+        val codes: Codes = Codes(),
     ) {
         val enabled: Boolean get() = appKey.isNotBlank() && appSecret.isNotBlank()
 
@@ -85,6 +86,23 @@ data class TraidProperties(
             "Kis(appKey=${mask(appKey)}, appSecret=${mask(appSecret)}, restBaseUrl=$restBaseUrl, wsUrl=$wsUrl, " +
                 "masterUrl=$masterUrl, nightFuturesCode=$nightFuturesCode)"
     }
+
+    /** 한투 해외지수·원자재·금리 종목 코드와 시장 구분 코드. 실제 형식이 다르면 설정만 바꾼다. */
+    data class KisItem(
+        val code: String,
+        val marketDiv: String = "N",
+    )
+
+    data class Codes(
+        val nasdaq: KisItem = KisItem("COMP"),
+        val sp500: KisItem = KisItem("SPX"),
+        val nasdaq100: KisItem = KisItem("NDX"),
+        val sox: KisItem = KisItem("SOX"),
+        val vix: KisItem = KisItem("VIX"),
+        val wti: KisItem = KisItem("WTIF", "S"),
+        val gold: KisItem = KisItem("NYGOLD", "S"),
+        val us10y: KisItem = KisItem("Y0202", "I"),
+    )
 
     /** 키가 필요 없는 공개 시세. 기본으로 켜져 있고 테스트에서는 끈다. */
     data class Upbit(

@@ -109,3 +109,5 @@
 - 해외지수 분봉: `GET /uapi/overseas-price/v1/quotations/inquire-time-indexchartprice`, `tr_id=FHKST03030200`. 파라미터 `FID_COND_MRKT_DIV_CODE`(`N`), `FID_INPUT_ISCD`, `FID_HOUR_CLS_CODE`(`0` 정규장), `FID_PW_DATA_INCU_YN`(`Y`). `output2` 행: `stck_bsop_date`, `stck_cntg_hour`(HHMMSS, 현지 시각으로 추정), `optn_prpr`(현재가), `optn_oprc`, `optn_hgpr`, `optn_lwpr`, `cntg_vol`.
 - 해외지수 마스터에서 찾은 항목(앞의 한 글자는 마스터 분류로 보이며 실제 `FID_INPUT_ISCD`는 그 뒤 문자열로 추정 — 공식 예제는 `SPX`, `.DJI`): 나스닥 종합 `COMP`, 나스닥100 `NDX`, S&P500 `SPX`, 필라델피아 반도체 `SOX`, VIX `VIX`, E-mini S&P500 선물 `EDNH`(?), WTI 근월 `WTIF`(분류 C), COMEX 금 `NYGOLD`(분류 C), 원/달러 `FX@KRW`(분류 X), 미국 10년 T-NOTE 수익률 `Y0202`(분류 B). **실키로 첫 호출 때 코드 형식을 확인한다.** 코드는 설정값으로 둬서 코드 수정 없이 바꿀 수 있게 한다.
 - 마스터에서 찾지 못한 것: 미 2년물, 달러 인덱스(DXY).
+
+구현 메모(2026-11-08): `KisRestClient`가 위 API를 쓴다. 토큰은 만료 10분 전까지 재사용하고, 발급 시도 사이에 60초를 둔다(401이면 토큰을 버리고 한 번만 다시 시도하되 발급 제한에 걸리면 실패한다). 코드와 시장 구분 코드 기본값은 `TraidProperties.Kis.codes`(나스닥 `COMP`/`N`, S&P500 `SPX`/`N`, 나스닥100 `NDX`/`N`, SOX `SOX`/`N`, VIX `VIX`/`N`, WTI `WTIF`/`S`, 금 `NYGOLD`/`S`, 미 10년 `Y0202`/`I`)에 있고 설정으로 바꾼다. 원자재의 시장 구분(`S`)과 분봉 시각의 시간대(뉴욕으로 가정)는 **실키로 확인하지 않았다**. 실패하거나 키가 없으면 FRED·토스 ETF로 내려간다.

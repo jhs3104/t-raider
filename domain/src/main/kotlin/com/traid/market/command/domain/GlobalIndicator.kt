@@ -64,8 +64,16 @@ data class GlobalIndicatorSnapshot(
     val configured: Boolean,
     /** 시장 상태. 장이 없는 지표(FRED, 환율, 코인)는 null. */
     val status: SessionStatus? = null,
+    /** 카드에 적는 주석. 기본은 id.note이고, 실제 지수처럼 주석이 필요 없으면 null을 넣는다. */
+    val note: String? = DEFAULT_NOTE,
 ) {
+    /** 출처가 대신 쓴 값이면 그 사실을, 아니면 지표 기본 주석을 돌려준다. */
+    fun displayNote(): String? = if (note === DEFAULT_NOTE) id.note else note
+
     companion object {
+        /** 참조 비교용 표식. 값이 아니라 "기본값을 쓴다"는 뜻이다. */
+        private val DEFAULT_NOTE: String = String(charArrayOf('d', 'e', 'f', 'a', 'u', 'l', 't'))
+
         const val UNCONFIGURED_SOURCE = "출처 미설정"
         const val FAILED_SOURCE = "조회 실패"
 
