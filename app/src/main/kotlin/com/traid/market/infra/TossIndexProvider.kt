@@ -32,16 +32,7 @@ class TossIndexProvider(
         val price = toss.indicatorPrices(listOf(KOSPI)).firstOrNull() ?: error("코스피 현재가 없음")
         // 휴장·장 시작 전에는 현재가가 직전 거래일 종가다. 기준은 현재가가 속한 날짜(KST)보다 앞선 최신 일봉이다.
         val priceDate = price.timestamp?.atZoneSameInstant(Market.KR.zone())?.toLocalDate() ?: today
-        val previousClose =
-            toss
-                .indicatorCandles(KOSPI, "1d", 5)
-                .candles
-                .firstOrNull {
-                    it.timestamp
-                        .atZoneSameInstant(Market.KR.zone())
-                        .toLocalDate()
-                        .isBefore(priceDate)
-                }?.close
+        val previousClose = previousCloseBefore(toss.indicatorCandles(KOSPI, "1d", 5).candles, priceDate, Market.KR.zone())
         val change = previousClose?.let { price.lastPrice - it }
         val rate = previousClose?.let { IndexQuote.rateOf(price.lastPrice, it) }
         val tradingDay = tradingDayToday()

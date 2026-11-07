@@ -34,6 +34,8 @@ traid:
     user-agent: ${SEC_USER_AGENT:}
   fred:
     api-key: ${FRED_API_KEY:}
+  upbit:
+    enabled: true
   ollama:
     base-url: ${OLLAMA_BASE_URL:}
     model: ${OLLAMA_MODEL:}

@@ -1,5 +1,7 @@
 package com.traid.market.infra
 
+import com.traid.market.command.application.GlobalIndicatorBoardService
+import com.traid.market.command.application.GlobalIndicatorProvider
 import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.application.IndexQuoteProvider
 import org.springframework.context.annotation.Bean
@@ -13,4 +15,10 @@ class MarketConfig {
         providers: List<IndexQuoteProvider>,
         clock: Clock,
     ) = IndexBoardService(providers, clock)
+
+    @Bean
+    fun globalIndicatorBoardService(
+        providers: List<GlobalIndicatorProvider>,
+        clock: Clock,
+    ) = GlobalIndicatorBoardService(providers, clock)
 }

@@ -2,8 +2,10 @@ package com.traid.market.infra
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.market.command.application.GlobalIndicatorBoardService
 import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.domain.IndexId
+import com.traid.market.infra.fake.FakeGlobalIndicators
 import com.traid.market.infra.fake.FakeMarketData
 import com.traid.market.infra.fake.FakeMarketQuery
 import com.traid.support.toss.MutableClock
@@ -33,7 +35,12 @@ class FakeMarketDataTest {
 
     @Test
     fun barsAreDeterministicForAnySymbol() {
-        val q = FakeMarketQuery(IndexBoardService(listOf(data), clock), clock)
+        val q =
+            FakeMarketQuery(
+                IndexBoardService(listOf(data), clock),
+                GlobalIndicatorBoardService(listOf(FakeGlobalIndicators(clock)), clock),
+                clock,
+            )
         val from = LocalDate.parse("2026-10-01")
         val to = LocalDate.parse("2026-10-31")
         val a = q.dailyBars(Symbol("005930"), Market.KR, from, to)
@@ -44,5 +51,27 @@ class FakeMarketDataTest {
         val c = q.instrumentCandles(Symbol("AAPL"), "1m", 30)
         assertEquals(30, c.size)
         assertTrue(c.zipWithNext().all { (x, y) -> x.time < y.time })
+    }
+
+    @Test
+    fun fakeGlobalIndicatorsAreDeterministicAndEndAtCurrentValue() {
+        val q =
+            FakeMarketQuery(
+                IndexBoardService(listOf(data), clock),
+                GlobalIndicatorBoardService(listOf(FakeGlobalIndicators(clock)), clock),
+                clock,
+            )
+        val views = q.globalIndicators()
+        assertEquals(15, views.size)
+        assertTrue(views.all { it.configured && it.value != null && it.series.size > 1 })
+        assertTrue(
+            views.all { v ->
+                v.series
+                    .last()
+                    .value
+                    .compareTo(v.value) == 0
+            },
+        )
+        assertEquals(views, q.globalIndicators())
     }
 }

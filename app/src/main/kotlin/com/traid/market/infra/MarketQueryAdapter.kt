@@ -2,13 +2,17 @@ package com.traid.market.infra
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.market.command.application.GlobalIndicatorBoardService
 import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.domain.DailyBar
+import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.IndexQuote
 import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView
+import com.traid.market.query.GlobalIndicatorView
 import com.traid.market.query.IndexQuoteView
 import com.traid.market.query.MarketQuery
+import com.traid.market.query.SeriesPointView
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -17,10 +21,13 @@ import java.time.LocalDate
 @Profile("!fake")
 class MarketQueryAdapter(
     private val board: IndexBoardService,
+    private val globalBoard: GlobalIndicatorBoardService,
     private val history: TossPriceHistory,
     private val fred: FredIndexProvider,
 ) : MarketQuery {
     override fun indexBoard() = board.board().map { it.toView() }
+
+    override fun globalIndicators() = globalBoard.board().map { it.toView() }
 
     override fun dailyBars(
         symbol: Symbol,
@@ -50,3 +57,21 @@ class MarketQueryAdapter(
 internal fun IndexQuote.toView() = IndexQuoteView(id.name, id.label, value, change, changeRate, asOf, status, source, configured)
 
 internal fun DailyBar.toView() = DailyBarView(date, open, high, low, close, volume)
+
+internal fun GlobalIndicatorSnapshot.toView() =
+    GlobalIndicatorView(
+        id = id.name,
+        label = id.label,
+        group = id.group.name,
+        groupLabel = id.group.label,
+        unit = id.unit,
+        note = id.note,
+        value = value,
+        change = change,
+        changeRate = changeRate,
+        asOf = asOf,
+        granularity = granularity.name,
+        series = series.map { SeriesPointView(it.time, it.value) },
+        source = source,
+        configured = configured,
+    )

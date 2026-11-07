@@ -16,7 +16,7 @@
 - `GET /api/v1/market-indicators/{symbol}/candles?interval=1m|1d&count&before` → 위 캔들과 같은 형태(통화 필드 없음). 분봉은 KOSPI·KOSDAQ만.
 - `GET /api/v1/market-calendar/KR?date=` → `result {today, previousBusinessDay, nextBusinessDay}`, 각 `{date, integrated: 세션|null}`. 세션은 `preMarket`, `regularMarket{startTime, endTime}`, `afterMarket` 등. 모든 시간 KST.
 - `GET /api/v1/market-calendar/US?date=`(미국 현지 날짜) → 각 날짜에 `dayMarket`, `preMarket`, `regularMarket`, `afterMarket`(휴장이면 모두 null). 시간은 KST. 예: 정규장 22:30~05:00(서머타임).
-- `GET /api/v1/exchange-rate?baseCurrency=USD&quoteCurrency=KRW` → `result {rate, midRate, basisPoint, rateChangeType, validFrom, validUntil}`.
+- `GET /api/v1/exchange-rate?baseCurrency=USD&quoteCurrency=KRW` → `result {rate, midRate, basisPoint, rateChangeType, validFrom, validUntil}`. `dateTime`(ISO 8601 오프셋 시각)을 더하면 그 시각의 환율이다(글로벌 지표의 24시간 전 값에 쓴다).
 - `GET /api/v1/holdings` (계좌 헤더 필수) → `result {totalPurchaseAmount{krw,usd}, marketValue, profitLoss, dailyProfitLoss, items[] {symbol, name, marketCountry, currency, quantity, lastPrice, averagePurchasePrice, ...}}`. rate는 소수비율(0.1077 = 10.77%).
 - `GET /api/v1/stocks?symbols=` → `result[] {symbol, name, englishName, market(KOSPI|KOSDAQ|NYSE|NASDAQ|AMEX|...), securityType, status, currency, ...}`.
 - 주문 계열(`/api/v1/orders*`, `/api/v1/conditional-orders*`)은 **1단계에서 절대 호출하지 않는다.**

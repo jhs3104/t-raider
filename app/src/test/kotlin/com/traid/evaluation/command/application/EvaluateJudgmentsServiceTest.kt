@@ -9,6 +9,7 @@ import com.traid.judgment.query.JudgmentView
 import com.traid.judgment.query.VerdictView
 import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView
+import com.traid.market.query.GlobalIndicatorView
 import com.traid.market.query.IndexQuoteView
 import com.traid.market.query.MarketQuery
 import com.traid.support.config.TraidProperties
@@ -87,6 +88,8 @@ class EvaluateJudgmentsServiceTest {
         var benchCalls = 0
 
         override fun indexBoard() = emptyList<IndexQuoteView>()
+
+        override fun globalIndicators() = emptyList<GlobalIndicatorView>()
 
         override fun dailyBars(
             symbol: Symbol,

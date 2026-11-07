@@ -1,0 +1,2 @@
+[{"market":"KRW-BTC","trade_date_kst":"20261107","trade_time_kst":"100000","timestamp":1794103200000,"trade_price":133450000.0,"prev_closing_price":135000000.0,"change":"FALL","signed_change_price":-1550000.0,"signed_change_rate":-0.0114814815},
+{"market":"KRW-ETH","trade_date_kst":"20261107","trade_time_kst":"100000","timestamp":1794103200000,"trade_price":4850000,"prev_closing_price":4800000.0,"change":"RISE","signed_change_price":50000.0,"signed_change_rate":0.0104166667}]

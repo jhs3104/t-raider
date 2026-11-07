@@ -4,6 +4,7 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
+import com.traid.market.command.application.GlobalIndicatorBoardService
 import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.domain.IndexId
@@ -66,9 +67,12 @@ class FakeMarketData(
 @Profile("fake")
 class FakeMarketQuery(
     private val board: IndexBoardService,
+    private val globalBoard: GlobalIndicatorBoardService,
     private val clock: Clock,
 ) : MarketQuery {
     override fun indexBoard() = board.board().map { it.toView() }
+
+    override fun globalIndicators() = globalBoard.board().map { it.toView() }
 
     override fun dailyBars(
         symbol: Symbol,

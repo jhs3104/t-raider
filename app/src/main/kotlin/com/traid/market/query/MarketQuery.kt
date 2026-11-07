@@ -38,10 +38,37 @@ data class CandleView(
     val volume: BigDecimal,
 )
 
+/** 글로벌 지표 한 장. id는 GlobalIndicatorId 상수 이름, group은 IndicatorGroup 상수 이름, granularity는 "INTRADAY" 또는 "DAILY". */
+data class GlobalIndicatorView(
+    val id: String,
+    val label: String,
+    val group: String,
+    val groupLabel: String,
+    val unit: String,
+    val note: String?,
+    val value: BigDecimal?,
+    val change: BigDecimal?,
+    val changeRate: BigDecimal?,
+    val asOf: Instant?,
+    val granularity: String,
+    /** 오래된 것부터. */
+    val series: List<SeriesPointView>,
+    val source: String,
+    val configured: Boolean,
+)
+
+data class SeriesPointView(
+    val time: Instant,
+    val value: BigDecimal,
+)
+
 /** 다른 컨텍스트에 공개하는 시세 조회. */
 interface MarketQuery {
     /** 미국 → 야간선물 → 코스피 순서. */
     fun indexBoard(): List<IndexQuoteView>
+
+    /** GlobalIndicatorId 선언 순서(묶음 순서 포함)로 전부. */
+    fun globalIndicators(): List<GlobalIndicatorView>
 
     /** from..to(양끝 포함) 일봉, 오래된 날짜부터. */
     fun dailyBars(

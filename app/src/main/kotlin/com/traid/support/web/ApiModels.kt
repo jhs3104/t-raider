@@ -176,3 +176,34 @@ data class WatchlistRequest(
 data class ErrorDto(
     val error: String,
 )
+
+data class SeriesPointDto(
+    val time: Instant,
+    val value: BigDecimal,
+)
+
+data class GlobalIndicatorDto(
+    val id: String,
+    val label: String,
+    val unit: String,
+    val note: String?,
+    val value: BigDecimal?,
+    val change: BigDecimal?,
+    val changeRate: BigDecimal?,
+    val asOf: Instant?,
+    val granularity: String,
+    val series: List<SeriesPointDto>,
+    val source: String,
+    val configured: Boolean,
+)
+
+data class IndicatorGroupDto(
+    val id: String,
+    val label: String,
+    val indicators: List<GlobalIndicatorDto>,
+)
+
+data class GlobalIndicatorsDto(
+    val asOf: Instant,
+    val groups: List<IndicatorGroupDto>,
+)

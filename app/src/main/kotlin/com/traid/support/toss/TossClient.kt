@@ -78,8 +78,12 @@ class TossClient(
                 .map { it.toHolding() },
         )
 
-    fun exchangeRate(): TossExchangeRate =
-        get("/api/v1/exchange-rate", listOf("baseCurrency" to "USD", "quoteCurrency" to "KRW")).path("result").toExchangeRate()
+    /** dateTime을 주면 그 시각의 환율이다. */
+    fun exchangeRate(dateTime: OffsetDateTime? = null): TossExchangeRate =
+        get(
+            "/api/v1/exchange-rate",
+            listOf("baseCurrency" to "USD", "quoteCurrency" to "KRW", "dateTime" to dateTime?.format(ISO)),
+        ).path("result").toExchangeRate()
 
     fun usCalendar(date: LocalDate? = null): TossCalendar =
         get("/api/v1/market-calendar/US", listOf("date" to date?.toString())).path("result").toCalendar(us = true)

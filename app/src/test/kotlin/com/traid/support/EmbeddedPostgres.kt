@@ -26,6 +26,7 @@ object EmbeddedPostgresHolder {
         "traid.dart.api-key=",
         "traid.sec.user-agent=",
         "traid.fred.api-key=",
+        "traid.upbit.enabled=false",
         "traid.ollama.base-url=",
         "traid.ollama.model=",
         "traid.judgment.models.jev.base-url=",

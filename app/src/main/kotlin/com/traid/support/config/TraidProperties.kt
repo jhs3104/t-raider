@@ -15,6 +15,7 @@ data class TraidProperties(
     val dart: Dart = Dart(),
     val sec: Sec = Sec(),
     val fred: Fred = Fred(),
+    val upbit: Upbit = Upbit(),
     val judgment: Judgment = Judgment(),
     val ollama: Ollama = Ollama(),
     val collection: Collection = Collection(),
@@ -58,6 +59,12 @@ data class TraidProperties(
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank()
     }
+
+    /** 키가 필요 없는 공개 시세. 기본으로 켜져 있고 테스트에서는 끈다. */
+    data class Upbit(
+        val baseUrl: String = "https://api.upbit.com",
+        val enabled: Boolean = true,
+    )
 
     data class Ollama(
         val baseUrl: String = "",
