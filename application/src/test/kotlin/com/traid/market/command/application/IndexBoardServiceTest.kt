@@ -2,7 +2,7 @@ package com.traid.market.command.application
 
 import com.traid.market.command.domain.IndexId
 import com.traid.market.command.domain.IndexQuote
-import com.traid.support.toss.MutableClock
+import com.traid.testsupport.MutableClock
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Instant

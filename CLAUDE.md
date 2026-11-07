@@ -53,7 +53,7 @@ com.traid
 
 - 새 파일은 패키지가 속한 모듈에 둔다. application에 Spring 애노테이션이나 설정 클래스(`TraidProperties`)가 필요하면 그 조각을 infra로 옮기고, application은 생성자로 값을 받는다.
 - 테스트는 코드와 같은 모듈에 둔다. Spring 컨텍스트를 띄우는 테스트(`DbTest`, `@WebMvcTest`, `@SpringBootTest`)는 진입점과 `application.yml`이 있는 app 모듈에 둔다. 여러 모듈이 같이 쓰는 테스트 도우미는 application의 `testFixtures`에 둔다.
-- 의존 방향은 `ui → application → domain ← infra`. domain은 아무것도 모른다. 모듈 사이의 방향은 Gradle이, 패키지 사이의 규칙은 ArchUnit이 검사한다.
+- 패키지 의미상 의존 방향은 `ui → application → domain ← infra`(포트는 application, 구현은 infra). domain은 아무것도 모른다. 모듈 사이의 방향은 Gradle이, 패키지 사이의 규칙은 ArchUnit이 검사한다.
 - `command/domain`은 `org.springframework`, `jakarta.persistence`, 다른 컨텍스트의 패키지를 import하지 않는다. 편집할 때 훅이 막고, 빌드할 때 ArchUnit 테스트가 한 번 더 검사한다.
 - 컨텍스트 사이에서는 다른 컨텍스트의 `query` 패키지(공개 조회 인터페이스)나 도메인 이벤트만 쓴다. 다른 컨텍스트의 `command` 패키지는 import하지 않는다.
 - `query` 패키지가 다른 컨텍스트에 내놓는 타입은 JDK·Kotlin 타입, `common` 타입, 같은 `query` 패키지의 타입뿐이다. 도메인 enum도 `...View` 타입으로 옮겨서 내놓는다.

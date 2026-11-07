@@ -8,7 +8,7 @@ import com.traid.market.command.domain.IndicatorGroup
 import com.traid.market.infra.persistence.NightFuturesTickStore
 import com.traid.support.DbTest
 import com.traid.support.kis.NightFuturesTick
-import com.traid.support.toss.MutableClock
+import com.traid.testsupport.MutableClock
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test

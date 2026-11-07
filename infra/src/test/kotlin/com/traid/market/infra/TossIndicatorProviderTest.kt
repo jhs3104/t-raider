@@ -8,8 +8,8 @@ import com.traid.news.infra.fixture
 import com.traid.news.infra.jsonResponse
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
-import com.traid.support.toss.MutableClock
 import com.traid.support.toss.TossClient
+import com.traid.testsupport.MutableClock
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer

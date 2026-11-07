@@ -4,7 +4,7 @@ import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.Granularity
 import com.traid.market.command.domain.IndicatorGroup
-import com.traid.support.toss.MutableClock
+import com.traid.testsupport.MutableClock
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Duration
