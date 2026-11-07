@@ -31,8 +31,9 @@ multi_json() { jq -n --arg p "$1" --arg c "$2" \
 read_json() { jq -n --arg p "$1" '{tool_name:"Read", tool_input:{file_path:$p}}'; }
 bash_json() { jq -n --arg c "$1" '{tool_name:"Bash", tool_input:{command:$c}}'; }
 
-DOMAIN=app/src/main/kotlin/com/traid/news/command/domain/X.kt
-INFRA=app/src/main/kotlin/com/traid/news/infra/X.kt
+DOMAIN=domain/src/main/kotlin/com/traid/news/command/domain/X.kt
+COMMON=/p/t-raid/domain/src/main/kotlin/com/traid/common/X.kt
+INFRA=infra/src/main/kotlin/com/traid/news/infra/X.kt
 
 echo "== guard-domain-imports =="
 H=guard-domain-imports.sh
@@ -46,8 +47,12 @@ check "infra: 같은 import 허용" 0 $H "$(write_json Write $INFRA $'import org
 check "domain: common import 허용" 0 $H "$(write_json Write $DOMAIN 'import com.traid.common.Market')"
 check "domain: 자기 컨텍스트 import 허용" 0 $H "$(write_json Write $DOMAIN 'import com.traid.news.command.domain.Article')"
 check "domain: 평범한 코드 허용" 0 $H "$(write_json Write $DOMAIN 'class A')"
-check "domain 아닌 .kt 허용" 0 $H "$(write_json Write app/src/main/kotlin/com/traid/news/ui/C.kt 'import org.springframework.web.bind.annotation.RestController')"
-check "domain 경로여도 .kt 아니면 허용" 0 $H "$(write_json Write app/src/main/kotlin/com/traid/news/command/domain/notes.md 'import org.springframework')"
+check "domain 모듈 common: spring import 차단" 2 $H "$(write_json Write $COMMON 'import org.springframework.stereotype.Component')"
+check "domain 모듈 common: 컨텍스트 import 차단" 2 $H "$(write_json Write $COMMON 'import com.traid.news.command.domain.Article')"
+check "domain 모듈 common: common import 허용" 0 $H "$(write_json Write $COMMON 'import com.traid.common.Market')"
+check "application 모듈은 이 훅 대상 아님" 0 $H "$(write_json Write application/src/main/kotlin/com/traid/news/query/Q.kt 'import com.traid.account.query.AccountQuery')"
+check "domain 아닌 .kt 허용" 0 $H "$(write_json Write app/src/main/kotlin/com/traid/support/web/C.kt 'import org.springframework.web.bind.annotation.RestController')"
+check "domain 경로여도 .kt 아니면 허용" 0 $H "$(write_json Write domain/src/main/kotlin/com/traid/news/command/domain/notes.md 'import org.springframework')"
 check "Read 도구는 무시" 0 $H "$(read_json $DOMAIN)"
 
 echo "== guard-secrets =="
@@ -91,15 +96,17 @@ check "Grep 일반 경로 허용" 0 $H '{"tool_name":"Grep","tool_input":{"patte
 
 echo "== guard-toss-orders =="
 H=guard-toss-orders.sh
-MAIN=app/src/main/kotlin/com/traid/support/toss/TossClient.kt
+MAIN=infra/src/main/kotlin/com/traid/support/toss/TossClient.kt
 check "main .kt: /api/v1/orders 차단" 2 $H "$(write_json Write $MAIN 'val u = "/api/v1/orders"')"
 check "main .kt: conditional-orders 차단" 2 $H "$(write_json Edit $MAIN 'val u = "/api/v1/conditional-orders/oco"')"
 check "MultiEdit 차단" 2 $H "$(multi_json $MAIN 'x = "/api/v1/orders"')"
 check ".ts 차단" 2 $H "$(write_json Write site/src/api.ts 'fetch("/api/v1/orders")')"
 check ".kts 차단" 2 $H "$(write_json Write build.gradle.kts 'val x = "/api/v1/orders"')"
-check "src/test 허용" 0 $H "$(write_json Write app/src/test/kotlin/com/traid/support/toss/GuardTest.kt 'val u = "/api/v1/orders"')"
-check "TossOrderPathGuard.kt 허용" 0 $H "$(write_json Write app/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
-check "다른 위치의 TossOrderPathGuard.kt는 차단" 2 $H "$(write_json Write app/src/main/kotlin/com/traid/other/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
+check "src/test 허용" 0 $H "$(write_json Write infra/src/test/kotlin/com/traid/support/toss/GuardTest.kt 'val u = "/api/v1/orders"')"
+check "TossOrderPathGuard.kt 허용" 0 $H "$(write_json Write infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
+check "TossOrderPathGuard.kt 절대 경로 허용" 0 $H "$(write_json Write /p/t-raid/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
+check "옛 app 경로의 TossOrderPathGuard.kt는 차단" 2 $H "$(write_json Write app/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
+check "다른 위치의 TossOrderPathGuard.kt는 차단" 2 $H "$(write_json Write infra/src/main/kotlin/com/traid/other/TossOrderPathGuard.kt 'val p = "/api/v1/orders"')"
 check "코드 파일 아님(.md) 허용" 0 $H "$(write_json Write docs/notes.md 'GET /api/v1/orders 는 쓰지 않는다')"
 check "주문 경로 아닌 코드 허용" 0 $H "$(write_json Write $MAIN 'val u = "/api/v1/market-indicators/prices"')"
 

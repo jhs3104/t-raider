@@ -2,11 +2,16 @@ package com.traid.architecture
 
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.core.importer.Location
 import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
-@AnalyzeClasses(packages = ["com.traid"], importOptions = [ImportOption.DoNotIncludeTests::class])
+// 다른 모듈(domain, application, infra)의 클래스도 classpath의 jar에서 읽는다. 테스트와 testFixtures는 뺀다.
+@AnalyzeClasses(
+    packages = ["com.traid"],
+    importOptions = [ImportOption.DoNotIncludeTests::class, DoNotIncludeTestFixtures::class],
+)
 class ArchitectureTest {
     @ArchTest
     fun domainDoesNotDependOnSpringOrJpa(classes: JavaClasses) {
@@ -60,4 +65,8 @@ class ArchitectureTest {
     private companion object {
         val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account")
     }
+}
+
+class DoNotIncludeTestFixtures : ImportOption {
+    override fun includes(location: Location): Boolean = !location.contains("test-fixtures.jar") && !location.contains("/testFixtures/")
 }
