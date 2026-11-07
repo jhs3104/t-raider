@@ -1,5 +1,5 @@
 import type { Granularity, SeriesPoint } from "../api/types";
-import { formatChange, formatChangeRate, formatClock, formatNumber, formatShortDateTime } from "./format";
+import { formatChange, formatChangeRate, formatClock, formatNumber, formatShortDateTime, type Tone } from "./format";
 
 // 글로벌 지표 카드의 계산: 추세선 경로와 값·등락·각주·시각 문구. React와 상관없는 순수 함수로 두어 테스트한다.
 
@@ -57,9 +57,29 @@ export function formatIndicatorValue(value: number | null, unit: string): string
 export function formatIndicatorChange(change: number | null, changeRate: number | null, unit: string, value: number | null = null): string {
   if (unit === "%") return known(change) ? `${formatChange(change, 3)}%p` : DASH;
   const parts: string[] = [];
-  if (known(change)) parts.push(formatChange(change, digitsOf(unit, known(value) ? value : change)));
+  if (known(change)) parts.push(formatChange(change, changeDigits(unit, change, value)));
   if (known(changeRate)) parts.push(formatChangeRate(changeRate));
   return parts.length > 0 ? parts.join(" ") : DASH;
+}
+
+/** 등락 폭의 소수 자리: 금리는 3자리, 원화는 값과 같은 자리(값이 없으면 등락 폭의 크기로). */
+function changeDigits(unit: string, change: number, value: number | null): number {
+  return digitsOf(unit, known(value) ? value : change);
+}
+
+/** 화면에 적는 자리에서 반올림한 값. format.ts의 부호 규칙과 같은 반올림이다. */
+const shown = (n: number, digits: number) => Number(n.toFixed(digits));
+
+/**
+ * 등락 색. 반올림해서 화면에 적는 값으로 정해 글자의 부호와 색이 늘 같다
+ * (0.00001 오른 값은 "0.00 0.00%"로 부호 없이 적히므로 보합 회색). 값이 없으면 보합.
+ */
+export function indicatorTone(change: number | null, changeRate: number | null, unit: string, value: number | null = null): Tone {
+  const signs: number[] = [];
+  if (known(change)) signs.push(Math.sign(shown(change, unit === "%" ? 3 : changeDigits(unit, change, value))));
+  if (unit !== "%" && known(changeRate)) signs.push(Math.sign(shown(changeRate * 100, 2)));
+  const sign = signs.find((x) => x !== 0) ?? 0;
+  return sign > 0 ? "up" : sign < 0 ? "down" : "neutral";
 }
 
 const GRANULARITY_LABEL: Record<Granularity, string> = { INTRADAY: "장중", DAILY: "일별" };
@@ -67,12 +87,13 @@ const GRANULARITY_LABEL: Record<Granularity, string> = { INTRADAY: "장중", DAI
 const words = (s: string) => s.replace(/[()]/g, " ").split(/\s+/).filter((w) => w.length > 0);
 
 /**
- * 카드 아래 작은 글씨: 출처 · 장중/일별 · 대신 쓴 ETF 메모. 앞에서 이미 보인 낱말뿐인 조각은 뺀다
+ * 카드 아래 작은 글씨: 출처 · 장중/일별 · 추세선 기간 · 대신 쓴 ETF 메모. 앞에서 이미 보인 낱말뿐인 조각은 뺀다
  * (출처 "FRED (일별)"와 메모 "FRED 일별"을 두 번 적지 않도록). 값이 없으면 `granularity`에 null을 넘겨 갱신 단위를 뺀다.
+ * `span`은 `trendSpan`이 낸 기간("2시간", "42일")이다. 추세선마다 기간이 달라 모양만으로 비교하지 않도록 적는다.
  */
-export function indicatorFootnote(source: string, granularity: Granularity | null, note: string | null): string {
+export function indicatorFootnote(source: string, granularity: Granularity | null, note: string | null, span: string | null = null): string {
   const kept: string[] = [];
-  for (const part of [source, granularity ? GRANULARITY_LABEL[granularity] : null, note]) {
+  for (const part of [source, granularity ? GRANULARITY_LABEL[granularity] : null, span ? `추세 ${span}` : null, note]) {
     if (!part) continue;
     const shown = new Set(kept.flatMap(words));
     if (words(part).every((w) => shown.has(w))) continue;
@@ -96,4 +117,23 @@ export function seriesSpan(series: SeriesPoint[], now: Date): string {
   const last = series[series.length - 1];
   if (!first || !last) return "";
   return `${indicatorTime(first.time, now)} ~ ${indicatorTime(last.time, now)} · 점 ${series.length}개`;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** 추세선이 덮는 기간: 1시간 미만은 "30분", 이틀 미만은 "8시간", 그 이상은 달력 날수 "41일". 점이 둘 미만이거나 길이가 0이면 null. */
+export function trendSpan(series: SeriesPoint[]): string | null {
+  const first = series[0];
+  const last = series[series.length - 1];
+  if (!first || !last || series.length < 2) return null;
+  const ms = new Date(last.time).getTime() - new Date(first.time).getTime();
+  if (!(ms > 0)) return null;
+  // 반올림한 값으로 단위를 고른다(59분 40초는 "60분"이 아니라 "1시간").
+  const minutes = Math.max(1, Math.round(ms / MINUTE_MS));
+  if (minutes < 60) return `${minutes}분`;
+  const hours = Math.round(ms / HOUR_MS);
+  if (hours < 48) return `${hours}시간`;
+  return `${Math.round(ms / DAY_MS)}일`;
 }
