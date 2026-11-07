@@ -55,6 +55,7 @@ class UpbitIndicatorProviderTest {
     @Test
     fun upbitParsesNumbersAndSeries() {
         val p = provider()
+        assertNull(p.snapshot(GlobalIndicatorId.ETHEREUM).status)
         val btc = p.snapshot(GlobalIndicatorId.BITCOIN)
         assertEquals(0, BigDecimal("133450000").compareTo(btc.value))
         assertEquals(0, BigDecimal("-1550000").compareTo(btc.change))

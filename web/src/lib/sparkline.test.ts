@@ -98,8 +98,8 @@ describe("formatIndicatorChange", () => {
 
 describe("indicatorFootnote", () => {
   it("joins the source, the update unit and the substitution note", () => {
-    expect(indicatorFootnote("토스증권", "INTRADAY", "QQQ ETF로 대신")).toBe("토스증권 · 장중 · QQQ ETF로 대신");
-    expect(indicatorFootnote("토스증권", "INTRADAY", null)).toBe("토스증권 · 장중");
+    expect(indicatorFootnote("토스증권", "INTRADAY", "QQQ ETF로 대신")).toBe("토스증권 · 분봉 · QQQ ETF로 대신");
+    expect(indicatorFootnote("토스증권", "INTRADAY", null)).toBe("토스증권 · 분봉");
   });
 
   it("drops a part whose words are already shown", () => {
@@ -109,9 +109,9 @@ describe("indicatorFootnote", () => {
   });
 
   it("names the period the trend line covers after the update unit", () => {
-    expect(indicatorFootnote("토스증권", "INTRADAY", "QQQ ETF로 대신", "2시간")).toBe("토스증권 · 장중 · 추세 2시간 · QQQ ETF로 대신");
+    expect(indicatorFootnote("토스증권", "INTRADAY", "QQQ ETF로 대신", "2시간")).toBe("토스증권 · 분봉 · 추세 2시간 · QQQ ETF로 대신");
     expect(indicatorFootnote("FRED (일별)", "DAILY", "FRED 일별", "42일")).toBe("FRED (일별) · 추세 42일");
-    expect(indicatorFootnote("토스증권", "INTRADAY", null, null)).toBe("토스증권 · 장중");
+    expect(indicatorFootnote("토스증권", "INTRADAY", null, null)).toBe("토스증권 · 분봉");
   });
 
   it("leaves out the update unit when there is no value", () => {

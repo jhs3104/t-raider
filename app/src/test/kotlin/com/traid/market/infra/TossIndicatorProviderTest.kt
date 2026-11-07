@@ -1,5 +1,6 @@
 package com.traid.market.infra
 
+import com.traid.common.SessionStatus
 import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.Granularity
 import com.traid.news.infra.baseUrl
@@ -30,6 +31,9 @@ class TossIndicatorProviderTest {
     private val paths = Collections.synchronizedList(mutableListOf<String>())
     private val clock = MutableClock(Instant.parse("2026-11-07T02:00:00Z")) // 토요일 11:00 KST, 금요일 21:00 뉴욕
 
+    /** US 캘린더 응답. null이면 404(호출 실패). */
+    private var usCalendar: String? = null
+
     @BeforeEach
     fun up() {
         server = MockWebServer()
@@ -41,6 +45,10 @@ class TossIndicatorProviderTest {
                     paths += request.path!!
                     return when {
                         p.startsWith("/oauth2/token") -> jsonResponse(fixture("toss/token.json"))
+                        p == "/api/v1/market-calendar/US" ->
+                            usCalendar?.let { jsonResponse(it) } ?: MockResponse().setResponseCode(404)
+                        p == "/api/v1/market-calendar/KR" ->
+                            jsonResponse(fixture("toss/calendar-kr-holiday.json"))
                         p == "/api/v1/prices" -> jsonResponse(etfPrices(url.queryParameter("symbols")!!))
                         p == "/api/v1/candles" ->
                             jsonResponse(
@@ -159,6 +167,71 @@ class TossIndicatorProviderTest {
         assertEquals(0, BigDecimal("40").compareTo(s.change))
         assertEquals(Granularity.INTRADAY, s.granularity)
         assertEquals(120, s.series.size)
+    }
+
+    private fun usDay(
+        date: String,
+        trading: Boolean,
+        dayMarket: String? = null,
+    ): String {
+        if (!trading) return """{"date":"$date","dayMarket":null,"preMarket":null,"regularMarket":null,"afterMarket":null}"""
+        val dm = dayMarket ?: "null"
+        return """{"date":"$date","dayMarket":$dm,"preMarket":null,"regularMarket":{"startTime":"x","endTime":"y"},"afterMarket":null}"""
+    }
+
+    private fun usCal(
+        today: String,
+        todayTrading: Boolean = true,
+        dayMarket: String? = null,
+    ) = """{"result":{"today":${usDay(today, todayTrading, dayMarket)},""" +
+        """"previousBusinessDay":${usDay("2026-11-05", true)},"nextBusinessDay":${usDay("2026-11-09", true)}}}"""
+
+    private fun status(
+        id: GlobalIndicatorId,
+        at: String,
+    ) = provider().also { clock.now = Instant.parse(at) }.snapshot(id).status
+
+    @Test
+    fun usEtfClosedDuringKoreanDaytime() {
+        // 금요일 14:00 KST = 금요일 01:00 뉴욕. 정규장이 아니고 프리마켓(04:00) 전이라 마감.
+        usCalendar = usCal("2026-11-06")
+        assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.NASDAQ100, "2026-11-06T05:00:00Z"))
+        // 캘린더가 실패해도 평일이라 같다.
+        usCalendar = null
+        assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.NASDAQ100, "2026-11-06T05:00:00Z"))
+    }
+
+    @Test
+    fun usEtfOpenDuringNewYorkSession() {
+        usCalendar = usCal("2026-11-06")
+        assertEquals(SessionStatus.OPEN, status(GlobalIndicatorId.GOLD, "2026-11-06T15:00:00Z")) // 10:00 뉴욕
+    }
+
+    @Test
+    fun usEtfDayMarketWhenInsideWindow() {
+        val dm = """{"startTime":"2026-11-06T10:00:00+09:00","endTime":"2026-11-06T17:30:00+09:00"}"""
+        usCalendar = usCal("2026-11-05", dayMarket = dm)
+        assertEquals(SessionStatus.DAY_MARKET, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T05:00:00Z")) // 14:00 KST
+        assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T08:40:00Z")) // 17:40 KST, 창 밖
+    }
+
+    @Test
+    fun usHolidayIsHoliday() {
+        usCalendar = usCal("2026-11-06", todayTrading = false)
+        assertEquals(SessionStatus.HOLIDAY, status(GlobalIndicatorId.OIL, "2026-11-06T15:00:00Z"))
+    }
+
+    @Test
+    fun krIndexStatusUsesKrCalendar() {
+        // KR 캘린더(휴장 픽스처): 11-06은 휴장, 11-09는 거래일. 평일 규칙으로는 둘 다 열려 있을 시각이다.
+        assertEquals(SessionStatus.HOLIDAY, status(GlobalIndicatorId.KOSPI, "2026-11-06T02:00:00Z"))
+        assertEquals(SessionStatus.OPEN, status(GlobalIndicatorId.KOSDAQ, "2026-11-09T02:00:00Z"))
+        assertEquals(SessionStatus.HOLIDAY, status(GlobalIndicatorId.KR_BOND_3Y, "2026-11-06T02:00:00Z"))
+    }
+
+    @Test
+    fun usdKrwHasNoStatus() {
+        assertNull(provider().snapshot(GlobalIndicatorId.USD_KRW).status)
     }
 
     @Test

@@ -9,6 +9,7 @@ import type {
   GlobalIndicatorId,
   GlobalIndicators,
   Granularity,
+  SessionStatus,
   Horizon,
   IndicatorGroupId,
   IndicatorUnit,
@@ -322,8 +323,8 @@ const SAMPLE_INDICATOR_GROUPS: { id: IndicatorGroupId; label: string; rows: Samp
     rows: [
       ["GOLD", "금", "$", "GLD ETF로 대신", 312.8, 1.45, "INTRADAY"],
       ["OIL", "WTI 유가", "$", "USO ETF로 대신", 73.15, -0.62, "INTRADAY"],
-      ["BITCOIN", "비트코인", "원", "업비트 원화", 133_450_000, -1_550_000, "INTRADAY"],
-      ["ETHEREUM", "이더리움", "원", "업비트 원화", 4_850_000, 50_000, "INTRADAY"],
+      ["BITCOIN", "비트코인", "원", "업비트 원화 · 24시간 거래", 133_450_000, -1_550_000, "INTRADAY"],
+      ["ETHEREUM", "이더리움", "원", "업비트 원화 · 24시간 거래", 4_850_000, 50_000, "INTRADAY"],
     ],
   },
 ];
@@ -342,6 +343,28 @@ function sampleSeries(value: number, change: number, granularity: Granularity, s
   });
 }
 
+const US_ETF_IDS: GlobalIndicatorId[] = ["NASDAQ100", "SEMICONDUCTOR", "DOLLAR", "GOLD", "OIL", "KOREA_ETF"];
+const KR_IDS: GlobalIndicatorId[] = ["KOSPI", "KOSDAQ", "KR_BOND_3Y", "KR_BOND_10Y"];
+
+/** 예시 장 상태: 한국은 평일 09:00~15:30 장중, 미국 ETF는 한국 평일 낮이면 주간거래, 뉴욕 정규장이면 장중, 그 밖에는 마감. */
+function indicatorSession(id: GlobalIndicatorId, now: Date): SessionStatus | null {
+  const kst = new Date(now.getTime() + 9 * 3600_000);
+  const minutes = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const weekday = kst.getUTCDay() >= 1 && kst.getUTCDay() <= 5;
+  if (KR_IDS.includes(id)) {
+    if (!weekday) return "CLOSED";
+    return minutes < 9 * 60 ? "PRE_OPEN" : minutes < 15 * 60 + 30 ? "OPEN" : "CLOSED";
+  }
+  if (US_ETF_IDS.includes(id)) {
+    // 한국 22:30~05:00(서머타임 기준)이 뉴욕 정규장.
+    if (minutes >= 22 * 60 + 30 || minutes < 5 * 60) return "OPEN";
+    return weekday && minutes >= 10 * 60 && minutes < 18 * 60 ? "DAY_MARKET" : "CLOSED";
+  }
+  return null;
+}
+
+const SESSION_LABEL: Record<SessionStatus, string> = { PRE_OPEN: "개장 전", OPEN: "장중", DAY_MARKET: "주간거래", CLOSED: "마감", HOLIDAY: "휴장" };
+
 export function sampleGlobalIndicators(now = new Date()): GlobalIndicators {
   const asOf = now.toISOString();
   let seed = 0;
@@ -350,7 +373,9 @@ export function sampleGlobalIndicators(now = new Date()): GlobalIndicators {
     groups: SAMPLE_INDICATOR_GROUPS.map((g) => ({
       id: g.id,
       label: g.label,
-      indicators: g.rows.map(([id, label, unit, note, value, change, granularity]) => ({
+      indicators: g.rows.map(([id, label, unit, note, value, change, granularity]) => {
+        const status = indicatorSession(id, now);
+        return {
         id,
         label,
         unit,
@@ -364,7 +389,10 @@ export function sampleGlobalIndicators(now = new Date()): GlobalIndicators {
         series: sampleSeries(value, change, granularity, seed++, now),
         source: "예시",
         configured: true,
-      })),
+        status,
+        statusLabel: status ? SESSION_LABEL[status] : null,
+        };
+      }),
     })),
   };
 }

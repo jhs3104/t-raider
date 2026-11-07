@@ -1,5 +1,8 @@
 package com.traid.market.infra.fake
 
+import com.traid.common.Market
+import com.traid.common.MarketSessions
+import com.traid.common.SessionStatus
 import com.traid.market.command.application.GlobalIndicatorProvider
 import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
@@ -11,7 +14,9 @@ import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Duration
+import java.time.LocalDate
 import kotlin.math.sin
 
 /** fake 프로필용 글로벌 지표. 시안의 숫자와, 지표마다 다르지만 항상 같은 모양의 추세선을 낸다. */
@@ -57,11 +62,36 @@ class FakeGlobalIndicators(
             series = points.dropLast(1) + SeriesPoint(now, value),
             source = "시안 데이터",
             configured = true,
+            status = statusOf(id),
         )
+    }
+
+    /** 평일만 거래일로 보는 가짜 장 상태. 미국 ETF는 정규장 밖이면 마감이다. */
+    private fun statusOf(id: GlobalIndicatorId): SessionStatus? {
+        val now = clock.instant()
+        val weekday = { d: LocalDate -> d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY }
+        return when (id) {
+            in KR_IDS -> MarketSessions.status(Market.KR, now, weekday)
+            in US_IDS ->
+                MarketSessions.status(Market.US, now, weekday).let {
+                    if (it == SessionStatus.PRE_OPEN) SessionStatus.CLOSED else it
+                }
+            else -> null
+        }
     }
 
     private companion object {
         const val POINTS = 48
+        val KR_IDS = setOf(GlobalIndicatorId.KOSPI, GlobalIndicatorId.KOSDAQ, GlobalIndicatorId.KR_BOND_3Y, GlobalIndicatorId.KR_BOND_10Y)
+        val US_IDS =
+            setOf(
+                GlobalIndicatorId.NASDAQ100,
+                GlobalIndicatorId.SEMICONDUCTOR,
+                GlobalIndicatorId.DOLLAR,
+                GlobalIndicatorId.GOLD,
+                GlobalIndicatorId.OIL,
+                GlobalIndicatorId.KOREA_ETF,
+            )
         val D = Granularity.DAILY
         val SAMPLES =
             mapOf(

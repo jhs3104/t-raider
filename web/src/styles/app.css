@@ -1154,6 +1154,12 @@ a.sym:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ind-card__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: none;
+}
 .ind-card__time {
   flex: none;
   font-size: var(--fs-meta);

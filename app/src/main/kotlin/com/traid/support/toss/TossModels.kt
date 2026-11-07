@@ -2,6 +2,7 @@ package com.traid.support.toss
 
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
@@ -60,6 +61,8 @@ data class TossExchangeRate(
 data class TossCalendarDay(
     val date: LocalDate,
     val tradingDay: Boolean,
+    /** 미국 데이마켓(주간거래) 시작·종료. 응답에 없거나 읽지 못하면 null. */
+    val dayMarket: Pair<Instant, Instant>? = null,
 )
 
 data class TossCalendar(
@@ -125,8 +128,20 @@ private fun JsonNode.present(name: String): Boolean = !path(name).isNull && !pat
 internal fun JsonNode.toCalendarDay(sessionNames: List<String>?): TossCalendarDay {
     val date = LocalDate.parse(text("date") ?: error("토스 응답에 date 가 없다"))
     val trading = if (sessionNames == null) present("integrated") else sessionNames.any(::present)
-    return TossCalendarDay(date, trading)
+    val dayMarket = if (sessionNames == null) null else dayMarketWindow()
+    return TossCalendarDay(date, trading, dayMarket)
 }
+
+/** dayMarket{startTime, endTime}. 모양이 다르면 null이라 정규장 규칙만 쓴다. */
+private fun JsonNode.dayMarketWindow(): Pair<Instant, Instant>? =
+    try {
+        val node = path("dayMarket")
+        val start = node.time("startTime")?.toInstant()
+        val end = node.time("endTime")?.toInstant()
+        if (start != null && end != null) start to end else null
+    } catch (e: Exception) {
+        null
+    }
 
 internal fun JsonNode.toCalendar(us: Boolean): TossCalendar {
     val names = if (us) US_SESSIONS else null

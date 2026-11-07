@@ -195,6 +195,8 @@ data class GlobalIndicatorDto(
     val series: List<SeriesPointDto>,
     val source: String,
     val configured: Boolean,
+    val status: String?,
+    val statusLabel: String?,
 )
 
 data class IndicatorGroupDto(

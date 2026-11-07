@@ -4,7 +4,7 @@
 export type Verdict = "POSITIVE" | "NEGATIVE" | "NEUTRAL";
 export type Impact = Verdict;
 export type SourceType = "NAVER_NEWS" | "DART" | "EDGAR";
-export type SessionStatus = "PRE_OPEN" | "OPEN" | "CLOSED" | "HOLIDAY";
+export type SessionStatus = "PRE_OPEN" | "OPEN" | "DAY_MARKET" | "CLOSED" | "HOLIDAY";
 export type MarketCode = "KR" | "US";
 export type IndexId = "NASDAQ_COMPOSITE" | "SP500" | "NASDAQ100" | "KOSPI200_NIGHT_FUTURES" | "KOSPI";
 export type CandleInterval = "1d" | "1m";
@@ -252,6 +252,9 @@ export interface GlobalIndicator {
   /** "토스증권", "FRED (일별)", "업비트", 꺼져 있으면 "출처 미설정", 실패면 "조회 실패". */
   source: string;
   configured: boolean;
+  /** 시장 상태. 장이 없는 지표(금리, 환율, 코인)는 null. */
+  status: SessionStatus | null;
+  statusLabel: string | null;
 }
 
 export interface IndicatorGroup {

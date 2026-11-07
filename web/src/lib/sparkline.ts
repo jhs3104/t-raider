@@ -82,12 +82,12 @@ export function indicatorTone(change: number | null, changeRate: number | null, 
   return sign > 0 ? "up" : sign < 0 ? "down" : "neutral";
 }
 
-const GRANULARITY_LABEL: Record<Granularity, string> = { INTRADAY: "장중", DAILY: "일별" };
+const GRANULARITY_LABEL: Record<Granularity, string> = { INTRADAY: "분봉", DAILY: "일별" };
 
 const words = (s: string) => s.replace(/[()]/g, " ").split(/\s+/).filter((w) => w.length > 0);
 
 /**
- * 카드 아래 작은 글씨: 출처 · 장중/일별 · 추세선 기간 · 대신 쓴 ETF 메모. 앞에서 이미 보인 낱말뿐인 조각은 뺀다
+ * 카드 아래 작은 글씨: 출처 · 분봉/일별 · 추세선 기간 · 대신 쓴 ETF 메모. 앞에서 이미 보인 낱말뿐인 조각은 뺀다
  * (출처 "FRED (일별)"와 메모 "FRED 일별"을 두 번 적지 않도록). 값이 없으면 `granularity`에 null을 넘겨 갱신 단위를 뺀다.
  * `span`은 `trendSpan`이 낸 기간("2시간", "42일")이다. 추세선마다 기간이 달라 모양만으로 비교하지 않도록 적는다.
  */

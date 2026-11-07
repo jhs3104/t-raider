@@ -33,6 +33,8 @@ class GlobalIndicatorController(
                                 series = it.series.map { p -> SeriesPointDto(p.time, p.value) },
                                 source = it.source,
                                 configured = it.configured,
+                                status = it.status,
+                                statusLabel = it.statusLabel,
                             )
                         },
                 )

@@ -74,4 +74,6 @@ internal fun GlobalIndicatorSnapshot.toView() =
         series = series.map { SeriesPointView(it.time, it.value) },
         source = source,
         configured = configured,
+        status = status?.name,
+        statusLabel = status?.label,
     )

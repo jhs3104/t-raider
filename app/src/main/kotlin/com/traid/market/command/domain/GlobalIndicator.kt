@@ -1,5 +1,6 @@
 package com.traid.market.command.domain
 
+import com.traid.common.SessionStatus
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -34,8 +35,8 @@ enum class GlobalIndicatorId(
     KOREA_ETF("한국 ETF (EWY)", IndicatorGroup.KR_INDEX, "$", "미국 상장 한국 ETF · 환율 포함"),
     GOLD("금", IndicatorGroup.COMMODITY_CRYPTO, "$", "GLD ETF로 대신"),
     OIL("WTI 유가", IndicatorGroup.COMMODITY_CRYPTO, "$", "USO ETF로 대신"),
-    BITCOIN("비트코인", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화"),
-    ETHEREUM("이더리움", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화"),
+    BITCOIN("비트코인", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화 · 24시간 거래"),
+    ETHEREUM("이더리움", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화 · 24시간 거래"),
 }
 
 /** INTRADAY는 분 단위 추세선, DAILY는 일별 값이다. */
@@ -61,6 +62,8 @@ data class GlobalIndicatorSnapshot(
     val series: List<SeriesPoint>,
     val source: String,
     val configured: Boolean,
+    /** 시장 상태. 장이 없는 지표(FRED, 환율, 코인)는 null. */
+    val status: SessionStatus? = null,
 ) {
     companion object {
         const val UNCONFIGURED_SOURCE = "출처 미설정"

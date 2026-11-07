@@ -1,6 +1,7 @@
 package com.traid.market.infra
 
 import com.traid.common.Market
+import com.traid.common.SessionStatus
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.market.command.application.GlobalIndicatorProvider
@@ -35,6 +36,7 @@ class TossIndicatorProvider(
 ) : GlobalIndicatorProvider {
     private val etfPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
     private val indicatorPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
+    private val sessions = TossSessionStatus(toss, clock)
     private val usdKrw = TimedValue<GlobalIndicatorSnapshot>(clock, USD_KRW_TTL)
 
     override fun supports(id: GlobalIndicatorId) = id in ETFS || id in INDICATORS || id == GlobalIndicatorId.USD_KRW
@@ -60,7 +62,7 @@ class TossIndicatorProvider(
         val priceDate = priceDate(price, zone)
         val previousClose = previousCloseBefore(toss.candles(Symbol(symbol), "1d", DAILY_LOOKBACK).candles, priceDate, zone)
         val series = seriesOrEmpty { toss.candles(Symbol(symbol), "1m", SERIES_SIZE).candles }
-        return intraday(id, price, previousClose, series)
+        return intraday(id, price, previousClose, series, sessions.us())
     }
 
     private fun koreanIndex(
@@ -71,7 +73,7 @@ class TossIndicatorProvider(
         val zone = Market.KR.zone()
         val previousClose = previousCloseBefore(toss.indicatorCandles(symbol, "1d", DAILY_LOOKBACK).candles, priceDate(price, zone), zone)
         val series = seriesOrEmpty { toss.indicatorCandles(symbol, "1m", SERIES_SIZE).candles }
-        return intraday(id, price, previousClose, series)
+        return intraday(id, price, previousClose, series, sessions.kr())
     }
 
     private fun krBond(
@@ -93,6 +95,7 @@ class TossIndicatorProvider(
             series = toSeries(daily),
             source = SOURCE,
             configured = true,
+            status = sessions.kr(),
         )
     }
 
@@ -101,6 +104,7 @@ class TossIndicatorProvider(
         price: TossPrice,
         previousClose: BigDecimal?,
         series: List<SeriesPoint>,
+        status: SessionStatus,
     ) = GlobalIndicatorSnapshot(
         id = id,
         value = price.lastPrice,
@@ -111,6 +115,7 @@ class TossIndicatorProvider(
         series = series,
         source = SOURCE,
         configured = true,
+        status = status,
     )
 
     private fun indicatorPrice(symbol: String): TossPrice =

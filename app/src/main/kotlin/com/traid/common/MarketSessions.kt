@@ -10,6 +10,7 @@ enum class SessionStatus(
 ) {
     PRE_OPEN("개장 전"),
     OPEN("장중"),
+    DAY_MARKET("주간거래"),
     CLOSED("마감"),
     HOLIDAY("휴장"),
 }

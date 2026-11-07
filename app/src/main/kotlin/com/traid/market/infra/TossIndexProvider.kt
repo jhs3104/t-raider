@@ -10,8 +10,6 @@ import com.traid.support.toss.TossClient
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.DayOfWeek
-import java.time.LocalDate
 
 /**
  * 코스피. 현재가는 market-indicators 가격, 전일 종가는 현재가가 속한 날짜(KST)보다 앞선 가장 최근 일봉 종가다.
@@ -23,6 +21,8 @@ class TossIndexProvider(
     private val toss: TossClient,
     private val clock: Clock,
 ) : IndexQuoteProvider {
+    private val sessions = TossSessionStatus(toss, clock)
+
     override fun supports(id: IndexId) = id == IndexId.KOSPI
 
     override fun quote(id: IndexId): IndexQuote {
@@ -35,29 +35,17 @@ class TossIndexProvider(
         val previousClose = previousCloseBefore(toss.indicatorCandles(KOSPI, "1d", 5).candles, priceDate, Market.KR.zone())
         val change = previousClose?.let { price.lastPrice - it }
         val rate = previousClose?.let { IndexQuote.rateOf(price.lastPrice, it) }
-        val tradingDay = tradingDayToday()
         return IndexQuote(
             id = id,
             value = price.lastPrice,
             change = change,
             changeRate = rate,
             asOf = price.timestamp?.toInstant() ?: now,
-            status = MarketSessions.status(Market.KR, now) { tradingDay },
+            status = sessions.kr(),
             source = "토스증권",
             configured = true,
         )
     }
-
-    private fun tradingDayToday(): Boolean {
-        val today = MarketSessions.tradingDateOf(Market.KR, clock.instant())
-        return try {
-            toss.krCalendar(null).today.tradingDay
-        } catch (e: Exception) {
-            isWeekday(today)
-        }
-    }
-
-    private fun isWeekday(date: LocalDate) = date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
 
     private companion object {
         const val KOSPI = "KOSPI"

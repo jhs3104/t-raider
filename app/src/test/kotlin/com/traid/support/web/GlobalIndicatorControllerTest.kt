@@ -30,6 +30,7 @@ class GlobalIndicatorControllerTest {
         groupLabel: String,
         value: String? = "520.5",
         configured: Boolean = true,
+        status: String? = null,
     ) = GlobalIndicatorView(
         id = id,
         label = id.lowercase(),
@@ -47,6 +48,8 @@ class GlobalIndicatorControllerTest {
                 ?: emptyList(),
         source = if (configured) "토스증권" else "출처 미설정",
         configured = configured,
+        status = status,
+        statusLabel = status?.let { "마감" },
     )
 
     @BeforeEach
@@ -54,7 +57,7 @@ class GlobalIndicatorControllerTest {
         clearAllMocks()
         every { market.globalIndicators() } returns
             listOf(
-                view("NASDAQ100", "US_RISK", "미국 위험 신호"),
+                view("NASDAQ100", "US_RISK", "미국 위험 신호", status = "CLOSED"),
                 view("VIX", "US_RISK", "미국 위험 신호", value = null),
                 view("KOSPI", "KR_INDEX", "국내 지수", value = null, configured = false),
             )
@@ -81,6 +84,9 @@ class GlobalIndicatorControllerTest {
             jsonPath("$.groups[0].indicators[0].series[1].value") { value(520.5) }
             jsonPath("$.groups[0].indicators[0].source") { value("토스증권") }
             jsonPath("$.groups[0].indicators[0].configured") { value(true) }
+            jsonPath("$.groups[0].indicators[0].status") { value("CLOSED") }
+            jsonPath("$.groups[0].indicators[0].statusLabel") { value("마감") }
+            jsonPath("$.groups[0].indicators[1].status") { isEmpty() }
             jsonPath("$.groups[0].indicators[1].value") { isEmpty() }
             jsonPath("$.groups[0].indicators[1].configured") { value(true) }
             jsonPath("$.groups[1].id") { value("KR_INDEX") }

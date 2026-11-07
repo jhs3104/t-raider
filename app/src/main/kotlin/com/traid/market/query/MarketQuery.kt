@@ -55,6 +55,9 @@ data class GlobalIndicatorView(
     val series: List<SeriesPointView>,
     val source: String,
     val configured: Boolean,
+    /** SessionStatus 상수 이름과 라벨. 장이 없는 지표는 null. */
+    val status: String? = null,
+    val statusLabel: String? = null,
 )
 
 data class SeriesPointView(

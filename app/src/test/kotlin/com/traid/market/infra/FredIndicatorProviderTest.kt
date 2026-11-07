@@ -55,6 +55,12 @@ class FredIndicatorProviderTest {
     }
 
     @Test
+    fun fredAndCryptoHaveNoStatus() {
+        server.enqueue(jsonResponse(fixture("fred/observations-vix-40.json")))
+        assertNull(provider().snapshot(GlobalIndicatorId.VIX).status)
+    }
+
+    @Test
     fun ratesHaveNoChangeRate() {
         server.enqueue(jsonResponse(fixture("fred/observations-vix-40.json")))
         val s = provider().snapshot(GlobalIndicatorId.US_10Y)
