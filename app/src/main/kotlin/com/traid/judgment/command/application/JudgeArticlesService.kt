@@ -151,19 +151,13 @@ class JudgeArticlesService(
         if (article.symbols.isEmpty()) {
             listOf(JudgmentTarget.MarketWide(article.market ?: Market.KR))
         } else {
-            article.symbols.map { JudgmentTarget.Stock(it, article.market ?: marketOf(it.value)) }
+            article.symbols.map { JudgmentTarget.Stock(it, article.market ?: Market.inferFrom(it.value)) }
         }
-
-    private fun marketOf(symbol: String): Market = if (symbol.length == 6 && symbol.all { it.isDigit() }) Market.KR else Market.US
 
     /** 종목 이름: 지수 구성 종목 < 관심 < 보유 순으로 덮어쓴다. 계좌 조회가 실패하면 코드만 쓴다. */
     private fun instrumentNames(): Map<Symbol, String> =
         try {
-            val names = linkedMapOf<Symbol, String>()
-            account.universe().forEach { names[it.symbol] = it.name }
-            account.watchlist().forEach { names[it.symbol] = it.name }
-            account.holdings().forEach { names[it.symbol] = it.name }
-            names
+            account.instrumentNames()
         } catch (e: Exception) {
             log.warn("instrument names unavailable; labelling targets by code: {}", e.javaClass.simpleName)
             emptyMap()

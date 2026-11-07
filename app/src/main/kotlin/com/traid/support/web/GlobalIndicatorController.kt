@@ -30,7 +30,7 @@ class GlobalIndicatorController(
                                 changeRate = it.changeRate,
                                 asOf = it.asOf,
                                 granularity = it.granularity,
-                                series = it.series.map { p -> SeriesPointDto(p.time, p.value) },
+                                series = it.series,
                                 source = it.source,
                                 configured = it.configured,
                                 status = it.status,

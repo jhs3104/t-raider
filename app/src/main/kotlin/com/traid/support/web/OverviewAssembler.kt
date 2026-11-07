@@ -5,11 +5,12 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.insight.query.InsightQuery
+import com.traid.insight.query.ThemeRow
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
-import com.traid.judgment.query.VerdictView
 import com.traid.market.query.IndexQuoteView
 import com.traid.market.query.MarketQuery
+import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
 import com.traid.news.query.SourceTypeView
@@ -39,15 +40,7 @@ class OverviewAssembler(
             asOf = now,
             indices = board.map { it.toDto() },
             usImpact = usImpact(board),
-            news =
-                newsItems(
-                    articles.recent(
-                        com.traid.news.query
-                            .ArticleFilter(),
-                        0,
-                        OVERVIEW_NEWS,
-                    ),
-                ),
+            news = newsItems(articles.recent(ArticleFilter(), 0, OVERVIEW_NEWS)),
             themes = insight.themeBoard(now).take(OVERVIEW_THEMES).map { it.toDto() },
             briefings = briefings(),
             sources = sources(),
@@ -70,12 +63,22 @@ class OverviewAssembler(
 
     fun themes(): List<ThemeRowDto> = insight.themeBoard(clock.instant()).map { it.toDto() }
 
-    fun newsItems(list: List<ArticleView>): List<NewsItemDto> {
+    /** 요청 하나에서 기사 묶음을 여러 번 만들 때 한 번만 읽어 재사용하는 계좌·판정자 조회 결과. */
+    data class NewsLookups(
+        val owned: Set<Symbol>,
+        val names: Map<Symbol, String>,
+        val primary: String,
+    )
+
+    fun newsLookups() = NewsLookups(account.ownedSymbols(), account.instrumentNames(), judgments.primaryModelId())
+
+    fun newsItems(
+        list: List<ArticleView>,
+        lookups: NewsLookups? = null,
+    ): List<NewsItemDto> {
         if (list.isEmpty()) return emptyList()
         val byArticle = judgments.forArticles(list.map { it.id })
-        val owned = account.ownedSymbols()
-        val names = symbolNames()
-        val primary = judgments.primaryModelId()
+        val (owned, names, primary) = lookups ?: newsLookups()
         return list.map { a ->
             val all = byArticle[a.id].orEmpty()
             val firstSymbol = a.symbols.firstOrNull()
@@ -105,14 +108,14 @@ class OverviewAssembler(
         val cursors = articles.collectionCursors().associate { it.source to it.lastCollectedUntil }
         val fixed =
             listOf(
-                SourceStatusDto("토스증권", props.toss.enabled, null, null),
-                SourceStatusDto("네이버 뉴스", props.naver.enabled, cursors[SourceTypeView.NAVER_NEWS], null),
-                SourceStatusDto("DART", props.dart.enabled, cursors[SourceTypeView.DART], null),
-                SourceStatusDto("SEC EDGAR", props.sec.enabled, cursors[SourceTypeView.EDGAR], null),
-                SourceStatusDto("FRED", props.fred.enabled, null, null),
-                SourceStatusDto("한국투자증권", props.kis.enabled, null, null),
-                SourceStatusDto("Ollama", props.ollama.enabled, null, null),
-            )
+                Triple("토스증권", props.toss.enabled, null),
+                Triple("네이버 뉴스", props.naver.enabled, SourceTypeView.NAVER_NEWS),
+                Triple("DART", props.dart.enabled, SourceTypeView.DART),
+                Triple("SEC EDGAR", props.sec.enabled, SourceTypeView.EDGAR),
+                Triple("FRED", props.fred.enabled, null),
+                Triple("한국투자증권", props.kis.enabled, null),
+                Triple("Ollama", props.ollama.enabled, null),
+            ).map { (name, enabled, type) -> SourceStatusDto(name, enabled, type?.let { cursors[it] }, null) }
         return fixed + judgments.modelUsage().map { SourceStatusDto(it.modelId, it.enabled, null, null) }
     }
 
@@ -137,14 +140,6 @@ class OverviewAssembler(
             else -> percent(q.changeRate!!)
         }
 
-    private fun symbolNames(): Map<Symbol, String> {
-        val names = linkedMapOf<Symbol, String>()
-        account.universe().forEach { names[it.symbol] = it.name }
-        account.watchlist().forEach { names[it.symbol] = it.name }
-        account.holdings().forEach { names[it.symbol] = it.name }
-        return names
-    }
-
     /** 기사 대상 종목의 판정을 먼저, 없으면 시장 전체 판정, 그것도 없으면 아무거나. 같은 조건이면 가장 늦은 것. */
     private fun pick(
         candidates: List<JudgmentView>,
@@ -166,26 +161,26 @@ class OverviewAssembler(
         JudgmentDto(
             modelId = modelId,
             verdict = verdict.name,
-            label = if (withheld) WITHHELD_LABEL else verdict.label(),
+            label = displayLabel(),
             probability = probability,
             withheld = withheld,
             reason = reason,
             late = late,
         )
 
-    private fun VerdictView.label() = label
-
     private fun IndexQuoteView.toDto() =
         IndexDto(id, label, value, change, changeRate, status?.name, status?.label, source, configured, asOf)
 
-    private fun com.traid.insight.query.ThemeRow.toDto() =
-        ThemeRowDto(themeId, name, articles7d, growth, positiveRatio, symbols.map { it.value })
+    private fun ThemeRow.toDto() = ThemeRowDto(themeId, name, articles7d, growth, positiveRatio, symbols.map { it.value })
 
     companion object {
-        const val WITHHELD_LABEL = "판단 보류"
+        private const val WITHHELD_LABEL = "판단 보류"
         private const val OVERVIEW_NEWS = 10
         private const val OVERVIEW_THEMES = 5
         private val US_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
+
+        /** 화면에 보이는 판정 이름. 기준값 미달이면 판정 대신 "판단 보류". */
+        fun JudgmentView.displayLabel(): String = if (withheld) WITHHELD_LABEL else verdict.label
 
         /** 부호를 붙인 소수 두 자리 퍼센트. 0.0112 -> "+1.12%". */
         fun percent(rate: BigDecimal): String {

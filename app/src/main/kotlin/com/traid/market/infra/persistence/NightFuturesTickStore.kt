@@ -1,6 +1,5 @@
 package com.traid.market.infra.persistence
 
-import com.traid.market.infra.NightFuturesTickReader
 import com.traid.market.infra.StoredNightTick
 import com.traid.support.kis.NightFuturesTick
 import com.traid.support.kis.NightFuturesTickSink
@@ -15,8 +14,7 @@ import java.time.ZoneId
 @Transactional
 class NightFuturesTickStore(
     private val jpa: NightFuturesTickJpaRepository,
-) : NightFuturesTickSink,
-    NightFuturesTickReader {
+) : NightFuturesTickSink {
     override fun accept(
         tick: NightFuturesTick,
         receivedAt: Instant,
@@ -35,7 +33,7 @@ class NightFuturesTickStore(
     }
 
     @Transactional(readOnly = true)
-    override fun latest(): StoredNightTick? =
+    fun latest(): StoredNightTick? =
         jpa.findFirstByOrderByReceivedAtDesc()?.let { StoredNightTick(it.contractCode, it.price, it.change, it.changeRate, it.tradedAt) }
 
     /** 체결 시각은 시분초뿐이라 받은 시각의 KST 날짜를 붙이고, 그게 미래면(자정 직전 체결) 전날로 본다. */

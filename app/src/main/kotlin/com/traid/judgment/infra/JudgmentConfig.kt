@@ -35,8 +35,7 @@ class JudgmentConfig {
     fun callBudget(
         registry: DecisionModelRegistry,
         store: CallCounterStore,
-        clock: Clock,
-    ) = CallBudget(registry.limits, store, clock)
+    ) = CallBudget(registry.limits, store)
 
     @Bean
     fun judgeArticlesService(

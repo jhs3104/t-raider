@@ -69,14 +69,12 @@ class TossClient(
 
     fun accounts(): List<TossAccount> = get("/api/v1/accounts").path("result").items().map { it.toAccount() }
 
-    fun holdings(accountSeq: Long): TossHoldings =
-        TossHoldings(
-            get("/api/v1/holdings", accountSeq = accountSeq)
-                .path("result")
-                .path("items")
-                .items()
-                .map { it.toHolding() },
-        )
+    fun holdings(accountSeq: Long): List<TossHolding> =
+        get("/api/v1/holdings", accountSeq = accountSeq)
+            .path("result")
+            .path("items")
+            .items()
+            .map { it.toHolding() }
 
     /** dateTime을 주면 그 시각의 환율이다. */
     fun exchangeRate(dateTime: OffsetDateTime? = null): TossExchangeRate =

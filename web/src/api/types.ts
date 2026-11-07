@@ -6,7 +6,7 @@ export type Impact = Verdict;
 export type SourceType = "NAVER_NEWS" | "DART" | "EDGAR";
 export type SessionStatus = "PRE_OPEN" | "OPEN" | "DAY_MARKET" | "CLOSED" | "HOLIDAY";
 export type MarketCode = "KR" | "US";
-export type IndexId = "NASDAQ_COMPOSITE" | "SP500" | "NASDAQ100" | "KOSPI200_NIGHT_FUTURES" | "KOSPI";
+type IndexId = "NASDAQ_COMPOSITE" | "SP500" | "NASDAQ100" | "KOSPI200_NIGHT_FUTURES" | "KOSPI";
 export type CandleInterval = "1d" | "1m";
 export type Horizon = 1 | 5;
 
@@ -23,14 +23,14 @@ export interface IndexQuote {
   asOf: string | null;
 }
 
-export interface UsImpact {
+interface UsImpact {
   nasdaqChangeRate: number | null;
   nightFuturesChangeRate: number | null;
   /** 사실만 적은 한 줄. 예: "나스닥 -1.12% (11월 6일 종가), 야간선물 출처 미설정". 값이 없으면 "출처 미설정", "데이터 없음". */
   text: string;
 }
 
-export interface NewsSymbol {
+interface NewsSymbol {
   symbol: string;
   name: string;
 }
@@ -178,7 +178,7 @@ export interface WatchlistRequest {
   name: string;
 }
 
-export interface CollectionGap {
+interface CollectionGap {
   source: string;
   query: string | null;
   from: string;
@@ -186,7 +186,7 @@ export interface CollectionGap {
   reason: string;
 }
 
-export interface ModelUsage {
+interface ModelUsage {
   modelId: string;
   enabled: boolean;
   callsThisMonth: number;

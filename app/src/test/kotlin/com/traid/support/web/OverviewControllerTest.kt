@@ -1,7 +1,6 @@
 package com.traid.support.web
 
 import com.traid.account.query.AccountQuery
-import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
@@ -119,9 +118,7 @@ class OverviewControllerTest {
         every { judgments.modelUsage() } returns emptyList()
         every { articles.collectionCursors() } returns emptyList()
         every { account.ownedSymbols() } returns setOf(Symbol("005930"))
-        every { account.holdings() } returns emptyList()
-        every { account.watchlist() } returns emptyList()
-        every { account.universe() } returns listOf(Instrument(Symbol("005930"), Market.KR, "삼성전자"))
+        every { account.instrumentNames() } returns mapOf(Symbol("005930") to "삼성전자")
         every { insight.themeBoard(any()) } returns emptyList()
         every { insight.briefings() } returns emptyList()
     }

@@ -24,15 +24,12 @@ class ApproveThemeCandidateServiceTest {
     }
 
     @Test
-    fun asciiNameBecomesSlugAndOnlyProposedCanBeApprovedOrRejected() {
+    fun asciiNameBecomesSlugAndOnlyProposedCanBeApproved() {
         candidates.upsertProposed("Space X", NOW)
         val svc = ApproveThemeCandidateService(candidates)
         assertTrue(svc.approve("Space X"))
         assertEquals("user-space-x", catalog.themes().last().id)
         assertFalse(svc.approve("Space X"))
-        assertFalse(svc.reject("없는후보"))
-        candidates.upsertProposed("로봇청소기", NOW)
-        assertTrue(svc.reject("로봇청소기"))
         assertEquals(CATALOG.size + 1, catalog.themes().size)
     }
 }

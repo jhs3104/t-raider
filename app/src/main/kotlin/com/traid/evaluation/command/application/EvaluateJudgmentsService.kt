@@ -122,12 +122,12 @@ class EvaluateJudgmentsService(
 
         fun horizon(k: Int): Triple<BigDecimal?, BigDecimal?, Boolean?> {
             val date = ReferenceRule.horizonDate(series, ref.day, k) ?: return Triple(null, null, null)
-            val ret = Returns.simpleOrNull(ref.price, series.closeOn(date))
+            val ret = Returns.simple(ref.price, series.closeOn(date))
             val excess =
                 when {
                     ret == null -> null
                     symbol == null -> ret
-                    else -> Returns.simpleOrNull(benchBase, bench.closeOn(date))?.let { ret.subtract(it) }
+                    else -> Returns.simple(benchBase, bench.closeOn(date))?.let { ret.subtract(it) }
                 }
             return Triple(ret, excess, excess?.let { HitRule.hit(direction, it) })
         }

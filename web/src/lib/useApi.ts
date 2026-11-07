@@ -1,24 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiUnreachable, lastServerDataAt } from "../api/client";
-import { combineDisconnected, initialDataState, reduceData, type DataEvent, type DataState, type Disconnection } from "./apiState";
+import { initialDataState, reduceData, type DataEvent, type DataState } from "./apiState";
 
-export interface ApiState<T> {
-  data: T | null;
-  /** 이 탭에서 서버가 한 번도 답하지 않아 예시 데이터를 보여 주는 중. */
-  sample: boolean;
-  /** 서버에 닿지 못했다. data가 있으면 마지막으로 받은 실제 데이터다. */
-  disconnected: boolean;
-  error: string | null;
-  loading: boolean;
-  /** 지금 보이는 데이터를 받은 시각. 연결이 끊겼으면 마지막으로 실제 데이터를 받은 시각. */
-  loadedAt: Date | null;
-  reload: () => void;
-}
-
-/** 페이지 머리에 붙일 연결 끊김 표시. 하나라도 끊겼으면 가장 오래된 마지막 갱신 시각, 아니면 null. */
-export function disconnectedOf(...states: Pick<ApiState<unknown>, "disconnected" | "loadedAt">[]): Disconnection | null {
-  return combineDisconnected(states);
-}
+export type ApiState<T> = Omit<DataState<T>, "key"> & { reload: () => void };
 
 /**
  * 화면 데이터 읽기. 상태 규칙은 `apiState.ts`의 reduceData에 있다.

@@ -19,7 +19,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TossHoldingsSourceTest {
@@ -75,7 +74,6 @@ class TossHoldingsSourceTest {
     @Test
     fun holdingsEmptyWhenTossDisabled() {
         val s = source(keys = false)
-        assertFalse(s.enabled)
         assertTrue(s.holdings().isEmpty())
         assertEquals(0, server.requestCount)
     }

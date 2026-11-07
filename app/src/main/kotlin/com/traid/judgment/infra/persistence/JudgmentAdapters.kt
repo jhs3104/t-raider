@@ -52,10 +52,6 @@ class JudgmentRepositoryJpa(
     override fun save(j: Judgment) {
         jpa.save(j.toEntity())
     }
-
-    @Transactional(readOnly = true)
-    override fun findByArticleIds(ids: Collection<UUID>): List<Judgment> =
-        if (ids.isEmpty()) emptyList() else jpa.findByArticleIdIn(ids).map { it.toDomain() }
 }
 
 @Repository

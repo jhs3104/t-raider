@@ -8,6 +8,4 @@ class ApproveThemeCandidateService(
     private val candidates: ThemeCandidateRepository,
 ) {
     fun approve(name: String): Boolean = candidates.setStatus(name, ThemeCandidate.Status.PROPOSED, ThemeCandidate.Status.APPROVED)
-
-    fun reject(name: String): Boolean = candidates.setStatus(name, ThemeCandidate.Status.PROPOSED, ThemeCandidate.Status.REJECTED)
 }

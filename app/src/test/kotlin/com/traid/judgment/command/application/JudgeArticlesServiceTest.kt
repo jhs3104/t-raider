@@ -106,8 +106,6 @@ class JudgeArticlesServiceTest {
         override fun save(j: Judgment) {
             saved += j
         }
-
-        override fun findByArticleIds(ids: Collection<UUID>) = saved.filter { it.articleId in ids }
     }
 
     private class FakeStore : CallCounterStore {
@@ -158,7 +156,7 @@ class JudgeArticlesServiceTest {
         models,
         articles,
         repo,
-        CallBudget(limits, store, clock),
+        CallBudget(limits, store),
         account,
         TraidProperties(),
         clock,

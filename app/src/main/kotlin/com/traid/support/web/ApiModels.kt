@@ -1,5 +1,7 @@
 package com.traid.support.web
 
+import com.traid.market.query.CandleView
+import com.traid.market.query.SeriesPointView
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -117,15 +119,6 @@ data class StatusDto(
     val models: List<ModelStatusDto>,
 )
 
-data class CandleDto(
-    val time: Instant,
-    val open: BigDecimal,
-    val high: BigDecimal,
-    val low: BigDecimal,
-    val close: BigDecimal,
-    val volume: BigDecimal,
-)
-
 /** 차트에 찍는 판정 표시. */
 data class CandleJudgmentDto(
     val articleId: String,
@@ -141,7 +134,7 @@ data class CandleJudgmentDto(
 )
 
 data class CandlesDto(
-    val candles: List<CandleDto>,
+    val candles: List<CandleView>,
     val judgments: List<CandleJudgmentDto>,
 )
 
@@ -177,11 +170,6 @@ data class ErrorDto(
     val error: String,
 )
 
-data class SeriesPointDto(
-    val time: Instant,
-    val value: BigDecimal,
-)
-
 data class GlobalIndicatorDto(
     val id: String,
     val label: String,
@@ -192,7 +180,7 @@ data class GlobalIndicatorDto(
     val changeRate: BigDecimal?,
     val asOf: Instant?,
     val granularity: String,
-    val series: List<SeriesPointDto>,
+    val series: List<SeriesPointView>,
     val source: String,
     val configured: Boolean,
     val status: String?,

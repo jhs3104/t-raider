@@ -47,14 +47,4 @@ object ReferenceRule {
             .filter { it.isAfter(r) }
             .sorted()
             .getOrNull(k - 1)
-
-    /** 기준일 다음 k번째 거래일 종가. 아직 없으면 null. */
-    fun horizonClose(
-        bars: List<PriceBar>,
-        r: LocalDate,
-        k: Int,
-    ): BigDecimal? {
-        val date = horizonDate(bars, r, k) ?: return null
-        return bars.first { it.date == date }.close
-    }
 }

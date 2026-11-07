@@ -5,7 +5,8 @@ import type { MarketCode, NewsQuery } from "../api/types";
 import { NewsRow } from "../components/NewsRow";
 import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Skeleton, Toggle } from "../components/ui";
 import { formatClock } from "../lib/format";
-import { disconnectedOf, useApi, useNow, useSessionState } from "../lib/useApi";
+import { useApi, useNow, useSessionState } from "../lib/useApi";
+import { combineDisconnected } from "../lib/apiState";
 
 type VerdictFilter = "all" | NonNullable<NewsQuery["verdict"]>;
 type MarketFilter = "all" | MarketCode;
@@ -36,7 +37,7 @@ export function News() {
 
   return (
     <>
-      <PageHead title="뉴스 · 호재/악재" asOf={news.loadedAt} asOfLabel="불러옴" sample={news.sample} disconnected={disconnectedOf(news)} loading={news.loading} onRefresh={news.reload} />
+      <PageHead title="뉴스 · 호재/악재" asOf={news.loadedAt} asOfLabel="불러옴" sample={news.sample} disconnected={combineDisconnected([news])} loading={news.loading} onRefresh={news.reload} />
       <Panel
         title="뉴스와 판정"
         meta={news.loadedAt ? `${page + 1}쪽 · 쪽마다 ${PAGE_SIZE}건 · ${formatClock(news.loadedAt)} 갱신` : undefined}

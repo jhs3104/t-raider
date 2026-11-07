@@ -38,7 +38,7 @@ export class ApiUnreachable extends Error {
 
 // ---- 연결 상태: 메뉴 맨 아래 표시에 쓴다 ----
 
-export type Connection = "unknown" | "online" | "offline";
+type Connection = "unknown" | "online" | "offline";
 let connection: Connection = "unknown";
 const listeners = new Set<() => void>();
 

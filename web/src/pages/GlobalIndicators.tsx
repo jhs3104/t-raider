@@ -3,7 +3,8 @@ import { sampleGlobalIndicators } from "../api/sample";
 import type { IndicatorGroup } from "../api/types";
 import { IndicatorCard } from "../components/IndicatorCard";
 import { ErrorBox, PageHead, Skeleton } from "../components/ui";
-import { disconnectedOf, useApi, useNow } from "../lib/useApi";
+import { useApi, useNow } from "../lib/useApi";
+import { combineDisconnected } from "../lib/apiState";
 
 /**
  * 글로벌 지표: 서버가 토스·FRED·업비트에서 받은 값을 묶음별 카드로 직접 그린다(설계 11절).
@@ -21,7 +22,7 @@ export function GlobalIndicators() {
         asOf={board.loadedAt}
         asOfLabel="갱신"
         sample={board.sample}
-        disconnected={disconnectedOf(board)}
+        disconnected={combineDisconnected([board])}
         loading={board.loading}
         onRefresh={board.reload}
       />

@@ -117,7 +117,6 @@ class JudgmentRepositoryJpaTest : DbTest() {
         assertTrue(repo.exists(a, stock, "fake", "v1"))
         assertTrue(repo.exists(a, stock, "fake", "v2"))
         assertFalse(repo.exists(a, stock, "fake", "v3"))
-        assertEquals(2, repo.findByArticleIds(listOf(a)).size)
         assertFailsWith<Exception> { repo.save(judgment(a, stock, promptVersion = "v2")) }
     }
 
@@ -138,11 +137,6 @@ class JudgmentRepositoryJpaTest : DbTest() {
         val low = judgment(a, stock, probability = "0.5")
         repo.save(high)
         repo.save(low)
-
-        val domain = repo.findByArticleIds(listOf(a)).associateBy { it.id }
-        assertEquals(wide, domain.getValue(high.id).target)
-        assertEquals(stock, domain.getValue(low.id).target)
-        assertEquals(0, BigDecimal("0.1").compareTo(domain.getValue(low.id).probabilities[Verdict.NEUTRAL]))
 
         val views = query.forArticles(listOf(a)).getValue(a).associateBy { it.id }
         assertNull(views.getValue(high.id).targetSymbol)

@@ -15,7 +15,7 @@ data class NightFuturesTick(
 
 /** 웹소켓으로 받은 문자열 해석. 키와 접속키는 다루지 않는다. */
 object KisMessages {
-    private const val TR_ID = "H0MFCNT0"
+    const val TR_ID = "H0MFCNT0"
     private const val FIELDS_PER_RECORD = 49
     private const val USED_FIELDS = 6
     private const val PREFIX = "0|$TR_ID|"

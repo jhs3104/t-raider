@@ -76,10 +76,10 @@ class ReferenceRuleTest {
     @Test
     fun horizonNullUntilBarsExist() {
         val r = LocalDate.parse("2026-11-06")
-        assertEquals(0, BigDecimal("105").compareTo(ReferenceRule.horizonClose(krBars, r, 1)))
-        assertNull(ReferenceRule.horizonClose(krBars, r, 5))
+        assertEquals(LocalDate.parse("2026-11-09"), ReferenceRule.horizonDate(krBars, r, 1))
+        assertNull(ReferenceRule.horizonDate(krBars, r, 5))
         assertEquals(LocalDate.parse("2026-11-10"), ReferenceRule.horizonDate(krBars, r, 2))
         val more = krBars + (11..14).map { bar("2026-11-$it", "1", "${it}0") }
-        assertEquals(0, BigDecimal("130").compareTo(ReferenceRule.horizonClose(more, r, 5)))
+        assertEquals(LocalDate.parse("2026-11-13"), ReferenceRule.horizonDate(more, r, 5))
     }
 }

@@ -1,7 +1,7 @@
 import type { Verdict } from "../api/types";
 import { formatProbability, verdictTone } from "../lib/format";
 
-export interface VerdictLike {
+interface VerdictLike {
   verdict: Verdict;
   label: string;
   probability: number;

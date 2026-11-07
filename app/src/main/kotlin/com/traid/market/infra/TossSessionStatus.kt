@@ -56,9 +56,9 @@ internal class TossSessionStatus(
     private fun tradingDay(
         calendar: TossCalendar?,
         date: LocalDate,
-    ): Boolean = calendar?.days()?.firstOrNull { it.date == date }?.tradingDay ?: isWeekday(date)
-
-    private fun isWeekday(date: LocalDate) = date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
+    ): Boolean =
+        calendar?.days()?.firstOrNull { it.date == date }?.tradingDay
+            ?: (date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY)
 
     private companion object {
         val CALENDAR_TTL: Duration = Duration.ofHours(1)

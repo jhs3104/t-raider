@@ -8,7 +8,8 @@ import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleB
 import { changeTone, formatChangeRate, formatClock, formatRatio, formatRelativeTime } from "../lib/format";
 import { IMPACT_LABEL } from "../lib/labels";
 import { href } from "../lib/router";
-import { disconnectedOf, useApi, useNow, useSessionState } from "../lib/useApi";
+import { useApi, useNow, useSessionState } from "../lib/useApi";
+import { combineDisconnected } from "../lib/apiState";
 
 type Filter = "all" | "positive" | "negative" | "owned" | "kr" | "us";
 
@@ -38,7 +39,7 @@ export function Overview() {
 
   return (
     <>
-      <PageHead title="시장 개요" asOf={data?.asOf} sample={overview.sample} disconnected={disconnectedOf(overview)} loading={overview.loading} onRefresh={overview.reload} />
+      <PageHead title="시장 개요" asOf={data?.asOf} sample={overview.sample} disconnected={combineDisconnected([overview])} loading={overview.loading} onRefresh={overview.reload} />
       {overview.error ? <ErrorBox message={overview.error} onRetry={overview.reload} /> : null}
       {data ? <Board data={data} now={now} sample={overview.sample} /> : overview.loading ? <BoardSkeleton /> : null}
     </>

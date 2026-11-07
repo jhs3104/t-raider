@@ -1,7 +1,7 @@
 import type { Candle, CandleInterval, CandleJudgment } from "../api/types";
 
 /** Lightweight Charts에 넘기는 시각: 일봉은 "YYYY-MM-DD", 분봉은 한국 시간으로 옮긴 초. */
-export type ChartTime = string | number;
+type ChartTime = string | number;
 
 const KST_OFFSET_S = 9 * 3600;
 
@@ -15,7 +15,7 @@ export function chartTime(iso: string, interval: CandleInterval): ChartTime {
   return new Date(seconds * 1000).toISOString().slice(0, 10);
 }
 
-export interface LinePoint {
+interface LinePoint {
   time: ChartTime;
   value: number;
 }
@@ -32,13 +32,13 @@ export function movingAverage(candles: Candle[], period: number, interval: Candl
   return out;
 }
 
-export interface Palette {
+interface Palette {
   up: string;
   down: string;
   neutral: string;
 }
 
-export interface Marker {
+interface Marker {
   time: ChartTime;
   position: "aboveBar" | "belowBar" | "inBar";
   shape: "arrowUp" | "arrowDown" | "circle";

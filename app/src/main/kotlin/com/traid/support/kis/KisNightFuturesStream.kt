@@ -122,7 +122,7 @@ class KisNightFuturesStream(
         HttpClients.json.writeValueAsString(
             mapOf(
                 "header" to mapOf("approval_key" to approvalKey, "custtype" to "P", "tr_type" to "1", "content-type" to "utf-8"),
-                "body" to mapOf("input" to mapOf("tr_id" to "H0MFCNT0", "tr_key" to code)),
+                "body" to mapOf("input" to mapOf("tr_id" to KisMessages.TR_ID, "tr_key" to code)),
             ),
         )
 

@@ -31,11 +31,9 @@ class TossHoldingsSource(
     private var fetchedAt: Instant? = null
     private val reportedCountries = mutableSetOf<String>()
 
-    override val enabled: Boolean get() = toss.enabled
-
     @Synchronized
     override fun holdings(): List<HoldingView> {
-        if (!enabled) return emptyList()
+        if (!toss.enabled) return emptyList()
         val now = clock.instant()
         val at = fetchedAt
         if (at != null && Duration.between(at, now) < TTL) return cached
@@ -51,7 +49,7 @@ class TossHoldingsSource(
 
     private fun fetch(): List<HoldingView> {
         val seq = accountSeq ?: pickAccount() ?: return emptyList()
-        return toss.holdings(seq).items.mapNotNull { it.toView() }
+        return toss.holdings(seq).mapNotNull { it.toView() }
     }
 
     private fun pickAccount(): Long? {
@@ -88,7 +86,6 @@ class TossHoldingsSource(
         private val TTL: Duration = Duration.ofMinutes(5)
         private val KR_COUNTRY = setOf("KR", "KOR", "KOREA")
         private val US_COUNTRY = setOf("US", "USA")
-        private val KR_SYMBOL = Regex("^(?=.*[0-9])[A-Za-z0-9]{6}$")
 
         private fun countryOf(raw: String?): Market? =
             when (raw?.trim()?.uppercase()) {
@@ -110,7 +107,7 @@ class TossHoldingsSource(
                 ?: when (currency?.trim()?.uppercase()) {
                     "KRW" -> Market.KR
                     "USD" -> Market.US
-                    else -> if (KR_SYMBOL.matches(symbol.trim())) Market.KR else Market.US
+                    else -> Market.inferFrom(symbol)
                 }
     }
 }

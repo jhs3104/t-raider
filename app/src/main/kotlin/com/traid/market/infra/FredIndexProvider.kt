@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -39,7 +38,7 @@ class FredIndexProvider(
             value = last.second,
             change = previous?.let { last.second - it.second },
             changeRate = previous?.let { IndexQuote.rateOf(last.second, it.second) },
-            asOf = usClose(last.first),
+            asOf = FredObservations.usClose(last.first),
             status = SessionStatus.CLOSED,
             source = SOURCE,
             configured = true,
@@ -54,13 +53,11 @@ class FredIndexProvider(
         if (!config.enabled) return emptyList()
         val limit = (ChronoUnit.DAYS.between(from, LocalDate.now(clock)) + 10).coerceIn(10, MAX_LIMIT)
         return fred
-            .fetch("NASDAQCOM", limit.toInt())
+            .fetch(SERIES.getValue(IndexId.NASDAQ_COMPOSITE), limit.toInt())
             .filter { it.first in from..to }
             .sortedBy { it.first }
             .map { (date, v) -> DailyBar(date, v, v, v, v, BigDecimal.ZERO) }
     }
-
-    private fun usClose(date: LocalDate): Instant = FredObservations.usClose(date)
 
     private companion object {
         const val SOURCE = "FRED (일별 종가)"

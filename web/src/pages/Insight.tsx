@@ -3,7 +3,8 @@ import { ApiError, ApiUnreachable, api } from "../api/client";
 import { sampleBriefings, sampleThemeCandidates, sampleThemes } from "../api/sample";
 import { Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
 import { formatClock, formatShortDateTime } from "../lib/format";
-import { disconnectedOf, useApi } from "../lib/useApi";
+import { useApi } from "../lib/useApi";
+import { combineDisconnected } from "../lib/apiState";
 import { BriefingItem, ThemeTable } from "./Overview";
 
 export function Insight() {
@@ -26,7 +27,7 @@ export function Insight() {
         asOf={briefings.loadedAt}
         asOfLabel="불러옴"
         sample={sample}
-        disconnected={disconnectedOf(briefings, themes, candidates)}
+        disconnected={combineDisconnected([briefings, themes, candidates])}
         loading={briefings.loading || themes.loading}
         onRefresh={reload}
       />

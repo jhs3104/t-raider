@@ -15,8 +15,6 @@ import java.math.BigDecimal
 @Component
 @Profile("fake")
 class FakeHoldingsSource : HoldingsSource {
-    override val enabled = true
-
     override fun holdings() =
         listOf(
             HoldingView(

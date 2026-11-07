@@ -27,6 +27,7 @@ class NewsController(
         if (page < 0 || size !in 1..MAX_SIZE) throw BadRequestException("page는 0 이상, size는 1~$MAX_SIZE 이어야 합니다")
         val filter = ArticleFilter(market = m, symbols = if (owned) account.ownedSymbols() else null)
         if (verdict == null) return assembler.newsItems(articles.recent(filter, page, size))
+        val lookups = assembler.newsLookups()
 
         // 판정은 news 밖에 있어 DB에서 못 거른다. 기사를 묶음으로 읽어 가며 맞는 것만 모은다.
         val matches = mutableListOf<NewsItemDto>()
@@ -34,7 +35,7 @@ class NewsController(
         var scan = 0
         while (matches.size < needed && scan < MAX_SCAN_PAGES) {
             val batch = articles.recent(filter, scan, SCAN_SIZE)
-            matches += assembler.newsItems(batch).filter { matches(it, verdict) }
+            matches += assembler.newsItems(batch, lookups).filter { matches(it, verdict) }
             if (batch.size < SCAN_SIZE) break
             scan++
         }

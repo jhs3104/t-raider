@@ -9,6 +9,8 @@ import com.traid.market.infra.persistence.NightFuturesTickStore
 import com.traid.support.DbTest
 import com.traid.support.kis.NightFuturesTick
 import com.traid.support.toss.MutableClock
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.math.BigDecimal
@@ -74,7 +76,7 @@ class KisNightFuturesProviderTest : DbTest() {
     @Test
     fun noTickMeansNoValue() {
         // 이 클래스의 다른 테스트가 행을 남길 수 있어 빈 저장소를 따로 쓴다.
-        val empty = KisNightFuturesProvider({ null }, MutableClock(night))
+        val empty = KisNightFuturesProvider(mockk<NightFuturesTickStore> { every { latest() } returns null }, MutableClock(night))
         val q = empty.quote(IndexId.KOSPI200_NIGHT_FUTURES)
         assertNull(q.value)
         assertTrue(q.configured)

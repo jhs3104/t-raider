@@ -33,7 +33,7 @@ class InstrumentController(
                 emptyList()
             }
         return CandlesDto(
-            candles.map { CandleDto(it.time, it.open, it.high, it.low, it.close, it.volume) },
+            candles,
             judgmentsFor(sym),
         )
     }
@@ -54,7 +54,7 @@ class InstrumentController(
                     titles[it.articleId].orEmpty(),
                     it.modelId,
                     it.verdict.name,
-                    if (it.withheld) OverviewAssembler.WITHHELD_LABEL else it.verdict.label,
+                    with(OverviewAssembler) { it.displayLabel() },
                     it.probability,
                     it.withheld,
                     it.late,

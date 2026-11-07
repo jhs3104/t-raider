@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 class HitRuleTest {
     @Test
     fun excessSubtractsBenchmark() {
-        val stock = Returns.simple(BigDecimal("100"), BigDecimal("103"))
-        val bench = Returns.simple(BigDecimal("100"), BigDecimal("101"))
+        val stock = Returns.simple(BigDecimal("100"), BigDecimal("103"))!!
+        val bench = Returns.simple(BigDecimal("100"), BigDecimal("101"))!!
         assertEquals(0, BigDecimal("0.03").compareTo(stock))
         val excess = stock.subtract(bench)
         assertEquals(0, BigDecimal("0.02").compareTo(excess))
@@ -36,8 +36,8 @@ class HitRuleTest {
 
     @Test
     fun noReturnWithoutBaseOrEnd() {
-        assertNull(Returns.simpleOrNull(null, BigDecimal.ONE))
-        assertNull(Returns.simpleOrNull(BigDecimal.ONE, null))
-        assertNull(Returns.simpleOrNull(BigDecimal.ZERO, BigDecimal.ONE))
+        assertNull(Returns.simple(null, BigDecimal.ONE))
+        assertNull(Returns.simple(BigDecimal.ONE, null))
+        assertNull(Returns.simple(BigDecimal.ZERO, BigDecimal.ONE))
     }
 }

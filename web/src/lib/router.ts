@@ -11,7 +11,7 @@ export type Route =
   | { page: "accuracy" }
   | { page: "status" };
 
-export function parseRoute(hash: string): Route {
+function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "").replace(/\/+$/, "");
   const [, first = "", second] = path.split("/");
   switch (first) {

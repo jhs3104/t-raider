@@ -1,9 +1,9 @@
 package com.traid.judgment.command.application
 
-import java.time.Clock
+import com.traid.common.Market
+import com.traid.common.zone
 import java.time.Instant
 import java.time.YearMonth
-import java.time.ZoneId
 
 interface CallCounterStore {
     fun count(
@@ -26,11 +26,10 @@ interface CallCounterStore {
 class CallBudget(
     private val limits: Map<String, Int>,
     private val store: CallCounterStore,
-    private val clock: Clock = Clock.systemUTC(),
 ) {
     fun hasRemaining(
         modelId: String,
-        now: Instant = clock.instant(),
+        now: Instant,
     ): Boolean {
         val limit = limits[modelId] ?: return true
         return store.count(modelId, monthOf(now)) < limit
@@ -38,14 +37,10 @@ class CallBudget(
 
     fun record(
         modelId: String,
-        now: Instant = clock.instant(),
+        now: Instant,
     ) {
         store.increment(modelId, monthOf(now))
     }
 
-    private fun monthOf(now: Instant): YearMonth = YearMonth.from(now.atZone(SEOUL))
-
-    private companion object {
-        val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
-    }
+    private fun monthOf(now: Instant): YearMonth = YearMonth.from(now.atZone(Market.KR.zone()))
 }

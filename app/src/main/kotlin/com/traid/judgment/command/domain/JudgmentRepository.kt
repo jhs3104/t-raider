@@ -11,6 +11,4 @@ interface JudgmentRepository {
     ): Boolean
 
     fun save(j: Judgment)
-
-    fun findByArticleIds(ids: Collection<UUID>): List<Judgment>
 }

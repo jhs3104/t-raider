@@ -1,4 +1,4 @@
-import type { Impact, Judgment, NewsItem, SourceType } from "../api/types";
+import type { Impact, NewsItem, SourceType } from "../api/types";
 
 export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   NAVER_NEWS: "네이버 뉴스",
@@ -27,10 +27,4 @@ export function reasonAuthor(item: Pick<NewsItem, "judgment" | "otherJudgments">
   const same = item.otherJudgments.filter((o) => o.reason === j.reason);
   const preferred = same.find((o) => o.modelId.startsWith("ollama:") || o.modelId === "fake-llm") ?? same[0];
   return preferred?.modelId ?? j.modelId;
-}
-
-/** "판단 보류 0.52"처럼 배지에 들어갈 글자. */
-export function verdictText(j: Judgment | null): string {
-  if (!j) return "판정 대기";
-  return j.label;
 }

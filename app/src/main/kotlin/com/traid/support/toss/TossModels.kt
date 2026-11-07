@@ -46,15 +46,10 @@ data class TossHolding(
     val averagePurchasePrice: BigDecimal?,
 )
 
-data class TossHoldings(
-    val items: List<TossHolding>,
-)
-
 data class TossExchangeRate(
     val rate: BigDecimal,
     val midRate: BigDecimal?,
     val validFrom: OffsetDateTime?,
-    val validUntil: OffsetDateTime?,
 )
 
 /** tradingDay: KR은 integrated 세션이 있을 때, US는 어느 세션이든 하나라도 있을 때 true. 휴장이면 false. */
@@ -119,7 +114,7 @@ internal fun JsonNode.toHolding() =
         averagePurchasePrice = decimal("averagePurchasePrice"),
     )
 
-internal fun JsonNode.toExchangeRate() = TossExchangeRate(requireDecimal("rate"), decimal("midRate"), time("validFrom"), time("validUntil"))
+internal fun JsonNode.toExchangeRate() = TossExchangeRate(requireDecimal("rate"), decimal("midRate"), time("validFrom"))
 
 private val US_SESSIONS = listOf("dayMarket", "preMarket", "regularMarket", "afterMarket")
 

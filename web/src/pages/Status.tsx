@@ -2,7 +2,8 @@ import { api } from "../api/client";
 import { sampleStatus } from "../api/sample";
 import { Empty, ErrorBox, PageHead, Panel, Skeleton } from "../components/ui";
 import { formatClock, formatNumber, formatRelativeTime, formatShortDateTime } from "../lib/format";
-import { disconnectedOf, useApi, useNow } from "../lib/useApi";
+import { useApi, useNow } from "../lib/useApi";
+import { combineDisconnected } from "../lib/apiState";
 
 export function Status() {
   const now = useNow();
@@ -12,7 +13,7 @@ export function Status() {
 
   return (
     <>
-      <PageHead title="상태" asOf={status.loadedAt} asOfLabel="불러옴" sample={status.sample} disconnected={disconnectedOf(status)} loading={status.loading} onRefresh={status.reload} />
+      <PageHead title="상태" asOf={status.loadedAt} asOfLabel="불러옴" sample={status.sample} disconnected={combineDisconnected([status])} loading={status.loading} onRefresh={status.reload} />
       {status.error ? <ErrorBox message={status.error} onRetry={status.reload} /> : null}
       {status.loading && !d ? (
         <Skeleton height={320} />
