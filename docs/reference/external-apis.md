@@ -98,3 +98,14 @@
 ## FRED 추가 시리즈 (글로벌 지표용)
 
 - `VIXCLS`(VIX 종가), `DGS10`(미 10년물), `DGS2`(미 2년물). 응답 형식은 위 FRED 절과 같다. 값이 `"."`인 날은 건너뛴다. 일별 값이라 카드에 "일별"로 표시한다.
+
+## 한국투자증권 해외지수·원자재·금리 시세 (REST)
+
+출처: 공식 저장소 `examples_llm/kis_auth.py`, `examples_llm/overseas_stock/inquire_daily_chartprice`, `inquire_time_indexchartprice`(+ `chk_` 파일의 필드 목록), 해외지수 마스터 `https://new.real.download.dws.co.kr/common/master/frgn_code.mst.zip`(cp949). 2026-11-08 확인, 실키로는 아직 호출하지 않았다.
+
+- 접근 토큰: `POST {REST}/oauth2/tokenP`, JSON `{"grant_type":"client_credentials","appkey":"…","appsecret":"…"}` → `access_token`, `access_token_token_expired`(만료 시각 "YYYY-MM-DD HH:MM:SS"), `expires_in`. 하루 동안 유효하고, **1분에 한 번만 새로 발급**된다. 메모리에 두고 만료 전까지 재사용한다.
+- 공통 헤더: `authorization: Bearer <token>`, `appkey`, `appsecret`, `tr_id`, `custtype: P`, `content-type: application/json; charset=utf-8`. GET은 쿼리 파라미터.
+- 기간별 시세(일·주·월·년): `GET /uapi/overseas-price/v1/quotations/inquire-daily-chartprice`, `tr_id=FHKST03030100`. 파라미터 `FID_COND_MRKT_DIV_CODE`(`N` 해외지수, `X` 환율, `I` 국채, `S` 금선물), `FID_INPUT_ISCD`, `FID_INPUT_DATE_1`·`FID_INPUT_DATE_2`(YYYYMMDD), `FID_PERIOD_DIV_CODE`(`D`). 응답 `output1`(현재: `ovrs_nmix_prpr` 현재가, `ovrs_nmix_prdy_vrss` 전일 대비, `prdy_vrss_sign`, `prdy_ctrt` 전일 대비율(%로 추정), `ovrs_nmix_prdy_clpr` 전일 종가, `hts_kor_isnm`), `output2`(배열: `stck_bsop_date`, `ovrs_nmix_prpr`(종가), `ovrs_nmix_oprc`, `ovrs_nmix_hgpr`, `ovrs_nmix_lwpr`, `acml_vol`, `mod_yn`).
+- 해외지수 분봉: `GET /uapi/overseas-price/v1/quotations/inquire-time-indexchartprice`, `tr_id=FHKST03030200`. 파라미터 `FID_COND_MRKT_DIV_CODE`(`N`), `FID_INPUT_ISCD`, `FID_HOUR_CLS_CODE`(`0` 정규장), `FID_PW_DATA_INCU_YN`(`Y`). `output2` 행: `stck_bsop_date`, `stck_cntg_hour`(HHMMSS, 현지 시각으로 추정), `optn_prpr`(현재가), `optn_oprc`, `optn_hgpr`, `optn_lwpr`, `cntg_vol`.
+- 해외지수 마스터에서 찾은 항목(앞의 한 글자는 마스터 분류로 보이며 실제 `FID_INPUT_ISCD`는 그 뒤 문자열로 추정 — 공식 예제는 `SPX`, `.DJI`): 나스닥 종합 `COMP`, 나스닥100 `NDX`, S&P500 `SPX`, 필라델피아 반도체 `SOX`, VIX `VIX`, E-mini S&P500 선물 `EDNH`(?), WTI 근월 `WTIF`(분류 C), COMEX 금 `NYGOLD`(분류 C), 원/달러 `FX@KRW`(분류 X), 미국 10년 T-NOTE 수익률 `Y0202`(분류 B). **실키로 첫 호출 때 코드 형식을 확인한다.** 코드는 설정값으로 둬서 코드 수정 없이 바꿀 수 있게 한다.
+- 마스터에서 찾지 못한 것: 미 2년물, 달러 인덱스(DXY).
