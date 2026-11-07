@@ -4,7 +4,14 @@
 
 ## 구조
 
-Kotlin + Spring Boot 앱 하나를 DDD 방식으로 업무 영역별 패키지(`com.traid.market`, `news`, `judgment`, `insight`, `evaluation`, `account`, 공유 커널 `common`)로 나눈다. 영역 안은 `command/domain`, `command/application`, `query`, `infra`, `ui`로 나뉜다. 자세한 규칙은 `CLAUDE.md`와 `docs/adr/0007-ddd-package-structure.md`에 있다.
+Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다. 의존 방향은 `app → infra → application → domain`이다.
+
+- `domain/`: 순수 Kotlin. 공유 커널 `common`과 각 영역의 `command/domain`. Spring·JPA 의존성이 없다.
+- `application/`: 각 영역의 `command/application`(유스케이스, 포트)과 `query`(공개 조회 인터페이스).
+- `infra/`: 각 영역의 `infra`(JPA, 외부 API 어댑터, 스케줄러), 토스·KIS·HTTP 같은 기술 코드, Flyway 마이그레이션.
+- `app/`: Spring Boot 진입점, REST API, `application*.yml`. `bootRun`은 여기서 띄운다.
+
+각 모듈 안은 DDD 방식의 업무 영역별 패키지(`com.traid.market`, `news`, `judgment`, `insight`, `evaluation`, `account`, 공유 커널 `common`)로 나눈다. 자세한 규칙은 `CLAUDE.md`, `docs/adr/0007-ddd-package-structure.md`, `docs/adr/0010-layered-gradle-modules.md`에 있다.
 
 - `docs/superpowers/specs/`: 설계
 - `docs/superpowers/plans/`: 구현 계획
@@ -128,7 +135,7 @@ PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPol
 
 ### 종목 목록 (universe)
 
-코스피200·나스닥100 구성 종목은 `app/src/main/resources/universe/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목과 시장 키워드만 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
+코스피200·나스닥100 구성 종목은 `infra/src/main/resources/universe/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목과 시장 키워드만 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
 
 **두 목록을 다 채우면(약 300종목) 수집 간격을 30분 안팎으로 늘린다.** 네이버 하루 호출 한도(`traid.naver.daily-call-limit`, 기본 20000)를 실행마다 똑같이 나눠 쓰기 때문이다. 실행당 허용량은 `한도 ÷ (86400초 ÷ 수집 간격)`이라 기본 10분 간격이면 138회, 30분이면 416회다. 보유·관심 종목과 시장 키워드를 먼저 보고, 지수 구성 종목은 남은 허용량만큼 실행마다 이어서 돌아가며 본다. 그 실행에서 못 본 종목들은 그 구간을 놓친 것으로 보고 상태 화면의 누락 구간에 `rationed:<n> targets` 한 줄로 남는다. 간격은 `.env`의 `COLLECTION_INTERVAL`로 정한다(ISO-8601 기간, 기본 `PT10M`):
 

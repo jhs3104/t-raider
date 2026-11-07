@@ -11,7 +11,7 @@
 ## 작업 방식
 
 - 단계별로 진행하고, 단계가 끝나면 멈춰서 확인받는다.
-- 단계가 끝날 때 검증한다: 백엔드는 `./gradlew check`, 화면은 `npm run check`.
+- 단계가 끝날 때 검증한다: 백엔드는 `./gradlew check`(모든 모듈), 화면은 `npm run check`.
 - 커밋까지만 한다. 원격 반영은 사용자가 직접 한다 (`git push` 금지).
 - Gradle은 래퍼(`./gradlew`)로만 실행한다. JDK는 21 (`JAVA_HOME=$(/usr/libexec/java_home -v 21)`).
 - 용어는 `docs/glossary.md`를 따른다. 표의 "쓰지 않는 말"로 이름을 짓지 않는다.
@@ -19,7 +19,18 @@
 
 ## 구조
 
-Kotlin + Spring Boot 앱 하나. 패키지 루트는 `com.traid`이고 업무 영역(바운디드 컨텍스트)별로 나눈다 (ADR-0007).
+Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다 (ADR-0010). 의존 방향은 `app → infra → application → domain`이고 거꾸로는 컴파일되지 않는다.
+
+```
+domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
+application/   각 영역의 command/application과 query. domain과 slf4j-api만 안다. Spring·JPA 없음
+infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis, http, ollama, config 등),
+               Flyway 마이그레이션(db/migration), universe CSV, themes.yml, market-keywords.yml
+app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
+               bootRun·bootJar는 여기에만 있다
+```
+
+패키지 루트는 `com.traid`이고 업무 영역(바운디드 컨텍스트)별로 나눈다 (ADR-0007). 영역은 모듈이 아니라 각 모듈 안의 패키지다.
 
 ```
 com.traid
@@ -30,17 +41,19 @@ com.traid
 ├─ insight/      국제 정세, 테마
 ├─ evaluation/   적중률
 ├─ account/      보유 종목, 관심 종목
-└─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정)
+└─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정). web/만 app 모듈, 나머지는 infra 모듈
 
-각 영역 안:
-  command/domain/        엔티티, 값 객체, 도메인 서비스, 리포지터리 인터페이스
-  command/application/   유스케이스, 외부로 나가는 포트 인터페이스
-  query/                 화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
-  infra/                 JPA 구현, 외부 API 어댑터, 스케줄러
-  ui/                    REST 컨트롤러
+각 영역 안:              모듈
+  command/domain/        domain        엔티티, 값 객체, 도메인 서비스, 리포지터리 인터페이스
+  command/application/   application   유스케이스, 외부로 나가는 포트 인터페이스
+  query/                 application   화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
+  infra/                 infra         JPA 구현, 외부 API 어댑터, 스케줄러, 빈 설정
+  ui/                    app           REST 컨트롤러 (지금은 com.traid.support.web에 모아 둔다)
 ```
 
-- 의존 방향은 `ui → application → domain ← infra`. domain은 아무것도 모른다.
+- 새 파일은 패키지가 속한 모듈에 둔다. application에 Spring 애노테이션이나 설정 클래스(`TraidProperties`)가 필요하면 그 조각을 infra로 옮기고, application은 생성자로 값을 받는다.
+- 테스트는 코드와 같은 모듈에 둔다. Spring 컨텍스트를 띄우는 테스트(`DbTest`, `@WebMvcTest`, `@SpringBootTest`)는 진입점과 `application.yml`이 있는 app 모듈에 둔다. 여러 모듈이 같이 쓰는 테스트 도우미는 application의 `testFixtures`에 둔다.
+- 의존 방향은 `ui → application → domain ← infra`. domain은 아무것도 모른다. 모듈 사이의 방향은 Gradle이, 패키지 사이의 규칙은 ArchUnit이 검사한다.
 - `command/domain`은 `org.springframework`, `jakarta.persistence`, 다른 컨텍스트의 패키지를 import하지 않는다. 편집할 때 훅이 막고, 빌드할 때 ArchUnit 테스트가 한 번 더 검사한다.
 - 컨텍스트 사이에서는 다른 컨텍스트의 `query` 패키지(공개 조회 인터페이스)나 도메인 이벤트만 쓴다. 다른 컨텍스트의 `command` 패키지는 import하지 않는다.
 - `query` 패키지가 다른 컨텍스트에 내놓는 타입은 JDK·Kotlin 타입, `common` 타입, 같은 `query` 패키지의 타입뿐이다. 도메인 enum도 `...View` 타입으로 옮겨서 내놓는다.
@@ -60,7 +73,7 @@ com.traid
 - 키와 비밀값은 환경변수로만 읽는다. 코드에 하드코딩하지 않고, 로그에 남기지 않는다.
 - 저장소에는 빈 자리만 둔다: `.env.example`, `app/src/main/resources/application-local.example.yml`.
 - `.env`, `*.pem`, `secrets/`, `application-local.yml`은 읽지 말 것. 훅이 막는다.
-- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.
+- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`.
 - 키가 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 정상 기동한다.
 
 ## AI 판정 규칙

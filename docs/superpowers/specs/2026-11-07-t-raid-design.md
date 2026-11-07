@@ -324,7 +324,7 @@ React와 TypeScript(Vite), 차트는 Lightweight Charts를 쓴다. 한글 글꼴
 ## 14. 저장소와 작업 방식
 
 - `~/Documents/project/t-raid`를 독립 git 저장소로 쓴다. (위쪽 `~/Documents` 저장소와 섞지 않는다.)
-- Gradle 프로젝트: `app`(Spring Boot, 위 DDD 패키지 구조). 2단계에 `engine`과 `common` 모듈을 분리한다. 화면은 `web/`에 둔다.
+- Gradle 프로젝트: 계층별 모듈 `domain`, `application`, `infra`, `app`(Spring Boot 진입점). 각 모듈 안은 위 DDD 패키지 구조다(ADR-0010). 2단계에 `engine` 모듈을 더한다. 화면은 `web/`에 둔다.
 - 키와 비밀값은 사용자가 직접 넣는다. 저장소에는 빈 자리만 둔다(`.env.example`, `application-local.example.yml`).
 - 프로젝트 `CLAUDE.md`를 만든다. 사용자의 다른 프로젝트처럼 단계별로 진행하고 단계마다 확인받기, 커밋까지만 하고 push는 사용자가 하기, 비밀값 규칙을 적는다.
 - 설계 결정은 `docs/adr/`에 남긴다. 이 문서의 5절 결정들이 첫 ADR 후보다.
