@@ -5,6 +5,7 @@ import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.Granularity
 import com.traid.market.command.domain.SeriesPoint
+import com.traid.support.cache.TimedValue
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import com.traid.support.http.HttpFailures

@@ -94,14 +94,13 @@ class JudgeArticlesServiceTest {
     private class FakeRepo : JudgmentRepository {
         val saved = mutableListOf<Judgment>()
 
-        override fun exists(
-            articleId: UUID,
-            target: JudgmentTarget,
+        override fun judgedPairs(
+            articleIds: Collection<UUID>,
             modelId: String,
             promptVersion: String,
-        ) = saved.any {
-            it.articleId == articleId && it.target == target && it.modelId == modelId && it.promptVersion == promptVersion
-        }
+        ) = saved
+            .filter { it.articleId in articleIds && it.modelId == modelId && it.promptVersion == promptVersion }
+            .mapTo(HashSet()) { it.articleId to it.target }
 
         override fun save(j: Judgment) {
             saved += j

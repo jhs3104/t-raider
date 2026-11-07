@@ -4,6 +4,7 @@ import com.traid.account.command.application.HoldingsSource
 import com.traid.account.query.HoldingView
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.support.cache.TimedValue
 import com.traid.support.toss.TossClient
 import com.traid.support.toss.TossHolding
 import org.slf4j.LoggerFactory
@@ -27,23 +28,23 @@ class TossHoldingsSource(
 ) : HoldingsSource {
     private val log = LoggerFactory.getLogger(javaClass)
     private var accountSeq: Long? = null
-    private var cached: List<HoldingView> = emptyList()
-    private var fetchedAt: Instant? = null
+    private val cache = TimedValue<List<HoldingView>>(clock, TTL)
+    private var failedAt: Instant? = null
     private val reportedCountries = mutableSetOf<String>()
 
     @Synchronized
     override fun holdings(): List<HoldingView> {
         if (!toss.enabled) return emptyList()
         val now = clock.instant()
-        val at = fetchedAt
-        if (at != null && Duration.between(at, now) < TTL) return cached
+        val last = cache.stale() ?: emptyList()
+        // 실패 직후에는 다시 부르지 않는다. 토스가 죽었을 때 요청마다 타임아웃을 기다리지 않게 한다.
+        failedAt?.let { if (Duration.between(it, now) < RETRY_AFTER_FAILURE) return last }
         return try {
-            cached = fetch()
-            fetchedAt = now
-            cached
+            cache.get { fetch() }.also { failedAt = null }
         } catch (e: RuntimeException) {
+            failedAt = now
             log.warn("보유 종목 조회 실패: {}", e.message)
-            cached
+            last
         }
     }
 
@@ -84,6 +85,7 @@ class TossHoldingsSource(
         private const val BROKERAGE = "BROKERAGE"
         private const val COUNTRY_LOG_MAX = 20
         private val TTL: Duration = Duration.ofMinutes(5)
+        private val RETRY_AFTER_FAILURE: Duration = Duration.ofSeconds(30)
         private val KR_COUNTRY = setOf("KR", "KOR", "KOREA")
         private val US_COUNTRY = setOf("US", "USA")
 

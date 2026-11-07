@@ -67,8 +67,9 @@ class CollectArticlesService(
                     }
                 }
             }
+            val known = articles.existingKeys(best.values.map { it.externalKey })
             for (item in best.values) {
-                if (articles.existsByExternalKey(item.externalKey)) {
+                if (item.externalKey in known) {
                     duplicates++
                     continue
                 }

@@ -43,13 +43,13 @@ class InsightRepositoryJdbcTest : DbTest() {
         val name = "후보-" + UUID.randomUUID().toString().take(8)
         candidates.upsertProposed(name, t0)
         candidates.upsertProposed(name, t0.plusSeconds(60))
-        val c = candidates.findAll().single { it.name == name }
+        val c = candidates.findByStatus().single { it.name == name }
         assertEquals(2, c.articleCount)
         assertEquals(t0, c.firstSeenAt)
         assertEquals(ThemeCandidate.Status.PROPOSED, c.status)
         assertTrue(candidates.setStatus(name, ThemeCandidate.Status.PROPOSED, ThemeCandidate.Status.APPROVED))
         assertFalse(candidates.setStatus(name, ThemeCandidate.Status.PROPOSED, ThemeCandidate.Status.REJECTED))
-        assertEquals(ThemeCandidate.Status.APPROVED, candidates.findAll().single { it.name == name }.status)
+        assertEquals(ThemeCandidate.Status.APPROVED, candidates.findByStatus().single { it.name == name }.status)
     }
 
     @Test

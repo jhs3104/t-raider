@@ -66,7 +66,7 @@ class ClassifyThemesServiceTest {
         val list = listOf(article("a"), article("b"), article("c"), article("d"))
         val names = mapOf("a" to " 우주항공 ", "b" to "우주항공", "c" to "2차전지", "d" to "가".repeat(31))
         service(FakeArticles(list), StubClassifier { ThemeClassification(emptyList(), names[it]) }).classifyPending()
-        val stored = candidates.findAll()
+        val stored = candidates.findByStatus()
         assertEquals(listOf("우주항공"), stored.map { it.name })
         assertEquals(2, stored.single().articleCount)
         assertEquals(ThemeCandidate.Status.PROPOSED, stored.single().status)

@@ -13,8 +13,7 @@ class ThemeCatalog(
     fun themes(): List<Theme> {
         val approved =
             candidates
-                .findAll()
-                .filter { it.status == ThemeCandidate.Status.APPROVED }
+                .findByStatus(setOf(ThemeCandidate.Status.APPROVED))
                 .map { Theme(userThemeId(it.name), it.name, listOf(it.name)) }
         return (base + approved).distinctBy { it.id }
     }

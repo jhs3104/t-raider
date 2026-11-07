@@ -30,7 +30,8 @@ interface ThemeCandidateRepository {
         now: Instant,
     )
 
-    fun findAll(): List<ThemeCandidate>
+    /** 주어진 상태의 후보만. 기사 수 많은 순, 이름 순. 생략하면 전부. */
+    fun findByStatus(statuses: Set<ThemeCandidate.Status> = ThemeCandidate.Status.entries.toSet()): List<ThemeCandidate>
 
     /** 현재 상태가 from일 때만 to로 바꾼다. 바뀌었으면 true. */
     fun setStatus(

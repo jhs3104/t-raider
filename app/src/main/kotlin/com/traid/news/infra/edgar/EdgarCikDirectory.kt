@@ -1,5 +1,6 @@
 package com.traid.news.infra.edgar
 
+import com.traid.support.cache.TimedValue
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import org.springframework.beans.factory.annotation.Autowired
@@ -8,7 +9,6 @@ import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 
 /** SEC에 보내는 요청 공통: User-Agent 헤더와 초당 10회 이하 제한(간단한 sleep 기반). */
 @Component
@@ -54,17 +54,13 @@ class EdgarCikDirectory(
     @Autowired
     constructor(http: EdgarHttp, props: TraidProperties, clock: Clock) : this(http, props.sec, clock)
 
-    private var cache: Map<String, Long> = emptyMap()
-    private var loadedAt: Instant = Instant.MIN
+    private val ciks = TimedValue<Map<String, Long>>(clock, TTL)
 
-    @Synchronized
-    fun cikFor(ticker: String): Long? {
-        if (clock.instant() >= loadedAt.plus(TTL)) {
-            val root = HttpClients.json.readTree(http.get(config.wwwBaseUrl.trimEnd('/') + "/files/company_tickers.json"))
-            cache = root.associate { it.path("ticker").asString("").uppercase() to it.path("cik_str").asLong() }
-            loadedAt = clock.instant()
-        }
-        return cache[ticker.uppercase()]
+    fun cikFor(ticker: String): Long? = ciks.get { load() }[ticker.uppercase()]
+
+    private fun load(): Map<String, Long> {
+        val root = HttpClients.json.readTree(http.get(config.wwwBaseUrl.trimEnd('/') + "/files/company_tickers.json"))
+        return root.associate { it.path("ticker").asString("").uppercase() to it.path("cik_str").asLong() }
     }
 
     private companion object {

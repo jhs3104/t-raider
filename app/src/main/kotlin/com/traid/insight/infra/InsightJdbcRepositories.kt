@@ -97,12 +97,15 @@ class ThemeCandidateJdbc(
     }
 
     @Transactional(readOnly = true)
-    override fun findAll(): List<ThemeCandidate> =
+    override fun findByStatus(statuses: Set<ThemeCandidate.Status>): List<ThemeCandidate> =
         jdbc.query(
-            "select name, first_seen_at, article_count, status from theme_candidate order by article_count desc, name",
-        ) { rs, _ ->
-            ThemeCandidate(rs.getString(1), rs.instant(2), rs.getInt(3), ThemeCandidate.Status.valueOf(rs.getString(4)))
-        }
+            "select name, first_seen_at, article_count, status from theme_candidate " +
+                "where status in (${statuses.joinToString(",") { "?" }}) order by article_count desc, name",
+            { rs, _ ->
+                ThemeCandidate(rs.getString(1), rs.instant(2), rs.getInt(3), ThemeCandidate.Status.valueOf(rs.getString(4)))
+            },
+            *statuses.map { it.name }.toTypedArray(),
+        )
 
     override fun setStatus(
         name: String,

@@ -15,7 +15,7 @@ class ApproveThemeCandidateServiceTest {
         candidates.upsertProposed("우주항공", NOW)
         assertEquals(CATALOG, catalog.themes())
         assertTrue(ApproveThemeCandidateService(candidates).approve("우주항공"))
-        assertEquals(ThemeCandidate.Status.APPROVED, candidates.findAll().single().status)
+        assertEquals(ThemeCandidate.Status.APPROVED, candidates.findByStatus().single().status)
         val added = catalog.themes().last()
         assertEquals("우주항공", added.name)
         assertEquals(listOf("우주항공"), added.keywords)

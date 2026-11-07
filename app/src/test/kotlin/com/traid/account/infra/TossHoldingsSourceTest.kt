@@ -101,6 +101,22 @@ class TossHoldingsSourceTest {
     }
 
     @Test
+    fun failureBacksOffThirtySecondsAndKeepsPreviousResult() {
+        val s = source()
+        val good = s.holdings()
+        now = now.plusSeconds(301)
+        holdingsBody = "not json"
+        assertEquals(good, s.holdings())
+        assertEquals(2, holdingCalls.get())
+        now = now.plusSeconds(29)
+        assertEquals(good, s.holdings())
+        assertEquals(2, holdingCalls.get())
+        now = now.plusSeconds(2)
+        s.holdings()
+        assertEquals(3, holdingCalls.get())
+    }
+
+    @Test
     fun marketCountryIsMatchedCaseInsensitivelyWithAliases() {
         assertEquals(Market.KR, TossHoldingsSource.marketOf("kr", null, "AAPL"))
         assertEquals(Market.KR, TossHoldingsSource.marketOf("KOR", null, "AAPL"))

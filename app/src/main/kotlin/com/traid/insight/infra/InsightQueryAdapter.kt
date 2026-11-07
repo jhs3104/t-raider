@@ -35,7 +35,6 @@ class InsightQueryAdapter(
 
     override fun candidates(): List<ThemeCandidateView> =
         candidates
-            .findAll()
-            .filter { it.status != ThemeCandidate.Status.REJECTED }
+            .findByStatus(ThemeCandidate.Status.entries.toSet() - ThemeCandidate.Status.REJECTED)
             .map { ThemeCandidateView(it.name, it.firstSeenAt, it.articleCount, it.status.name) }
 }

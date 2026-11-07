@@ -10,6 +10,7 @@ import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.Granularity
 import com.traid.market.command.domain.IndexQuote
 import com.traid.market.command.domain.SeriesPoint
+import com.traid.support.cache.TimedValue
 import com.traid.support.toss.TossCandle
 import com.traid.support.toss.TossClient
 import com.traid.support.toss.TossPrice

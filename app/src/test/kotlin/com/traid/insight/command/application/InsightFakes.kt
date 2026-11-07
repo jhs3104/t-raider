@@ -99,7 +99,7 @@ class FakeCandidates : ThemeCandidateRepository {
                 ?: ThemeCandidate(name, now, 1, ThemeCandidate.Status.PROPOSED)
     }
 
-    override fun findAll() = map.values.toList()
+    override fun findByStatus(statuses: Set<ThemeCandidate.Status>) = map.values.filter { it.status in statuses }
 
     override fun setStatus(
         name: String,

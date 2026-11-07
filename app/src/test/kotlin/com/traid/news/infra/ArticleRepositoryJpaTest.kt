@@ -62,9 +62,9 @@ class ArticleRepositoryJpaTest : DbTest() {
     @Test
     fun savesAndFindsByExternalKey() {
         val key = "https://x.example/${UUID.randomUUID()}"
-        assertFalse(repo.existsByExternalKey(ExternalKey(key)))
+        assertFalse(repo.existingKeys(listOf(ExternalKey(key))).isNotEmpty())
         repo.save(article(key, base, setOf("005930"), Market.KR))
-        assertTrue(repo.existsByExternalKey(ExternalKey(key)))
+        assertTrue(repo.existingKeys(listOf(ExternalKey(key))).isNotEmpty())
     }
 
     @Test
@@ -132,7 +132,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         val url = "https://x.example/" + (0 until 3000).joinToString("") { ((it * 7919) % 26 + 'a'.code).toChar().toString() } + tag
         val a = article(url, Instant.parse("2020-01-01T00:00:00Z")).copy(url = url)
         repo.save(a)
-        assertTrue(repo.existsByExternalKey(ExternalKey(url)))
+        assertTrue(repo.existingKeys(listOf(ExternalKey(url))).isNotEmpty())
         assertEquals(url, query.byIds(listOf(a.id)).single().url)
     }
 

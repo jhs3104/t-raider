@@ -4,25 +4,15 @@ import com.traid.market.command.domain.IndexId
 import com.traid.market.command.domain.IndexQuote
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 
 class IndexBoardService(
     private val providers: List<IndexQuoteProvider>,
     private val clock: Clock,
 ) {
-    private var cached: List<IndexQuote>? = null
-    private var cachedAt: Instant = Instant.MIN
+    private val cache = CachedBoard(clock, TTL) { IndexId.entries.map(::load) }
 
     /** IndexId 선언 순서로 5줄. 60초 동안 캐시한다. 실패한 지수는 configured=true, value=null이다. */
-    @Synchronized
-    fun board(): List<IndexQuote> {
-        val now = clock.instant()
-        cached?.let { if (Duration.between(cachedAt, now) < TTL) return it }
-        val fresh = IndexId.entries.map(::load)
-        cached = fresh
-        cachedAt = now
-        return fresh
-    }
+    fun board(): List<IndexQuote> = cache.get()
 
     private fun load(id: IndexId): IndexQuote {
         val provider = providers.firstOrNull { it.supports(id) } ?: return IndexQuote.unconfigured(id, "출처 미설정")

@@ -7,7 +7,8 @@ import java.time.Instant
 import java.util.UUID
 
 interface ArticleJpaRepository : JpaRepository<ArticleEntity, UUID> {
-    fun existsByExternalKey(externalKey: String): Boolean
+    @Query("select a.externalKey from ArticleEntity a where a.externalKey in :keys")
+    fun findExistingKeys(keys: Collection<String>): List<String>
 
     @Query("select a from ArticleEntity a where a.publishedAt >= :since order by a.publishedAt desc")
     fun findSince(

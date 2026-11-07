@@ -28,6 +28,7 @@ import java.time.ZoneId
 import java.util.UUID
 
 private const val REASON_MAX = 500
+private const val IN_CHUNK = 500
 private const val MARKET_WIDE = ""
 private val SEOUL: ZoneId = Market.KR.zone()
 
@@ -37,19 +38,19 @@ class JudgmentRepositoryJpa(
     private val jpa: JudgmentJpaRepository,
 ) : JudgmentRepository {
     @Transactional(readOnly = true)
-    override fun exists(
-        articleId: UUID,
-        target: JudgmentTarget,
+    override fun judgedPairs(
+        articleIds: Collection<UUID>,
         modelId: String,
         promptVersion: String,
-    ): Boolean =
-        jpa.existsByArticleIdAndTargetSymbolAndTargetMarketAndModelIdAndPromptVersion(
-            articleId,
-            target.symbolKey(),
-            target.market().name,
-            modelId,
-            promptVersion,
-        )
+    ): Set<Pair<UUID, JudgmentTarget>> =
+        if (articleIds.isEmpty()) {
+            emptySet()
+        } else {
+            articleIds
+                .chunked(IN_CHUNK)
+                .flatMap { jpa.findByArticleIdInAndModelIdAndPromptVersion(it, modelId, promptVersion) }
+                .mapTo(HashSet()) { it.articleId to it.targetOf() }
+        }
 
     override fun save(j: Judgment) {
         jpa.save(j.toEntity())
@@ -194,12 +195,16 @@ private fun Judgment.toEntity() =
         backfill = backfill,
     )
 
-private fun JudgmentEntity.toDomain(): Judgment {
+private fun JudgmentEntity.targetOf(): JudgmentTarget {
     val market = Market.valueOf(targetMarket)
-    return Judgment(
+    return if (targetSymbol == MARKET_WIDE) JudgmentTarget.MarketWide(market) else JudgmentTarget.Stock(Symbol(targetSymbol), market)
+}
+
+private fun JudgmentEntity.toDomain(): Judgment =
+    Judgment(
         id = id,
         articleId = articleId,
-        target = if (targetSymbol == MARKET_WIDE) JudgmentTarget.MarketWide(market) else JudgmentTarget.Stock(Symbol(targetSymbol), market),
+        target = targetOf(),
         modelId = modelId,
         promptVersion = promptVersion,
         verdict = Verdict.valueOf(verdict),
@@ -216,4 +221,3 @@ private fun JudgmentEntity.toDomain(): Judgment {
         late = late,
         backfill = backfill,
     )
-}

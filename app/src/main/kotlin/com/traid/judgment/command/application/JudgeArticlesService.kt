@@ -57,13 +57,14 @@ class JudgeArticlesService(
                 skippedDisabled += model.modelId
                 continue
             }
+            val judged = judgments.judgedPairs(candidates.map { it.id }, model.modelId, model.promptVersion)
             var calls = 0
             var streak = 0
             var budgetHit = false
             loop@ for (article in candidates) {
                 for (target in targetsOf(article)) {
                     if (calls >= batchSize) break@loop
-                    if (judgments.exists(article.id, target, model.modelId, model.promptVersion)) continue
+                    if ((article.id to target) in judged) continue
                     if (!budget.hasRemaining(model.modelId, now)) {
                         budgetHit = true
                         break@loop

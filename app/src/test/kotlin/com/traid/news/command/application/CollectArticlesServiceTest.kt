@@ -31,7 +31,7 @@ class CollectArticlesServiceTest {
     ) : ArticleRepository {
         val saved = mutableListOf<Article>()
 
-        override fun existsByExternalKey(k: ExternalKey) = saved.any { it.externalKey == k }
+        override fun existingKeys(keys: Collection<ExternalKey>) = saved.map { it.externalKey }.filterTo(HashSet()) { it in keys }
 
         override fun save(a: Article) {
             if (a.externalKey.value in rejects) throw IllegalStateException("value too long for column")

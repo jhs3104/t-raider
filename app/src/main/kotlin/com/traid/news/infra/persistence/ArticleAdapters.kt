@@ -28,6 +28,7 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
+private const val KEY_CHUNK = 500
 private const val TITLE_MAX = 500
 private const val SUMMARY_MAX = 2000
 private const val PUBLISHER_MAX = 200
@@ -38,7 +39,12 @@ class ArticleRepositoryJpa(
     private val jpa: ArticleJpaRepository,
 ) : ArticleRepository {
     @Transactional(readOnly = true)
-    override fun existsByExternalKey(k: ExternalKey): Boolean = jpa.existsByExternalKey(k.value)
+    override fun existingKeys(keys: Collection<ExternalKey>): Set<ExternalKey> =
+        keys
+            .map { it.value }
+            .chunked(KEY_CHUNK)
+            .flatMapTo(HashSet()) { jpa.findExistingKeys(it) }
+            .mapTo(HashSet()) { ExternalKey(it) }
 
     override fun save(a: Article) {
         jpa.save(a.toEntity())
