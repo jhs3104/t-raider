@@ -1,7 +1,7 @@
 package com.traid.news.command.domain
 
+import com.traid.common.sha256Hex
 import java.net.URI
-import java.security.MessageDigest
 
 @JvmInline
 value class ExternalKey(
@@ -36,7 +36,6 @@ object ExternalKeys {
 
     private fun bounded(normalized: String): ExternalKey {
         if (normalized.length <= MAX_LENGTH) return ExternalKey(normalized)
-        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
-        return ExternalKey(HASHED_PREFIX + digest.joinToString("") { "%02x".format(it) })
+        return ExternalKey(HASHED_PREFIX + sha256Hex(normalized))
     }
 }

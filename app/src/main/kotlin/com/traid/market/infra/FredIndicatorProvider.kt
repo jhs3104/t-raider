@@ -4,7 +4,6 @@ import com.traid.market.command.application.GlobalIndicatorProvider
 import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.Granularity
-import com.traid.market.command.domain.IndexQuote
 import com.traid.market.command.domain.SeriesPoint
 import com.traid.support.config.TraidProperties
 import org.springframework.beans.factory.annotation.Autowired
@@ -31,13 +30,13 @@ class FredIndicatorProvider(
         val recent = observations.fetch(SERIES.getValue(id), REQUEST_LIMIT).take(SERIES_SIZE)
         val last = recent.firstOrNull() ?: error("FRED 관측값 없음")
         val previous = recent.getOrNull(1)
-        val isRate = id.unit == "%"
+        val change = changeFrom(last.second, previous?.second)
         return GlobalIndicatorSnapshot(
             id = id,
             value = last.second,
-            change = previous?.let { last.second - it.second },
+            change = change.change,
             // 금리는 %p 차이만 보인다.
-            changeRate = if (isRate) null else previous?.let { IndexQuote.rateOf(last.second, it.second) },
+            changeRate = if (id.unit == "%") null else change.rate,
             asOf = FredObservations.usClose(last.first),
             granularity = Granularity.DAILY,
             series = recent.reversed().map { (date, v) -> SeriesPoint(FredObservations.usClose(date), v) },

@@ -2,7 +2,6 @@ package com.traid.market.infra
 
 import com.traid.common.Market
 import com.traid.common.MarketSessions
-import com.traid.common.zone
 import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.domain.IndexId
 import com.traid.market.command.domain.IndexQuote
@@ -22,6 +21,7 @@ class TossIndexProvider(
     private val clock: Clock,
 ) : IndexQuoteProvider {
     private val sessions = TossSessionStatus(toss, clock)
+    private val previousCloses = PreviousCloseCache()
 
     override fun supports(id: IndexId) = id == IndexId.KOSPI
 
@@ -29,25 +29,18 @@ class TossIndexProvider(
         if (!toss.enabled) return IndexQuote.unconfigured(id, "토스 키 미설정")
         val now = clock.instant()
         val today = MarketSessions.tradingDateOf(Market.KR, now)
-        val price = toss.indicatorPrices(listOf(KOSPI)).firstOrNull() ?: error("코스피 현재가 없음")
+        val price = toss.indicatorPrices(listOf(KOSPI_INDICATOR)).firstOrNull() ?: error("코스피 현재가 없음")
         // 휴장·장 시작 전에는 현재가가 직전 거래일 종가다. 기준은 현재가가 속한 날짜(KST)보다 앞선 최신 일봉이다.
-        val priceDate = price.timestamp?.atZoneSameInstant(Market.KR.zone())?.toLocalDate() ?: today
-        val previousClose = previousCloseBefore(toss.indicatorCandles(KOSPI, "1d", 5).candles, priceDate, Market.KR.zone())
-        val change = previousClose?.let { price.lastPrice - it }
-        val rate = previousClose?.let { IndexQuote.rateOf(price.lastPrice, it) }
+        val change = changeFrom(price.lastPrice, toss.indicatorPreviousClose(previousCloses, KOSPI_INDICATOR, price, today, 5))
         return IndexQuote(
             id = id,
             value = price.lastPrice,
-            change = change,
-            changeRate = rate,
+            change = change.change,
+            changeRate = change.rate,
             asOf = price.timestamp?.toInstant() ?: now,
             status = sessions.kr(),
             source = "토스증권",
             configured = true,
         )
-    }
-
-    private companion object {
-        const val KOSPI = "KOSPI"
     }
 }

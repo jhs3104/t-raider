@@ -1,9 +1,9 @@
 package com.traid.insight.command.application
 
+import com.traid.common.sha256Hex
 import com.traid.insight.command.domain.Theme
 import com.traid.insight.command.domain.ThemeCandidate
 import com.traid.insight.command.domain.ThemeCandidateRepository
-import java.security.MessageDigest
 
 /** themes.yml(base)에 DB에서 승인한 후보를 합친 테마 목록. */
 class ThemeCatalog(
@@ -30,11 +30,7 @@ class ThemeCatalog(
                 if (plain) {
                     slug
                 } else {
-                    MessageDigest
-                        .getInstance("SHA-256")
-                        .digest(name.toByteArray())
-                        .joinToString("") { "%02x".format(it) }
-                        .take(HASH_HEX)
+                    sha256Hex(name).take(HASH_HEX)
                 }
         }
     }

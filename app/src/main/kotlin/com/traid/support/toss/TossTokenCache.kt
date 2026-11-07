@@ -1,12 +1,10 @@
 package com.traid.support.toss
 
 import com.traid.support.config.TraidProperties
-import com.traid.support.http.HttpClients
+import com.traid.support.http.HttpFailures
 import org.springframework.http.MediaType
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClientException
-import org.springframework.web.client.RestClientResponseException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -58,7 +56,7 @@ class TossTokenCache(
                 add("client_secret", props.clientSecret)
             }
         val body =
-            try {
+            HttpFailures.redacted("토스 토큰 발급 실패:") {
                 http
                     .post()
                     .uri("/oauth2/token")
@@ -66,11 +64,8 @@ class TossTokenCache(
                     .body(form)
                     .retrieve()
                     .body(String::class.java)
-            } catch (e: RestClientException) {
-                val status = (e as? RestClientResponseException)?.statusCode?.value()
-                throw IllegalStateException("토스 토큰 발급 실패: ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
             }
-        val root = body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("토스 토큰 발급 실패: 빈 응답")
+        val root = HttpFailures.parseJson(body, "토스 토큰 발급 실패: 빈 응답")
         val value = root.path("access_token").asString("")
         check(value.isNotBlank()) { "토스 토큰 발급 실패: access_token 없음" }
         val expiresIn = root.path("expires_in").asLong(0)

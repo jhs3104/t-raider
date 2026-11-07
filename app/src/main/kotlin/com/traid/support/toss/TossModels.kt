@@ -1,5 +1,6 @@
 package com.traid.support.toss
 
+import com.traid.support.http.text
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.time.Instant
@@ -67,13 +68,6 @@ data class TossCalendar(
 )
 
 internal fun JsonNode.items(): List<JsonNode> = buildList { for (n in this@items) add(n) }
-
-internal fun JsonNode.text(name: String): String? =
-    path(name)
-        .takeIf {
-            !it.isNull && !it.isMissingNode
-        }?.asString()
-        ?.takeIf { it.isNotBlank() }
 
 internal fun JsonNode.decimal(name: String): BigDecimal? = text(name)?.let { BigDecimal(it) }
 

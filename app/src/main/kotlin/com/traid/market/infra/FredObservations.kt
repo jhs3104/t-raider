@@ -4,8 +4,8 @@ import com.traid.common.Market
 import com.traid.common.zone
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
-import org.springframework.web.client.RestClientException
-import org.springframework.web.client.RestClientResponseException
+import com.traid.support.http.HttpFailures
+import com.traid.support.http.trimmedText
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -24,7 +24,8 @@ internal class FredObservations(
         limit: Int,
     ): List<Pair<LocalDate, BigDecimal>> {
         val body =
-            try {
+            // api_key가 URL에 들어가므로 URL이 담긴 원본 예외를 달지 않는다.
+            HttpFailures.redacted("FRED request failed:") {
                 client
                     .get()
                     .uri(
@@ -34,16 +35,12 @@ internal class FredObservations(
                         limit,
                     ).retrieve()
                     .body(String::class.java)
-            } catch (e: RestClientException) {
-                // api_key가 URL에 들어가므로 URL이 담긴 원본 예외를 달지 않는다.
-                val status = (e as? RestClientResponseException)?.statusCode?.value()
-                throw IllegalStateException("FRED request failed: ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
             }
-        val root = body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("FRED empty response")
+        val root = HttpFailures.parseJson(body, "FRED empty response")
         return root
             .path("observations")
             .mapNotNull { o ->
-                val value = o.path("value").asString("").trim()
+                val value = o.trimmedText("value")
                 if (value.isEmpty() || value == ".") {
                     null
                 } else {

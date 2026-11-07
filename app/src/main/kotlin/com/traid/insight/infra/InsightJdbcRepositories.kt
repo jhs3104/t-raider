@@ -12,6 +12,7 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -50,14 +51,14 @@ class ThemeAssignmentJdbc(
             "insert into theme_classification (article_id, prompt_version, classified_at) values (?, ?, ?)",
             articleId,
             promptVersion,
-            Timestamp.from(at),
+            at.sql(),
         )
         themeIds.distinct().forEach {
             jdbc.update(
                 "insert into theme_assignment (article_id, theme_id, published_at) values (?, ?, ?)",
                 articleId,
                 it,
-                Timestamp.from(publishedAt),
+                publishedAt.sql(),
             )
         }
     }
@@ -67,9 +68,9 @@ class ThemeAssignmentJdbc(
         jdbc.query(
             "select article_id, theme_id, published_at from theme_assignment where published_at >= ?",
             { rs, _ ->
-                ThemeAssignment(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getTimestamp(3).toInstant())
+                ThemeAssignment(rs.getObject(1, UUID::class.java), rs.getString(2), rs.instant(3))
             },
-            Timestamp.from(since),
+            since.sql(),
         )
 }
 
@@ -87,7 +88,7 @@ class ThemeCandidateJdbc(
             jdbc.update(
                 "insert into theme_candidate (name, first_seen_at, article_count, status) values (?, ?, 1, ?)",
                 name,
-                Timestamp.from(now),
+                now.sql(),
                 ThemeCandidate.Status.PROPOSED.name,
             )
         } catch (_: DuplicateKeyException) {
@@ -100,7 +101,7 @@ class ThemeCandidateJdbc(
         jdbc.query(
             "select name, first_seen_at, article_count, status from theme_candidate order by article_count desc, name",
         ) { rs, _ ->
-            ThemeCandidate(rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getInt(3), ThemeCandidate.Status.valueOf(rs.getString(4)))
+            ThemeCandidate(rs.getString(1), rs.instant(2), rs.getInt(3), ThemeCandidate.Status.valueOf(rs.getString(4)))
         }
 
     override fun setStatus(
@@ -126,7 +127,7 @@ class BriefingJdbc(
             b.krImpact.name,
             b.usImpact.name,
             b.sourceArticleIds.joinToString(","),
-            Timestamp.from(b.generatedAt),
+            b.generatedAt.sql(),
             b.modelId,
             b.promptVersion,
         )
@@ -150,9 +151,13 @@ class BriefingJdbc(
                             .split(",")
                             .filter { it.isNotBlank() }
                             .map(UUID::fromString),
-                    generatedAt = rs.getTimestamp(6).toInstant(),
+                    generatedAt = rs.instant(6),
                     modelId = rs.getString(7),
                     promptVersion = rs.getString(8),
                 )
             }.distinctBy { it.category }
 }
+
+private fun Instant.sql(): Timestamp = Timestamp.from(this)
+
+private fun ResultSet.instant(column: Int): Instant = getTimestamp(column).toInstant()

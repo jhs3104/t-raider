@@ -2,10 +2,9 @@ package com.traid.support.kis
 
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.http.HttpFailures
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClientException
-import org.springframework.web.client.RestClientResponseException
 
 /**
  * 웹소켓 접속키 발급(POST /oauth2/Approval). 접속키는 24시간 쓴다.
@@ -23,7 +22,7 @@ class KisApprovalClient(
                 mapOf("grant_type" to "client_credentials", "appkey" to props.appKey, "secretkey" to props.appSecret),
             )
         val body =
-            try {
+            HttpFailures.redacted("한투 요청 실패: $PATH") {
                 http
                     .post()
                     .uri(PATH)
@@ -31,9 +30,6 @@ class KisApprovalClient(
                     .body(request)
                     .retrieve()
                     .body(String::class.java)
-            } catch (e: RestClientException) {
-                val status = (e as? RestClientResponseException)?.statusCode?.value()
-                throw IllegalStateException("한투 요청 실패: $PATH ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
             }
         val key =
             try {

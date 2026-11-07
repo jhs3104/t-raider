@@ -2,6 +2,7 @@ package com.traid.judgment.infra.persistence
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.common.zone
 import com.traid.judgment.command.application.CallCounterStore
 import com.traid.judgment.command.domain.Judgment
 import com.traid.judgment.command.domain.JudgmentRepository
@@ -14,6 +15,7 @@ import com.traid.judgment.query.JudgmentView
 import com.traid.judgment.query.ModelUsageView
 import com.traid.judgment.query.VerdictView
 import com.traid.support.config.TraidProperties
+import com.traid.support.text.takeUtf16Safe
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
@@ -27,7 +29,7 @@ import java.util.UUID
 
 private const val REASON_MAX = 500
 private const val MARKET_WIDE = ""
-private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
+private val SEOUL: ZoneId = Market.KR.zone()
 
 @Repository
 @Transactional
@@ -185,7 +187,7 @@ private fun Judgment.toEntity() =
         probPositive = probabilities[Verdict.POSITIVE],
         probNegative = probabilities[Verdict.NEGATIVE],
         probNeutral = probabilities[Verdict.NEUTRAL],
-        reason = reason?.takeCodePoints(REASON_MAX),
+        reason = reason?.takeUtf16Safe(REASON_MAX),
         publishedAt = publishedAt,
         judgedAt = judgedAt,
         late = late,
@@ -214,10 +216,4 @@ private fun JudgmentEntity.toDomain(): Judgment {
         late = late,
         backfill = backfill,
     )
-}
-
-private fun String.takeCodePoints(max: Int): String {
-    if (length <= max) return this
-    val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
-    return substring(0, end)
 }

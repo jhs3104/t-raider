@@ -33,11 +33,12 @@ class FredIndexProvider(
         val latest = fred.fetch(SERIES.getValue(id), 10).take(2)
         val last = latest.firstOrNull() ?: return IndexQuote.failed(id, SOURCE)
         val previous = latest.getOrNull(1)
+        val change = changeFrom(last.second, previous?.second)
         return IndexQuote(
             id = id,
             value = last.second,
-            change = previous?.let { last.second - it.second },
-            changeRate = previous?.let { IndexQuote.rateOf(last.second, it.second) },
+            change = change.change,
+            changeRate = change.rate,
             asOf = FredObservations.usClose(last.first),
             status = SessionStatus.CLOSED,
             source = SOURCE,

@@ -37,6 +37,7 @@ class TossIndicatorProvider(
     private val etfPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
     private val indicatorPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
     private val sessions = TossSessionStatus(toss, clock)
+    private val previousCloses = PreviousCloseCache()
     private val usdKrw = TimedValue<GlobalIndicatorSnapshot>(clock, USD_KRW_TTL)
 
     override fun supports(id: GlobalIndicatorId) = id in ETFS || id in INDICATORS || id == GlobalIndicatorId.USD_KRW
@@ -60,7 +61,11 @@ class TossIndicatorProvider(
         val price = prices[symbol] ?: error("$symbol 현재가 없음")
         val zone = Market.US.zone()
         val priceDate = priceDate(price, zone)
-        val previousClose = previousCloseBefore(toss.candles(Symbol(symbol), "1d", DAILY_LOOKBACK).candles, priceDate, zone)
+        val previousClose =
+            previousCloses.get(
+                symbol,
+                priceDate,
+            ) { previousCloseBefore(toss.candles(Symbol(symbol), "1d", DAILY_LOOKBACK).candles, priceDate, zone) }
         val series = seriesOrEmpty { toss.candles(Symbol(symbol), "1m", SERIES_SIZE).candles }
         return intraday(id, price, previousClose, series, sessions.us())
     }
@@ -70,8 +75,14 @@ class TossIndicatorProvider(
         symbol: String,
     ): GlobalIndicatorSnapshot {
         val price = indicatorPrice(symbol)
-        val zone = Market.KR.zone()
-        val previousClose = previousCloseBefore(toss.indicatorCandles(symbol, "1d", DAILY_LOOKBACK).candles, priceDate(price, zone), zone)
+        val previousClose =
+            toss.indicatorPreviousClose(
+                previousCloses,
+                symbol,
+                price,
+                clock.instant().atZone(Market.KR.zone()).toLocalDate(),
+                DAILY_LOOKBACK,
+            )
         val series = seriesOrEmpty { toss.indicatorCandles(symbol, "1m", SERIES_SIZE).candles }
         return intraday(id, price, previousClose, series, sessions.kr())
     }
@@ -88,7 +99,7 @@ class TossIndicatorProvider(
             id = id,
             value = price.lastPrice,
             // 금리는 %p 차이만 보이고 등락률은 없다.
-            change = previousClose?.let { price.lastPrice - it },
+            change = changeFrom(price.lastPrice, previousClose).change,
             changeRate = null,
             asOf = price.timestamp?.toInstant() ?: clock.instant(),
             granularity = Granularity.DAILY,
@@ -105,18 +116,21 @@ class TossIndicatorProvider(
         previousClose: BigDecimal?,
         series: List<SeriesPoint>,
         status: SessionStatus,
-    ) = GlobalIndicatorSnapshot(
-        id = id,
-        value = price.lastPrice,
-        change = previousClose?.let { price.lastPrice - it },
-        changeRate = previousClose?.let { IndexQuote.rateOf(price.lastPrice, it) },
-        asOf = price.timestamp?.toInstant() ?: clock.instant(),
-        granularity = Granularity.INTRADAY,
-        series = series,
-        source = SOURCE,
-        configured = true,
-        status = status,
-    )
+    ): GlobalIndicatorSnapshot {
+        val change = changeFrom(price.lastPrice, previousClose)
+        return GlobalIndicatorSnapshot(
+            id = id,
+            value = price.lastPrice,
+            change = change.change,
+            changeRate = change.rate,
+            asOf = price.timestamp?.toInstant() ?: clock.instant(),
+            granularity = Granularity.INTRADAY,
+            series = series,
+            source = SOURCE,
+            configured = true,
+            status = status,
+        )
+    }
 
     private fun indicatorPrice(symbol: String): TossPrice =
         indicatorPrices.get { toss.indicatorPrices(INDICATORS.values.toList()).associateBy { it.symbol } }[symbol]
@@ -188,7 +202,7 @@ class TossIndicatorProvider(
             )
         val INDICATORS =
             mapOf(
-                GlobalIndicatorId.KOSPI to "KOSPI",
+                GlobalIndicatorId.KOSPI to KOSPI_INDICATOR,
                 GlobalIndicatorId.KOSDAQ to "KOSDAQ",
                 GlobalIndicatorId.KR_BOND_3Y to "KR_BOND_3Y",
                 GlobalIndicatorId.KR_BOND_10Y to "KR_BOND_10Y",

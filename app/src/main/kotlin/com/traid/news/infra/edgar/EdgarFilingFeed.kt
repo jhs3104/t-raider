@@ -2,6 +2,7 @@ package com.traid.news.infra.edgar
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.common.zone
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
@@ -117,6 +118,6 @@ class EdgarFilingFeed(
         const val CIK_WIDTH = 10
         const val ARCHIVE = "https://www.sec.gov/Archives/edgar/data"
         val FORMS = setOf("8-K", "10-Q", "10-K", "6-K", "20-F")
-        val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
+        val NEW_YORK: ZoneId = Market.US.zone()
     }
 }

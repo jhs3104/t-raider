@@ -12,11 +12,11 @@ import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
-import com.traid.news.infra.persistence.takeCodePoints
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.SourceTypeView
 import com.traid.support.DbTest
+import com.traid.support.text.takeUtf16Safe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
@@ -139,8 +139,8 @@ class ArticleRepositoryJpaTest : DbTest() {
     @Test
     fun truncationDoesNotSplitSurrogatePairs() {
         val s = "a" + "\uD83D\uDE00".repeat(3)
-        assertEquals("a", s.takeCodePoints(2))
-        assertEquals("a\uD83D\uDE00", s.takeCodePoints(3))
-        assertEquals(s, s.takeCodePoints(10))
+        assertEquals("a", s.takeUtf16Safe(2))
+        assertEquals("a\uD83D\uDE00", s.takeUtf16Safe(3))
+        assertEquals(s, s.takeUtf16Safe(10))
     }
 }

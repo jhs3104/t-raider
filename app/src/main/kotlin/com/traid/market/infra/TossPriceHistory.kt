@@ -29,7 +29,7 @@ class TossPriceHistory(
     fun kospiBars(
         from: LocalDate,
         to: LocalDate,
-    ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles("KOSPI", "1d", PAGE, before) }
+    ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSPI_INDICATOR, "1d", PAGE, before) }
 
     /** 오래된 봉부터. count는 200으로 제한한다. */
     fun candles(

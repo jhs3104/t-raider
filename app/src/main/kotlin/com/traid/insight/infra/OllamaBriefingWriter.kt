@@ -5,6 +5,7 @@ import com.traid.insight.command.domain.GeopoliticsBriefing
 import com.traid.insight.command.domain.GeopoliticsCategory
 import com.traid.insight.command.domain.ImpactDirection
 import com.traid.news.query.ArticleView
+import com.traid.support.ollama.OllamaChat
 import tools.jackson.databind.JsonNode
 import java.time.Clock
 import java.time.Duration

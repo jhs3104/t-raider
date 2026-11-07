@@ -5,8 +5,7 @@ import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
 import com.traid.judgment.command.application.ModelUnreachableException
 import com.traid.judgment.command.domain.Verdict
-import com.traid.support.http.HttpClients
-import org.springframework.http.MediaType
+import com.traid.support.ollama.OllamaChat
 import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
@@ -23,35 +22,17 @@ class OllamaDecisionModel(
     override val promptVersion: String = PROMPT_VERSION
     override val enabled: Boolean get() = baseUrl.isNotBlank() && modelName.isNotBlank()
 
-    private val client by lazy { HttpClients.restClient(baseUrl, readTimeout) }
+    private val client by lazy { OllamaChat.client(baseUrl, readTimeout) }
 
     override fun judge(input: JudgmentInput): ModelAnswer {
-        val body =
-            mapOf(
-                "model" to modelName,
-                "stream" to false,
-                "format" to FORMAT,
-                "messages" to
-                    listOf(
-                        mapOf("role" to "system", "content" to SYSTEM_PROMPT),
-                        mapOf("role" to "user", "content" to HttpClients.json.writeValueAsString(userPayload(input))),
-                    ),
-            )
-        val response =
+        val answer =
             try {
-                client
-                    .post()
-                    .uri("/api/chat")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(JsonNode::class.java)
+                OllamaChat.call(client, modelName, SYSTEM_PROMPT, userPayload(input), FORMAT)
             } catch (e: ResourceAccessException) {
                 // 연결 거부·타임아웃: 응답을 받지 못했다.
                 throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
             }
-        val content = response?.get("message")?.get("content")?.asString() ?: error("Ollama response has no content")
-        return parse(HttpClients.json.readTree(content))
+        return parse(answer)
     }
 
     private fun userPayload(input: JudgmentInput) =
@@ -86,7 +67,7 @@ class OllamaDecisionModel(
     companion object {
         /** v2: target이 종목 코드만에서 "종목명(코드)"로 바뀌었다. */
         const val PROMPT_VERSION = "ollama-impact-v2"
-        val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
+        val DEFAULT_TIMEOUT: Duration = OllamaChat.DEFAULT_TIMEOUT
         private const val REASON_MAX = 120
 
         private const val SYSTEM_PROMPT =

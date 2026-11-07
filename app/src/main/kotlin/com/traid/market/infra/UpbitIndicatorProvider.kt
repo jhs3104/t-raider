@@ -7,6 +7,7 @@ import com.traid.market.command.domain.Granularity
 import com.traid.market.command.domain.SeriesPoint
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.http.HttpFailures
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
@@ -95,7 +96,7 @@ class UpbitIndicatorProvider(
                 .uri(uri, *vars)
                 .retrieve()
                 .body(String::class.java)
-        return body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("업비트 빈 응답")
+        return HttpFailures.parseJson(body, "업비트 빈 응답")
     }
 
     /** 업비트는 숫자를 JSON 숫자로 준다. */

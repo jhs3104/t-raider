@@ -1,5 +1,7 @@
 package com.traid.news.infra.naver
 
+import com.traid.common.Market
+import com.traid.common.zone
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.CollectArticlesService
 import com.traid.news.command.application.FeedResult
@@ -14,6 +16,7 @@ import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.http.trimmedText
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
@@ -153,8 +156,8 @@ class NaverNewsFeed(
         target: CollectionTarget,
         published: Instant,
     ): RawArticle {
-        val original = node.path("originallink").asString("").trim()
-        val link = node.path("link").asString("").trim()
+        val original = node.trimmedText("originallink")
+        val link = node.trimmedText("link")
         val offered = original.ifEmpty { link }
         return RawArticle(
             sourceType = SourceType.NAVER_NEWS,
@@ -197,6 +200,6 @@ class NaverNewsFeed(
     private companion object {
         const val PAGE_SIZE = 100
         const val MAX_START = 1000
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        val KST: ZoneId = Market.KR.zone()
     }
 }

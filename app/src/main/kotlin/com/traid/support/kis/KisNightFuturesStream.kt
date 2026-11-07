@@ -1,5 +1,7 @@
 package com.traid.support.kis
 
+import com.traid.common.Market
+import com.traid.common.zone
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import org.slf4j.LoggerFactory
@@ -207,7 +209,7 @@ class KisNightFuturesStream(
         private const val BASE_SECONDS = 5L
         private const val MAX_SECONDS = 300L
         private const val MAX_SHIFT = 10
-        private val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        private val KST: ZoneId = Market.KR.zone()
         private val REFRESH_AT: LocalTime = LocalTime.of(17, 50)
 
         /** 5초부터 2배씩, 최대 5분. */

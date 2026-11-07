@@ -1,4 +1,4 @@
-package com.traid.insight.infra
+package com.traid.support.ollama
 
 import com.traid.support.http.HttpClients
 import org.springframework.http.MediaType
@@ -7,7 +7,7 @@ import tools.jackson.databind.JsonNode
 import java.time.Duration
 
 /** Ollama /api/chat 호출 한 번. format에 JSON 스키마를 주고, 응답 content를 JSON으로 읽어 돌려준다. */
-internal object OllamaChat {
+object OllamaChat {
     val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
 
     fun client(

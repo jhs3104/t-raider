@@ -2,9 +2,8 @@ package com.traid.support.toss
 
 import com.traid.common.Symbol
 import com.traid.support.config.TraidProperties
-import com.traid.support.http.HttpClients
+import com.traid.support.http.HttpFailures
 import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.JsonNode
 import java.time.Clock
@@ -99,7 +98,7 @@ class TossClient(
         val query = params.filter { it.second != null }
         val token = tokens.token()
         val body =
-            try {
+            HttpFailures.redacted("토스 요청 실패: $path") {
                 try {
                     send(path, query, accountSeq, token)
                 } catch (e: RestClientResponseException) {
@@ -107,11 +106,8 @@ class TossClient(
                     tokens.invalidate(token)
                     send(path, query, accountSeq, tokens.token())
                 }
-            } catch (e: RestClientException) {
-                val status = (e as? RestClientResponseException)?.statusCode?.value()
-                throw IllegalStateException("토스 요청 실패: $path ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
             }
-        return body?.let { HttpClients.json.readTree(it) } ?: throw IllegalStateException("토스 요청 실패: $path 빈 응답")
+        return HttpFailures.parseJson(body, "토스 요청 실패: $path 빈 응답")
     }
 
     private fun send(

@@ -19,6 +19,7 @@ import com.traid.news.query.LanguageView
 import com.traid.news.query.SourceCollectionView
 import com.traid.news.query.SourceTypeView
 import com.traid.news.query.TargetPriorityView
+import com.traid.support.text.takeUtf16Safe
 import jakarta.persistence.EntityManager
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Repository
@@ -49,10 +50,10 @@ class ArticleRepositoryJpa(
             sourceType = sourceType.name,
             externalKey = externalKey.value,
             kind = kind.name,
-            title = title.takeCodePoints(TITLE_MAX),
-            summary = summary.takeCodePoints(SUMMARY_MAX),
+            title = title.takeUtf16Safe(TITLE_MAX),
+            summary = summary.takeUtf16Safe(SUMMARY_MAX),
             url = url,
-            publisher = publisher?.takeCodePoints(PUBLISHER_MAX),
+            publisher = publisher?.takeUtf16Safe(PUBLISHER_MAX),
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             market = market?.name,
@@ -84,7 +85,7 @@ class CollectionStateRepositoryJpa(
             CollectionGapEntity(
                 id = UUID.randomUUID(),
                 sourceType = g.sourceType.name,
-                query = g.query?.takeCodePoints(500),
+                query = g.query?.takeUtf16Safe(500),
                 fromAt = g.from,
                 toAt = g.to,
                 reason = g.reason,
@@ -170,11 +171,4 @@ class ArticleQueryJpa(
             backfill = backfill,
             targetPriority = TargetPriorityView.valueOf(TargetPriority.valueOf(targetPriority).name),
         )
-}
-
-/** 서로게이트 쌍을 자르지 않고 최대 max개의 UTF-16 단위로 줄인다. */
-internal fun String.takeCodePoints(max: Int): String {
-    if (length <= max) return this
-    val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
-    return substring(0, end)
 }

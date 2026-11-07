@@ -1,5 +1,7 @@
 package com.traid.market.infra.persistence
 
+import com.traid.common.Market
+import com.traid.common.zone
 import com.traid.market.infra.StoredNightTick
 import com.traid.support.kis.NightFuturesTick
 import com.traid.support.kis.NightFuturesTickSink
@@ -52,7 +54,7 @@ class NightFuturesTickStore(
     }
 
     private companion object {
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        val KST: ZoneId = Market.KR.zone()
         val FUTURE_TOLERANCE: Duration = Duration.ofMinutes(5)
     }
 }

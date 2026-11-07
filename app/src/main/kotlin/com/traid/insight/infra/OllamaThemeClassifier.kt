@@ -4,6 +4,7 @@ import com.traid.insight.command.application.ThemeClassification
 import com.traid.insight.command.application.ThemeClassifier
 import com.traid.insight.command.domain.Theme
 import com.traid.news.query.ArticleView
+import com.traid.support.ollama.OllamaChat
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 

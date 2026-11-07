@@ -2,6 +2,7 @@ package com.traid.news.infra.dart
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.common.zone
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
@@ -13,11 +14,11 @@ import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.http.HttpFailures
+import com.traid.support.http.trimmedText
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
-import org.springframework.web.client.RestClientException
-import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.time.LocalDate
@@ -71,19 +72,19 @@ class DartDisclosureFeed(
             }
             totalPages = root.path("total_page").asInt(1)
             for (row in root.path("list")) {
-                val code = row.path("stock_code").asString("").trim()
+                val code = row.trimmedText("stock_code")
                 val priority = priorityByCode[code] ?: continue
                 val received = LocalDate.parse(row.path("rcept_dt").asString(""), DATE)
                 val published = if (received == toDate) to else received.atStartOfDay(KST).toInstant()
                 if (published < startOfFrom) continue
-                val reportName = row.path("report_nm").asString("").trim()
-                val rceptNo = row.path("rcept_no").asString("").trim()
+                val reportName = row.trimmedText("report_nm")
+                val rceptNo = row.trimmedText("rcept_no")
                 items +=
                     RawArticle(
                         sourceType = SourceType.DART,
                         externalKey = ExternalKeys.ofDart(rceptNo),
                         kind = ArticleKind.DISCLOSURE,
-                        title = "[${row.path("corp_name").asString("").trim()}] $reportName",
+                        title = "[${row.trimmedText("corp_name")}] $reportName",
                         summary = reportName,
                         url = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=$rceptNo",
                         publisher = "DART",
@@ -105,7 +106,7 @@ class DartDisclosureFeed(
         toDate: LocalDate,
         page: Int,
     ): JsonNode? =
-        try {
+        HttpFailures.redacted("DART request failed:") {
             client
                 .get()
                 .uri(
@@ -118,15 +119,12 @@ class DartDisclosureFeed(
                 ).retrieve()
                 .body(String::class.java)
                 ?.let { HttpClients.json.readTree(it) }
-        } catch (e: RestClientException) {
-            val status = (e as? RestClientResponseException)?.statusCode?.value()
-            throw IllegalStateException("DART request failed: ${e.javaClass.simpleName}" + (status?.let { " status=$it" } ?: ""))
         }
 
     private companion object {
         const val PAGE_COUNT = 100
         const val MAX_PAGES = 200
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        val KST: ZoneId = Market.KR.zone()
         val DATE: DateTimeFormatter = DateTimeFormatter.BASIC_ISO_DATE
     }
 }
