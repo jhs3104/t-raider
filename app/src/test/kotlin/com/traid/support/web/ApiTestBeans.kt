@@ -6,6 +6,7 @@ import com.traid.evaluation.query.AccuracyQuery
 import com.traid.insight.command.application.ApproveThemeCandidateService
 import com.traid.insight.query.InsightQuery
 import com.traid.judgment.query.JudgmentQuery
+import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
@@ -32,6 +33,8 @@ class ApiTestBeans {
     @Bean fun insightQuery(): InsightQuery = mockk()
 
     @Bean fun accuracyQuery(): AccuracyQuery = mockk()
+
+    @Bean fun listedStockQuery(): ListedStockQuery = mockk()
 
     @Bean fun watchlistService(): WatchlistService = mockk()
 

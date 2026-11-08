@@ -1,13 +1,14 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import { sampleCandles } from "../api/sample";
-import type { CandleInterval, WatchlistItem } from "../api/types";
+import type { CandleInterval, StockSearchItem, WatchlistItem } from "../api/types";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
 import { changeTone, formatChangeRate, formatClock, formatNumber, formatShortDateTime } from "../lib/format";
-import { isKrCode, marketOf } from "../lib/labels";
+import { marketOf } from "../lib/labels";
 import { href } from "../lib/router";
+import { pickSymbol } from "../lib/symbolSearch";
 import { useAction, useApi, type ApiState } from "../lib/useApi";
 
 const COUNTS = [60, 120, 200] as const;
@@ -52,46 +53,122 @@ export function Instrument({
 
 function SymbolForm({ current }: { current: string | null }) {
   const [value, setValue] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const s = value.trim().toUpperCase();
-    if (!s) return;
-    // 국내는 6자리 숫자, 미국은 영문 티커(점·하이픈 허용).
-    if (!isKrCode(s) && !/^[A-Z][A-Z.-]{0,9}$/.test(s)) {
-      setInvalid(true);
+  const [results, setResults] = useState<StockSearchItem[]>([]);
+  const [active, setActive] = useState(0);
+  const [notFound, setNotFound] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  // 입력을 멈추고 0.2초 뒤에 이름·코드로 찾는다. 서버가 꺼져 있으면 코드 입력만 된다.
+  useEffect(() => {
+    const q = value.trim();
+    if (!q) {
+      setResults([]);
       return;
     }
-    setInvalid(false);
-    window.location.hash = href.instrument(s);
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .searchStocks(q)
+        .then((r) => {
+          if (cancelled) return;
+          setResults(r);
+          setActive(0);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [value]);
+
+  const go = (symbol: string) => {
+    window.location.hash = href.instrument(symbol);
     setValue("");
+    setResults([]);
+    setOpen(false);
+    setNotFound(false);
   };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const picked = pickSymbol(value, results, active);
+    if (picked) go(picked);
+    else if (value.trim()) setNotFound(true);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!results.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i + 1) % results.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => (i - 1 + results.length) % results.length);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  };
+
+  const showList = open && results.length > 0;
   return (
-    <form onSubmit={submit} className="chips" role="search" aria-label="종목 열기">
+    <form onSubmit={submit} className="chips symbol-search" role="search" aria-label="종목 찾기">
       <label className="sr-only" htmlFor="symbol-input">
-        종목 코드
+        종목명이나 코드
       </label>
       <input
         id="symbol-input"
-        className="field id"
-        placeholder={current ? `${current} 대신 다른 종목 코드` : "종목 코드 (005930, NVDA)"}
+        className="field"
+        placeholder={current ? `${current} 대신 다른 종목 (하이닉스, NVDA)` : "종목명이나 코드 (하이닉스, 005930, NVDA)"}
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
-          setInvalid(false);
+          setOpen(true);
+          setNotFound(false);
         }}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? "symbol-error" : undefined}
+        onKeyDown={onKeyDown}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls="symbol-results"
+        aria-activedescendant={showList ? `symbol-result-${active}` : undefined}
+        aria-invalid={notFound || undefined}
+        aria-describedby={notFound ? "symbol-error" : undefined}
         autoComplete="off"
         spellCheck={false}
-        style={{ width: 210 }}
+        style={{ width: 240 }}
       />
       <button type="submit" className="btn">
         열기
       </button>
-      {invalid ? (
+      {showList ? (
+        <ul id="symbol-results" className="symbol-results" role="listbox" aria-label="찾은 종목">
+          {results.map((r, i) => (
+            <li
+              key={`${r.market}:${r.symbol}`}
+              id={`symbol-result-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="symbol-result"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                go(r.symbol);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              <span className="symbol-result__name">{r.name}</span>
+              <span className="symbol-result__code id">{r.symbol}</span>
+              <span className="symbol-result__market">{r.market === "KR" ? "코스피" : "나스닥"}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {notFound ? (
         <span id="symbol-error" className="flag" role="alert" style={{ fontSize: "var(--fs-label)", alignSelf: "center" }}>
-          국내는 6자리 숫자, 미국은 영문 티커
+          찾는 종목이 없습니다. 코스피·나스닥 주식의 이름이나 코드를 넣어 주세요
         </span>
       ) : null}
     </form>

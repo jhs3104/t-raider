@@ -165,6 +165,13 @@ export interface Accuracy {
   byMarket: AccuracyRow[];
 }
 
+/** 종목명·코드 검색 결과 한 줄. 상장 종목(코스피·나스닥 주식)만. */
+export interface StockSearchItem {
+  symbol: string;
+  market: MarketCode;
+  name: string;
+}
+
 export interface WatchlistItem {
   symbol: string;
   market: MarketCode;

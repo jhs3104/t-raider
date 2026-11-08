@@ -1352,3 +1352,52 @@ a.sym:hover {
     animation: none;
   }
 }
+
+/* ---------- 종목 찾기 ---------- */
+
+.symbol-search {
+  position: relative;
+}
+.symbol-results {
+  position: absolute;
+  top: calc(100% + var(--s1));
+  left: 0;
+  z-index: 20;
+  width: 320px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--s1);
+  list-style: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+}
+.symbol-result {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--s2);
+  align-items: baseline;
+  padding: 6px var(--s2);
+  border-radius: var(--r-tag);
+  font-size: var(--fs-body);
+  color: var(--text);
+  cursor: pointer;
+}
+.symbol-result[aria-selected="true"] {
+  background: var(--accent-wash);
+}
+.symbol-result__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.symbol-result__code {
+  font-family: var(--font-id);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+.symbol-result__market {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}

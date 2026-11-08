@@ -31,9 +31,10 @@
 - [x] 테스트: 실제와 같은 모양의 줄로 만든 zip(cp949)으로 주식만 남기기, 우선주, 스팩·중복·짧은 줄 처리.
 
 ### Task 2: 종목 목록 저장과 갱신 (market)
-- [ ] 도메인 `ListedStock`, 리포지터리 인터페이스. Flyway `V7__listed_stock.sql`(symbol PK, name, market, refreshed_at). H2·PostgreSQL 공통 타입만.
-- [ ] 하루 한 번(장 시작 전 07:30 KST) 코스피·나스닥 마스터를 받아 교체한다. 한쪽이 실패하면 그 시장의 기존 목록을 유지한다. 실패하면 기존 목록을 유지하고 상태 화면에 남긴다.
-- [ ] `ListedStockQuery`(query 패키지): 전체 목록 조회.
+- [x] 도메인 `ListedStock`, 리포지터리 인터페이스. Flyway `V7__listed_stock.sql`(symbol PK, name, market, refreshed_at). H2·PostgreSQL 공통 타입만.
+- [x] 하루 한 번(장 시작 전 07:30 KST) 코스피·나스닥 마스터를 받아 교체한다. 앱이 뜰 때 빈 시장은 바로 채운다. 한쪽이 실패하면 그 시장의 기존 목록을 유지한다. 실패하면 기존 목록을 유지하고 상태 화면에 남긴다.
+- [x] `ListedStockQuery`(query 패키지): 전체 목록 조회와 이름·코드 검색.
+- [x] (추가) 종목 화면 검색창에서 이름으로 찾기: `GET /api/stocks?q=하이닉스`, 입력하면 후보 목록이 뜬다.
 
 ### Task 3: 제목에서 종목 찾기 (news, 도메인 서비스)
 - [ ] `SymbolLinker`: 제목(+요약)을 받아 종목 목록과 맞춰 `Set<Symbol>`을 낸다. 규칙:

@@ -13,6 +13,7 @@ import type {
   ThemeCandidate,
   ThemeCandidateApproval,
   ThemeRow,
+  StockSearchItem,
   WatchlistItem,
   WatchlistRequest,
 } from "./types";
@@ -113,6 +114,7 @@ export const api = {
     request<ThemeCandidateApproval>(`/api/theme-candidates/${encodeURIComponent(name)}/approve`, { method: "POST" }),
   briefings: () => request<Briefing[]>("/api/briefings"),
   accuracy: (horizon: Horizon, includeLate: boolean) => request<Accuracy>(`/api/accuracy${query({ horizon, includeLate })}`),
+  searchStocks: (q: string, limit = 8) => request<StockSearchItem[]>(`/api/stocks${query({ q, limit })}`),
   watchlist: () => request<WatchlistItem[]>("/api/watchlist"),
   addToWatchlist: (body: WatchlistRequest) =>
     request<WatchlistItem[]>("/api/watchlist", {

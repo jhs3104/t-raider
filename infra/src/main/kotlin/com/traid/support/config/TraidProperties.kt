@@ -77,6 +77,9 @@ data class TraidProperties(
         val restBaseUrl: String = "https://openapi.koreainvestment.com:9443",
         val wsUrl: String = "ws://ops.koreainvestment.com:21000",
         val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
+        /** 상장 종목 마스터. 키 없이 받는다. */
+        val kospiMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip",
+        val nasdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nasmst.cod.zip",
         val nightFuturesCode: String = "",
         val codes: Codes = Codes(),
         /** REST 요청 사이 최소 간격. 초당 건수 제한(EGW00201)을 피한다. */
