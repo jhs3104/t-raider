@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -32,7 +33,14 @@ class KisRestClientTest {
     fun down() = server.shutdown()
 
     private fun client(key: String = "my-app-key"): KisRestClient {
-        val props = TraidProperties.Kis(key, if (key.isEmpty()) "" else "my-app-secret", restBaseUrl = server.baseUrl())
+        val props =
+            TraidProperties.Kis(
+                key,
+                if (key.isEmpty()) "" else "my-app-secret",
+                restBaseUrl = server.baseUrl(),
+                minRequestInterval = Duration.ZERO,
+                rateLimitBackoff = Duration.ZERO,
+            )
         return KisRestClient(props, HttpClients.restClient(props.restBaseUrl), clock)
     }
 
@@ -99,6 +107,50 @@ class KisRestClientTest {
         fetch(c)
         assertEquals(3, server.requestCount)
     }
+
+    @Test
+    fun rateLimitIsRetriedOnce() {
+        server.enqueue(token())
+        server.enqueue(rateLimited())
+        server.enqueue(daily())
+        val chart = fetch(client())
+        assertEquals(0, BigDecimal("6850.50").compareTo(chart.head.price))
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun errorCarriesKisCodeAndMessageOnly() {
+        server.enqueue(token())
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(500)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """{"rt_cd":"1","msg_cd":"EGW00105","msg1":"유효하지 않은 my-app-secret\n가짜 로그 줄",
+                    "appkey":"my-app-key","token":"tok-1"}""",
+                ),
+        )
+        val e = assertFailsWith<IllegalStateException> { fetch(client()) }
+        val message = e.message!!
+        assertTrue(message.contains("msg_cd=EGW00105"))
+        assertFalse(message.contains("my-app-key"))
+        assertFalse(message.contains("my-app-secret"))
+        assertFalse(message.contains("tok-1"))
+        assertFalse(message.contains("\n"))
+    }
+
+    @Test
+    fun zeroPriceIsTreatedAsNoValue() {
+        server.enqueue(token())
+        server.enqueue(jsonResponse("""{"rt_cd":"0","output1":{"ovrs_nmix_prpr":"0.00"},"output2":[]}"""))
+        assertFailsWith<IllegalStateException> { fetch(client()) }
+    }
+
+    private fun rateLimited() =
+        MockResponse()
+            .setResponseCode(500)
+            .setHeader("Content-Type", "application/json")
+            .setBody("""{"rt_cd":"1","msg_cd":"EGW00201","msg1":"초당 거래건수를 초과하였습니다."}""")
 
     @Test
     fun unauthorizedDropsTokenAndRetriesOnce() {

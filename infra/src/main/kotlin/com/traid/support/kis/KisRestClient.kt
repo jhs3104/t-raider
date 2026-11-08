@@ -54,6 +54,8 @@ class KisRestClient(
     private var token: String? = null
     private var tokenExpiresAt: Instant = Instant.EPOCH
     private var lastIssueAttempt: Instant? = null
+    private val paceLock = Any()
+    private var lastRequestNanos = 0L
 
     val enabled: Boolean get() = props.enabled
 
@@ -133,13 +135,47 @@ class KisRestClient(
         return HttpFailures.parseJson(body, "한투 응답 없음: $path")
     }
 
+    /** 초당 건수 제한(EGW00201)에 걸리면 잠시 쉬고 한 번만 다시 보낸다. */
     private fun send(
         path: String,
         trId: String,
         query: Map<String, String>,
         token: String,
     ): String? =
+        try {
+            sendOnce(path, trId, query, token)
+        } catch (e: RateLimited) {
+            sleep(props.rateLimitBackoff)
+            try {
+                sendOnce(path, trId, query, token)
+            } catch (again: RateLimited) {
+                throw IllegalStateException(again.message)
+            }
+        }
+
+    /** 요청 사이에 minRequestInterval을 둔다. 여러 스레드가 같이 불러도 한 줄로 선다. */
+    private fun pace() {
+        val interval = props.minRequestInterval.toNanos()
+        if (interval <= 0) return
+        synchronized(paceLock) {
+            val wait = lastRequestNanos + interval - System.nanoTime()
+            if (lastRequestNanos != 0L && wait > 0) sleep(Duration.ofNanos(wait))
+            lastRequestNanos = System.nanoTime()
+        }
+    }
+
+    private fun sleep(d: Duration) {
+        if (!d.isZero && !d.isNegative) Thread.sleep(d.toMillis(), d.toNanosPart() % NANOS_PER_MILLI)
+    }
+
+    private fun sendOnce(
+        path: String,
+        trId: String,
+        query: Map<String, String>,
+        token: String,
+    ): String? =
         HttpFailures.redacted("한투 요청 실패: $path") {
+            pace()
             http
                 .get()
                 .uri { b ->
@@ -154,6 +190,11 @@ class KisRestClient(
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
                 .onStatus({ it.value() == 401 }, { _, _ -> throw Unauthorized() })
+                .onStatus({ it.isError }, { _, res ->
+                    val (code, message) = kisError(res.body.readAllBytes())
+                    val text = "한투 요청 실패: $path status=${res.statusCode.value()} msg_cd=$code msg1=$message"
+                    throw if (code == RATE_LIMIT_CODE) RateLimited(text) else IllegalStateException(text)
+                })
                 .body(String::class.java)
         }
 
@@ -220,7 +261,8 @@ class KisRestClient(
     }
 
     private fun parseHead(output1: JsonNode): KisQuoteHead? {
-        val price = output1.text("ovrs_nmix_prpr").toDecimalOrNull() ?: return null
+        // 코드가 틀려도 한투는 오류 대신 0을 줄 때가 있다(금 NYGOLD). 0 이하는 값 없음으로 보고 대체 출처로 넘긴다.
+        val price = output1.text("ovrs_nmix_prpr").toDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
         val falling = output1.text("prdy_vrss_sign") in FALLING_SIGNS
         return KisQuoteHead(
             price = price,
@@ -235,6 +277,22 @@ class KisRestClient(
         )
     }
 
+    /**
+     * 오류 응답에서 한투 오류 코드(msg_cd)와 메시지(msg1)만 꺼낸다. 본문의 다른 필드는 담지 않는다.
+     * msg1은 외부 문자열이라 제어 문자를 지우고, 혹시 키·시크릿을 되풀이하면 가린다.
+     */
+    private fun kisError(body: ByteArray): Pair<String, String> =
+        runCatching {
+            val root = HttpClients.json.readTree(body)
+            safe(root.text("msg_cd")) to safe(root.text("msg1"))
+        }.getOrDefault("?" to "?")
+
+    private fun safe(raw: String): String {
+        var s = raw.replace(CONTROL_CHARS, " ")
+        listOf(props.appKey, props.appSecret).filter { it.isNotBlank() }.forEach { s = s.replace(it, "***") }
+        return s.take(MESSAGE_MAX)
+    }
+
     private fun JsonNode.text(field: String): String = path(field).asString("").trim()
 
     private fun String.toDecimalOrNull(): BigDecimal? = takeIf { it.isNotEmpty() }?.let { runCatching { BigDecimal(it) }.getOrNull() }
@@ -247,6 +305,10 @@ class KisRestClient(
 
     private class Unauthorized : RuntimeException()
 
+    private class RateLimited(
+        message: String,
+    ) : RuntimeException(message)
+
     private companion object {
         const val TOKEN_PATH = "/oauth2/tokenP"
         const val DAILY_PATH = "/uapi/overseas-price/v1/quotations/inquire-daily-chartprice"
@@ -255,6 +317,10 @@ class KisRestClient(
         const val MINUTE_TR_ID = "FHKST03030200"
         const val DEFAULT_TTL_SECONDS = 86400L
         const val TIME_LENGTH = 6
+        const val MESSAGE_MAX = 100
+        const val RATE_LIMIT_CODE = "EGW00201"
+        const val NANOS_PER_MILLI = 1_000_000
+        val CONTROL_CHARS = Regex("\\p{Cntrl}")
         val REFRESH_MARGIN: Duration = Duration.ofMinutes(10)
         val ISSUE_INTERVAL: Duration = Duration.ofSeconds(60)
         val FALLING_SIGNS = setOf("4", "5")

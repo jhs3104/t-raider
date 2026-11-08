@@ -79,6 +79,10 @@ data class TraidProperties(
         val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
         val nightFuturesCode: String = "",
         val codes: Codes = Codes(),
+        /** REST 요청 사이 최소 간격. 초당 건수 제한(EGW00201)을 피한다. */
+        val minRequestInterval: Duration = Duration.ofMillis(250),
+        /** 초당 건수 제한에 걸렸을 때 다시 보내기 전에 쉬는 시간. */
+        val rateLimitBackoff: Duration = Duration.ofSeconds(1),
     ) {
         val enabled: Boolean get() = appKey.isNotBlank() && appSecret.isNotBlank()
 

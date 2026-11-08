@@ -12,6 +12,7 @@ import com.traid.market.command.domain.SeriesPoint
 import com.traid.support.config.TraidProperties
 import com.traid.support.kis.KisDailyChart
 import com.traid.support.kis.KisRestClient
+import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -23,6 +24,13 @@ private const val LOOKBACK_DAYS = 60L
 private const val DAILY_SERIES_SIZE = 30
 private const val MINUTE_SERIES_SIZE = 120
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
+private val log = LoggerFactory.getLogger("com.traid.market.infra.KisUsMarketProviders")
+
+/** 첫째 출처 실패를 남긴다. 한투 예외 메시지에는 경로, 상태 코드, 한투 오류 코드(msg_cd)와 정리한 msg1만 있고 키·토큰은 없다. */
+private fun logFallback(
+    id: String,
+    e: Throwable,
+) = log.warn("first source failed id={} cause={}: {}", id, e.javaClass.simpleName, e.message)
 
 /** 지수 자체는 데이마켓(주간거래)이 없으므로 그 구간은 마감으로 본다. */
 private fun indexStatus(status: () -> SessionStatus): SessionStatus =
@@ -147,7 +155,7 @@ class FallbackIndexQuoteProvider(
     override fun supports(id: IndexId) = primary.supports(id)
 
     override fun quote(id: IndexId): IndexQuote {
-        val first = runCatching { primary.quote(id) }.getOrNull()
+        val first = runCatching { primary.quote(id) }.onFailure { logFallback(id.name, it) }.getOrNull()
         if (first != null && first.configured && first.value != null) return first
         val fallback = fallbacks.firstOrNull { it.supports(id) } ?: error("대체 출처 없음: $id")
         return fallback.quote(id)
@@ -161,7 +169,7 @@ class FallbackIndicatorProvider(
     override fun supports(id: GlobalIndicatorId) = primary.supports(id)
 
     override fun snapshot(id: GlobalIndicatorId): GlobalIndicatorSnapshot {
-        val first = runCatching { primary.snapshot(id) }.getOrNull()
+        val first = runCatching { primary.snapshot(id) }.onFailure { logFallback(id.name, it) }.getOrNull()
         if (first != null && first.configured && first.value != null) return first
         val fallback = fallbacks.firstOrNull { it.supports(id) } ?: error("대체 출처 없음: $id")
         return fallback.snapshot(id)

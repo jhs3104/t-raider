@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
@@ -66,7 +67,14 @@ class KisUsMarketProvidersTest {
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
     private fun kis(enabled: Boolean = true): KisRestClient {
-        val props = TraidProperties.Kis(if (enabled) "k" else "", if (enabled) "s" else "", restBaseUrl = server.baseUrl())
+        val props =
+            TraidProperties.Kis(
+                if (enabled) "k" else "",
+                if (enabled) "s" else "",
+                restBaseUrl = server.baseUrl(),
+                minRequestInterval = Duration.ZERO,
+                rateLimitBackoff = Duration.ZERO,
+            )
         return KisRestClient(props, HttpClients.restClient(props.restBaseUrl), clock)
     }
 
