@@ -68,6 +68,14 @@ class SystemOneDecisionModelTest {
     }
 
     @Test
+    fun sendsModelWhenConfigured() {
+        server.enqueue(answer(ok))
+        SystemOneDecisionModel("jev", server.url("/").toString(), "", Duration.ofSeconds(15), "jev-latest").judge(input)
+        val body = HttpClients.json.readTree(server.takeRequest().body.readUtf8())
+        assertEquals("jev-latest", body.get("model").asString())
+    }
+
+    @Test
     fun parsesChoiceAndProbabilities() {
         server.enqueue(answer(ok))
         val m = model()

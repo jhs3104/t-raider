@@ -12,7 +12,15 @@ internal object SystemOneProtocol {
     const val PATH = "/v1/systemone"
     private const val QUESTION_ID = "impact"
 
-    fun request(input: JudgmentInput): Map<String, Any?> =
+    /** model이 있으면(호스팅 Jev의 "jev-latest" 등) 요청에 넣는다. 로컬 Kev·Laya는 비워 둔다. 질문 내용은 바뀌지 않는다. */
+    fun request(
+        input: JudgmentInput,
+        model: String = "",
+    ): Map<String, Any?> =
+        (if (model.isBlank()) emptyMap() else mapOf("model" to model)) +
+            requestBody(input)
+
+    private fun requestBody(input: JudgmentInput): Map<String, Any?> =
         mapOf(
             "state" to
                 mapOf(

@@ -61,6 +61,8 @@ traid:
         type: systemone
         base-url: ${JEV_BASE_URL:}
         api-key: ${JEV_API_KEY:}
+        # 호스팅 Jev는 요청 본문에 model을 요구한다(TypeSafe 문서 예시).
+        model: jev-latest
         monthly-call-limit: 50000
       kev:
         type: systemone

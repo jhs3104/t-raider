@@ -39,7 +39,7 @@ class DecisionModelRegistry(
             for ((key, entry) in props.judgment.models) {
                 val model =
                     when (entry.type) {
-                        "systemone" -> SystemOneDecisionModel(key, entry.baseUrl, entry.apiKey, systemOneTimeout)
+                        "systemone" -> SystemOneDecisionModel(key, entry.baseUrl, entry.apiKey, systemOneTimeout, entry.model)
                         "ollama" ->
                             OllamaDecisionModel(
                                 entry.baseUrl.ifBlank { props.ollama.baseUrl },

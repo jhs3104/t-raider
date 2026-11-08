@@ -19,6 +19,7 @@ class SystemOneDecisionModel(
     private val baseUrl: String,
     private val apiKey: String,
     readTimeout: Duration = DEFAULT_TIMEOUT,
+    private val model: String = "",
 ) : DecisionModel {
     override val promptVersion: String = SystemOneProtocol.PROMPT_VERSION
     override val enabled: Boolean get() = baseUrl.isNotBlank()
@@ -33,7 +34,7 @@ class SystemOneDecisionModel(
                     .uri(SystemOneProtocol.PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .headers { if (apiKey.isNotBlank()) it.setBearerAuth(apiKey) }
-                    .body(SystemOneProtocol.request(input))
+                    .body(SystemOneProtocol.request(input, model))
                     .retrieve()
                     .body(JsonNode::class.java)
             } catch (e: ResourceAccessException) {

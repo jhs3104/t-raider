@@ -132,9 +132,12 @@ data class TraidProperties(
         val type: String = "systemone",
         val monthlyCallLimit: Int = 50000,
         val threshold: BigDecimal? = null,
+        /** System One 요청의 model 필드. 호스팅 Jev는 "jev-latest" 같은 이름을 요구한다. 비우면 보내지 않는다. */
+        val model: String = "",
     ) {
         override fun toString() =
-            "ModelProps(baseUrl=$baseUrl, apiKey=${mask(apiKey)}, type=$type, monthlyCallLimit=$monthlyCallLimit, threshold=$threshold)"
+            "ModelProps(baseUrl=$baseUrl, apiKey=${mask(apiKey)}, type=$type, model=$model, " +
+                "monthlyCallLimit=$monthlyCallLimit, threshold=$threshold)"
     }
 
     data class Collection(

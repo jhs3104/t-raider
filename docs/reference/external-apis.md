@@ -76,7 +76,10 @@
 - 응답: `{"answers": {"<id>": {"type": "choice", "choice": "<라벨>", "confidence": 0.21, "probabilities": {"<라벨>": 0.47, ...}}}, "usage": {...}}`
 - 라벨에 `true`/`false`, `yes`/`no` 같은 불리언 단어를 쓰지 않는다(Laya README: 모델이 설명 대신 라벨을 따를 수 있음).
 - `confidence` 계산은 모델마다 다르다. 기준값은 `probabilities`의 선택 라벨 확률로 판단하고 모델별로 따로 둔다.
-- Jev: TypeSafe AI 호스팅, 얼리 액세스. baseUrl·키는 사용자가 넣는다(미확인).
+- Jev: TypeSafe AI 호스팅, 얼리 액세스. 출처: 사용자가 붙여 준 TypeSafe 문서 예시(2026-11-08).
+  - `POST https://api.typesafe.ai/v1/systemone`, `Authorization: Bearer <JEV_API_KEY>`. 따라서 `JEV_BASE_URL=https://api.typesafe.ai`.
+  - 본문 최상위에 `"model": "jev-latest"`를 넣는다. 나머지(`state`, `questions`)는 공통 형식과 같다. 문서 예시의 `state`는 문자열이고 질문 `type`은 `"noul"`이었다. 객체 `state`와 `"choice"` 질문이 되는지는 실키로 확인해야 한다.
+  - 키 없이 호출하면 올바른 경로는 403, 틀린 경로는 404를 준다(2026-11-08 확인).
 - Kev: `python -m kev.serve`로 띄운다(Apple Silicon은 MLX, NVIDIA는 CUDA). 포트는 설정값.
 - Laya: `pip install "laya[serve]"` 후 `laya-serve`. 기본 포트 8000(README 예시).
 
