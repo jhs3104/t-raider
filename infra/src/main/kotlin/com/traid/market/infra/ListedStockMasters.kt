@@ -1,0 +1,81 @@
+package com.traid.market.infra
+
+import com.traid.common.Market
+import com.traid.common.Symbol
+import com.traid.market.command.domain.ListedStock
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+
+/**
+ * 한투 코스피 종목 마스터(`kospi_code.mst.zip`, cp949, 고정 폭)에서 주식만 꺼낸다.
+ * 줄 = 앞부분(단축코드 0~9 | 표준코드 9~21 | 한글 종목명) + 뒷부분 고정 227자. 뒷부분 첫 2자가 증권 그룹 코드다.
+ * 형식 근거는 docs/reference/external-apis.md "국내 종목 마스터".
+ */
+object KospiStockMaster {
+    private const val REAR_LENGTH = 227
+    private const val SHORT_CODE_END = 9
+    private const val STANDARD_CODE_END = 21
+    private const val GROUP_LENGTH = 2
+
+    /** 주식(ST), 외국주식(FS), 주식예탁증서(DR). ETF(EF)·ETN(EN)·수익증권(BC)·리츠(RT)·워런트(SW, SR) 등은 뺀다. */
+    private val STOCK_GROUPS = setOf("ST", "FS", "DR")
+    private const val SPAC = "스팩"
+
+    fun parse(zipBytes: ByteArray): List<ListedStock> {
+        val text = unzip(zipBytes) ?: return emptyList()
+        return text
+            .lineSequence()
+            .mapNotNull(::parseLine)
+            .distinctBy { it.symbol }
+            .toList()
+    }
+
+    private fun parseLine(line: String): ListedStock? {
+        if (line.length <= REAR_LENGTH + STANDARD_CODE_END) return null
+        val front = line.substring(0, line.length - REAR_LENGTH)
+        val group = line.substring(line.length - REAR_LENGTH, line.length - REAR_LENGTH + GROUP_LENGTH)
+        if (group !in STOCK_GROUPS) return null
+        val code = front.substring(0, SHORT_CODE_END).trim()
+        val name = front.substring(STANDARD_CODE_END).trim()
+        if (code.isEmpty() || name.isEmpty() || SPAC in name) return null
+        val symbol = runCatching { Symbol(code) }.getOrNull() ?: return null
+        return ListedStock(symbol, name, Market.KR)
+    }
+}
+
+/**
+ * 한투 나스닥 종목 마스터(`nasmst.cod.zip`, cp949, 탭 구분 24열)에서 주식만 꺼낸다.
+ * 열: 4 티커, 6 한글명, 7 영문명, 8 종류(2 주식, 3 ETF). 형식 근거는 docs/reference/external-apis.md "해외 종목 마스터".
+ */
+object NasdaqStockMaster {
+    private const val COLUMNS = 24
+    private const val COL_TICKER = 4
+    private const val COL_KOREAN_NAME = 6
+    private const val COL_KIND = 8
+    private const val KIND_STOCK = "2"
+
+    fun parse(zipBytes: ByteArray): List<ListedStock> {
+        val text = unzip(zipBytes) ?: return emptyList()
+        return text
+            .lineSequence()
+            .mapNotNull(::parseLine)
+            .distinctBy { it.symbol }
+            .toList()
+    }
+
+    private fun parseLine(line: String): ListedStock? {
+        val cols = line.split('\t')
+        if (cols.size < COLUMNS || cols[COL_KIND].trim() != KIND_STOCK) return null
+        val name = cols[COL_KOREAN_NAME].trim()
+        if (name.isEmpty()) return null
+        val symbol = runCatching { Symbol(cols[COL_TICKER].trim()) }.getOrNull() ?: return null
+        return ListedStock(symbol, name, Market.US)
+    }
+}
+
+private fun unzip(zipBytes: ByteArray): String? =
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
+        generateSequence { zip.nextEntry }
+            .firstOrNull { !it.isDirectory }
+            ?.let { String(zip.readBytes(), charset("MS949")) }
+    }

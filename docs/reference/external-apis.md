@@ -46,6 +46,25 @@
 - 종목코드: 지수선물옵션 마스터 `https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip`(키 없음, zip 안 `fo_idx_code_mts.mst`, cp949, `|` 구분). 열: 상품종류|단축코드|표준코드|한글종목명|ATM구분|행사가|월물구분코드|기초자산 단축코드|기초자산명. 코스피200 선물은 상품종류 `1`, 기초자산명 `KOSPI200`이고 월물구분코드 `1`이 최근월이다(2026-11-07 기준 `1|A01612|KR4A016C0004|F 202612| |00000.00|1|2001|KOSPI200`). 야간 체결의 `tr_key`가 이 단축코드(`A01612`)와 같은지는 실키로 확인해야 한다(공식 예제는 옛 형식 `101W9000`을 쓴다).
 - 주문·잔고 계열(`/uapi/…/trading/…`)은 호출하지 않는다.
 
+## 국내 종목 마스터 (한국투자증권, 키 없음)
+
+출처: 파일을 직접 내려받아 확인(2026-11-08). 필드 위치는 공식 저장소 `stocks_info/kis_kospi_code_mst.py`와 같은 방식(뒷부분 고정 길이를 잘라 냄).
+
+- `GET https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip`(약 120KB). zip 안에 `kospi_code.mst` 하나, cp949, 줄마다 한 종목, 2,570줄.
+- 줄 = 앞부분 + 뒷부분. 뒷부분은 줄 끝에서 227자 고정(줄바꿈 제외). 앞부분은 단축코드(0~9, 공백 채움) | 표준코드(9~21) | 한글 종목명(나머지, 공백 채움).
+- 뒷부분 첫 2자가 증권 그룹 코드다. 2026-11-08 분포: 주식 `ST` 912, ETF `EF` 1,185, ETN `EN` 363, 수익증권 `BC` 75, 리츠 `RT` 23, 워런트 `SW`·`SR` 5, 외국주식 `FS` 1, 주식예탁증서 `DR` 1, 기타 `PF`·`IF`·`MF`.
+- 예: `000660 … SK하이닉스 … ST…`, `005930 … 삼성전자 … ST…`, `005935 … 삼성전자우 … ST…`(우선주도 `ST`).
+- 코스닥은 `kosdaq_code.mst.zip`(뒷부분 221자)이 있지만 쓰지 않는다.
+
+## 해외 종목 마스터 (한국투자증권, 키 없음)
+
+출처: 파일을 직접 내려받아 확인(2026-11-08).
+
+- `GET https://new.real.download.dws.co.kr/common/master/nasmst.cod.zip`(약 158KB). zip 안에 `NASMST.COD` 하나, cp949, 탭 구분 24열, 5,272줄.
+- 열(0부터): 0 국가(`US`), 2 거래소(`NAS`), 4 티커, 5 거래소+티커(`NASNVDA`), 6 한글명, 7 영문명, 8 종류(`2` 주식 3,944, `3` ETF 1,328), 9 통화, 12 기준가로 보이는 값.
+- 예: `AAPL` 애플 `APPLE INC` 2, `NVDA` 엔비디아 `NVIDIA CORP` 2, `SOXX` (한글명 자리에 영문) 3.
+- 한국어 기사는 한글명("엔비디아")으로 쓰므로 한글명으로 맞춘다.
+
 ## 네이버 검색 API (뉴스)
 
 - `GET https://openapi.naver.com/v1/search/news.json?query=&display=100&start=1&sort=date`
