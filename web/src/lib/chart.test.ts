@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle, CandleJudgment } from "../api/types";
-import { chartTime, judgmentMarkers, movingAverage } from "./chart";
+import { chartCaption, chartTime, crosshairLabel, judgmentMarkers, mergeCandles, movingAverage, parseInstant, prependedCount } from "./chart";
 
 const candle = (time: string, close: number): Candle => ({ time, open: close, high: close, low: close, close, volume: 1 });
 
@@ -13,6 +13,67 @@ describe("chartTime", () => {
 
   it("shifts minute candles to Korean wall-clock seconds", () => {
     expect(chartTime("2026-11-06T00:00:00Z", "1m")).toBe(Date.UTC(2026, 10, 6, 9, 0, 0) / 1000);
+  });
+});
+
+describe("chartTime time zones", () => {
+  const kst9am = Date.UTC(2026, 10, 6, 9, 0, 0) / 1000;
+
+  it("reads offset-less ISO strings as UTC, not as the browser's local time", () => {
+    expect(parseInstant("2026-11-06T00:00:00").toISOString()).toBe("2026-11-06T00:00:00.000Z");
+    expect(chartTime("2026-11-06T00:00:00", "1m")).toBe(kst9am);
+  });
+
+  it("gives the same answer for Z, +00:00 and +09:00 spellings of one instant", () => {
+    const a = chartTime("2026-11-06T00:00:00Z", "1m");
+    expect(chartTime("2026-11-06T00:00:00+00:00", "1m")).toBe(a);
+    expect(chartTime("2026-11-06T09:00:00+09:00", "1m")).toBe(a);
+    expect(chartTime("2026-11-05T19:00:00-05:00", "1m")).toBe(a);
+  });
+
+  it("dates US daily candles by the New York trading date, not the Korean date", () => {
+    // 2026-11-05 뉴욕 16:00(EST) = 2026-11-05T21:00Z = 한국 11월 6일 06:00. 한국 날짜로 찍으면 하루 밀린다.
+    expect(chartTime("2026-11-05T21:00:00Z", "1d", "US")).toBe("2026-11-05");
+    expect(chartTime("2026-11-05T21:00:00Z", "1d", "KR")).toBe("2026-11-06");
+    // 정규장 시작(09:30 EST = 14:30Z)과 한국 자정 표기(15:00Z 전날 = 한국 00:00)도 같은 거래일이다.
+    expect(chartTime("2026-11-05T14:30:00Z", "1d", "US")).toBe("2026-11-05");
+    expect(chartTime("2026-11-05T15:00:00+00:00", "1d", "US")).toBe("2026-11-05");
+  });
+
+  it("shows US minute candles in Korean time and adds New York time to the crosshair label", () => {
+    const t = chartTime("2026-11-05T14:30:00Z", "1m", "US"); // 한국 23:30, 뉴욕 09:30
+    expect(crosshairLabel(t, "1m", "US")).toBe("11/05 23:30 한국 (뉴욕 09:30)");
+    expect(crosshairLabel(t, "1m", "KR")).toBe("11/05 23:30");
+    expect(crosshairLabel("2026-11-05", "1d", "US")).toBe("2026-11-05");
+  });
+
+  it("names the time zone and currency in the caption", () => {
+    expect(chartCaption("KR", "1m")).toContain("한국 시간");
+    expect(chartCaption("US", "1d")).toContain("뉴욕");
+    expect(chartCaption("US", "1m")).toContain("USD");
+  });
+});
+
+describe("mergeCandles / prependedCount", () => {
+  it("merges pages oldest first and lets the later list win on the same time", () => {
+    const older = [candle("2026-11-03T00:00:00Z", 1), candle("2026-11-04T00:00:00Z", 2)];
+    const latest = [candle("2026-11-04T00:00:00Z", 22), candle("2026-11-05T00:00:00Z", 3)];
+    const merged = mergeCandles(latest, older); // 순서와 상관없이 시간순
+    expect(merged.map((c) => c.time)).toEqual(["2026-11-03T00:00:00Z", "2026-11-04T00:00:00Z", "2026-11-05T00:00:00Z"]);
+    expect(mergeCandles(older, latest).find((c) => c.time === "2026-11-04T00:00:00Z")!.close).toBe(22);
+  });
+
+  it("treats the same instant in different spellings as one candle", () => {
+    const merged = mergeCandles([candle("2026-11-04T00:00:00Z", 1)], [candle("2026-11-04T09:00:00+09:00", 2)]);
+    expect(merged).toHaveLength(1);
+  });
+
+  it("counts how many candles were put in front of the previous first candle", () => {
+    const before = [candle("2026-11-04T00:00:00Z", 1), candle("2026-11-05T00:00:00Z", 2)];
+    const after = mergeCandles([candle("2026-11-02T00:00:00Z", 0), candle("2026-11-03T00:00:00Z", 0)], before);
+    expect(prependedCount(before[0], after)).toBe(2);
+    expect(prependedCount(before[0], before)).toBe(0);
+    expect(prependedCount(undefined, after)).toBe(0);
   });
 });
 

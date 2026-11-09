@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import { sampleCandles } from "../api/sample";
-import type { CandleInterval, StockSearchItem, WatchlistItem } from "../api/types";
+import type { Candle, CandleInterval, Candles, StockSearchItem, WatchlistItem } from "../api/types";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
-import { changeTone, formatChangeRate, formatClock, formatNumber, formatShortDateTime } from "../lib/format";
+import { mergeCandles } from "../lib/chart";
+import { changeTone, formatChangeRate, formatClock, formatKrwEquivalent, formatPrice, formatShortDateTime } from "../lib/format";
 import { marketOf } from "../lib/labels";
 import { href } from "../lib/router";
 import { pickSymbol } from "../lib/symbolSearch";
@@ -13,6 +14,18 @@ import { useAction, useApi, type ApiState } from "../lib/useApi";
 
 const COUNTS = [60, 120, 200] as const;
 const DEFAULT_SYMBOL = "005930";
+/** 왼쪽으로 스크롤할 때 한 번에 받는 이전 봉 수(서버 한도). */
+const OLDER_PAGE = 200;
+
+/** 불러온 최신 봉 묶음에 "어떤 조건으로 읽었는지"를 붙인다. 조건이 바뀐 직후 옛 묶음이 새 조건으로 보이지 않게 한다. */
+type Loaded = Candles & { key: string };
+
+/** 왼쪽으로 스크롤해 받은 이전 봉. key가 현재 조건과 다르면 버린다. cursor가 null이면 더 받을 봉이 없다. */
+interface Older {
+  key: string;
+  candles: Candle[];
+  cursor: string | null;
+}
 
 export function Instrument({
   symbol: routeSymbol,
@@ -161,18 +174,39 @@ function SymbolForm({ current }: { current: string | null }) {
             >
               <span className="symbol-result__name">{r.name}</span>
               <span className="symbol-result__code id">{r.symbol}</span>
-              <span className="symbol-result__market">{r.market === "KR" ? "코스피" : "나스닥"}</span>
+              <span className="symbol-result__market">{r.market === "KR" ? "국내" : "미국"}</span>
             </li>
           ))}
         </ul>
       ) : null}
       {notFound ? (
         <span id="symbol-error" className="flag" role="alert" style={{ fontSize: "var(--fs-label)", alignSelf: "center" }}>
-          찾는 종목이 없습니다. 코스피·나스닥 주식의 이름이나 코드를 넣어 주세요
+          찾는 종목이 없습니다. 코스피·코스닥·나스닥 주식의 이름이나 코드를 넣어 주세요
         </span>
       ) : null}
     </form>
   );
+}
+
+/** 원/달러 환율. 글로벌 지표 화면이 쓰는 같은 API의 USD_KRW 값이다. 미국 종목일 때만 읽고, 못 읽으면 null(달러만 보인다). */
+function useUsdKrw(enabled: boolean): number | null {
+  const [rate, setRate] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    api
+      .globalIndicators()
+      .then((g) => {
+        if (alive) setRate(g.groups.flatMap((x) => x.indicators).find((i) => i.id === "USD_KRW")?.value ?? null);
+      })
+      .catch(() => {
+        if (alive) setRate(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return enabled ? rate : null;
 }
 
 interface ViewProps {
@@ -187,29 +221,73 @@ interface ViewProps {
 }
 
 function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, watchlistSample, onWatchlistChange }: ViewProps) {
-  const data = useApi(() => api.candles(symbol, interval, count), () => sampleCandles(symbol, interval, count), [symbol, interval, count], interval === "1m" ? 60_000 : undefined);
+  const key = `${symbol}:${interval}:${count}`;
+  const data = useApi<Loaded>(
+    () => api.candles(symbol, interval, count).then((r) => ({ ...r, key })),
+    () => ({ ...sampleCandles(symbol, interval, count), key }),
+    [symbol, interval, count],
+    interval === "1m" ? 60_000 : undefined,
+  );
   const [model, setModel] = useState<string>("all");
-  const candles = data.data?.candles ?? [];
-  const judgments = data.data?.judgments ?? [];
+  const [older, setOlder] = useState<Older | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const loadingRef = useRef(false);
+  const market = marketOf(symbol);
+  const usdKrw = useUsdKrw(market === "US");
+
+  const loaded = data.data;
+  const olderNow = older && loaded && older.key === loaded.key ? older : null;
+  const candles = useMemo(() => (loaded ? mergeCandles(olderNow?.candles ?? [], loaded.candles) : []), [loaded, olderNow]);
+  const cursor = olderNow ? olderNow.cursor : (loaded?.nextBefore ?? null);
+  const judgments = loaded?.judgments ?? [];
   const models = useMemo(() => Array.from(new Set(judgments.map((j) => j.modelId))), [judgments]);
   const shownJudgments = model === "all" ? judgments : judgments.filter((j) => j.modelId === model);
   const watched = watchlist.find((w) => w.symbol === symbol);
+  const name = watched?.name ?? loaded?.name ?? null;
   const last = candles.at(-1);
   const prev = candles.at(-2);
   const rate = last && prev ? last.close / prev.close - 1 : null;
-  const market = marketOf(symbol);
+  const sample = data.sample;
+
+  // 왼쪽 끝 근처로 스크롤하면 더 이전 봉을 받아 앞에 붙인다. 한 번에 하나만, 더 받을 봉이 없으면(cursor=null) 멈춘다.
+  const latest = useRef({ key: "", cursor: null as string | null, sample: false });
+  latest.current = { key: loaded?.key ?? "", cursor, sample };
+  const loadOlder = () => {
+    const { key: forKey, cursor: from, sample: isSample } = latest.current;
+    if (loadingRef.current || !forKey || from == null) return;
+    loadingRef.current = true;
+    setLoadingOlder(true);
+    const page = isSample ? Promise.resolve(sampleCandles(symbol, interval, OLDER_PAGE, new Date(), from)) : api.candles(symbol, interval, OLDER_PAGE, from);
+    page
+      .then((r) => {
+        if (latest.current.key !== forKey) return; // 그 사이 종목·간격이 바뀌었다
+        setOlder((prevOlder) => ({
+          key: forKey,
+          candles: mergeCandles(r.candles, prevOlder?.key === forKey ? prevOlder.candles : []),
+          cursor: r.candles.length === 0 ? null : (r.nextBefore ?? null),
+        }));
+      })
+      .catch(() => {
+        // 실패하면 다음에 다시 스크롤할 때 같은 cursor로 다시 시도한다.
+      })
+      .finally(() => {
+        loadingRef.current = false;
+        setLoadingOlder(false);
+      });
+  };
 
   return (
     <>
       <div className="instrument-head">
-        <span className="instrument-head__name">{watched?.name ?? <span className="id">{symbol}</span>}</span>
+        <span className="instrument-head__name">{name ?? <span className="id">{symbol}</span>}</span>
         <span className="muted">
-          {watched ? <span className="id">{symbol} · </span> : null}
+          {name ? <span className="id">{symbol} · </span> : null}
           {market === "KR" ? "국내" : "미국"}
         </span>
         {last ? (
           <>
-            <span className="instrument-head__price num">{formatNumber(last.close, 2)}</span>
+            <span className="instrument-head__price num">{formatPrice(last.close, market)}</span>
+            {market === "US" && formatKrwEquivalent(last.close, usdKrw) ? <span className="muted num">{formatKrwEquivalent(last.close, usdKrw)}</span> : null}
             <span className={`num ${changeTone(rate)}`} style={{ fontWeight: 600 }}>
               {formatChangeRate(rate)}
             </span>
@@ -250,7 +328,16 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             <Empty title="시세가 없습니다">토스증권 출처가 설정되지 않았거나 종목 코드가 맞지 않습니다. 국내는 6자리 숫자(005930), 미국은 티커(NVDA)로 엽니다.</Empty>
           </div>
         ) : (
-          <CandleChart candles={candles} judgments={shownJudgments} interval={interval} label={`${symbol} ${interval === "1d" ? "일봉" : "분봉"} 캔들 차트`} />
+          <CandleChart
+            candles={candles}
+            judgments={shownJudgments}
+            interval={interval}
+            market={market}
+            resetKey={loaded?.key ?? key}
+            onNeedOlder={loadOlder}
+            loadingOlder={loadingOlder}
+            label={`${name ?? symbol} ${interval === "1d" ? "일봉" : "분봉"} 캔들 차트`}
+          />
         )}
         <div className="legend" style={{ marginTop: 8 }}>
           <span>

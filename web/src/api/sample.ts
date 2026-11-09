@@ -192,9 +192,10 @@ export function sampleOverview(now = new Date()): Overview {
 }
 
 /** 종목·날짜로 정해지는 예시 봉. */
-export function sampleCandles(symbol: string, interval: CandleInterval, count: number, now = new Date()): Candles {
+export function sampleCandles(symbol: string, interval: CandleInterval, count: number, now = new Date(), before?: string): Candles {
   const step = interval === "1d" ? 86_400 : 60;
-  const end = Math.floor(now.getTime() / 1000 / step) * step;
+  const newest = before ? new Date(before).getTime() / 1000 - 1 : now.getTime() / 1000;
+  const end = Math.floor(newest / step) * step;
   let seed = 0;
   for (const ch of symbol) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
   const base = 10_000 + seed * 40;
@@ -213,6 +214,9 @@ export function sampleCandles(symbol: string, interval: CandleInterval, count: n
       volume: 100_000 + ((seed * 37 + i * 11) % 50_000),
     };
   });
+  const nextBefore = candles[0]!.time;
+  // 더 이전 쪽에는 판정을 다시 주지 않는다(서버와 같은 규칙).
+  if (before) return { candles, judgments: [], name: null, nextBefore };
   const news = sampleNewsAll(now).filter((n) => n.symbols.some((s) => s.symbol === symbol) && n.judgment);
   const judgments = news.flatMap((n) =>
     [n.judgment!, ...n.otherJudgments].map((j) => ({
@@ -228,7 +232,7 @@ export function sampleCandles(symbol: string, interval: CandleInterval, count: n
       judgedAt: n.publishedAt,
     })),
   );
-  return { candles, judgments };
+  return { candles, judgments, name: null, nextBefore };
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;

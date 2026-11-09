@@ -3,6 +3,8 @@ import {
   formatChange,
   formatChangeRate,
   formatDateTime,
+  formatKrwEquivalent,
+  formatPrice,
   formatNumber,
   formatRatio,
   formatRelativeTime,
@@ -90,5 +92,18 @@ describe("number helpers", () => {
 
   it("formats the board time in Korean with the weekday", () => {
     expect(formatDateTime("2026-11-06T00:42:00Z")).toBe("11월 6일 (금) 09:42");
+  });
+});
+
+describe("formatPrice / formatKrwEquivalent", () => {
+  it("writes KR prices in won and US prices in dollars", () => {
+    expect(formatPrice(74200, "KR")).toBe("74,200원");
+    expect(formatPrice(182.34, "US")).toBe("$182.34");
+  });
+
+  it("adds the won equivalent only when a rate exists", () => {
+    expect(formatKrwEquivalent(182.34, 1393.6)).toBe("≈ 254,109원");
+    expect(formatKrwEquivalent(182.34, null)).toBeNull();
+    expect(formatKrwEquivalent(182.34, 0)).toBeNull();
   });
 });

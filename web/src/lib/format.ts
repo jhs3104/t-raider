@@ -29,6 +29,17 @@ function signed(value: number, digits: number, suffix = ""): string {
   return `${body}${suffix}`;
 }
 
+/** 종목 가격: 국내는 "74,200원", 미국은 "$182.34". */
+export function formatPrice(value: number, market: "KR" | "US"): string {
+  return market === "KR" ? `${formatNumber(value, 0)}원` : `$${formatNumber(value, 2)}`;
+}
+
+/** 달러 가격의 원화 환산 "≈ 254,120원". 환율이 없으면 null(달러만 보인다). */
+export function formatKrwEquivalent(usd: number, usdKrw: number | null | undefined): string | null {
+  if (usdKrw == null || !Number.isFinite(usdKrw) || usdKrw <= 0) return null;
+  return `≈ ${formatNumber(usd * usdKrw, 0)}원`;
+}
+
 /** 비율(0.0084)을 부호 붙은 백분율("+0.84%")로. 값이 없으면 "—". */
 export function formatChangeRate(rate: number | null | undefined, digits = 2): string {
   if (rate == null || Number.isNaN(rate)) return DASH;

@@ -106,8 +106,8 @@ export const api = {
   globalIndicators: () => request<GlobalIndicators>("/api/global-indicators"),
   news: (q: NewsQuery = {}) =>
     request<NewsItem[]>(`/api/news${query({ verdict: q.verdict, market: q.market, owned: q.owned || undefined, page: q.page, size: q.size })}`),
-  candles: (symbol: string, interval: CandleInterval, count: number) =>
-    request<Candles>(`/api/instruments/${encodeURIComponent(symbol)}/candles${query({ interval, count })}`),
+  candles: (symbol: string, interval: CandleInterval, count: number, before?: string) =>
+    request<Candles>(`/api/instruments/${encodeURIComponent(symbol)}/candles${query({ interval, count, before })}`),
   themes: () => request<ThemeRow[]>("/api/themes"),
   themeCandidates: () => request<ThemeCandidate[]>("/api/theme-candidates"),
   approveThemeCandidate: (name: string) =>

@@ -136,6 +136,10 @@ export interface CandleJudgment {
 export interface Candles {
   candles: Candle[];
   judgments: CandleJudgment[];
+  /** 종목명. 계좌·종목 마스터·토스 어디에도 없으면 null. `before`로 받은 쪽에는 없다. */
+  name?: string | null;
+  /** 더 이전 봉을 받을 때 `before`로 넘기는 시각. null이면 더 이전 봉이 없다. */
+  nextBefore?: string | null;
 }
 
 export interface ThemeCandidate {
