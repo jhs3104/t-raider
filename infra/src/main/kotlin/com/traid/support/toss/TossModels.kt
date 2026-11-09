@@ -31,6 +31,13 @@ data class TossCandlePage(
     val nextBefore: OffsetDateTime?,
 )
 
+/** 종목 기본 정보. 이름 조회에만 쓴다. */
+data class TossStock(
+    val symbol: String,
+    val name: String,
+    val market: String?,
+)
+
 data class TossAccount(
     val accountNo: String,
     val accountSeq: Long,
@@ -89,6 +96,8 @@ internal fun JsonNode.toCandle() =
     )
 
 internal fun JsonNode.toCandlePage() = TossCandlePage(path("candles").items().map { it.toCandle() }, time("nextBefore"))
+
+internal fun JsonNode.toStock() = TossStock(text("symbol") ?: "", text("name") ?: "", text("market"))
 
 internal fun JsonNode.toAccount() =
     TossAccount(

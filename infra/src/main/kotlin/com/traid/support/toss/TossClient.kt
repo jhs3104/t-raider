@@ -47,6 +47,17 @@ class TossClient(
             listOf("symbol" to symbol.value, "interval" to interval, "count" to count, "before" to before?.format(ISO)),
         ).path("result").toCandlePage()
 
+    /** 종목 기본 정보(이름). 읽기 전용 GET이다. */
+    fun stocks(symbols: List<Symbol>): List<TossStock> =
+        if (symbols.isEmpty()) {
+            emptyList()
+        } else {
+            get("/api/v1/stocks", listOf("symbols" to symbols.joinToString(",") { it.value }))
+                .path("result")
+                .items()
+                .map { it.toStock() }
+        }
+
     fun indicatorPrices(symbols: List<String>): List<TossPrice> =
         get("/api/v1/market-indicators/prices", listOf("symbols" to symbols.joinToString(",")))
             .path("result")

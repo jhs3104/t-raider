@@ -38,6 +38,12 @@ data class CandleView(
     val volume: BigDecimal,
 )
 
+/** 봉 한 쪽. candles는 오래된 봉부터, nextBefore는 더 이전 봉을 받을 때 쓰는 기준 시각(없으면 null). */
+data class CandlePageView(
+    val candles: List<CandleView>,
+    val nextBefore: Instant?,
+)
+
 /** 글로벌 지표 한 장. id는 GlobalIndicatorId 상수 이름, group은 IndicatorGroup 상수 이름, granularity는 "INTRADAY" 또는 "DAILY". */
 data class GlobalIndicatorView(
     val id: String,
@@ -88,10 +94,11 @@ interface MarketQuery {
         to: LocalDate,
     ): List<DailyBarView>
 
-    /** interval은 "1m" 또는 "1d". 오래된 봉부터, count는 최대 200. */
-    fun instrumentCandles(
+    /** interval은 "1m" 또는 "1d". 오래된 봉부터, count는 최대 200. before를 주면 그 시각 이전 봉을 준다. */
+    fun instrumentCandlePage(
         symbol: Symbol,
         interval: String,
         count: Int,
-    ): List<CandleView>
+        before: Instant? = null,
+    ): CandlePageView
 }

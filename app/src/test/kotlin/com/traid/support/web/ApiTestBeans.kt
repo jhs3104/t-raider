@@ -8,6 +8,7 @@ import com.traid.insight.query.InsightQuery
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
+import com.traid.market.query.StockNameLookup
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
 import io.mockk.mockk
@@ -36,9 +37,18 @@ class ApiTestBeans {
 
     @Bean fun listedStockQuery(): ListedStockQuery = mockk()
 
+    @Bean fun stockNameLookup(): StubNameLookup = StubNameLookup()
+
     @Bean fun watchlistService(): WatchlistService = mockk()
 
     @Bean fun approveService(): ApproveThemeCandidateService = mockk()
 
     @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)
+}
+
+/** 토스 이름 조회 대신 쓰는 가짜. names에 넣은 종목만 찾는다. */
+class StubNameLookup : StockNameLookup {
+    var names: Map<com.traid.common.Symbol, String> = emptyMap()
+
+    override fun lookup(symbols: Collection<com.traid.common.Symbol>) = names.filterKeys { it in symbols }
 }

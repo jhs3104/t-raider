@@ -111,11 +111,13 @@ class EvaluateJudgmentsServiceTest {
             return bench.filter { it.date in from..to }
         }
 
-        override fun instrumentCandles(
+        override fun instrumentCandlePage(
             symbol: Symbol,
             interval: String,
             count: Int,
-        ) = emptyList<CandleView>()
+            before: java.time.Instant?,
+        ) = com.traid.market.query
+            .CandlePageView(emptyList<CandleView>(), null)
     }
 
     private class FakeOutcomes : OutcomeRepository {

@@ -73,6 +73,7 @@ data class TraidProperties(
         val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
         /** 상장 종목 마스터. 키 없이 받는다. */
         val kospiMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip",
+        val kosdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kosdaq_code.mst.zip",
         val nasdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nasmst.cod.zip",
         val nightFuturesCode: String = "",
         val codes: Codes = Codes(),

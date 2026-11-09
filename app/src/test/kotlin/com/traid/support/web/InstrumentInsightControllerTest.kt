@@ -6,6 +6,7 @@ import com.traid.insight.query.InsightQuery
 import com.traid.insight.query.ThemeCandidateView
 import com.traid.insight.query.ThemeRow
 import com.traid.judgment.query.JudgmentQuery
+import com.traid.market.query.CandlePageView
 import com.traid.market.query.CandleView
 import com.traid.market.query.MarketQuery
 import com.traid.news.query.ArticleQuery
@@ -39,33 +40,91 @@ class InstrumentInsightControllerTest {
 
     @Autowired lateinit var listed: com.traid.market.query.ListedStockQuery
 
+    @Autowired lateinit var nameLookup: StubNameLookup
+
     @Autowired lateinit var approve: ApproveThemeCandidateService
 
     private val t0 = Instant.parse("2026-11-06T00:00:00Z")
+
+    private fun bar(at: Instant) = CandleView(at, BigDecimal("1"), BigDecimal("2"), BigDecimal("0.5"), BigDecimal("1.5"), BigDecimal("100"))
 
     @BeforeEach
     fun stubs() {
         clearAllMocks()
         every { articles.recent(any(), any(), any()) } returns emptyList()
         every { judgments.forArticles(any()) } returns emptyMap()
-        every { market.instrumentCandles(Symbol("005930"), any(), any()) } returns emptyList()
+        every { market.instrumentCandlePage(Symbol("005930"), any(), any(), any()) } returns CandlePageView(emptyList(), null)
+        every { account.instrumentNames() } returns emptyMap()
+        every { listed.names() } returns emptyMap()
+        nameLookup.names = emptyMap()
     }
 
     @Test
     fun candlesAreReturnedWithTimeAndEmptyJudgments() {
-        every { market.instrumentCandles(Symbol("005930"), "1d", 120) } returns
-            listOf(CandleView(t0, BigDecimal("1"), BigDecimal("2"), BigDecimal("0.5"), BigDecimal("1.5"), BigDecimal("100")))
+        every { market.instrumentCandlePage(Symbol("005930"), "1d", 120, null) } returns
+            CandlePageView(
+                listOf(bar(t0)),
+                Instant.parse("2026-11-05T15:00:00Z"),
+            )
         mvc.get("/api/instruments/005930/candles").andExpect {
             status { isOk() }
+            // 시각은 항상 오프셋이 붙은 UTC 문자열이다(화면이 시간대를 추측하지 않는다).
             jsonPath("$.candles[0].time") { value("2026-11-06T00:00:00Z") }
             jsonPath("$.candles[0].close") { value(1.5) }
             jsonPath("$.judgments.length()") { value(0) }
+            jsonPath("$.nextBefore") { value("2026-11-05T15:00:00Z") }
         }
     }
 
     @Test
+    fun beforeIsPassedThroughAndOlderPagesCarryNoNameOrJudgments() {
+        val older = Instant.parse("2026-11-05T15:00:00Z")
+        every { market.instrumentCandlePage(Symbol("005930"), "1d", 200, older) } returns
+            CandlePageView(
+                listOf(
+                    CandleView(
+                        older.minusSeconds(86_400),
+                        BigDecimal("1"),
+                        BigDecimal("2"),
+                        BigDecimal("0.5"),
+                        BigDecimal("1.5"),
+                        BigDecimal("100"),
+                    ),
+                ),
+                null,
+            )
+        mvc.get("/api/instruments/005930/candles?count=200&before=2026-11-05T15:00:00Z").andExpect {
+            status { isOk() }
+            jsonPath("$.candles.length()") { value(1) }
+            jsonPath("$.nextBefore") { doesNotExist() }
+            jsonPath("$.judgments.length()") { value(0) }
+        }
+        io.mockk.verify { market.instrumentCandlePage(Symbol("005930"), "1d", 200, older) }
+        mvc.get("/api/instruments/005930/candles?before=yesterday").andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun candlesCarryTheNameFromAccountThenMasterThenToss() {
+        every { account.instrumentNames() } returns mapOf(Symbol("005930") to "삼성전자(관심)")
+        mvc.get("/api/instruments/005930/candles").andExpect { jsonPath("$.name") { value("삼성전자(관심)") } }
+
+        every { account.instrumentNames() } returns emptyMap()
+        every { listed.names() } returns mapOf(Symbol("005930") to "삼성전자")
+        mvc.get("/api/instruments/005930/candles").andExpect { jsonPath("$.name") { value("삼성전자") } }
+
+        every { listed.names() } returns emptyMap()
+        nameLookup.names = mapOf(Symbol("005930") to "토스 삼성전자")
+        mvc.get("/api/instruments/005930/candles").andExpect { jsonPath("$.name") { value("토스 삼성전자") } }
+    }
+
+    @Test
+    fun nameIsNullWhenNobodyKnowsIt() {
+        mvc.get("/api/instruments/005930/candles").andExpect { jsonPath("$.name") { doesNotExist() } }
+    }
+
+    @Test
     fun unknownOrMalformedSymbolGivesEmptyCandlesNot500() {
-        every { market.instrumentCandles(Symbol("ZZZZ"), any(), any()) } throws IllegalStateException("no such instrument")
+        every { market.instrumentCandlePage(Symbol("ZZZZ"), any(), any(), any()) } throws IllegalStateException("no such instrument")
         mvc.get("/api/instruments/ZZZZ/candles").andExpect {
             status { isOk() }
             jsonPath("$.candles.length()") { value(0) }

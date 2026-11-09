@@ -4,7 +4,6 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.market.command.domain.DailyBar
-import com.traid.support.toss.TossCandle
 import com.traid.support.toss.TossCandlePage
 import com.traid.support.toss.TossClient
 import org.springframework.context.annotation.Profile
@@ -32,15 +31,15 @@ class TossPriceHistory(
     ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSPI_INDICATOR, "1d", PAGE, before) }
 
     /** 오래된 봉부터. count는 200으로 제한한다. */
-    fun candles(
+    fun candlePage(
         symbol: Symbol,
         interval: String,
         count: Int,
-    ): List<TossCandle> =
-        toss
-            .candles(symbol, interval, count.coerceIn(1, PAGE))
-            .candles
-            .sortedBy { it.timestamp.toInstant() }
+        before: OffsetDateTime? = null,
+    ): TossCandlePage {
+        val page = toss.candles(symbol, interval, count.coerceIn(1, PAGE), before)
+        return page.copy(candles = page.candles.sortedBy { it.timestamp.toInstant() })
+    }
 
     private fun collect(
         market: Market,

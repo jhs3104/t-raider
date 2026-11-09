@@ -11,6 +11,7 @@ import com.traid.judgment.query.JudgmentView
 import com.traid.market.query.IndexQuoteView
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
+import com.traid.market.query.StockNameLookup
 import com.traid.market.query.namesWithAccount
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
@@ -32,6 +33,7 @@ class OverviewAssembler(
     private val judgments: JudgmentQuery,
     private val account: AccountQuery,
     private val listed: ListedStockQuery,
+    private val nameLookup: StockNameLookup,
     private val insight: InsightQuery,
     private val props: TraidProperties,
     private val clock: Clock,
@@ -74,8 +76,22 @@ class OverviewAssembler(
         return rows.map { it.toDto(names) }
     }
 
-    private fun themeNames(rows: List<ThemeRow>): Map<Symbol, String> =
-        if (rows.all { it.symbols.isEmpty() }) emptyMap() else instrumentNames()
+    private fun themeNames(rows: List<ThemeRow>): Map<Symbol, String> {
+        val symbols = rows.flatMap { it.symbols }
+        return if (symbols.isEmpty()) emptyMap() else withExternalNames(instrumentNames(), symbols)
+    }
+
+    /** 계좌와 종목 마스터에 없는 종목은 외부(토스)에서 이름을 찾아 채운다. 못 찾으면 그대로 두어 화면이 코드를 쓴다. */
+    private fun withExternalNames(
+        names: Map<Symbol, String>,
+        symbols: Collection<Symbol>,
+    ): Map<Symbol, String> {
+        val missing = symbols.filter { it !in names }.distinct()
+        return if (missing.isEmpty()) names else names + nameLookup.lookup(missing)
+    }
+
+    /** 한 종목의 이름. 계좌, 종목 마스터, 토스 순. 없으면 null. */
+    fun nameOf(symbol: Symbol): String? = withExternalNames(instrumentNames(), listOf(symbol))[symbol]
 
     /** 요청 하나에서 기사 묶음을 여러 번 만들 때 한 번만 읽어 재사용하는 계좌·판정자 조회 결과. */
     data class NewsLookups(
@@ -95,7 +111,8 @@ class OverviewAssembler(
     ): List<NewsItemDto> {
         if (list.isEmpty()) return emptyList()
         val byArticle = judgments.forArticles(list.map { it.id })
-        val (owned, names, primary) = lookups ?: newsLookups()
+        val (owned, baseNames, primary) = lookups ?: newsLookups()
+        val names = withExternalNames(baseNames, list.flatMap { it.symbols })
         return list.map { a ->
             val all = byArticle[a.id].orEmpty()
             val firstSymbol = a.symbols.firstOrNull()

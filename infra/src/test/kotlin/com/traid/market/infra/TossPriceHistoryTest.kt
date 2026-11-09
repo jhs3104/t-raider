@@ -16,6 +16,7 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 
@@ -59,8 +60,20 @@ class TossPriceHistoryTest {
     @Test
     fun candlesAreReturnedOldestFirst() {
         server.enqueue(jsonResponse(fixture("toss/candles-page1.json")))
-        val candles = history().candles(Symbol("005930"), "1d", 2)
-        assertEquals(listOf("2026-11-05", "2026-11-06"), candles.map { it.timestamp.toString().take(10) })
+        val page = history().candlePage(Symbol("005930"), "1d", 2)
+        assertEquals(listOf("2026-11-05", "2026-11-06"), page.candles.map { it.timestamp.toString().take(10) })
+        assertEquals("2026-11-05T00:00+09:00", page.nextBefore.toString())
+    }
+
+    @Test
+    fun beforeIsPassedToTossAndNullCursorEndsPaging() {
+        server.enqueue(jsonResponse("""{"result":{"candles":[],"nextBefore":null}}"""))
+        val page = history().candlePage(Symbol("005930"), "1d", 50, OffsetDateTime.parse("2026-11-05T00:00:00+09:00"))
+        assertEquals(null, page.nextBefore)
+        server.takeRequest() // token
+        val req = server.takeRequest().requestUrl!!
+        assertEquals("2026-11-05T00:00:00+09:00", req.queryParameter("before"))
+        assertEquals("50", req.queryParameter("count"))
     }
 
     @Test

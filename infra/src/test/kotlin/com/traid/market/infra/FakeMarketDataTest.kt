@@ -48,9 +48,12 @@ class FakeMarketDataTest {
         assertEquals(a, q.dailyBars(Symbol("005930"), Market.KR, from, to))
         assertTrue(a.all { it.date in from..to && it.low <= it.close && it.close <= it.high })
         assertEquals(q.benchmarkDailyBars(Market.US, from, to), q.benchmarkDailyBars(Market.US, from, to))
-        val c = q.instrumentCandles(Symbol("AAPL"), "1m", 30)
+        val page = q.instrumentCandlePage(Symbol("AAPL"), "1m", 30)
+        val c = page.candles
         assertEquals(30, c.size)
         assertTrue(c.zipWithNext().all { (x, y) -> x.time < y.time })
+        val older = q.instrumentCandlePage(Symbol("AAPL"), "1m", 30, page.nextBefore)
+        assertTrue(older.candles.last().time < c.first().time)
     }
 
     @Test

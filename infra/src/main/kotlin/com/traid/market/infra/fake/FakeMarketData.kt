@@ -10,6 +10,7 @@ import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.domain.IndexId
 import com.traid.market.command.domain.IndexQuote
 import com.traid.market.infra.toView
+import com.traid.market.query.CandlePageView
 import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView
 import com.traid.market.query.MarketQuery
@@ -87,19 +88,23 @@ class FakeMarketQuery(
         to: LocalDate,
     ) = bars("BENCHMARK-$market", from, to)
 
-    override fun instrumentCandles(
+    /** 가짜 봉은 과거로 끝없이 이어진다. nextBefore는 이 쪽의 가장 오래된 봉 시각이다. */
+    override fun instrumentCandlePage(
         symbol: Symbol,
         interval: String,
         count: Int,
-    ): List<CandleView> {
+        before: java.time.Instant?,
+    ): CandlePageView {
         val n = count.coerceIn(1, 200)
         val step = if (interval == "1d") 86_400L else 60L
-        val end = clock.instant().epochSecond / step * step
-        return (n - 1 downTo 0).map { back ->
-            val t = end - back * step
-            val bar = bar(symbol.value, t / step)
-            CandleView(java.time.Instant.ofEpochSecond(t), bar.open, bar.high, bar.low, bar.close, bar.volume)
-        }
+        val newest = (before?.epochSecond?.let { it - 1 } ?: clock.instant().epochSecond) / step * step
+        val candles =
+            (n - 1 downTo 0).map { back ->
+                val t = newest - back * step
+                val bar = bar(symbol.value, t / step)
+                CandleView(java.time.Instant.ofEpochSecond(t), bar.open, bar.high, bar.low, bar.close, bar.volume)
+            }
+        return CandlePageView(candles, candles.first().time)
     }
 
     private fun bars(

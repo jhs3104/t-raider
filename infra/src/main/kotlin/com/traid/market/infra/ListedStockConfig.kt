@@ -5,8 +5,10 @@ import com.traid.market.command.application.ListedStockSource
 import com.traid.market.command.application.RefreshListedStocksService
 import com.traid.market.command.domain.ListedStock
 import com.traid.market.command.domain.ListedStockRepository
+import com.traid.market.query.StockNameLookup
 import com.traid.support.config.TraidProperties
 import com.traid.support.kis.KisFuturesMaster
+import com.traid.support.toss.TossClient
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.event.ApplicationReadyEvent
@@ -18,14 +20,16 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/** 한투 종목 마스터(키 없는 공개 파일)에서 코스피·나스닥 주식 목록을 받는다. */
+/** 한투 종목 마스터(키 없는 공개 파일)에서 코스피·코스닥·나스닥 주식 목록을 받는다. 국내는 코스피와 코스닥을 합쳐 한 시장(KR)으로 쓴다. */
 class KisListedStockSource(
     private val props: TraidProperties.Kis,
     private val download: (String) -> ByteArray = KisFuturesMaster::download,
 ) : ListedStockSource {
     override fun fetch(market: Market): List<ListedStock> =
         when (market) {
-            Market.KR -> KospiStockMaster.parse(download(props.kospiMasterUrl))
+            Market.KR ->
+                (KospiStockMaster.parse(download(props.kospiMasterUrl)) + KosdaqStockMaster.parse(download(props.kosdaqMasterUrl)))
+                    .distinctBy { it.symbol }
             Market.US -> NasdaqStockMaster.parse(download(props.nasdaqMasterUrl))
         }
 }
@@ -35,6 +39,17 @@ class ListedStockConfig {
     @Bean
     @Profile("!fake")
     fun listedStockSource(props: TraidProperties): ListedStockSource = KisListedStockSource(props.kis)
+
+    @Bean
+    @Profile("!fake")
+    fun stockNameLookup(
+        toss: TossClient,
+        clock: Clock,
+    ): StockNameLookup = TossStockNameLookup(toss, clock)
+
+    @Bean
+    @Profile("fake")
+    fun fakeStockNameLookup(): StockNameLookup = StockNameLookup.NONE
 
     @Bean
     fun refreshListedStocksService(

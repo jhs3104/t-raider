@@ -7,6 +7,7 @@ import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.domain.DailyBar
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.IndexQuote
+import com.traid.market.query.CandlePageView
 import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView
 import com.traid.market.query.GlobalIndicatorView
@@ -15,7 +16,9 @@ import com.traid.market.query.MarketQuery
 import com.traid.market.query.SeriesPointView
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 @Component
 @Profile("!fake")
@@ -45,12 +48,22 @@ class MarketQueryAdapter(
         Market.US -> fred.benchmarkBars(from, to)
     }.map { it.toView() }
 
-    override fun instrumentCandles(
+    override fun instrumentCandlePage(
         symbol: Symbol,
         interval: String,
         count: Int,
-    ) = history.candles(symbol, interval, count).map {
-        CandleView(it.timestamp.toInstant(), it.open, it.high, it.low, it.close, it.volume)
+        before: Instant?,
+    ): CandlePageView {
+        val page = history.candlePage(symbol, interval, count, before?.atOffset(TOSS_OFFSET))
+        return CandlePageView(
+            page.candles.map { CandleView(it.timestamp.toInstant(), it.open, it.high, it.low, it.close, it.volume) },
+            page.nextBefore?.toInstant(),
+        )
+    }
+
+    private companion object {
+        /** 토스가 돌려주는 시각과 같은 오프셋(+09:00)으로 보낸다. */
+        val TOSS_OFFSET: ZoneOffset = ZoneOffset.ofHours(9)
     }
 }
 

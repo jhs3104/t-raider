@@ -16,7 +16,8 @@ class ListedStockMastersTest {
         code: String,
         name: String,
         group: String,
-    ) = code.padEnd(9) + "KR7" + code.padEnd(9, '0') + name.padEnd(40) + (group + "1002700130000 NN5YYY").padEnd(227, ' ')
+        rear: Int = 227,
+    ) = code.padEnd(9) + "KR7" + code.padEnd(9, '0') + name.padEnd(40) + (group + "1002700130000 NN5YYY").padEnd(rear, ' ')
 
     private fun zip(vararg lines: String): ByteArray = zipNamed("kospi_code.mst", *lines)
 
@@ -71,6 +72,26 @@ class ListedStockMastersTest {
                 ),
             )
         assertEquals(listOf(ListedStock(Symbol("005930"), "삼성전자", Market.KR)), stocks)
+    }
+
+    @Test
+    fun kosdaqUsesTheShorterRearPart() {
+        val stocks =
+            KosdaqStockMaster.parse(
+                zipNamed(
+                    "kosdaq_code.mst",
+                    line("247540", "에코프로비엠", "ST", rear = 221),
+                    line("900110", "딥커머스", "FS", rear = 221),
+                    line("069500", "KODEX 200", "EF", rear = 221),
+                ),
+            )
+        assertEquals(
+            listOf(
+                ListedStock(Symbol("247540"), "에코프로비엠", Market.KR),
+                ListedStock(Symbol("900110"), "딥커머스", Market.KR),
+            ),
+            stocks,
+        )
     }
 
     @Test

@@ -12,7 +12,15 @@ import java.util.zip.ZipInputStream
  * 형식 근거는 docs/reference/external-apis.md "국내 종목 마스터".
  */
 object KospiStockMaster {
-    private const val REAR_LENGTH = 227
+    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 227)
+}
+
+/** 한투 코스닥 종목 마스터(`kosdaq_code.mst.zip`). 코스피와 같은 모양이고 뒷부분만 221자다. */
+object KosdaqStockMaster {
+    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 221)
+}
+
+private object KrStockMaster {
     private const val SHORT_CODE_END = 9
     private const val STANDARD_CODE_END = 21
     private const val GROUP_LENGTH = 2
@@ -21,19 +29,25 @@ object KospiStockMaster {
     private val STOCK_GROUPS = setOf("ST", "FS", "DR")
     private const val SPAC = "스팩"
 
-    fun parse(zipBytes: ByteArray): List<ListedStock> {
+    fun parse(
+        zipBytes: ByteArray,
+        rearLength: Int,
+    ): List<ListedStock> {
         val text = unzip(zipBytes) ?: return emptyList()
         return text
             .lineSequence()
-            .mapNotNull(::parseLine)
+            .mapNotNull { parseLine(it, rearLength) }
             .distinctBy { it.symbol }
             .toList()
     }
 
-    private fun parseLine(line: String): ListedStock? {
-        if (line.length <= REAR_LENGTH + STANDARD_CODE_END) return null
-        val front = line.substring(0, line.length - REAR_LENGTH)
-        val group = line.substring(line.length - REAR_LENGTH, line.length - REAR_LENGTH + GROUP_LENGTH)
+    private fun parseLine(
+        line: String,
+        rearLength: Int,
+    ): ListedStock? {
+        if (line.length <= rearLength + STANDARD_CODE_END) return null
+        val front = line.substring(0, line.length - rearLength)
+        val group = line.substring(line.length - rearLength, line.length - rearLength + GROUP_LENGTH)
         if (group !in STOCK_GROUPS) return null
         val code = front.substring(0, SHORT_CODE_END).trim()
         val name = front.substring(STANDARD_CODE_END).trim()

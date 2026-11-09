@@ -10,6 +10,16 @@ data class ListedStockView(
     val market: Market,
 )
 
+/** 상장 종목 목록에도 계좌에도 없는 종목의 이름을 외부(토스)에서 찾는다. 못 찾은 종목은 결과에 넣지 않는다. */
+fun interface StockNameLookup {
+    fun lookup(symbols: Collection<Symbol>): Map<Symbol, String>
+
+    companion object {
+        /** 외부 출처가 없을 때. */
+        val NONE = StockNameLookup { emptyMap() }
+    }
+}
+
 /** 다른 영역과 화면에 내놓는 상장 종목 조회. */
 interface ListedStockQuery {
     fun all(): List<ListedStockView>

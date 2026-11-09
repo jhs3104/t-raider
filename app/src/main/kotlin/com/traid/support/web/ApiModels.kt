@@ -133,9 +133,15 @@ data class CandleJudgmentDto(
     val judgedAt: Instant,
 )
 
+/**
+ * name은 종목명(못 찾으면 null), nextBefore는 더 이전 봉을 받을 때 `before`로 넘기는 시각(없으면 null).
+ * `before`로 받은 쪽에는 name과 judgments를 채우지 않는다.
+ */
 data class CandlesDto(
     val candles: List<CandleView>,
     val judgments: List<CandleJudgmentDto>,
+    val name: String? = null,
+    val nextBefore: Instant? = null,
 )
 
 data class AccuracyRowDto(
