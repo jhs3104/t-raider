@@ -26,8 +26,5 @@ class NewsConfig {
     fun collectionTargetProvider(
         account: AccountQuery,
         listed: ListedStockQuery,
-    ) = AccountCollectionTargets(account, MarketKeywords.load(), listed)
-
-    @Bean
-    fun newsFilters() = NewsFilters.load()
+    ) = AccountCollectionTargets(account, listed)
 }

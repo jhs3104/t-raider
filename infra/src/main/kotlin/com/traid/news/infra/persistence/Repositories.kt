@@ -10,7 +10,7 @@ interface ArticleJpaRepository : JpaRepository<ArticleEntity, UUID> {
     @Query("select a.externalKey from ArticleEntity a where a.externalKey in :keys")
     fun findExistingKeys(keys: Collection<String>): List<String>
 
-    @Query("select a from ArticleEntity a where a.publishedAt >= :since order by a.publishedAt desc")
+    @Query("select a from ArticleEntity a where a.publishedAt >= :since and a.sourceType <> 'NAVER_NEWS' order by a.publishedAt desc")
     fun findSince(
         since: Instant,
         pageable: Pageable,

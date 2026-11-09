@@ -34,7 +34,7 @@ Vite + React + TypeScript, 차트는 Lightweight Charts, 글로벌 지표는 서
 ## Operating Context
 
 - 집 기계에서 로컬로만 돈다. 기계가 꺼져 있던 동안의 뉴스는 켜질 때 따라잡고, 빠졌을 수 있는 구간(수집 구간 누락)은 기록해 화면에 보인다. (설계 3·8절)
-- 데이터 출처: 토스증권 Open API(시세·계좌), 네이버 검색 API(국내 뉴스), DART·SEC EDGAR(공시), FRED, 업비트(코인 시세). 키가 없으면 그 출처는 꺼진 채로 앱이 뜬다. 화면은 꺼진 출처를 "출처 미설정"으로 보여 준다. (설계 8절, CLAUDE.md)
+- 데이터 출처: 토스증권 Open API(시세·계좌), 한국투자증권 뉴스 API·연합뉴스 RSS(국내 뉴스), DART·SEC EDGAR(공시), FRED, 업비트(코인 시세). 키가 없으면 그 출처는 꺼진 채로 앱이 뜬다. 화면은 꺼진 출처를 "출처 미설정"으로 보여 준다. (설계 8절, CLAUDE.md)
 - 판정 모델: Jev(유료, 월 예산), Kev(무료 로컬), 로컬 LLM(Ollama, 한 줄 근거·국제 정세 요약·테마 분류). 개발 중에는 가짜 응답(fake)을 쓴다. (설계 9절)
 
 ## Capabilities and Constraints

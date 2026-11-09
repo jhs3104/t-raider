@@ -47,7 +47,7 @@ export function Status() {
                 </tbody>
               </table>
               <p className="source-note news-foot">
-                키가 비어 있는 출처는 꺼진 채로 앱이 돕니다. 마지막 수집 시각은 네이버 뉴스 · DART · SEC EDGAR만 기록합니다. 오류 기록은 아직 저장하지 않습니다.
+                키가 비어 있는 출처는 꺼진 채로 앱이 돕니다. 마지막 수집 시각은 한투 뉴스 · 연합뉴스 · DART · SEC EDGAR만 기록합니다. 오류 기록은 아직 저장하지 않습니다.
               </p>
             </Panel>
 

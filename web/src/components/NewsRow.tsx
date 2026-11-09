@@ -19,6 +19,7 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
   const j = item.judgment;
   const author = reasonAuthor(item);
   const ownedOne = item.owned && item.symbols.length === 1;
+  const link = item.url ? safeUrl(item.url) : undefined;
   const source = item.publisher && item.publisher !== SOURCE_TYPE_LABEL[item.sourceType] ? `${SOURCE_TYPE_LABEL[item.sourceType]} · ${item.publisher}` : SOURCE_TYPE_LABEL[item.sourceType];
 
   return (
@@ -32,10 +33,14 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
         ) : null}
       </div>
       <div>
-        <a className="news-row__title" href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">
-          {item.title}
-          <span className="sr-only"> (원문, 새 탭에서 열림)</span>
-        </a>
+        {link ? (
+          <a className="news-row__title" href={link} target="_blank" rel="noopener noreferrer">
+            {item.title}
+            <span className="sr-only"> (원문, 새 탭에서 열림)</span>
+          </a>
+        ) : (
+          <span className="news-row__title">{item.title}</span>
+        )}
         {item.symbols.length > 0 ? (
           <span className="news-row__symbols">
             {item.symbols.map((s) => (
@@ -50,6 +55,7 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
         ) : null}
         <p className="news-row__meta">
           <span>{source}</span>
+          {!link ? <span>원문 링크 없음{item.publisher ? ` · ${item.publisher}` : ""}</span> : null}
           <time dateTime={item.publishedAt} title={formatShortDateTime(item.publishedAt)}>
             {formatRelativeTime(item.publishedAt, now)}
           </time>

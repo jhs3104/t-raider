@@ -5,7 +5,7 @@ import com.traid.common.Symbol
 import java.time.Instant
 import java.util.UUID
 
-enum class SourceTypeView { NAVER_NEWS, DART, EDGAR }
+enum class SourceTypeView { NAVER_NEWS, DART, EDGAR, KIS_NEWS_KR, KIS_NEWS_US, YONHAP_RSS }
 
 enum class LanguageView { KO, EN }
 

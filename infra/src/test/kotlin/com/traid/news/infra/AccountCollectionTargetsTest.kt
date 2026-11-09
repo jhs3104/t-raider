@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Instant
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class AccountCollectionTargetsTest {
     private val one = BigDecimal.ONE
@@ -65,7 +64,6 @@ class AccountCollectionTargetsTest {
         val targets =
             AccountCollectionTargets(
                 account,
-                emptyList(),
                 listed(ListedStockView(Symbol("000660"), "SK하이닉스", Market.KR), ListedStockView(Symbol("005930"), "삼성전자", Market.KR)),
             ).targets()
         assertEquals(listOf("SK하이닉스", "삼성전자", "NVDA"), targets.map { it.query })
@@ -84,7 +82,7 @@ class AccountCollectionTargetsTest {
                         Instrument(Symbol("AAPL"), Market.US, "Apple"),
                     ),
             )
-        val targets = AccountCollectionTargets(account, emptyList(), listed()).targets()
+        val targets = AccountCollectionTargets(account, listed()).targets()
         val byQuery = targets.associateBy { it.query }
         assertEquals(4, targets.size)
         assertEquals(TargetPriority.HOLDING, byQuery["삼성전자"]!!.priority)
@@ -93,16 +91,5 @@ class AccountCollectionTargetsTest {
         assertEquals(TargetPriority.WATCHLIST, byQuery["SK하이닉스"]!!.priority)
         assertEquals(TargetPriority.INDEX_MEMBER, byQuery["AAPL"]!!.priority)
         assertEquals(Symbol("AAPL"), byQuery["AAPL"]!!.symbol)
-    }
-
-    @Test
-    fun marketKeywordsBecomeKeywordTargets() {
-        val keywords = MarketKeywords.load()
-        assertEquals(listOf("금리", "환율", "유가", "관세", "전쟁", "연준", "한국은행"), keywords)
-        val targets = AccountCollectionTargets(Fake(emptyList(), emptyList(), emptyList()), keywords, listed()).targets()
-        assertEquals(keywords, targets.map { it.query })
-        assertEquals(setOf(TargetPriority.MARKET_KEYWORD), targets.map { it.priority }.toSet())
-        assertNull(targets[0].symbol)
-        assertNull(targets[0].market)
     }
 }

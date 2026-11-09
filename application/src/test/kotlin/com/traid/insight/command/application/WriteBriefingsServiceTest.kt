@@ -4,6 +4,7 @@ import com.traid.insight.command.domain.GeopoliticsBriefing
 import com.traid.insight.command.domain.GeopoliticsCategory
 import com.traid.insight.command.domain.ImpactDirection
 import com.traid.news.query.ArticleView
+import com.traid.news.query.SourceTypeView
 import com.traid.news.query.TargetPriorityView
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -46,6 +47,21 @@ class WriteBriefingsServiceTest {
         val report = WriteBriefingsService(articles, writer, repo, clock).writePending()
         assertTrue(writer.calls.isEmpty())
         assertEquals(0, report.written)
+    }
+
+    @Test
+    fun marketWideKisAndYonhapStyleItemsFeedTheBriefings() {
+        val kis = article("연준 금리 동결 전망", TargetPriorityView.MARKET_KEYWORD).copy(sourceType = SourceTypeView.KIS_NEWS_KR, url = "")
+        val yonhap = article("유가 급등에 환율 상승", TargetPriorityView.MARKET_KEYWORD).copy(sourceType = SourceTypeView.YONHAP_RSS)
+        val writer = StubWriter()
+        WriteBriefingsService(FakeArticles(listOf(kis, yonhap)), writer, repo, clock).writePending()
+        assertTrue(
+            writer.calls
+                .single { it.first == GeopoliticsCategory.RATES }
+                .second
+                .any { it.id == kis.id },
+        )
+        assertTrue(writer.calls.flatMap { it.second }.any { it.id == yonhap.id })
     }
 
     @Test

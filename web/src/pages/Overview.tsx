@@ -155,7 +155,7 @@ function NewsPanel({ initial, asOf, now, sample, primaryModel }: { initial: News
       {filtered.error ? <ErrorBox message={filtered.error} onRetry={filtered.reload} /> : null}
       {items.length === 0 ? (
         filtered.error ? null : <Empty title={filter === "all" ? "아직 모은 뉴스가 없습니다" : `'${label}' 뉴스가 없습니다`}>
-          {filter === "all" ? "네이버 뉴스·DART·SEC EDGAR 출처가 설정되면 수집한 순서대로 여기에 쌓입니다." : "다른 필터를 고르거나 전체를 보세요."}
+          {filter === "all" ? "한투 뉴스·연합뉴스·DART·SEC EDGAR 출처가 설정되면 수집한 순서대로 여기에 쌓입니다." : "다른 필터를 고르거나 전체를 보세요."}
         </Empty>
       ) : (
         <ul className="news-list" aria-busy={filtered.loading} style={{ marginTop: 6 }}>

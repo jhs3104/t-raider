@@ -32,6 +32,12 @@ object ExternalKeys {
 
     fun ofDart(rceptNo: String): ExternalKey = bounded("dart:${rceptNo.trim()}")
 
+    /** 한투 뉴스. scope는 kr·us. */
+    fun ofKis(
+        scope: String,
+        key: String,
+    ): ExternalKey = bounded("kis-$scope:${key.trim()}")
+
     fun ofEdgar(accessionNumber: String): ExternalKey = bounded("edgar:${accessionNumber.trim()}")
 
     private fun bounded(normalized: String): ExternalKey {

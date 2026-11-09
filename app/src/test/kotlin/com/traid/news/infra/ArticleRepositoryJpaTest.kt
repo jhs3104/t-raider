@@ -46,7 +46,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         priority: TargetPriority = TargetPriority.WATCHLIST,
     ) = Article(
         id = UUID.randomUUID(),
-        sourceType = SourceType.NAVER_NEWS,
+        sourceType = SourceType.YONHAP_RSS,
         externalKey = ExternalKey(key),
         kind = ArticleKind.NEWS,
         title = title,
@@ -81,7 +81,7 @@ class ArticleRepositoryJpaTest : DbTest() {
 
         val result = query.recentCandidates(since, 2)
         assertEquals(listOf("title b-$tag", "title c-$tag"), result.map { it.title })
-        assertEquals(SourceTypeView.NAVER_NEWS, result[0].sourceType)
+        assertEquals(SourceTypeView.YONHAP_RSS, result[0].sourceType)
     }
 
     @Test
@@ -103,19 +103,16 @@ class ArticleRepositoryJpaTest : DbTest() {
     }
 
     @Test
-    fun hidesStoredEntertainmentArticlesAtReadTimeWithoutDeletingThem() {
+    fun hidesStoredNaverArticlesAtReadTimeWithoutDeletingThem() {
         val tag = UUID.randomUUID().toString()
-        val ok = article("ok-$tag", base)
-        val blockedHost = article("b-$tag", base, url = "https://sports.donga.com/article/$tag")
-        val blockedSub = article("s-$tag", base, url = "https://m.entertain.naver.com/a/$tag")
-        val dramaKeyword = article("d-$tag", base, title = "드라마 속 금리", priority = TargetPriority.MARKET_KEYWORD)
-        val dramaStock = article("ds-$tag", base, title = "드라마 제작사 주가", priority = TargetPriority.WATCHLIST)
-        val all = listOf(ok, blockedHost, blockedSub, dramaKeyword, dramaStock)
-        all.forEach(repo::save)
+        val naver = article("n-$tag", base).copy(sourceType = SourceType.NAVER_NEWS)
+        val kis = article("k-$tag", base).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
+        listOf(naver, kis).forEach(repo::save)
 
-        val shown = query.recent(ArticleFilter(ids = all.map { it.id }.toSet()), 0, 20).map { it.id }
-        assertEquals(setOf(ok.id, dramaStock.id), shown.toSet())
-        assertEquals(5, query.byIds(all.map { it.id }).size)
+        val shown = query.recent(ArticleFilter(ids = setOf(naver.id, kis.id)), 0, 20).map { it.id }
+        assertEquals(listOf(kis.id), shown)
+        assertEquals(2, query.byIds(listOf(naver.id, kis.id)).size)
+        assertTrue(query.recentCandidates(base.minusSeconds(60), 500).none { it.id == naver.id })
     }
 
     @Test

@@ -11,7 +11,7 @@ import java.time.Duration
 @ConfigurationProperties("traid")
 data class TraidProperties(
     val toss: Toss = Toss(),
-    val naver: Naver = Naver(),
+    val yonhap: Yonhap = Yonhap(),
     val dart: Dart = Dart(),
     val sec: Sec = Sec(),
     val fred: Fred = Fred(),
@@ -32,17 +32,11 @@ data class TraidProperties(
         override fun toString() = "Toss(clientId=${mask(clientId)}, clientSecret=${mask(clientSecret)}, baseUrl=$baseUrl)"
     }
 
-    data class Naver(
-        val clientId: String = "",
-        val clientSecret: String = "",
-        val dailyCallLimit: Int = 20000,
-        val baseUrl: String = "https://openapi.naver.com",
-    ) {
-        val enabled: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
-
-        override fun toString() =
-            "Naver(clientId=${mask(clientId)}, clientSecret=${mask(clientSecret)}, dailyCallLimit=$dailyCallLimit, baseUrl=$baseUrl)"
-    }
+    /** 연합뉴스 경제·마켓 RSS. 키가 필요 없어 기본으로 켜져 있고 테스트에서는 끈다. */
+    data class Yonhap(
+        val enabled: Boolean = true,
+        val urls: List<String> = listOf("https://www.yna.co.kr/rss/economy.xml", "https://www.yna.co.kr/rss/market.xml"),
+    )
 
     data class Dart(
         val apiKey: String = "",

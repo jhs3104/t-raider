@@ -4,6 +4,7 @@ import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import com.traid.support.http.HttpFailures
 import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
@@ -38,6 +39,22 @@ data class KisMinuteRow(
 data class KisDailyChart(
     val head: KisQuoteHead,
     val rows: List<KisDailyRow>,
+)
+
+/** 뉴스 제목 한 건. 원문 링크는 없다. symbols는 응답 그대로의 비어 있지 않은 종목 코드. */
+data class KisNewsRow(
+    val key: String,
+    val title: String,
+    val publisher: String?,
+    val publishedAt: Instant,
+    val symbols: List<String>,
+)
+
+/** 뉴스 제목 한 쪽(최신순). hasMore는 응답 헤더 tr_cont가 M·F일 때 true. */
+data class KisNewsPage(
+    val rows: List<KisNewsRow>,
+    val hasMore: Boolean,
+    val cts: String = "",
 )
 
 /**
@@ -76,7 +93,7 @@ class KisRestClient(
                     "FID_INPUT_DATE_2" to to.format(DATE),
                     "FID_PERIOD_DIV_CODE" to "D",
                 ),
-            )
+            ).body
         val head = parseHead(root.path("output1")) ?: throw IllegalStateException("한투 응답 오류: $DAILY_PATH 현재가 없음")
         val rows =
             root
@@ -101,7 +118,7 @@ class KisRestClient(
                     "FID_HOUR_CLS_CODE" to "0",
                     "FID_PW_DATA_INCU_YN" to "Y",
                 ),
-            )
+            ).body
         return root
             .path("output2")
             .mapNotNull { row ->
@@ -112,27 +129,133 @@ class KisRestClient(
             }.sortedWith(compareBy({ it.date }, { it.time }))
     }
 
+    /**
+     * 국내 종합 시황·공시 제목(FHKST01011800). 종목 필터 없이 전체 시장의 최신 제목을 최신순으로 준다.
+     * 다음 쪽은 직전 쪽의 가장 오래된 작성 시각을 date·hour(YYYYMMDD, HHMMSS)로 넘기고 continuation=true로 부른다. 실키로 확인 필요.
+     */
+    fun domesticNews(
+        date: String = "",
+        hour: String = "",
+        continuation: Boolean = false,
+    ): KisNewsPage {
+        val reply =
+            get(
+                DOMESTIC_NEWS_PATH,
+                DOMESTIC_NEWS_TR_ID,
+                mapOf(
+                    "FID_NEWS_OFER_ENTP_CODE" to "",
+                    "FID_COND_MRKT_CLS_CODE" to "",
+                    "FID_INPUT_ISCD" to "",
+                    "FID_TITL_CNTT" to "",
+                    "FID_INPUT_DATE_1" to date,
+                    "FID_INPUT_HOUR_1" to hour,
+                    "FID_RANK_SORT_CLS_CODE" to "",
+                    "FID_INPUT_SRNO" to "",
+                ),
+                continuation,
+            )
+        val rows =
+            reply.body.path("output").mapNotNull { row ->
+                val key = row.text("cntt_usiq_srno")
+                val title = row.text("hts_pbnt_titl_cntt")
+                val at = parseKst(row.text("data_dt"), row.text("data_tm"))
+                if (key.isEmpty() || title.isEmpty() || at == null) {
+                    null
+                } else {
+                    KisNewsRow(
+                        key = key,
+                        title = title,
+                        publisher = row.text("dorg").ifEmpty { null },
+                        publishedAt = at,
+                        symbols = (1..DOMESTIC_ISCD_COUNT).map { row.text("iscd$it") }.filter { it.isNotEmpty() },
+                    )
+                }
+            }
+        return KisNewsPage(rows, reply.hasMore, reply.body.text("cts"))
+    }
+
+    /**
+     * 해외뉴스 종합 제목(HHPSTH60100C1). nation으로 US를 주면 미국 뉴스. 응답 행 배열의 이름은 문서에 없어 outblock1·output 순으로 찾는다. 실키로 확인 필요.
+     * 다음 쪽은 직전 쪽의 가장 오래된 작성 시각과 응답의 cts(있으면)를 넘긴다.
+     */
+    fun overseasNews(
+        nation: String,
+        date: String = "",
+        time: String = "",
+        cts: String = "",
+        continuation: Boolean = false,
+    ): KisNewsPage {
+        val reply =
+            get(
+                OVERSEAS_NEWS_PATH,
+                OVERSEAS_NEWS_TR_ID,
+                mapOf(
+                    "INFO_GB" to "",
+                    "CLASS_CD" to "",
+                    "NATION_CD" to nation,
+                    "EXCHANGE_CD" to "",
+                    "SYMB" to "",
+                    "DATA_DT" to date,
+                    "DATA_TM" to time,
+                    "CTS" to cts,
+                ),
+                continuation,
+            )
+        val array =
+            listOf("outblock1", "output").map { reply.body.path(it) }.firstOrNull { it.isArray }
+                ?: return KisNewsPage(emptyList(), false, "")
+        val rows =
+            array.mapNotNull { row ->
+                val key = row.text("news_key")
+                val title = row.text("title")
+                val at = parseKst(row.text("data_dt"), row.text("data_tm"))
+                if (key.isEmpty() || title.isEmpty() || at == null) {
+                    null
+                } else {
+                    KisNewsRow(
+                        key = key,
+                        title = title,
+                        publisher = row.text("source").ifEmpty { null },
+                        publishedAt = at,
+                        symbols = listOf(row.text("symb")).filter { it.isNotEmpty() },
+                    )
+                }
+            }
+        return KisNewsPage(rows, reply.hasMore, reply.body.text("cts").ifEmpty { reply.body.path("outblock1").text("cts") })
+    }
+
+    private class Reply(
+        val body: JsonNode,
+        val hasMore: Boolean,
+    )
+
     private fun get(
         path: String,
         trId: String,
         query: Map<String, String>,
-    ): JsonNode {
+        continuation: Boolean = false,
+    ): Reply {
         KisOrderPathGuard.check(path)
         check(props.enabled) { "한투 키가 설정되지 않았다" }
-        val body =
+        val response =
             try {
-                send(path, trId, query, accessToken())
+                send(path, trId, query, accessToken(), continuation)
             } catch (e: Unauthorized) {
                 // 서버가 토큰을 거부했다. 버리고 한 번만 다시 시도한다.
                 dropToken()
                 try {
-                    send(path, trId, query, accessToken())
+                    send(path, trId, query, accessToken(), continuation)
                 } catch (again: Unauthorized) {
                     dropToken()
                     throw IllegalStateException("한투 요청 실패: $path status=401")
                 }
             }
-        return HttpFailures.parseJson(body, "한투 응답 없음: $path")
+        val trCont =
+            response.headers
+                .getFirst("tr_cont")
+                ?.trim()
+                .orEmpty()
+        return Reply(HttpFailures.parseJson(response.body, "한투 응답 없음: $path"), trCont == "M" || trCont == "F")
     }
 
     /** 초당 건수 제한(EGW00201)에 걸리면 잠시 쉬고 한 번만 다시 보낸다. */
@@ -141,13 +264,14 @@ class KisRestClient(
         trId: String,
         query: Map<String, String>,
         token: String,
-    ): String? =
+        continuation: Boolean,
+    ): ResponseEntity<String> =
         try {
-            sendOnce(path, trId, query, token)
+            sendOnce(path, trId, query, token, continuation)
         } catch (e: RateLimited) {
             sleep(props.rateLimitBackoff)
             try {
-                sendOnce(path, trId, query, token)
+                sendOnce(path, trId, query, token, continuation)
             } catch (again: RateLimited) {
                 throw IllegalStateException(again.message)
             }
@@ -173,7 +297,8 @@ class KisRestClient(
         trId: String,
         query: Map<String, String>,
         token: String,
-    ): String? =
+        continuation: Boolean,
+    ): ResponseEntity<String> =
         HttpFailures.redacted("한투 요청 실패: $path") {
             pace()
             http
@@ -187,6 +312,7 @@ class KisRestClient(
                 .header("appsecret", props.appSecret)
                 .header("tr_id", trId)
                 .header("custtype", "P")
+                .also { if (continuation) it.header("tr_cont", "N") }
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
                 .onStatus({ it.value() == 401 }, { _, _ -> throw Unauthorized() })
@@ -195,7 +321,7 @@ class KisRestClient(
                     val text = "한투 요청 실패: $path status=${res.statusCode.value()} msg_cd=$code msg1=$message"
                     throw if (code == RATE_LIMIT_CODE) RateLimited(text) else IllegalStateException(text)
                 })
-                .body(String::class.java)
+                .toEntity(String::class.java)
         }
 
     private fun dropToken() =
@@ -299,6 +425,15 @@ class KisRestClient(
 
     private fun BigDecimal.signed(falling: Boolean) = if (falling && signum() > 0) negate() else this
 
+    private fun parseKst(
+        date: String,
+        time: String,
+    ): Instant? {
+        val d = parseDate(date) ?: return null
+        val t = parseTime(time) ?: return null
+        return d.atTime(t).atZone(KST).toInstant()
+    }
+
     private fun parseDate(raw: String): LocalDate? = runCatching { LocalDate.parse(raw, DATE) }.getOrNull()
 
     private fun parseTime(raw: String): LocalTime? = runCatching { LocalTime.parse(raw.padStart(TIME_LENGTH, '0'), TIME) }.getOrNull()
@@ -315,6 +450,11 @@ class KisRestClient(
         const val DAILY_TR_ID = "FHKST03030100"
         const val MINUTE_PATH = "/uapi/overseas-price/v1/quotations/inquire-time-indexchartprice"
         const val MINUTE_TR_ID = "FHKST03030200"
+        const val DOMESTIC_NEWS_PATH = "/uapi/domestic-stock/v1/quotations/news-title"
+        const val DOMESTIC_NEWS_TR_ID = "FHKST01011800"
+        const val DOMESTIC_ISCD_COUNT = 5
+        const val OVERSEAS_NEWS_PATH = "/uapi/overseas-price/v1/quotations/news-title"
+        const val OVERSEAS_NEWS_TR_ID = "HHPSTH60100C1"
         const val DEFAULT_TTL_SECONDS = 86400L
         const val TIME_LENGTH = 6
         const val MESSAGE_MAX = 100

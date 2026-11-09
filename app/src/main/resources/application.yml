@@ -24,10 +24,8 @@ traid:
   toss:
     client-id: ${TOSS_CLIENT_ID:}
     client-secret: ${TOSS_CLIENT_SECRET:}
-  naver:
-    client-id: ${NAVER_CLIENT_ID:}
-    client-secret: ${NAVER_CLIENT_SECRET:}
-    daily-call-limit: 20000
+  yonhap:
+    enabled: true
   dart:
     api-key: ${DART_API_KEY:}
   sec:
@@ -44,7 +42,7 @@ traid:
     base-url: ${OLLAMA_BASE_URL:}
     model: ${OLLAMA_MODEL:}
   collection:
-    # 수집 간격. 네이버 하루 한도를 실행마다 나눠 쓰므로 종목 목록을 다 채웠으면(~300종목) PT30M 정도로 늘린다.
+    # 수집 간격.
     interval: ${COLLECTION_INTERVAL:PT10M}
   evaluation:
     interval: PT1H

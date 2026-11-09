@@ -20,7 +20,7 @@ import java.time.Instant
 @Component
 @Profile("fake")
 class FakeArticleFeed : ArticleFeed {
-    override val sourceType = SourceType.NAVER_NEWS
+    override val sourceType = SourceType.YONHAP_RSS
     override val enabled = true
 
     override fun fetch(
@@ -45,7 +45,7 @@ class FakeArticleFeed : ArticleFeed {
     ) {
         fun toRaw(publishedAt: Instant) =
             RawArticle(
-                sourceType = SourceType.NAVER_NEWS,
+                sourceType = SourceType.YONHAP_RSS,
                 externalKey = ExternalKey("https://fake.example/news/$key"),
                 kind = ArticleKind.NEWS,
                 title = title,

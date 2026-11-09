@@ -11,8 +11,6 @@ class TraidPropertiesTest {
             listOf(
                 "toss-id-1",
                 "toss-secret-1",
-                "naver-id-1",
-                "naver-secret-1",
                 "dart-key-1",
                 "fred-key-1",
                 "kis-key-1",
@@ -22,7 +20,6 @@ class TraidPropertiesTest {
         val props =
             TraidProperties(
                 toss = TraidProperties.Toss("toss-id-1", "toss-secret-1"),
-                naver = TraidProperties.Naver("naver-id-1", "naver-secret-1"),
                 dart = TraidProperties.Dart("dart-key-1"),
                 fred = TraidProperties.Fred("fred-key-1"),
                 kis = TraidProperties.Kis("kis-key-1", "kis-secret-1"),

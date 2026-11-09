@@ -3,7 +3,7 @@
 
 export type Verdict = "POSITIVE" | "NEGATIVE" | "NEUTRAL";
 export type Impact = Verdict;
-export type SourceType = "NAVER_NEWS" | "DART" | "EDGAR";
+export type SourceType = "NAVER_NEWS" | "DART" | "EDGAR" | "KIS_NEWS_KR" | "KIS_NEWS_US" | "YONHAP_RSS";
 export type SessionStatus = "PRE_OPEN" | "OPEN" | "DAY_MARKET" | "CLOSED" | "HOLIDAY";
 export type MarketCode = "KR" | "US";
 type IndexId = "NASDAQ_COMPOSITE" | "SP500" | "NASDAQ100" | "KOSPI200_NIGHT_FUTURES" | "KOSPI";

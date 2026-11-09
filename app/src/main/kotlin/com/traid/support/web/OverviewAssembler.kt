@@ -126,7 +126,8 @@ class OverviewAssembler(
         val fixed =
             listOf(
                 Triple("토스증권", props.toss.enabled, null),
-                Triple("네이버 뉴스", props.naver.enabled, SourceTypeView.NAVER_NEWS),
+                Triple("한국투자증권 뉴스", props.kis.enabled, SourceTypeView.KIS_NEWS_KR),
+                Triple("연합뉴스", props.yonhap.enabled, SourceTypeView.YONHAP_RSS),
                 Triple("DART", props.dart.enabled, SourceTypeView.DART),
                 Triple("SEC EDGAR", props.sec.enabled, SourceTypeView.EDGAR),
                 Triple("FRED", props.fred.enabled, null),

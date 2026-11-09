@@ -33,7 +33,7 @@ class StatusControllerTest {
         clearAllMocks()
         every { articles.collectionCursors() } returns listOf(SourceCollectionView(SourceTypeView.DART, t0))
         every { articles.recentGaps(any()) } returns
-            listOf(CollectionGapView(SourceTypeView.NAVER_NEWS, "삼성전자", t0.minusSeconds(600), t0, "TRUNCATED", t0))
+            listOf(CollectionGapView(SourceTypeView.KIS_NEWS_KR, "삼성전자", t0.minusSeconds(600), t0, "TRUNCATED", t0))
         every { judgments.modelUsage() } returns
             listOf(
                 ModelUsageView("jev", false, 0, 50000),
@@ -46,7 +46,9 @@ class StatusControllerTest {
         mvc.get("/api/status").andExpect {
             status { isOk() }
             jsonPath("$.sources[?(@.name=='토스증권')].configured") { value(false) }
-            jsonPath("$.sources[?(@.name=='네이버 뉴스')].configured") { value(false) }
+            jsonPath("$.sources[?(@.name=='한국투자증권 뉴스')].configured") { value(false) }
+            jsonPath("$.sources[?(@.name=='연합뉴스')].configured") { value(true) }
+            jsonPath("$.sources[?(@.name=='네이버 뉴스')]") { isEmpty() }
             jsonPath("$.sources[?(@.name=='DART')].lastSuccessAt") { value("2026-11-07T00:00:00Z") }
             jsonPath("$.sources[?(@.name=='SEC EDGAR')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='FRED')].configured") { value(false) }
@@ -54,7 +56,7 @@ class StatusControllerTest {
             jsonPath("$.sources[?(@.name=='Ollama')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='jev')].configured") { value(false) }
             jsonPath("$.sources[?(@.name=='ollama:qwen')].configured") { value(true) }
-            jsonPath("$.gaps[0].source") { value("네이버 뉴스") }
+            jsonPath("$.gaps[0].source") { value("한국투자증권 뉴스(국내)") }
             jsonPath("$.gaps[0].reason") { value("TRUNCATED") }
             jsonPath("$.models[0].modelId") { value("jev") }
             jsonPath("$.models[1].callsThisMonth") { value(12) }

@@ -5,7 +5,8 @@ import com.traid.common.Symbol
 import java.time.Instant
 import java.util.UUID
 
-enum class SourceType { NAVER_NEWS, DART, EDGAR }
+/** NAVER_NEWS는 예전에 저장된 기사용이다. 더는 수집하지 않고 목록에서 숨긴다. */
+enum class SourceType { NAVER_NEWS, DART, EDGAR, KIS_NEWS_KR, KIS_NEWS_US, YONHAP_RSS }
 
 enum class ArticleKind { NEWS, DISCLOSURE }
 

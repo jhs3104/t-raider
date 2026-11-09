@@ -14,7 +14,7 @@ class TraidApplicationTest : DbTest() {
 
     @Test
     fun contextLoadsWithAllKeysBlank() {
-        assertFalse(props.naver.enabled)
+        assertFalse(props.yonhap.enabled)
         assertFalse(props.toss.enabled)
         assertFalse(props.dart.enabled)
         assertFalse(props.sec.enabled)

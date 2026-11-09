@@ -2,6 +2,9 @@ import type { Impact, NewsItem, SourceType } from "../api/types";
 
 export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   NAVER_NEWS: "네이버 뉴스",
+  KIS_NEWS_KR: "한투 뉴스",
+  KIS_NEWS_US: "한투 뉴스",
+  YONHAP_RSS: "연합뉴스",
   DART: "DART 공시",
   EDGAR: "SEC 공시",
 };

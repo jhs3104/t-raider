@@ -11,7 +11,6 @@ import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
-import com.traid.news.infra.NewsFilters
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
@@ -121,12 +120,11 @@ class ArticleQueryJpa(
     private val cursors: CollectionCursorJpaRepository,
     private val gaps: CollectionGapJpaRepository,
     private val em: EntityManager,
-    private val filters: NewsFilters,
 ) : ArticleQuery {
     override fun recentCandidates(
         since: Instant,
         limit: Int,
-    ): List<ArticleView> = jpa.findSince(since, PageRequest.of(0, limit)).filterNot { it.hidden() }.map { it.toView() }
+    ): List<ArticleView> = jpa.findSince(since, PageRequest.of(0, limit)).map { it.toView() }
 
     override fun byIds(ids: Collection<UUID>): List<ArticleView> =
         if (ids.isEmpty()) emptyList() else jpa.findAllById(ids).map { it.toView() }
@@ -143,20 +141,13 @@ class ArticleQueryJpa(
         if (filter.symbols != null) {
             where += "a.id in (select b.id from ArticleEntity b join b.symbols s where s in :symbols)"
         }
-        // 저장된 기사 중 연예·스포츠 호스트와 시장 키워드 연예 기사는 읽을 때 숨긴다. 행은 지우지 않는다.
-        val patterns = filters.blockedUrlPatterns()
-        patterns.indices.forEach { where += "lower(a.url) not like :h$it" }
-        val terms = filters.entertainmentTerms
-        if (terms.isNotEmpty()) {
-            where += "not (a.targetPriority = 'MARKET_KEYWORD' and (" + terms.indices.joinToString(" or ") { "a.title like :t$it" } + "))"
-        }
+        // 예전에 저장된 네이버 기사는 읽을 때 숨긴다. 행은 지우지 않는다(판정이 참조한다).
+        where += "a.sourceType <> '${SourceType.NAVER_NEWS.name}'"
         val jpql =
             "select a from ArticleEntity a" +
                 (if (where.isEmpty()) "" else " where " + where.joinToString(" and ")) +
                 " order by a.publishedAt desc, a.id"
         val q = em.createQuery(jpql, ArticleEntity::class.java)
-        patterns.forEachIndexed { i, p -> q.setParameter("h$i", p) }
-        terms.forEachIndexed { i, t -> q.setParameter("t$i", "%$t%") }
         filter.market?.let { q.setParameter("market", it.name) }
         filter.ids?.let { q.setParameter("ids", it) }
         filter.symbols?.let { q.setParameter("symbols", it.map(Symbol::value)) }
@@ -172,9 +163,6 @@ class ArticleQueryJpa(
         gaps.findAllByOrderByRecordedAtDesc(PageRequest.of(0, limit)).map {
             CollectionGapView(SourceTypeView.valueOf(it.sourceType), it.query, it.fromAt, it.toAt, it.reason, it.recordedAt)
         }
-
-    private fun ArticleEntity.hidden() =
-        filters.isBlockedUrl(url) || (targetPriority == TargetPriority.MARKET_KEYWORD.name && filters.hasEntertainmentTerm(title))
 
     private fun ArticleEntity.toView() =
         ArticleView(

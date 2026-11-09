@@ -25,7 +25,10 @@ class StatusController(
 
     private fun SourceTypeView.displayName() =
         when (this) {
-            SourceTypeView.NAVER_NEWS -> "네이버 뉴스"
+            SourceTypeView.NAVER_NEWS -> "네이버 뉴스(종료)"
+            SourceTypeView.KIS_NEWS_KR -> "한국투자증권 뉴스(국내)"
+            SourceTypeView.KIS_NEWS_US -> "한국투자증권 뉴스(미국)"
+            SourceTypeView.YONHAP_RSS -> "연합뉴스"
             SourceTypeView.DART -> "DART"
             SourceTypeView.EDGAR -> "SEC EDGAR"
         }
