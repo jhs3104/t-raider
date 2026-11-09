@@ -133,3 +133,19 @@
 - 마스터에서 찾지 못한 것: 미 2년물, 달러 인덱스(DXY).
 
 구현 메모(2026-11-08): `KisRestClient`가 위 API를 쓴다. 토큰은 만료 10분 전까지 재사용하고, 발급 시도 사이에 60초를 둔다(401이면 토큰을 버리고 한 번만 다시 시도하되 발급 제한에 걸리면 실패한다). 코드와 시장 구분 코드 기본값은 `TraidProperties.Kis.codes`(나스닥 `COMP`/`N`, S&P500 `SPX`/`N`, 나스닥100 `NDX`/`N`, SOX `SOX`/`N`, VIX `VIX`/`N`, WTI `WTIF`/`S`, 금 `NYGOLD`/`S`, 미 10년 `Y0202`/`I`)에 있고 설정으로 바꾼다. 원자재의 시장 구분(`S`)과 분봉 시각의 시간대(뉴욕으로 가정)는 **실키로 확인하지 않았다**. 실패하거나 키가 없으면 FRED·토스 ETF로 내려간다.
+
+## 한국투자증권 뉴스 (REST, 경제·증시 뉴스 제목)
+
+출처: 공식 저장소 `examples_llm/domestic_stock/news_title`, `examples_llm/overseas_stock/news_title`, `examples_llm/overseas_stock/brknews_title`(+ `chk_` 필드 목록). 2026-11-09 확인, 실키로는 아직 호출하지 않았다. 인증·헤더는 위 "해외지수·원자재·금리 시세" 절과 같다(접근 토큰).
+
+- 국내 종합 시황·공시(제목): `GET /uapi/domestic-stock/v1/quotations/news-title`, `tr_id=FHKST01011800`. 파라미터 `FID_NEWS_OFER_ENTP_CODE`, `FID_COND_MRKT_CLS_CODE`, `FID_INPUT_ISCD`(종목, 비우면 전체로 추정), `FID_TITL_CNTT`, `FID_INPUT_DATE_1`(YYYYMMDD), `FID_INPUT_HOUR_1`(HHMMSS), `FID_RANK_SORT_CLS_CODE`, `FID_INPUT_SRNO`. 예제 값: `'2'`, `'00'`, `'005930'`, `''`, `'20231010'`, `'090000'`, `'01'`, `'1'`. 응답 `output` 배열: `cntt_usiq_srno`(내용 조회용 일련번호), `news_ofer_entp_code`, `data_dt`(작성일자), `data_tm`(작성시간), `hts_pbnt_titl_cntt`(제목), `news_lrdv_code`(대분류), `dorg`(자료원), `iscd1`~`iscd5`(관련 종목코드). 연속 조회는 응답 헤더 `tr_cont`(`M`이면 다음 있음)를 따른다. 원문 웹 링크는 없다.
+- 해외뉴스 종합(제목): `GET /uapi/overseas-price/v1/quotations/news-title`, `tr_id=HHPSTH60100C1`. 파라미터 `INFO_GB`, `CLASS_CD`, `NATION_CD`(공백 전체, `US` 미국), `EXCHANGE_CD`, `SYMB`, `DATA_DT`, `DATA_TM`, `CTS`(다음 키). 예제는 모두 빈 값으로 부른다. 응답 행: `news_key`, `data_dt`, `data_tm`, `class_cd`, `class_name`, `source`(자료원), `nation_cd`, `exchange_cd`, `symb`, `symb_name`, `title`. 원문 웹 링크는 없다.
+- 해외 속보(제목): `GET /uapi/overseas-price/v1/quotations/brknews-title`, `tr_id=FHKST01011801`, 응답 필드는 국내 시황·공시와 같은 모양(`iscd1`~`iscd10`).
+- 작성 시각의 시간대는 KST로 추정한다(실키로 확인).
+
+## 연합뉴스 RSS (경제·마켓, 키 없음)
+
+출처: 2026-11-09 실제 호출로 확인.
+
+- `https://www.yna.co.kr/rss/economy.xml`(경제), `https://www.yna.co.kr/rss/market.xml`(마켓+). RSS 2.0, 각 최신 120건. 두 피드에 같은 기사가 겹칠 수 있다.
+- `item`: `title`, `link`(원문, 예 `https://www.yna.co.kr/view/AKR…`), `description`(앞부분 요약), `pubDate`(RFC 1123, +0900), `guid`(= link).
