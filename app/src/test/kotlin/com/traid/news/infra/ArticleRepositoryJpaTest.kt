@@ -106,13 +106,33 @@ class ArticleRepositoryJpaTest : DbTest() {
     fun hidesStoredNaverArticlesAtReadTimeWithoutDeletingThem() {
         val tag = UUID.randomUUID().toString()
         val naver = article("n-$tag", base).copy(sourceType = SourceType.NAVER_NEWS)
-        val kis = article("k-$tag", base).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
+        val kis = article("k-$tag", base, symbols = setOf("005930")).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
         listOf(naver, kis).forEach(repo::save)
 
         val shown = query.recent(ArticleFilter(ids = setOf(naver.id, kis.id)), 0, 20).map { it.id }
         assertEquals(listOf(kis.id), shown)
         assertEquals(2, query.byIds(listOf(naver.id, kis.id)).size)
         assertTrue(query.recentCandidates(base.minusSeconds(60), 500).none { it.id == naver.id })
+    }
+
+    @Test
+    fun hidesStoredIrrelevantKisDomesticRowsAtReadTime() {
+        val tag = UUID.randomUUID().toString()
+
+        fun kis(
+            n: String,
+            title: String,
+            symbols: Set<String> = emptySet(),
+        ) = article("k$n-$tag", base, symbols = symbols, title = title).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
+        val junk = kis("1", "두 달 만난 여자친구…")
+        val market = kis("2", "코스피 상승 마감")
+        val withCode = kis("3", "사건 터진 회사", setOf("005930"))
+        listOf(junk, market, withCode).forEach(repo::save)
+
+        val ids = setOf(junk.id, market.id, withCode.id)
+        assertEquals(setOf(market.id, withCode.id), query.recent(ArticleFilter(ids = ids), 0, 20).map { it.id }.toSet())
+        assertEquals(1, query.recent(ArticleFilter(ids = ids), 1, 1).size)
+        assertEquals(3, query.byIds(ids).size)
     }
 
     @Test

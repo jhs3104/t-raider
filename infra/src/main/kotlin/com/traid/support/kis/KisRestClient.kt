@@ -48,6 +48,8 @@ data class KisNewsRow(
     val publisher: String?,
     val publishedAt: Instant,
     val symbols: List<String>,
+    /** news_lrdv_code. 뜻이 문서화되어 있지 않아 진단 집계에만 쓴다. 해외는 빈 문자열. */
+    val lrdvCode: String = "",
 )
 
 /** 뉴스 제목 한 쪽(최신순). hasMore는 응답 헤더 tr_cont가 M·F일 때 true. */
@@ -168,6 +170,7 @@ class KisRestClient(
                         publisher = row.text("dorg").ifEmpty { null },
                         publishedAt = at,
                         symbols = (1..DOMESTIC_ISCD_COUNT).map { row.text("iscd$it") }.filter { it.isNotEmpty() },
+                        lrdvCode = row.text("news_lrdv_code"),
                     )
                 }
             }

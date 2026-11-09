@@ -1,5 +1,8 @@
 package com.traid.news.infra.kis
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.domain.ArticleKind
@@ -7,6 +10,7 @@ import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
+import com.traid.news.infra.NewsRelevance
 import com.traid.news.infra.baseUrl
 import com.traid.news.infra.jsonResponse
 import com.traid.news.infra.target
@@ -19,6 +23,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -31,6 +36,8 @@ class KisNewsFeedsTest {
     private val clock = MutableClock(Instant.parse("2026-11-09T00:00:00Z"))
     private val from = Instant.parse("2026-11-09T00:00:00Z") // 09:00 KST
     private val to = Instant.parse("2026-11-09T03:00:00Z")
+
+    private val keepAll = NewsRelevance(listOf(""), emptyList())
 
     @BeforeEach
     fun up() {
@@ -65,10 +72,11 @@ class KisNewsFeedsTest {
         title: String,
         vararg iscd: String,
         date: String = "20261109",
+        lrdv: String = "01",
     ): String {
         val codes = (1..5).joinToString(",") { "\"iscd$it\":\"${iscd.getOrElse(it - 1) { "" }}\"" }
         val head = """"cntt_usiq_srno":"$serial","news_ofer_entp_code":"2","data_dt":"$date","data_tm":"$time""""
-        return """{$head,"hts_pbnt_titl_cntt":"$title","news_lrdv_code":"01","dorg":"한국경제",$codes}"""
+        return """{$head,"hts_pbnt_titl_cntt":"$title","news_lrdv_code":"$lrdv","dorg":"한국경제",$codes}"""
     }
 
     private fun krBody(vararg rows: String) = """{"rt_cd":"0","output":[${rows.joinToString(",")}]}"""
@@ -77,7 +85,7 @@ class KisNewsFeedsTest {
     fun domesticParsesRowsSymbolsAndKstTime() {
         server.enqueue(token())
         server.enqueue(page(krBody(kr("2026110901", "103000", "삼성전자 &quot;호실적&quot;", "005930", " ", "ABC", "00104K")), false))
-        val result = KisDomesticNewsFeed(kis()).fetch(from, to, emptyList())
+        val result = KisDomesticNewsFeed(kis(), relevance = keepAll).fetch(from, to, emptyList())
 
         val a = result.items.single()
         assertEquals(SourceType.KIS_NEWS_KR, a.sourceType)
@@ -106,7 +114,7 @@ class KisNewsFeedsTest {
         server.enqueue(token())
         server.enqueue(page(krBody(kr("3", "120000", "c"), kr("2", "110000", "b")), true))
         server.enqueue(page(krBody(kr("1", "090500", "a"), kr("0", "085900", "old")), true))
-        val result = KisDomesticNewsFeed(kis()).fetch(from, to, emptyList())
+        val result = KisDomesticNewsFeed(kis(), relevance = keepAll).fetch(from, to, emptyList())
 
         assertEquals(listOf("3", "2", "1"), result.items.map { it.externalKey.value.substringAfter(':') })
         assertTrue(result.truncated.isEmpty())
@@ -121,10 +129,64 @@ class KisNewsFeedsTest {
     }
 
     @Test
+    fun domesticDropsIrrelevantTitlesButKeepsCodesAndMarketTerms() {
+        server.enqueue(token())
+        server.enqueue(
+            page(
+                krBody(
+                    kr("1", "100000", "두 달 만난 여자친구…"),
+                    kr("2", "100100", "코스피 상승 마감"),
+                    kr("3", "100200", "사건 터진 회사", "005930"),
+                    kr("4", "100300", "환율 급등 속 열애설"),
+                    kr("5", "100400", "오늘의 운세"),
+                ),
+                false,
+            ),
+        )
+        val result = KisDomesticNewsFeed(kis()).fetch(from, to, emptyList())
+        assertEquals(listOf("코스피 상승 마감", "사건 터진 회사"), result.items.map { it.title })
+    }
+
+    @Test
+    fun domesticLogsLrdvCountsWithoutTitles() {
+        val logger = LoggerFactory.getLogger(KisDomesticNewsFeed::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        logger.addAppender(appender)
+        try {
+            server.enqueue(token())
+            server.enqueue(
+                page(
+                    krBody(
+                        kr("1", "100000", "두 달 만난 여자친구…", lrdv = "07"),
+                        kr("2", "100100", "코스피 상승 마감", lrdv = "01"),
+                        kr("3", "100200", "코스닥 약세", lrdv = "01"),
+                    ),
+                    false,
+                ),
+            )
+            KisDomesticNewsFeed(kis()).fetch(from, to, emptyList())
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val line = appender.list.single().formattedMessage
+        assertTrue("fetched=3 kept=2 dropped=1" in line, line)
+        assertTrue("01=2" in line && "07=1" in line, line)
+        assertFalse("여자친구" in line || "코스피" in line, line)
+    }
+
+    @Test
+    fun relevanceConfigLoads() {
+        val r = NewsRelevance.load()
+        assertTrue(r.keep("코스피 마감", false))
+        assertFalse(r.keep("두 달 만난 여자친구…", false))
+        assertTrue(r.keep("두 달 만난 여자친구…", true))
+    }
+
+    @Test
     fun domesticStopsWhenServerHasNoMore() {
         server.enqueue(token())
         server.enqueue(page(krBody(kr("1", "100000", "a")), false))
-        val result = KisDomesticNewsFeed(kis()).fetch(from, to, emptyList())
+        val result = KisDomesticNewsFeed(kis(), relevance = keepAll).fetch(from, to, emptyList())
         assertEquals(1, result.items.size)
         assertEquals(2, server.requestCount)
     }
@@ -134,7 +196,7 @@ class KisNewsFeedsTest {
         server.enqueue(token())
         server.enqueue(page(krBody(kr("2", "120000", "b")), true))
         server.enqueue(page(krBody(kr("1", "110000", "a")), true))
-        val result = KisDomesticNewsFeed(kis(), maxPages = 2).fetch(from, to, emptyList())
+        val result = KisDomesticNewsFeed(kis(), maxPages = 2, relevance = keepAll).fetch(from, to, emptyList())
         assertEquals(2, result.items.size)
         val gap = result.truncated.single()
         assertEquals("kis-kr", gap.query)
@@ -162,7 +224,7 @@ class KisNewsFeedsTest {
                 target("SK하이닉스", "000660", Market.KR, TargetPriority.HOLDING),
                 target("NAVER", "035420", Market.KR, TargetPriority.INDEX_MEMBER),
             )
-        val result = KisDomesticNewsFeed(kis()).fetch(from, to, targets)
+        val result = KisDomesticNewsFeed(kis(), relevance = keepAll).fetch(from, to, targets)
         assertEquals(
             listOf(TargetPriority.HOLDING, TargetPriority.HOLDING, TargetPriority.INDEX_MEMBER, TargetPriority.MARKET_KEYWORD),
             result.items.map { it.targetPriority },
@@ -177,7 +239,7 @@ class KisNewsFeedsTest {
 
         server.enqueue(token())
         server.enqueue(MockResponse().setResponseCode(500).setBody("""{"msg_cd":"X","msg1":"boom my-app-key my-app-secret"}"""))
-        val e = assertFailsWith<IllegalStateException> { KisDomesticNewsFeed(kis()).fetch(from, to, emptyList()) }
+        val e = assertFailsWith<IllegalStateException> { KisDomesticNewsFeed(kis(), relevance = keepAll).fetch(from, to, emptyList()) }
         val text = e.message.orEmpty()
         listOf("my-app-key", "my-app-secret").forEach { assertFalse(text.contains(it), it) }
     }

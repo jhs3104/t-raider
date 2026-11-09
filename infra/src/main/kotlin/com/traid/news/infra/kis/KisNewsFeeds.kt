@@ -12,10 +12,12 @@ import com.traid.news.command.domain.ExternalKeys
 import com.traid.news.command.domain.HtmlText
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
+import com.traid.news.infra.NewsRelevance
 import com.traid.news.infra.NewsTargetPriorities
 import com.traid.support.kis.KisNewsPage
 import com.traid.support.kis.KisNewsRow
 import com.traid.support.kis.KisRestClient
+import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -31,7 +33,9 @@ import java.time.format.DateTimeFormatter
 class KisDomesticNewsFeed(
     private val kis: KisRestClient,
     private val maxPages: Int = KisNewsPaging.MAX_PAGES,
+    private val relevance: NewsRelevance = NewsRelevance.default(),
 ) : ArticleFeed {
+    private val log = LoggerFactory.getLogger(KisDomesticNewsFeed::class.java)
     override val sourceType = SourceType.KIS_NEWS_KR
     override val enabled: Boolean get() = kis.enabled
 
@@ -48,7 +52,17 @@ class KisDomesticNewsFeed(
                     continuation,
                 )
             }.let { (rows, truncated) ->
-                FeedResult(rows.map { it.toRaw(targets) }, truncated)
+                val kept = rows.filter { relevance.keep(HtmlText.clean(it.title), it.symbols.any(KR_CODE::matches)) }
+                // 제목은 로그에 남기지 않는다. 분류 코드(news_lrdv_code)별 건수만 남긴다.
+                val codes = rows.groupingBy { it.lrdvCode.ifEmpty { "-" } }.eachCount().toSortedMap()
+                log.info(
+                    "KIS domestic news: fetched={} kept={} dropped={} lrdvCodes={}",
+                    rows.size,
+                    kept.size,
+                    rows.size - kept.size,
+                    codes,
+                )
+                FeedResult(kept.map { it.toRaw(targets) }, truncated)
             }
 
     private fun KisNewsRow.toRaw(targets: List<CollectionTarget>): RawArticle {

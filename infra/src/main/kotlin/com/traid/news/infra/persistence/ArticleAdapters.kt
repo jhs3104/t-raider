@@ -11,6 +11,7 @@ import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
+import com.traid.news.infra.NewsRelevance
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
@@ -29,6 +30,7 @@ import java.time.Instant
 import java.util.UUID
 
 private const val KEY_CHUNK = 500
+private const val RELEVANCE_BATCH = 200
 private const val TITLE_MAX = 500
 private const val SUMMARY_MAX = 2000
 private const val PUBLISHER_MAX = 200
@@ -120,6 +122,7 @@ class ArticleQueryJpa(
     private val cursors: CollectionCursorJpaRepository,
     private val gaps: CollectionGapJpaRepository,
     private val em: EntityManager,
+    private val relevance: NewsRelevance = NewsRelevance.default(),
 ) : ArticleQuery {
     override fun recentCandidates(
         since: Instant,
@@ -151,10 +154,29 @@ class ArticleQueryJpa(
         filter.market?.let { q.setParameter("market", it.name) }
         filter.ids?.let { q.setParameter("ids", it) }
         filter.symbols?.let { q.setParameter("symbols", it.map(Symbol::value)) }
-        q.firstResult = page * size
-        q.maxResults = size
-        return q.resultList.map { it.toView() }
+        // 저장된 한투 국내 뉴스 중 시장과 무관한 제목은 메모리에서 거른다(행은 그대로). 쪽 위치가 어긋나지 않도록 걸러진 결과 기준으로 쪽을 자른다.
+        val skip = page.toLong() * size
+        val out = mutableListOf<ArticleView>()
+        var seen = 0L
+        var offset = 0
+        q.maxResults = RELEVANCE_BATCH
+        while (out.size < size) {
+            q.firstResult = offset
+            val batch = q.resultList
+            for (e in batch) {
+                if (!e.isRelevant()) continue
+                if (seen++ >= skip) {
+                    out += e.toView()
+                    if (out.size == size) break
+                }
+            }
+            if (batch.size < RELEVANCE_BATCH) break
+            offset += batch.size
+        }
+        return out
     }
+
+    private fun ArticleEntity.isRelevant() = sourceType != SourceType.KIS_NEWS_KR.name || relevance.keep(title, symbols.isNotEmpty())
 
     override fun collectionCursors(): List<SourceCollectionView> =
         cursors.findAll().map { SourceCollectionView(SourceTypeView.valueOf(it.sourceType), it.lastCollectedUntil) }
