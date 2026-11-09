@@ -6,6 +6,8 @@ import com.traid.account.query.WatchlistView
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.market.query.ListedStockQuery
+import com.traid.market.query.ListedStockView
 import com.traid.news.command.domain.TargetPriority
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -42,6 +44,33 @@ class AccountCollectionTargetsTest {
         override fun ownedSymbols() = h.map { it.symbol }.toSet()
     }
 
+    private fun listed(vararg stocks: ListedStockView) =
+        object : ListedStockQuery {
+            override fun all() = stocks.toList()
+
+            override fun search(
+                text: String,
+                limit: Int,
+            ) = emptyList<ListedStockView>()
+        }
+
+    @Test
+    fun krTargetWithoutNameUsesListedNameElseIsSkippedNeverBareCode() {
+        val account =
+            Fake(
+                h = listOf(holding("000660", Market.KR, ""), holding("999999", Market.KR, "999999")),
+                w = listOf(watch("005930", Market.KR, "  ")),
+                u = listOf(Instrument(Symbol("NVDA"), Market.US, "")),
+            )
+        val targets =
+            AccountCollectionTargets(
+                account,
+                emptyList(),
+                listed(ListedStockView(Symbol("000660"), "SK하이닉스", Market.KR), ListedStockView(Symbol("005930"), "삼성전자", Market.KR)),
+            ).targets()
+        assertEquals(listOf("SK하이닉스", "삼성전자", "NVDA"), targets.map { it.query })
+    }
+
     @Test
     fun targetsDeduplicateBySymbolKeepingHighestPriority() {
         val account =
@@ -55,7 +84,7 @@ class AccountCollectionTargetsTest {
                         Instrument(Symbol("AAPL"), Market.US, "Apple"),
                     ),
             )
-        val targets = AccountCollectionTargets(account, emptyList()).targets()
+        val targets = AccountCollectionTargets(account, emptyList(), listed()).targets()
         val byQuery = targets.associateBy { it.query }
         assertEquals(4, targets.size)
         assertEquals(TargetPriority.HOLDING, byQuery["삼성전자"]!!.priority)
@@ -70,7 +99,7 @@ class AccountCollectionTargetsTest {
     fun marketKeywordsBecomeKeywordTargets() {
         val keywords = MarketKeywords.load()
         assertEquals(listOf("금리", "환율", "유가", "관세", "전쟁", "연준", "한국은행"), keywords)
-        val targets = AccountCollectionTargets(Fake(emptyList(), emptyList(), emptyList()), keywords).targets()
+        val targets = AccountCollectionTargets(Fake(emptyList(), emptyList(), emptyList()), keywords, listed()).targets()
         assertEquals(keywords, targets.map { it.query })
         assertEquals(setOf(TargetPriority.MARKET_KEYWORD), targets.map { it.priority }.toSet())
         assertNull(targets[0].symbol)

@@ -1,6 +1,7 @@
 package com.traid.news.infra
 
 import com.traid.account.query.AccountQuery
+import com.traid.market.query.ListedStockQuery
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.CollectArticlesService
 import com.traid.news.command.application.CollectionTargetProvider
@@ -22,5 +23,11 @@ class NewsConfig {
     ) = CollectArticlesService(feeds, targets, articles, state, clock)
 
     @Bean
-    fun collectionTargetProvider(account: AccountQuery) = AccountCollectionTargets(account, MarketKeywords.load())
+    fun collectionTargetProvider(
+        account: AccountQuery,
+        listed: ListedStockQuery,
+    ) = AccountCollectionTargets(account, MarketKeywords.load(), listed)
+
+    @Bean
+    fun newsFilters() = NewsFilters.load()
 }

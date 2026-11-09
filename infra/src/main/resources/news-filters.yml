@@ -1,0 +1,45 @@
+# 뉴스 거름 규칙. 네이버 수집 때 걸러 내고, 이미 저장된 기사는 읽을 때 숨긴다(행은 지우지 않는다).
+# 연예·스포츠 섹션이나 매체의 호스트. 호스트가 같거나 이 값으로 끝나면 걸린다. 점이 없는 값(kstarnews)은 호스트의 한 부분으로 본다.
+blocked-hosts:
+  - entertain.naver.com
+  - m.entertain.naver.com
+  - sports.naver.com
+  - m.sports.naver.com
+  - sports.news.naver.com
+  - osen.co.kr
+  - xportsnews.com
+  - starnewskorea.com
+  - sportsseoul.com
+  - spotvnews.co.kr
+  - isplus.com
+  - mydaily.co.kr
+  - newsen.com
+  - topstarnews.net
+  - sportsworldi.com
+  - sports.donga.com
+  - sports.khan.co.kr
+  - sports.chosun.com
+  - stoo.com
+  - tvreport.co.kr
+  - tenasia.hankyung.com
+  - bntnews.co.kr
+  - enews.imbc.com
+  - kstarnews
+# 시장 키워드로 모은 기사의 제목에 이 말이 있으면 버린다.
+entertainment-terms:
+  - 드라마
+  - 예능
+  - 배우
+  - 아이돌
+  - 컴백
+  - 열애
+  - 시청률
+  - 출연
+  - 방송
+  - 웹툰
+  - 영화
+  - 뮤지컬
+  - 콘서트
+  - 팬미팅
+  - 결혼
+  - 이혼

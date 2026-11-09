@@ -9,7 +9,9 @@ import com.traid.insight.query.ThemeRow
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
 import com.traid.market.query.IndexQuoteView
+import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
+import com.traid.market.query.namesWithAccount
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
@@ -29,6 +31,7 @@ class OverviewAssembler(
     private val articles: ArticleQuery,
     private val judgments: JudgmentQuery,
     private val account: AccountQuery,
+    private val listed: ListedStockQuery,
     private val insight: InsightQuery,
     private val props: TraidProperties,
     private val clock: Clock,
@@ -41,7 +44,11 @@ class OverviewAssembler(
             indices = board.map { it.toDto() },
             usImpact = usImpact(board),
             news = newsItems(articles.recent(ArticleFilter(), 0, OVERVIEW_NEWS)),
-            themes = insight.themeBoard(now).take(OVERVIEW_THEMES).map { it.toDto() },
+            themes =
+                insight.themeBoard(now).take(OVERVIEW_THEMES).let { rows ->
+                    val names = themeNames(rows)
+                    rows.map { it.toDto(names) }
+                },
             briefings = briefings(),
             sources = sources(),
         )
@@ -61,7 +68,14 @@ class OverviewAssembler(
             )
         }
 
-    fun themes(): List<ThemeRowDto> = insight.themeBoard(clock.instant()).map { it.toDto() }
+    fun themes(): List<ThemeRowDto> {
+        val rows = insight.themeBoard(clock.instant())
+        val names = themeNames(rows)
+        return rows.map { it.toDto(names) }
+    }
+
+    private fun themeNames(rows: List<ThemeRow>): Map<Symbol, String> =
+        if (rows.all { it.symbols.isEmpty() }) emptyMap() else instrumentNames()
 
     /** 요청 하나에서 기사 묶음을 여러 번 만들 때 한 번만 읽어 재사용하는 계좌·판정자 조회 결과. */
     data class NewsLookups(
@@ -70,7 +84,10 @@ class OverviewAssembler(
         val primary: String,
     )
 
-    fun newsLookups() = NewsLookups(account.ownedSymbols(), account.instrumentNames(), judgments.primaryModelId())
+    fun newsLookups() = NewsLookups(account.ownedSymbols(), instrumentNames(), judgments.primaryModelId())
+
+    /** 이름 규칙: 계좌 이름, 상장 종목 이름, 코드 순. 요청마다 한 번만 만든다. */
+    fun instrumentNames(): Map<Symbol, String> = listed.namesWithAccount(account.instrumentNames())
 
     fun newsItems(
         list: List<ArticleView>,
@@ -171,7 +188,8 @@ class OverviewAssembler(
     private fun IndexQuoteView.toDto() =
         IndexDto(id, label, value, change, changeRate, status?.name, status?.label, source, configured, asOf)
 
-    private fun ThemeRow.toDto() = ThemeRowDto(themeId, name, articles7d, growth, positiveRatio, symbols.map { it.value })
+    private fun ThemeRow.toDto(names: Map<Symbol, String>) =
+        ThemeRowDto(themeId, name, articles7d, growth, positiveRatio, symbols.map { NewsSymbolDto(it.value, names[it] ?: it.value) })
 
     companion object {
         private const val WITHHELD_LABEL = "판단 보류"

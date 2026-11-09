@@ -35,6 +35,10 @@ class InstrumentInsightControllerTest {
 
     @Autowired lateinit var insight: InsightQuery
 
+    @Autowired lateinit var account: com.traid.account.query.AccountQuery
+
+    @Autowired lateinit var listed: com.traid.market.query.ListedStockQuery
+
     @Autowired lateinit var approve: ApproveThemeCandidateService
 
     private val t0 = Instant.parse("2026-11-06T00:00:00Z")
@@ -81,11 +85,14 @@ class InstrumentInsightControllerTest {
     fun themesAndCandidates() {
         every { insight.themeBoard(any()) } returns
             listOf(ThemeRow("ai", "AI 반도체", 12, BigDecimal("0.5"), BigDecimal("0.7"), listOf(Symbol("005930"))))
+        every { account.instrumentNames() } returns emptyMap()
+        every { listed.names() } returns mapOf(Symbol("005930") to "삼성전자")
         every { insight.candidates() } returns listOf(ThemeCandidateView("로봇", t0, 4, "PROPOSED"))
         every { insight.briefings() } returns emptyList()
         mvc.get("/api/themes").andExpect {
             jsonPath("$[0].name") { value("AI 반도체") }
-            jsonPath("$[0].symbols[0]") { value("005930") }
+            jsonPath("$[0].symbols[0].symbol") { value("005930") }
+            jsonPath("$[0].symbols[0].name") { value("삼성전자") }
         }
         mvc.get("/api/theme-candidates").andExpect { jsonPath("$[0].name") { value("로봇") } }
         mvc.get("/api/briefings").andExpect { jsonPath("$.length()") { value(0) } }

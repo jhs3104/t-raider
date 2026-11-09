@@ -30,7 +30,7 @@ interface UsImpact {
   text: string;
 }
 
-interface NewsSymbol {
+export interface NewsSymbol {
   symbol: string;
   name: string;
 }
@@ -68,7 +68,7 @@ export interface ThemeRow {
   articles7d: number;
   growth: number | null;
   positiveRatio: number | null;
-  symbols: string[];
+  symbols: NewsSymbol[];
 }
 
 export interface Briefing {

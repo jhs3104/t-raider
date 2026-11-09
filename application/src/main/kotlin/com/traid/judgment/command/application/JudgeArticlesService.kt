@@ -7,6 +7,8 @@ import com.traid.judgment.command.domain.Judgment
 import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.JudgmentTarget
 import com.traid.judgment.command.domain.LatePolicy
+import com.traid.market.query.ListedStockQuery
+import com.traid.market.query.namesWithAccount
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
 import com.traid.news.query.LanguageView
@@ -31,6 +33,7 @@ class JudgeArticlesService(
     private val judgments: JudgmentRepository,
     private val budget: CallBudget,
     private val account: AccountQuery,
+    private val listed: ListedStockQuery,
     /** 이 기간 안의 기사만 판정 후보로 본다 (traid.judgment.lookback). */
     private val lookback: Duration,
     /** 기사 발행 뒤 이 시간이 지나서 한 판정은 늦은 판정이다 (traid.judgment.late-after). */
@@ -158,14 +161,22 @@ class JudgeArticlesService(
             article.symbols.map { JudgmentTarget.Stock(it, article.market ?: Market.inferFrom(it.value)) }
         }
 
-    /** 종목 이름: 지수 구성 종목 < 관심 < 보유 순으로 덮어쓴다. 계좌 조회가 실패하면 코드만 쓴다. */
-    private fun instrumentNames(): Map<Symbol, String> =
-        try {
-            account.instrumentNames()
+    /** 종목 이름: 계좌 이름 먼저, 없으면 상장 종목 이름. 조회가 실패하면 있는 만큼만 쓰고 나머지는 코드로 쓴다. */
+    private fun instrumentNames(): Map<Symbol, String> {
+        val fromAccount =
+            try {
+                account.instrumentNames()
+            } catch (e: Exception) {
+                log.warn("account names unavailable: {}", e.javaClass.simpleName)
+                emptyMap()
+            }
+        return try {
+            listed.namesWithAccount(fromAccount)
         } catch (e: Exception) {
-            log.warn("instrument names unavailable; labelling targets by code: {}", e.javaClass.simpleName)
-            emptyMap()
+            log.warn("listed stock names unavailable; labelling by account names or code: {}", e.javaClass.simpleName)
+            fromAccount
         }
+    }
 
     private fun labelOf(
         target: JudgmentTarget,

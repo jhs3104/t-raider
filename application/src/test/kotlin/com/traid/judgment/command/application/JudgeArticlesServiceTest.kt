@@ -10,6 +10,8 @@ import com.traid.judgment.command.domain.Judgment
 import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.JudgmentTarget
 import com.traid.judgment.command.domain.Verdict
+import com.traid.market.query.ListedStockQuery
+import com.traid.market.query.ListedStockView
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView
@@ -52,6 +54,24 @@ class JudgeArticlesServiceTest {
         backfill = backfill,
         targetPriority = priority,
     )
+
+    private class FakeListed(
+        val stocks: List<ListedStockView> = emptyList(),
+    ) : ListedStockQuery {
+        var namesCalls = 0
+
+        override fun all() = stocks
+
+        override fun names(): Map<Symbol, String> {
+            namesCalls++
+            return super.names()
+        }
+
+        override fun search(
+            text: String,
+            limit: Int,
+        ) = emptyList<ListedStockView>()
+    }
 
     private class FakeAccount(
         val universe: List<Instrument> = emptyList(),
@@ -151,12 +171,14 @@ class JudgeArticlesServiceTest {
         limits: Map<String, Int> = emptyMap(),
         store: CallCounterStore = FakeStore(),
         account: AccountQuery = FakeAccount(),
+        listed: ListedStockQuery = FakeListed(),
     ) = JudgeArticlesService(
         models,
         articles,
         repo,
         CallBudget(limits, store),
         account,
+        listed,
         Duration.ofDays(7),
         Duration.ofHours(6),
         clock,
@@ -347,6 +369,23 @@ class JudgeArticlesServiceTest {
         val model = FakeModel("jev")
         service(listOf(model), FakeArticles(listOf(a)), account = account).judgePending()
         assertEquals(setOf("삼성전자(005930)", "000660", "NVIDIA(NVDA)"), model.inputs.map { it.targetLabel }.toSet())
+    }
+
+    @Test
+    fun stockLabelFallsBackToListedNameAndAccountNameWins() {
+        val a = article(setOf("000660", "005930", "000001"), market = null)
+        val account = FakeAccount(watchlist = listOf(WatchlistView(Symbol("005930"), Market.KR, "삼성", now)))
+        val listed =
+            FakeListed(
+                listOf(
+                    ListedStockView(Symbol("000660"), "SK하이닉스", Market.KR),
+                    ListedStockView(Symbol("005930"), "삼성전자", Market.KR),
+                ),
+            )
+        val model = FakeModel("jev")
+        service(listOf(model), FakeArticles(listOf(a)), account = account, listed = listed).judgePending()
+        assertEquals(setOf("SK하이닉스(000660)", "삼성(005930)", "000001"), model.inputs.map { it.targetLabel }.toSet())
+        assertEquals(1, listed.namesCalls)
     }
 
     @Test

@@ -60,7 +60,7 @@ data class ThemeRowDto(
     val articles7d: Int,
     val growth: BigDecimal?,
     val positiveRatio: BigDecimal?,
-    val symbols: List<String>,
+    val symbols: List<NewsSymbolDto>,
 )
 
 data class BriefingDto(

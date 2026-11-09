@@ -14,6 +14,9 @@ data class ListedStockView(
 interface ListedStockQuery {
     fun all(): List<ListedStockView>
 
+    /** 코드 -> 종목명 한 장. 요청이나 실행마다 한 번만 만들어 쓴다. */
+    fun names(): Map<Symbol, String> = all().associate { it.symbol to it.name }
+
     /** 종목명이나 코드로 찾는다. 예: "하이닉스" → SK하이닉스, "nvda" → NVDA. */
     fun search(
         text: String,
@@ -64,3 +67,7 @@ object ListedStockSearch {
     private const val CODE_PREFIX = 3
     private const val NAME_CONTAINS = 4
 }
+
+/** 종목명 규칙: 계좌(보유·관심·지수 구성)에 있는 이름이 먼저, 없으면 상장 종목 이름. 둘 다 없으면 호출한 쪽이 코드를 쓴다. */
+fun ListedStockQuery.namesWithAccount(accountNames: Map<Symbol, String>): Map<Symbol, String> =
+    names() + accountNames.filterValues { it.isNotBlank() }

@@ -56,7 +56,7 @@ class NaverNewsFeedTest {
             (0 until count).joinToString(",") { i ->
                 val published = baseTime.minusSeconds((start - 1 + i).toLong())
                 val rfc = DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.ofInstant(published, ZoneOffset.UTC))
-                """{"title":"t${start + i}","originallink":"https://x.example/${start + i}","link":"https://n.example/${start + i}","description":"d","pubDate":"$rfc"}"""
+                """{"title":"t${start + i}","originallink":"https://x.example/${start + i}","link":"https://n.example/${start + i}","description":"삼성전자 SK하이닉스 NAVER i1 i2 i3 i4","pubDate":"$rfc"}"""
             }
         return """{"total":$total,"start":$start,"display":$count,"items":[$items]}"""
     }
@@ -100,6 +100,74 @@ class NaverNewsFeedTest {
         assertEquals(emptySet(), result.items.last().symbols)
         assertNull(result.items.last().market)
         assertEquals(TargetPriority.MARKET_KEYWORD, result.items.last().targetPriority)
+    }
+
+    private fun itemJson(
+        title: String,
+        original: String = "https://www.example-news.co.kr/a",
+        link: String = "https://n.news.naver.com/a",
+        description: String = "요약",
+    ): String {
+        val rfc = DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.ofInstant(now.minusSeconds(60), ZoneOffset.UTC))
+        return """{"title":"$title","originallink":"$original","link":"$link","description":"$description","pubDate":"$rfc"}"""
+    }
+
+    private fun fetchTitles(
+        target: com.traid.news.command.domain.CollectionTarget,
+        vararg items: String,
+    ): List<String> {
+        server.enqueue(jsonResponse("""{"total":${items.size},"start":1,"display":${items.size},"items":[${items.joinToString(",")}]}"""))
+        return feed().fetch(now.minusSeconds(86400), now, listOf(target)).items.map { it.title }
+    }
+
+    @Test
+    fun filtersBlockedHostsInLinkAndOriginallink() {
+        val kept =
+            fetchTitles(
+                samsung,
+                itemJson("삼성전자 ok"),
+                itemJson("삼성전자 sports", original = "https://sports.donga.com/x"),
+                itemJson("삼성전자 sub", original = "https://m.sports.chosun.com/x"),
+                itemJson("삼성전자 ent", link = "https://m.entertain.naver.com/x"),
+                itemJson("삼성전자 kstar", original = "https://www.kstarnews.com/x"),
+            )
+        assertEquals(listOf("삼성전자 ok"), kept)
+    }
+
+    @Test
+    fun marketKeywordNeedsKeywordInTitleAndNoEntertainmentTerm() {
+        val keyword = target("금리", null, null, TargetPriority.MARKET_KEYWORD)
+        val kept =
+            fetchTitles(
+                keyword,
+                itemJson("금리 인하 기대"),
+                itemJson("환율 급등", description = "금리 이야기"),
+                itemJson("드라마 속 금리 이야기"),
+            )
+        assertEquals(listOf("금리 인하 기대"), kept)
+    }
+
+    @Test
+    fun stockTargetKeepsNameInDescriptionAndDropsNameNowhere() {
+        val kept =
+            fetchTitles(
+                samsung,
+                itemJson("반도체 업황", description = "삼성전자가 투자"),
+                itemJson("삼성전자 실적"),
+                itemJson("전혀 다른 기사", description = "관계 없음"),
+                itemJson("코드 005930 언급"),
+            )
+        assertEquals(listOf("반도체 업황", "삼성전자 실적", "코드 005930 언급"), kept)
+    }
+
+    @Test
+    fun filterConfigLoads() {
+        val f = NewsFilters.load()
+        assertTrue(f.isBlockedUrl("https://sports.news.naver.com/a"))
+        assertTrue(f.isBlockedUrl("https://www.kstarnews.com/a"))
+        assertTrue(!f.isBlockedUrl("https://www.hankyung.com/a"))
+        assertTrue(f.hasEntertainmentTerm("신작 드라마 방영"))
+        assertTrue(!f.hasEntertainmentTerm("금리 동결"))
     }
 
     @Test

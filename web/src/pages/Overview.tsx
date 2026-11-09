@@ -289,8 +289,8 @@ export function ThemeTable({ themes, showSymbols = false }: { themes: ThemeRow[]
                 ) : (
                   <span className="news-row__symbols" style={{ marginLeft: 0 }}>
                     {t.symbols.map((s) => (
-                      <a key={s} className="sym id" href={href.instrument(s)}>
-                        {s}
+                      <a key={s.symbol} className="sym" href={href.instrument(s.symbol)} title={`${s.name} (${s.symbol}) 차트 보기`}>
+                        {s.name}
                       </a>
                     ))}
                   </span>

@@ -9,6 +9,7 @@ import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
 import com.traid.judgment.query.VerdictView
 import com.traid.market.query.IndexQuoteView
+import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
@@ -18,6 +19,7 @@ import com.traid.news.query.SourceTypeView
 import com.traid.news.query.TargetPriorityView
 import io.mockk.clearAllMocks
 import io.mockk.every
+import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -43,6 +45,8 @@ class OverviewControllerTest {
     @Autowired lateinit var account: AccountQuery
 
     @Autowired lateinit var insight: InsightQuery
+
+    @Autowired lateinit var listed: ListedStockQuery
 
     private val t0 = Instant.parse("2026-11-06T23:00:00Z")
 
@@ -119,6 +123,7 @@ class OverviewControllerTest {
         every { articles.collectionCursors() } returns emptyList()
         every { account.ownedSymbols() } returns setOf(Symbol("005930"))
         every { account.instrumentNames() } returns mapOf(Symbol("005930") to "삼성전자")
+        every { listed.names() } returns mapOf(Symbol("005930") to "삼성(상장명)", Symbol("000660") to "SK하이닉스")
         every { insight.themeBoard(any()) } returns emptyList()
         every { insight.briefings() } returns emptyList()
     }
@@ -142,6 +147,20 @@ class OverviewControllerTest {
             jsonPath("$.themes.length()") { value(0) }
             jsonPath("$.briefings.length()") { value(0) }
         }
+    }
+
+    @Test
+    fun namesComeFromAccountThenListedStocksThenCodeWithOneLookup() {
+        val a = article(setOf("005930", "000660", "999999"))
+        every { articles.recent(any(), 0, any()) } returns listOf(a, a)
+        mvc.get("/api/news").andExpect {
+            status { isOk() }
+            jsonPath("$[0].symbols[0].name") { value("삼성전자") }
+            jsonPath("$[0].symbols[1].name") { value("SK하이닉스") }
+            jsonPath("$[0].symbols[2].name") { value("999999") }
+            jsonPath("$[1].symbols[1].name") { value("SK하이닉스") }
+        }
+        verify(exactly = 1) { listed.names() }
     }
 
     @Test

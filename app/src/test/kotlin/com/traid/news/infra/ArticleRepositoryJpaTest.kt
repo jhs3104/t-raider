@@ -41,14 +41,17 @@ class ArticleRepositoryJpaTest : DbTest() {
         publishedAt: Instant,
         symbols: Set<String> = emptySet(),
         market: Market? = null,
+        url: String = "https://x.example/$key",
+        title: String = "title $key",
+        priority: TargetPriority = TargetPriority.WATCHLIST,
     ) = Article(
         id = UUID.randomUUID(),
         sourceType = SourceType.NAVER_NEWS,
         externalKey = ExternalKey(key),
         kind = ArticleKind.NEWS,
-        title = "title $key",
+        title = title,
         summary = "summary",
-        url = "https://x.example/$key",
+        url = url,
         publisher = "x.example",
         publishedAt = publishedAt,
         collectedAt = base,
@@ -56,7 +59,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         market = market,
         language = Language.KO,
         backfill = false,
-        targetPriority = TargetPriority.WATCHLIST,
+        targetPriority = priority,
     )
 
     @Test
@@ -97,6 +100,22 @@ class ArticleRepositoryJpaTest : DbTest() {
         assertEquals(setOf(Symbol("005930"), Symbol("000660")), byMarket[0].symbols)
         assertEquals(listOf(us.id), query.byIds(listOf(us.id)).map { it.id })
         assertTrue(query.recent(ArticleFilter(ids = emptySet()), 0, 10).isEmpty())
+    }
+
+    @Test
+    fun hidesStoredEntertainmentArticlesAtReadTimeWithoutDeletingThem() {
+        val tag = UUID.randomUUID().toString()
+        val ok = article("ok-$tag", base)
+        val blockedHost = article("b-$tag", base, url = "https://sports.donga.com/article/$tag")
+        val blockedSub = article("s-$tag", base, url = "https://m.entertain.naver.com/a/$tag")
+        val dramaKeyword = article("d-$tag", base, title = "드라마 속 금리", priority = TargetPriority.MARKET_KEYWORD)
+        val dramaStock = article("ds-$tag", base, title = "드라마 제작사 주가", priority = TargetPriority.WATCHLIST)
+        val all = listOf(ok, blockedHost, blockedSub, dramaKeyword, dramaStock)
+        all.forEach(repo::save)
+
+        val shown = query.recent(ArticleFilter(ids = all.map { it.id }.toSet()), 0, 20).map { it.id }
+        assertEquals(setOf(ok.id, dramaStock.id), shown.toSet())
+        assertEquals(5, query.byIds(all.map { it.id }).size)
     }
 
     @Test

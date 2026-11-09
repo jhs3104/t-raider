@@ -14,6 +14,7 @@ import com.traid.news.command.domain.HtmlText
 import com.traid.news.command.domain.Language
 import com.traid.news.command.domain.SourceType
 import com.traid.news.command.domain.TargetPriority
+import com.traid.news.infra.NewsFilters
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import com.traid.support.http.trimmedText
@@ -45,9 +46,10 @@ class NaverNewsFeed(
     private val config: TraidProperties.Naver,
     private val clock: Clock,
     private val interval: Duration = Duration.ofMinutes(10),
+    private val filters: NewsFilters = NewsFilters.load(),
 ) : ArticleFeed {
     @Autowired
-    constructor(props: TraidProperties, clock: Clock) : this(props.naver, clock, props.collection.interval)
+    constructor(props: TraidProperties, clock: Clock, filters: NewsFilters) : this(props.naver, clock, props.collection.interval, filters)
 
     private val log = LoggerFactory.getLogger(NaverNewsFeed::class.java)
     private val client = HttpClients.restClient(config.baseUrl)
@@ -86,6 +88,9 @@ class NaverNewsFeed(
             log.info("Naver allowance {} calls this run; {} of {} targets wait for a later run", allowance, skipped, plan.size)
             truncated += TruncatedQuery("rationed:$skipped targets", to, CollectArticlesService.GAP_RATIONED)
         }
+        if (run.dropped > 0) {
+            log.info("Naver filter dropped {} of {} items this run", run.dropped, run.dropped + items.size)
+        }
         return FeedResult(items, truncated)
     }
 
@@ -94,6 +99,9 @@ class NaverNewsFeed(
         private val allowance: Int,
     ) {
         private var used = 0
+
+        /** 거름 규칙으로 버린 항목 수. */
+        var dropped = 0
 
         fun reserve(): Boolean {
             if (used >= allowance || !reserveCall()) return false
@@ -140,7 +148,7 @@ class NaverNewsFeed(
                     reachedFrom = true
                     break
                 }
-                items += toRaw(node, target, published)
+                if (keeps(node, target)) items += toRaw(node, target, published) else run.dropped++
             }
             if (reachedFrom || count < PAGE_SIZE || start + PAGE_SIZE - 1 >= total) return
             if (start + PAGE_SIZE > MAX_START) {
@@ -149,6 +157,21 @@ class NaverNewsFeed(
             }
             start += PAGE_SIZE
         }
+    }
+
+    /** 연예·스포츠 호스트, 제목에 키워드가 없는 시장 키워드 기사, 연예 용어, 제목·요약에 종목이 없는 기사를 버린다. */
+    private fun keeps(
+        node: JsonNode,
+        target: CollectionTarget,
+    ): Boolean {
+        if (filters.isBlockedUrl(node.trimmedText("link")) || filters.isBlockedUrl(node.trimmedText("originallink"))) return false
+        val title = HtmlText.clean(node.path("title").asString(""))
+        if (target.priority == TargetPriority.MARKET_KEYWORD) {
+            return title.contains(target.query, ignoreCase = true) && !filters.hasEntertainmentTerm(title)
+        }
+        val symbol = target.symbol ?: return true
+        val text = title + " " + HtmlText.clean(node.path("description").asString(""))
+        return text.contains(target.query, ignoreCase = true) || text.contains(symbol.value, ignoreCase = true)
     }
 
     private fun toRaw(

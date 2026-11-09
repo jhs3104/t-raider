@@ -160,11 +160,11 @@ export function sampleBriefings(now = new Date()): Briefing[] {
 
 export function sampleThemes(): ThemeRow[] {
   return [
-    { themeId: "ai-semiconductor", name: "AI 반도체", articles7d: 42, growth: 0.35, positiveRatio: 0.64, symbols: ["000001", "000660", "NVDA"] },
-    { themeId: "battery", name: "2차전지", articles7d: 18, growth: -0.12, positiveRatio: 0.41, symbols: ["000003"] },
+    { themeId: "ai-semiconductor", name: "AI 반도체", articles7d: 42, growth: 0.35, positiveRatio: 0.64, symbols: [{ symbol: "000001", name: "OO전자" }, { symbol: "000660", name: "SK하이닉스" }, { symbol: "NVDA", name: "엔비디아" }] },
+    { themeId: "battery", name: "2차전지", articles7d: 18, growth: -0.12, positiveRatio: 0.41, symbols: [{ symbol: "000003", name: "OO배터리" }] },
     { themeId: "defense", name: "방산", articles7d: 11, growth: 0.1, positiveRatio: 0.73, symbols: [] },
     { themeId: "nuclear", name: "원전", articles7d: 7, growth: null, positiveRatio: 0.57, symbols: [] },
-    { themeId: "bio", name: "바이오", articles7d: 3, growth: -0.4, positiveRatio: 0.33, symbols: ["000002"] },
+    { themeId: "bio", name: "바이오", articles7d: 3, growth: -0.4, positiveRatio: 0.33, symbols: [{ symbol: "000002", name: "XX바이오" }] },
   ];
 }
 

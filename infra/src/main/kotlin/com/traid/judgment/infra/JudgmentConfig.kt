@@ -7,6 +7,7 @@ import com.traid.judgment.command.application.JudgeArticlesService
 import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.ThresholdPolicy
 import com.traid.judgment.infra.fake.FakeDecisionModel
+import com.traid.market.query.ListedStockQuery
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
 import org.springframework.context.annotation.Bean
@@ -44,6 +45,7 @@ class JudgmentConfig {
         judgments: JudgmentRepository,
         budget: CallBudget,
         account: AccountQuery,
+        listed: ListedStockQuery,
         props: TraidProperties,
         clock: Clock,
     ) = JudgeArticlesService(
@@ -52,6 +54,7 @@ class JudgmentConfig {
         judgments,
         budget,
         account,
+        listed,
         props.judgment.lookback,
         props.judgment.lateAfter,
         clock,
