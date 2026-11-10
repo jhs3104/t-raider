@@ -25,6 +25,8 @@ import java.time.ZoneOffset
 class ApiTestBeans {
     @Bean fun marketQuery(): MarketQuery = mockk()
 
+    @Bean fun heatmapQuery(): com.traid.market.query.HeatmapQuery = mockk()
+
     @Bean fun articleQuery(): ArticleQuery = mockk()
 
     @Bean fun judgmentQuery(): JudgmentQuery = mockk()

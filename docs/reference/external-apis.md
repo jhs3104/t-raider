@@ -157,3 +157,19 @@
 
 - `https://www.yna.co.kr/rss/economy.xml`(경제), `https://www.yna.co.kr/rss/market.xml`(마켓+). RSS 2.0, 각 최신 120건. 두 피드에 같은 기사가 겹칠 수 있다.
 - `item`: `title`, `link`(원문, 예 `https://www.yna.co.kr/view/AKR…`), `description`(앞부분 요약), `pubDate`(RFC 1123, +0900), `guid`(= link).
+
+## 지수 구성 종목 (히트맵)
+
+출처: 각 발행사가 공개한 ETF 보유 종목 파일. 2026-11-10에 curl로 한 번씩 내려받아 확인했다. HTML 페이지는 긁지 않는다.
+
+- **S&P500 (확인함):** State Street(SPDR) 일별 보유 종목 xlsx. `GET https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx` → 200, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, 약 54KB. 키·쿠키 없이 받아진다(curl 기본이나 `t-raider/1.0` User-Agent 모두 200).
+  - 시트 1개. 1행 `Fund Name:`, 2행 `Ticker Symbol:`, 3행 `Holdings:` / `As of 09-Nov-2026`, 5행 머리글 `Name, Ticker, Identifier, SEDOL, Weight, Sector, Shares Held, Local Currency`, 6행부터 종목(505줄) 뒤에 면책 문구. 문자열은 공유 문자열(`t="s"`), 숫자는 `t="n"`.
+  - `Weight`는 퍼센트 숫자(`7.857311` = 7.857%, 합 약 100). **`Sector` 열은 모든 줄이 `-`라서 업종은 이 파일에 없다.** 티커 `-`(현금 등)나 `2602335D` 같은 비중 3e-6의 번호형 줄이 섞여 있다.
+  - 업종은 SPDR 업종 ETF 11개의 같은 형식 파일로 구한다: 주소의 `spy`를 `xlk`(정보기술) `xlv`(헬스케어) `xlf`(금융) `xly`(경기소비재) `xlp`(필수소비재) `xle`(에너지) `xli`(산업재) `xlb`(소재) `xlre`(부동산) `xlu`(유틸리티) `xlc`(커뮤니케이션서비스)로 바꾼다. 전부 200. 각 종목은 한 업종 ETF에 들어 있다.
+- **나스닥100 (미확인):** Invesco QQQ 보유 종목 다운로드(`https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0?audienceType=Investor&action=download&ticker=QQQ`)는 406에 빈 본문이었다. 우회하지 않고 미확인으로 두며, 번들 시드(`infra/src/main/resources/heatmap/nasdaq100.csv`)만 쓴다.
+- **코스피200 (미확인):** 삼성 KODEX 200 상품 페이지(`https://www.samsungfund.com/etf/product/view.do?id=2ETF01`)는 200이지만 HTML이고 내려받는 파일 주소가 보이지 않았다. KRX 정보데이터시스템은 시도하지 않았다. 번들 시드(`kospi200.csv`)만 쓴다.
+- 시드: `sp500.csv`는 위 파일에서 만든 스냅샷(505줄, 2026-11-09 기준)이다. `nasdaq100.csv`(84줄)는 나스닥100 편입 종목을 기억에 따라 고르고 비중은 S&P500 비중을 다시 100으로 맞춘 근사값이다(S&P500에 없는 종목은 뺐다). `kospi200.csv`(65줄)는 시가총액 상위 종목과 대략적인 비중을 손으로 적은 값이다. 둘 다 출처로 검증하지 않았으니 화면에 "시드(근사)"로 표시한다.
+
+### 히트맵 시세
+
+- 토스 `GET /api/v1/prices?symbols=`(최대 200종목, 국내·미국 모두)로 현재가를 한 번에 받고, 전일 종가는 `GET /api/v1/candles?symbol=&interval=1d&count=5`로 구한다(전일 대비 값이 `prices`에 없기 때문이다). 일봉 한도는 초당 20건이라 호출 간격을 60ms 둔다. 전일 종가는 날짜가 바뀌기 전까지 다시 받지 않는다. 키가 없으면 호출하지 않는다.

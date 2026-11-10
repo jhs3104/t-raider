@@ -1,0 +1,506 @@
+symbol,name,sector,weight
+AAPL,"Apple Inc",Information Technology,7.8573
+NVDA,"Nvidia Corp",Information Technology,6.6380
+MSFT,"Microsoft Corp",Information Technology,6.2149
+AMZN,"Amazon.Com Inc",Consumer Discretionary,4.0223
+GOOGL,"Alphabet Inc Cl A",Communication Services,2.5957
+AVGO,"Broadcom Inc",Information Technology,2.3333
+META,"Meta Platforms Inc Class A",Communication Services,2.1711
+GOOG,"Alphabet Inc Cl C",Communication Services,2.0869
+LLY,"Eli Lilly + Co",Health Care,1.7343
+BRK.B,"Berkshire Hathaway Inc Cl B",Financials,1.6446
+TSLA,"Tesla Inc",Consumer Discretionary,1.6355
+JPM,"Jpmorgan Chase + Co",Financials,1.3958
+AMD,"Advanced Micro Devices",Information Technology,1.2744
+MU,"Micron Technology Inc",Information Technology,1.2710
+V,"Visa Inc Class A Shares",Financials,1.1022
+JNJ,"Johnson + Johnson",Health Care,1.0440
+XOM,"Exxonmobil Holdings Corp",Energy,1.0397
+WMT,"Walmart Inc",Consumer Staples,0.8600
+MA,"Mastercard Inc  A",Financials,0.8143
+ABBV,"Abbvie Inc",Health Care,0.7959
+COST,"Costco Wholesale Corp",Consumer Staples,0.7260
+CVX,"Chevron Corp",Energy,0.6395
+PG,"Procter + Gamble Co/The",Consumer Staples,0.6007
+PLTR,"Palantir Technologies Inc A",Information Technology,0.5977
+CSCO,"Cisco Systems Inc",Information Technology,0.5970
+KO,"Coca Cola Co/The",Consumer Staples,0.5710
+MRK,"Merck + Co. Inc.",Health Care,0.5635
+UNH,"Unitedhealth Group Inc",Health Care,0.5480
+HD,"Home Depot Inc",Consumer Discretionary,0.5413
+GE,"General Electric",Industrials,0.5345
+BAC,"Bank Of America Corp",Financials,0.5047
+PM,"Philip Morris International",Consumer Staples,0.4621
+INTC,"Intel Corp",Information Technology,0.4527
+AMAT,"Applied Materials Inc",Information Technology,0.4515
+LRCX,"Lam Research Corp",Information Technology,0.4250
+CAT,"Caterpillar Inc",Industrials,0.4224
+TXN,"Texas Instruments Inc",Information Technology,0.4147
+PANW,"Palo Alto Networks Inc",Information Technology,0.4140
+TMO,"Thermo Fisher Scientific Inc",Health Care,0.4094
+NFLX,"Netflix Inc",Communication Services,0.4086
+RTX,"Rtx Corp",Industrials,0.4063
+GS,"Goldman Sachs Group Inc",Financials,0.4052
+WFC,"Wells Fargo + Co",Financials,0.3969
+AMGN,"Amgen Inc",Health Care,0.3863
+LIN,"Linde Plc",Materials,0.3682
+ORCL,"Oracle Corp",Information Technology,0.3615
+CRWD,"Crowdstrike Holdings Inc  A",Information Technology,0.3572
+IBM,"Intl Business Machines Corp",Information Technology,0.3536
+MS,"Morgan Stanley",Financials,0.3427
+GEV,"Ge Vernova Inc",Industrials,0.3389
+GILD,"Gilead Sciences Inc",Health Care,0.3223
+DIS,"Walt Disney Co/The",Communication Services,0.3156
+C,"Citigroup Inc",Financials,0.3139
+MCD,"Mcdonald S Corp",Consumer Discretionary,0.3055
+APH,"Amphenol Corp Cl A",Information Technology,0.3054
+KLAC,"Kla Corp",Information Technology,0.3037
+ANET,"Arista Networks Inc",Information Technology,0.2993
+PEP,"Pepsico Inc",Consumer Staples,0.2971
+ADI,"Analog Devices Inc",Information Technology,0.2949
+ABT,"Abbott Laboratories",Health Care,0.2937
+VZ,"Verizon Communications Inc",Communication Services,0.2936
+QCOM,"Qualcomm Inc",Information Technology,0.2812
+NEE,"Nextera Energy Inc",Utilities,0.2780
+WELL,"Welltower Inc",Real Estate,0.2728
+UNP,"Union Pacific Corp",Industrials,0.2712
+CRM,"Salesforce Inc",Information Technology,0.2704
+BLK,"Blackrock Inc",Financials,0.2686
+DE,"Deere + Co",Industrials,0.2662
+AXP,"American Express Co",Financials,0.2623
+PFE,"Pfizer Inc",Health Care,0.2556
+ISRG,"Intuitive Surgical Inc",Health Care,0.2498
+COP,"Conocophillips",Energy,0.2481
+ACN,"Accenture Plc Cl A",Information Technology,0.2389
+TJX,"Tjx Companies Inc",Consumer Discretionary,0.2343
+SCHW,"Schwab (Charles) Corp",Financials,0.2312
+T,"At+T Inc",Communication Services,0.2291
+DHR,"Danaher Corp",Health Care,0.2259
+UBER,"Uber Technologies Inc",Industrials,0.2232
+SPGI,"S+P Global Inc",Financials,0.2185
+VRTX,"Vertex Pharmaceuticals Inc",Health Care,0.2144
+ETN,"Eaton Corp Plc",Industrials,0.2134
+BA,"Boeing Co/The",Industrials,0.2092
+MRVL,"Marvell Technology Inc",Information Technology,0.2081
+PGR,"Progressive Corp",Financials,0.2031
+NEM,"Newmont Corp",Materials,0.2023
+LOW,"Lowe S Cos Inc",Consumer Discretionary,0.1998
+SNDK,"Sandisk Corp",Information Technology,0.1987
+CB,"Chubb Ltd",Financials,0.1957
+BMY,"Bristol Myers Squibb Co",Health Care,0.1950
+MO,"Altria Group Inc",Consumer Staples,0.1945
+MDT,"Medtronic Plc",Health Care,0.1931
+SBUX,"Starbucks Corp",Consumer Discretionary,0.1917
+PLD,"Prologis Inc",Real Estate,0.1905
+MCK,"Mckesson Corp",Health Care,0.1894
+BKNG,"Booking Holdings Inc",Consumer Discretionary,0.1885
+COF,"Capital One Financial Corp",Financials,0.1868
+PH,"Parker Hannifin Corp",Industrials,0.1854
+ADP,"Automatic Data Processing",Industrials,0.1843
+LMT,"Lockheed Martin Corp",Industrials,0.1835
+STX,"Seagate Technology Holdings",Information Technology,0.1762
+SYK,"Stryker Corp",Health Care,0.1746
+APP,"Applovin Corp Class A",Communication Services,0.1706
+CME,"Cme Group Inc",Financials,0.1679
+MPC,"Marathon Petroleum Corp",Energy,0.1679
+CVS,"Cvs Health Corp",Health Care,0.1674
+SO,"Southern Co/The",Utilities,0.1653
+NOW,"Servicenow Inc",Information Technology,0.1631
+DELL,"Dell Technologies C",Information Technology,0.1608
+WDC,"Western Digital Corp",Information Technology,0.1604
+EQIX,"Equinix Inc",Real Estate,0.1600
+VLO,"Valero Energy Corp",Energy,0.1577
+BNY,"Bank Of New York Mellon Corp",Financials,0.1574
+PSX,"Phillips 66",Energy,0.1549
+DUK,"Duke Energy Corp",Utilities,0.1534
+MRNA,"Moderna Inc",Health Care,0.1534
+ICE,"Intercontinental Exchange In",Financials,0.1500
+MRSH,"Marsh + Mclennan Cos",Financials,0.1498
+MMM,"3M Co",Industrials,0.1492
+USB,"Us Bancorp",Financials,0.1458
+EMR,"Emerson Electric Co",Industrials,0.1450
+ADBE,"Adobe Inc",Information Technology,0.1447
+CSX,"Csx Corp",Industrials,0.1434
+BX,"Blackstone Inc",Financials,0.1430
+TT,"Trane Technologies Plc",Industrials,0.1424
+CDNS,"Cadence Design Sys Inc",Information Technology,0.1423
+INTU,"Intuit Inc",Information Technology,0.1419
+PNC,"Pnc Financial Services Group",Financials,0.1417
+GLW,"Corning Inc",Information Technology,0.1411
+GD,"General Dynamics Corp",Industrials,0.1410
+CEG,"Constellation Energy",Utilities,0.1397
+ELV,"Elevance Health Inc",Health Care,0.1391
+REGN,"Regeneron Pharmaceuticals",Health Care,0.1383
+SNPS,"Synopsys Inc",Information Technology,0.1373
+FCX,"Freeport Mcmoran Inc",Materials,0.1373
+MAR,"Marriott International Cl A",Consumer Discretionary,0.1367
+PWR,"Quanta Services Inc",Industrials,0.1363
+WM,"Waste Management Inc",Industrials,0.1351
+AMT,"American Tower Corp",Real Estate,0.1350
+MSI,"Motorola Solutions Inc",Information Technology,0.1340
+CMCSA,"Comcast Corp Class A",Communication Services,0.1330
+HWM,"Howmet Aerospace Inc",Industrials,0.1322
+JCI,"Johnson Controls Internation",Industrials,0.1314
+MDLZ,"Mondelez International Inc A",Consumer Staples,0.1300
+HLT,"Hilton Worldwide Holdings In",Consumer Discretionary,0.1288
+RCL,"Royal Caribbean Cruises Ltd",Consumer Discretionary,0.1285
+UPS,"United Parcel Service Cl B",Industrials,0.1276
+TRV,"Travelers Cos Inc/The",Financials,0.1264
+SHW,"Sherwin Williams Co/The",Materials,0.1252
+TMUS,"T Mobile Us Inc",Communication Services,0.1251
+WMB,"Williams Cos Inc",Energy,0.1249
+ABNB,"Airbnb Inc Class A",Consumer Discretionary,0.1225
+GM,"General Motors Co",Consumer Discretionary,0.1206
+CI,"The Cigna Group",Health Care,0.1200
+CL,"Colgate Palmolive Co",Consumer Staples,0.1199
+EOG,"Eog Resources Inc",Energy,0.1196
+ECL,"Ecolab Inc",Materials,0.1186
+VRT,"Vertiv Holdings Co A",Industrials,0.1185
+CTAS,"Cintas Corp",Industrials,0.1179
+MCO,"Moody S Corp",Financials,0.1169
+ROST,"Ross Stores Inc",Consumer Discretionary,0.1165
+FTNT,"Fortinet Inc",Information Technology,0.1159
+SPG,"Simon Property Group Inc",Real Estate,0.1158
+TGT,"Target Corp",Consumer Staples,0.1150
+SLB,"Slb Ltd",Energy,0.1146
+HCA,"Hca Healthcare Inc",Health Care,0.1141
+ITW,"Illinois Tool Works",Industrials,0.1141
+NSC,"Norfolk Southern Corp",Industrials,0.1124
+HON,"Honeywell International Inc",Industrials,0.1117
+ORLY,"O Reilly Automotive Inc",Consumer Discretionary,0.1115
+NOC,"Northrop Grumman Corp",Industrials,0.1108
+AJG,"Arthur J Gallagher + Co",Financials,0.1104
+AON,"Aon Plc Class A",Financials,0.1092
+FDX,"Fedex Corp",Industrials,0.1078
+URI,"United Rentals Inc",Industrials,0.1076
+AEP,"American Electric Power",Utilities,0.1067
+APD,"Air Products + Chemicals Inc",Materials,0.1061
+KMB,"Kimberly Clark Corp",Consumer Staples,0.1053
+MPWR,"Monolithic Power Systems Inc",Information Technology,0.1049
+DASH,"Doordash Inc  A",Consumer Discretionary,0.1046
+KKR,"Kkr + Co Inc",Financials,0.1039
+TDG,"Transdigm Group Inc",Industrials,0.1032
+COR,"Cencora Inc",Health Care,0.1013
+HOOD,"Robinhood Markets Inc  A",Financials,0.1013
+MNST,"Monster Beverage Corp",Consumer Staples,0.1003
+CRH,"Crh Plc",Materials,0.0996
+NXPI,"Nxp Semiconductors Nv",Information Technology,0.0993
+CMI,"Cummins Inc",Industrials,0.0985
+ALL,"Allstate Corp",Financials,0.0983
+BSX,"Boston Scientific Corp",Health Care,0.0978
+CAH,"Cardinal Health Inc",Health Care,0.0977
+TEL,"Te Connectivity Plc",Information Technology,0.0972
+DLR,"Digital Realty Trust Inc",Real Estate,0.0972
+HPE,"Hewlett Packard Enterprise",Information Technology,0.0969
+GWW,"Ww Grainger Inc",Industrials,0.0963
+FAST,"Fastenal Co",Industrials,0.0959
+TFC,"Truist Financial Corp",Financials,0.0942
+EW,"Edwards Lifesciences Corp",Health Care,0.0929
+D,"Dominion Energy Inc",Utilities,0.0924
+DDOG,"Datadog Inc  Class A",Information Technology,0.0924
+KMI,"Kinder Morgan Inc",Energy,0.0922
+TRGP,"Targa Resources Corp",Energy,0.0901
+-,"Us Dollar",Communication Services,0.0901
+BDX,"Becton Dickinson And Co",Health Care,0.0898
+APO,"Apollo Global Management Inc",Financials,0.0887
+BE,"Bloom Energy Corp A",Industrials,0.0877
+PSA,"Public Storage",Real Estate,0.0873
+NUE,"Nucor Corp",Materials,0.0866
+O,"Realty Income Corp",Real Estate,0.0865
+AFL,"Aflac Inc",Financials,0.0858
+ADSK,"Autodesk Inc",Information Technology,0.0856
+PCAR,"Paccar Inc",Industrials,0.0854
+IDXX,"Idexx Laboratories Inc",Health Care,0.0853
+CVNA,"Carvana Co",Consumer Discretionary,0.0841
+AME,"Ametek Inc",Industrials,0.0841
+DAL,"Delta Air Lines Inc",Industrials,0.0837
+OKE,"Oneok Inc",Energy,0.0834
+MET,"Metlife Inc",Financials,0.0831
+AZO,"Autozone Inc",Consumer Discretionary,0.0814
+LITE,"Lumentum Holdings Inc",Information Technology,0.0811
+HONA,"Honeywell Aerospace Inc",Industrials,0.0804
+ETR,"Entergy Corp",Utilities,0.0801
+SRE,"Sempra",Utilities,0.0793
+PYPL,"Paypal Holdings Inc",Financials,0.0787
+A,"Agilent Technologies Inc",Health Care,0.0784
+HUM,"Humana Inc",Health Care,0.0782
+LHX,"L3Harris Technologies Inc",Industrials,0.0779
+KDP,"Keurig Dr Pepper Inc",Consumer Staples,0.0774
+FERG,"Ferguson Enterprises Inc",Industrials,0.0772
+WAB,"Wabtec Corp",Industrials,0.0771
+XEL,"Xcel Energy Inc",Utilities,0.0771
+FITB,"Fifth Third Bancorp",Financials,0.0757
+KEYS,"Keysight Technologies In",Information Technology,0.0756
+F,"Ford Motor Co",Consumer Discretionary,0.0746
+EBAY,"Ebay Inc",Consumer Discretionary,0.0744
+GRMN,"Garmin Ltd",Consumer Discretionary,0.0743
+VYLR,"Vylor Inc",Consumer Staples,0.0741
+RSG,"Republic Services Inc",Industrials,0.0740
+BKR,"Baker Hughes Co",Energy,0.0737
+NKE,"Nike Inc Cl B",Consumer Discretionary,0.0737
+NDAQ,"Nasdaq Inc",Financials,0.0736
+XYZ,"Block Inc",Financials,0.0736
+VMRK,"Vivmark Residential",Real Estate,0.0729
+EXC,"Exelon Corp",Utilities,0.0724
+WAT,"Waters Corp",Health Care,0.0720
+MSCI,"Msci Inc",Financials,0.0719
+STT,"State Street Corp",Financials,0.0719
+ROP,"Roper Technologies Inc",Information Technology,0.0716
+DVN,"Devon Energy Corp",Energy,0.0715
+VTR,"Ventas Inc",Real Estate,0.0705
+VEEV,"Veeva Systems Inc Class A",Health Care,0.0703
+IQV,"Iqvia Holdings Inc",Health Care,0.0703
+AMP,"Ameriprise Financial Inc",Financials,0.0701
+CMG,"Chipotle Mexican Grill Inc",Consumer Discretionary,0.0692
+COHR,"Coherent Corp",Information Technology,0.0678
+CARR,"Carrier Global Corp",Industrials,0.0675
+YUM,"Yum Brands Inc",Consumer Discretionary,0.0674
+ED,"Consolidated Edison Inc",Utilities,0.0672
+ROK,"Rockwell Automation Inc",Industrials,0.0662
+VST,"Vistra Corp",Utilities,0.0649
+PRU,"Prudential Financial Inc",Financials,0.0645
+AIG,"American International Group",Financials,0.0639
+OXY,"Occidental Petroleum Corp",Energy,0.0624
+DHI,"Dr Horton Inc",Consumer Discretionary,0.0606
+CBRE,"Cbre Group Inc  A",Real Estate,0.0603
+CCL,"Carnival Corp Ltd",Consumer Discretionary,0.0603
+FIX,"Comfort Systems Usa Inc",Industrials,0.0602
+UAL,"United Airlines Holdings Inc",Industrials,0.0602
+KR,"Kroger Co",Consumer Staples,0.0594
+TER,"Teradyne Inc",Information Technology,0.0593
+WEC,"Wec Energy Group Inc",Utilities,0.0588
+WDAY,"Workday Inc Class A",Information Technology,0.0585
+CIEN,"Ciena Corp",Information Technology,0.0585
+GEHC,"Ge Healthcare Technology",Health Care,0.0583
+BIIB,"Biogen Inc",Health Care,0.0580
+VMC,"Vulcan Materials Co",Materials,0.0578
+SYY,"Sysco Corp",Consumer Staples,0.0577
+PEG,"Public Service Enterprise Gp",Utilities,0.0576
+CCI,"Crown Castle Inc",Real Estate,0.0574
+CBOE,"Cboe Global Markets Inc",Financials,0.0564
+PAYX,"Paychex Inc",Industrials,0.0562
+ACGL,"Arch Capital Group Ltd",Financials,0.0562
+TTWO,"Take Two Interactive Softwre",Communication Services,0.0560
+FANG,"Diamondback Energy Inc",Energy,0.0559
+HIG,"Hartford Insurance Group Inc",Financials,0.0559
+MTD,"Mettler Toledo International",Health Care,0.0540
+IBKR,"Interactive Brokers Gro Cl A",Financials,0.0540
+NTAP,"Netapp Inc",Information Technology,0.0531
+P,"Everpure Inc A",Information Technology,0.0525
+ZTS,"Zoetis Inc",Health Care,0.0522
+RMD,"Resmed Inc",Health Care,0.0522
+FISV,"Fiserv Inc",Financials,0.0522
+EXR,"Extra Space Storage Inc",Real Estate,0.0521
+CNC,"Centene Corp",Health Care,0.0520
+ADM,"Archer Daniels Midland Co",Consumer Staples,0.0518
+MCHP,"Microchip Technology Inc",Information Technology,0.0513
+ILMN,"Illumina Inc",Health Care,0.0512
+IRM,"Iron Mountain Inc",Real Estate,0.0508
+NTRS,"Northern Trust Corp",Financials,0.0499
+MTB,"M + T Bank Corp",Financials,0.0492
+HBAN,"Huntington Bancshares Inc",Financials,0.0492
+MLM,"Martin Marietta Materials",Materials,0.0491
+TWLO,"Twilio Inc  A",Information Technology,0.0490
+ODFL,"Old Dominion Freight Line",Industrials,0.0490
+AEE,"Ameren Corporation",Utilities,0.0486
+EQT,"Eqt Corp",Energy,0.0481
+ARES,"Ares Management Corp  A",Financials,0.0480
+WSM,"Williams Sonoma Inc",Consumer Discretionary,0.0474
+STLD,"Steel Dynamics Inc",Materials,0.0471
+DXCM,"Dexcom Inc",Health Care,0.0468
+WTW,"Willis Towers Watson Plc",Financials,0.0466
+COIN,"Coinbase Global Inc Class A",Financials,0.0466
+DG,"Dollar General Corp",Consumer Staples,0.0464
+CPAY,"Corpay Inc",Financials,0.0461
+LH,"Labcorp Holdings Inc",Health Care,0.0461
+OTIS,"Otis Worldwide Corp",Industrials,0.0460
+TDY,"Teledyne Technologies Inc",Information Technology,0.0459
+IR,"Ingersoll Rand Inc",Industrials,0.0458
+EXPE,"Expedia Group Inc",Consumer Discretionary,0.0457
+AWK,"American Water Works Co Inc",Utilities,0.0455
+OKTA,"Okta Inc",Information Technology,0.0452
+ATO,"Atmos Energy Corp",Utilities,0.0450
+RJF,"Raymond James Financial Inc",Financials,0.0448
+PCG,"P G + E Corp",Utilities,0.0446
+WST,"West Pharmaceutical Services",Health Care,0.0444
+DTE,"Dte Energy Company",Utilities,0.0443
+FLEX,"Flex Ltd",Information Technology,0.0443
+DGX,"Quest Diagnostics Inc",Health Care,0.0443
+EME,"Emcor Group Inc",Industrials,0.0442
+DOV,"Dover Corp",Industrials,0.0442
+VLTO,"Veralto Corp",Industrials,0.0442
+CTSH,"Cognizant Tech Solutions A",Information Technology,0.0440
+CINF,"Cincinnati Financial Corp",Financials,0.0439
+ULTA,"Ulta Beauty Inc",Consumer Discretionary,0.0437
+LYV,"Live Nation Entertainment In",Communication Services,0.0431
+EL,"Estee Lauder Companies Cl A",Consumer Staples,0.0430
+PPG,"Ppg Industries Inc",Materials,0.0428
+VICI,"Vici Properties Inc",Real Estate,0.0425
+CFG,"Citizens Financial Group",Financials,0.0424
+CPRT,"Copart Inc",Industrials,0.0418
+TPR,"Tapestry Inc",Consumer Discretionary,0.0414
+PPL,"Ppl Corp",Utilities,0.0414
+ON,"On Semiconductor",Information Technology,0.0413
+CNP,"Centerpoint Energy Inc",Utilities,0.0411
+HAL,"Halliburton Co",Energy,0.0410
+JBL,"Jabil Inc",Information Technology,0.0406
+CHD,"Church + Dwight Co Inc",Consumer Staples,0.0405
+DLTR,"Dollar Tree Inc",Consumer Staples,0.0405
+Q,"Qnity Electronics Inc",Information Technology,0.0403
+ES,"Eversource Energy",Utilities,0.0402
+DRI,"Darden Restaurants Inc",Consumer Discretionary,0.0401
+VRSK,"Verisk Analytics Inc",Industrials,0.0399
+HPQ,"Hp Inc",Information Technology,0.0398
+CASY,"Casey S General Stores Inc",Consumer Staples,0.0394
+PHM,"Pultegroup Inc",Consumer Discretionary,0.0391
+STE,"Steris Plc",Health Care,0.0388
+HSY,"Hershey Co/The",Consumer Staples,0.0388
+VRSN,"Verisign Inc",Information Technology,0.0382
+RF,"Regions Financial Corp",Financials,0.0380
+AXON,"Axon Enterprise Inc",Industrials,0.0378
+EXPD,"Expeditors Intl Wash Inc",Industrials,0.0377
+FE,"Firstenergy Corp",Utilities,0.0374
+OMC,"Omnicom Group",Communication Services,0.0373
+TROW,"T Rowe Price Group Inc",Financials,0.0366
+SYF,"Synchrony Financial",Financials,0.0364
+VTRS,"Viatris Inc",Health Care,0.0361
+HUBB,"Hubbell Inc",Industrials,0.0360
+SW,"Smurfit Westrock Plc",Materials,0.0357
+EIX,"Edison International",Utilities,0.0356
+XYL,"Xylem Inc",Industrials,0.0356
+LUV,"Southwest Airlines Co",Industrials,0.0348
+PKG,"Packaging Corp Of America",Materials,0.0347
+PFG,"Principal Financial Group",Financials,0.0345
+DOW,"Dow Inc",Materials,0.0342
+EFX,"Equifax Inc",Industrials,0.0340
+BR,"Broadridge Financial Solutio",Industrials,0.0337
+STZ,"Constellation Brands Inc A",Consumer Staples,0.0336
+CMS,"Cms Energy Corp",Utilities,0.0335
+GPN,"Global Payments Inc",Financials,0.0334
+IFF,"Intl Flavors + Fragrances",Materials,0.0333
+NI,"Nisource Inc",Utilities,0.0332
+KHC,"Kraft Heinz Co/The",Consumer Staples,0.0325
+DD,"Dupont De Nemours Inc",Industrials,0.0324
+PTC,"Ptc Inc",Information Technology,0.0324
+BBY,"Best Buy Co Inc",Consumer Discretionary,0.0322
+AMCR,"Amcor Plc",Materials,0.0319
+INCY,"Incyte Corp",Health Care,0.0319
+ZBH,"Zimmer Biomet Holdings Inc",Health Care,0.0317
+FSLR,"First Solar Inc",Information Technology,0.0317
+NRG,"Nrg Energy Inc",Utilities,0.0316
+CDW,"Cdw Corp/De",Information Technology,0.0314
+BRO,"Brown + Brown Inc",Financials,0.0314
+EVRG,"Evergy Inc",Utilities,0.0312
+SBAC,"Sba Communications Corp",Real Estate,0.0311
+FTV,"Fortive Corp",Industrials,0.0309
+EXE,"Expand Energy Corp",Energy,0.0304
+TSCO,"Tractor Supply Company",Consumer Discretionary,0.0302
+KEY,"Keycorp",Financials,0.0298
+SNA,"Snap On Inc",Industrials,0.0298
+SWKS,"Skyworks Solutions Inc",Information Technology,0.0291
+LNT,"Alliant Energy Corp",Utilities,0.0291
+IP,"International Paper Co",Materials,0.0289
+GIS,"General Mills Inc",Consumer Staples,0.0287
+J,"Jacobs Solutions Inc",Industrials,0.0279
+L,"Loews Corp",Financials,0.0278
+CF,"Cf Industries Holdings Inc",Materials,0.0277
+RVTY,"Revvity Inc",Health Care,0.0276
+FFIV,"F5 Inc",Information Technology,0.0276
+BALL,"Ball Corp",Materials,0.0274
+ESS,"Essex Property Trust Inc",Real Estate,0.0273
+SWK,"Stanley Black + Decker Inc",Industrials,0.0271
+LEN,"Lennar Corp A",Consumer Discretionary,0.0270
+IEX,"Idex Corp",Industrials,0.0269
+KIM,"Kimco Realty Corp",Real Estate,0.0268
+GPC,"Genuine Parts Co",Consumer Discretionary,0.0266
+HST,"Host Hotels + Resorts Inc",Real Estate,0.0266
+NDSN,"Nordson Corp",Industrials,0.0264
+WRB,"Wr Berkley Corp",Financials,0.0264
+LDOS,"Leidos Holdings Inc",Industrials,0.0263
+HAS,"Hasbro Inc",Consumer Discretionary,0.0262
+TSN,"Tyson Foods Inc Cl A",Consumer Staples,0.0260
+MAS,"Masco Corp",Industrials,0.0258
+JBHT,"Hunt (Jb) Transprt Svcs Inc",Industrials,0.0257
+CRL,"Charles River Laboratories",Health Care,0.0257
+TPL,"Texas Pacific Land Corp",Energy,0.0251
+ALLE,"Allegion Plc",Industrials,0.0249
+NVR,"Nvr Inc",Consumer Discretionary,0.0249
+SMCI,"Super Micro Computer Inc",Information Technology,0.0248
+GEN,"Gen Digital Inc",Information Technology,0.0247
+BG,"Bunge Global Sa",Consumer Staples,0.0245
+TYL,"Tyler Technologies Inc",Information Technology,0.0245
+APA,"Apa Corp",Energy,0.0242
+AIZ,"Assurant Inc",Financials,0.0242
+FICO,"Fair Isaac Corp",Information Technology,0.0240
+ZBRA,"Zebra Technologies Corp Cl A",Information Technology,0.0240
+LYB,"Lyondellbasell Indu Cl A",Materials,0.0237
+FDXF,"Fedex Freight Holding Co",Industrials,0.0237
+CHRW,"C.H. Robinson Worldwide Inc",Industrials,0.0234
+WY,"Weyerhaeuser Co",Real Estate,0.0233
+RL,"Ralph Lauren Corp",Consumer Discretionary,0.0231
+TXT,"Textron Inc",Industrials,0.0228
+EG,"Everest Group Ltd",Financials,0.0226
+RDDT,"Reddit Inc Cl A",Communication Services,0.0226
+FIS,"Fidelity National Info Serv",Financials,0.0226
+INVH,"Invitation Homes Inc",Real Estate,0.0225
+AVY,"Avery Dennison Corp",Materials,0.0221
+DOC,"Healthpeak Properties Inc",Real Estate,0.0220
+SJM,"Jm Smucker Co/The",Consumer Staples,0.0219
+GDDY,"Godaddy Inc  Class A",Information Technology,0.0217
+ECHO,"Echostar Corp A",Communication Services,0.0215
+MAA,"Mid America Apartment Comm",Real Estate,0.0214
+BAX,"Baxter International Inc",Health Care,0.0211
+CHTR,"Charter Communications Inc A",Communication Services,0.0208
+FOXA,"Fox Corp  Class A",Communication Services,0.0208
+SOLV,"Solventum Corp",Health Care,0.0201
+IVZ,"Invesco Ltd",Financials,0.0198
+CLX,"Clorox Company",Consumer Staples,0.0198
+PNW,"Pinnacle West Capital",Utilities,0.0197
+CSGP,"Costar Group Inc",Real Estate,0.0196
+TRMB,"Trimble Inc",Information Technology,0.0196
+GL,"Globe Life Inc",Financials,0.0193
+REG,"Regency Centers Corp",Real Estate,0.0193
+COO,"Cooper Cos Inc/The",Health Care,0.0192
+MKC,"Mccormick + Co Non Vtg Shrs",Consumer Staples,0.0188
+JKHY,"Jack Henry + Associates Inc",Financials,0.0187
+DECK,"Deckers Outdoor Corp",Consumer Discretionary,0.0187
+HII,"Huntington Ingalls Industrie",Industrials,0.0184
+IT,"Gartner Inc",Information Technology,0.0183
+TKO,"Tko Group Holdings Inc",Communication Services,0.0182
+LULU,"Lululemon Athletica Inc",Consumer Discretionary,0.0181
+ALB,"Albemarle Corp",Materials,0.0180
+AKAM,"Akamai Technologies Inc",Information Technology,0.0180
+FDS,"Factset Research Systems Inc",Financials,0.0179
+ALGN,"Align Technology Inc",Health Care,0.0177
+TECH,"Bio Techne Corp",Health Care,0.0176
+PNR,"Pentair Plc",Industrials,0.0175
+ROL,"Rollins Inc",Industrials,0.0174
+LII,"Lennox International Inc",Industrials,0.0170
+DPZ,"Domino S Pizza Inc",Consumer Discretionary,0.0170
+GNRC,"Generac Holdings Inc",Industrials,0.0170
+UDR,"Udr Inc",Real Estate,0.0167
+AES,"Aes Corp",Utilities,0.0164
+BXP,"Bxp Inc",Real Estate,0.0162
+BEN,"Franklin Templeton Inc",Financials,0.0160
+PODD,"Insulet Corp",Health Care,0.0160
+LVS,"Las Vegas Sands Corp",Consumer Discretionary,0.0158
+UHS,"Universal Health Services B",Health Care,0.0157
+CPT,"Camden Property Trust",Real Estate,0.0155
+NWSA,"News Corp  Class A",Communication Services,0.0149
+FRT,"Federal Realty Invs Trust",Real Estate,0.0138
+HSIC,"Henry Schein Inc",Health Care,0.0132
+NCLH,"Norwegian Cruise Line Holdin",Consumer Discretionary,0.0131
+APTV,"Aptiv Plc",Consumer Discretionary,0.0125
+FOX,"Fox Corp  Class B",Communication Services,0.0125
+AOS,"Smith (A.O.) Corp",Industrials,0.0112
+MOS,"Mosaic Co/The",Materials,0.0112
+ARE,"Alexandria Real Estate Equit",Real Estate,0.0110
+ERIE,"Erie Indemnity Company Cl A",Financials,0.0106
+HRL,"Hormel Foods Corp",Consumer Staples,0.0100
+DVA,"Davita Inc",Health Care,0.0096
+WYNN,"Wynn Resorts Ltd",Consumer Discretionary,0.0095
+MGM,"Mgm Resorts International",Consumer Discretionary,0.0089
+BF.B,"Brown Forman Corp Class B",Consumer Staples,0.0083
+SKYD,"Skydance Corp",Communication Services,0.0073
+NWS,"News Corp  Class B",Communication Services,0.0055
+2602335D,"Contra Hologic Incorpo",Health Care,0.0000

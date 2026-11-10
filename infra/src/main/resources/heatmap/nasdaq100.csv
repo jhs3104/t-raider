@@ -1,0 +1,85 @@
+symbol,name,sector,weight
+AAPL,"Apple Inc",Information Technology,15.4832
+NVDA,"Nvidia Corp",Information Technology,13.0805
+MSFT,"Microsoft Corp",Information Technology,12.2468
+AMZN,"Amazon.Com Inc",Consumer Discretionary,7.9261
+GOOGL,"Alphabet Inc Cl A",Communication Services,5.1150
+GOOG,"Alphabet Inc Cl C",Communication Services,4.1124
+AVGO,"Broadcom Inc",Information Technology,4.5979
+META,"Meta Platforms Inc Class A",Communication Services,4.2783
+TSLA,"Tesla Inc",Consumer Discretionary,3.2229
+COST,"Costco Wholesale Corp",Consumer Staples,1.4307
+NFLX,"Netflix Inc",Communication Services,0.8052
+AMD,"Advanced Micro Devices",Information Technology,2.5113
+PEP,"Pepsico Inc",Consumer Staples,0.5854
+CSCO,"Cisco Systems Inc",Information Technology,1.1765
+TMUS,"T Mobile Us Inc",Communication Services,0.2464
+LIN,"Linde Plc",Materials,0.7256
+ADBE,"Adobe Inc",Information Technology,0.2851
+INTU,"Intuit Inc",Information Technology,0.2795
+QCOM,"Qualcomm Inc",Information Technology,0.5542
+TXN,"Texas Instruments Inc",Information Technology,0.8173
+AMGN,"Amgen Inc",Health Care,0.7612
+ISRG,"Intuitive Surgical Inc",Health Care,0.4923
+BKNG,"Booking Holdings Inc",Consumer Discretionary,0.3714
+HON,"Honeywell International Inc",Industrials,0.2202
+AMAT,"Applied Materials Inc",Information Technology,0.8897
+CMCSA,"Comcast Corp Class A",Communication Services,0.2621
+PANW,"Palo Alto Networks Inc",Information Technology,0.8158
+VRTX,"Vertex Pharmaceuticals Inc",Health Care,0.4225
+ADP,"Automatic Data Processing",Industrials,0.3631
+GILD,"Gilead Sciences Inc",Health Care,0.6351
+SBUX,"Starbucks Corp",Consumer Discretionary,0.3777
+MU,"Micron Technology Inc",Information Technology,2.5046
+ADI,"Analog Devices Inc",Information Technology,0.5812
+LRCX,"Lam Research Corp",Information Technology,0.8374
+KLAC,"Kla Corp",Information Technology,0.5985
+INTC,"Intel Corp",Information Technology,0.8921
+REGN,"Regeneron Pharmaceuticals",Health Care,0.2725
+CRWD,"Crowdstrike Holdings Inc  A",Information Technology,0.7038
+CDNS,"Cadence Design Sys Inc",Information Technology,0.2804
+SNPS,"Synopsys Inc",Information Technology,0.2706
+MDLZ,"Mondelez International Inc A",Consumer Staples,0.2562
+ORLY,"O Reilly Automotive Inc",Consumer Discretionary,0.2198
+MAR,"Marriott International Cl A",Consumer Discretionary,0.2695
+CTAS,"Cintas Corp",Industrials,0.2324
+PYPL,"Paypal Holdings Inc",Financials,0.1550
+CSX,"Csx Corp",Industrials,0.2826
+ABNB,"Airbnb Inc Class A",Consumer Discretionary,0.2413
+MRVL,"Marvell Technology Inc",Information Technology,0.4101
+FTNT,"Fortinet Inc",Information Technology,0.2284
+ADSK,"Autodesk Inc",Information Technology,0.1687
+WDAY,"Workday Inc Class A",Information Technology,0.1153
+DASH,"Doordash Inc  A",Consumer Discretionary,0.2060
+ROP,"Roper Technologies Inc",Information Technology,0.1411
+CPRT,"Copart Inc",Industrials,0.0823
+NXPI,"Nxp Semiconductors Nv",Information Technology,0.1957
+PCAR,"Paccar Inc",Industrials,0.1683
+AEP,"American Electric Power",Utilities,0.2103
+KDP,"Keurig Dr Pepper Inc",Consumer Staples,0.1525
+FAST,"Fastenal Co",Industrials,0.1890
+PAYX,"Paychex Inc",Industrials,0.1108
+ROST,"Ross Stores Inc",Consumer Discretionary,0.2297
+ODFL,"Old Dominion Freight Line",Industrials,0.0965
+CHTR,"Charter Communications Inc A",Communication Services,0.0410
+EXC,"Exelon Corp",Utilities,0.1426
+MNST,"Monster Beverage Corp",Consumer Staples,0.1977
+BKR,"Baker Hughes Co",Energy,0.1452
+LULU,"Lululemon Athletica Inc",Consumer Discretionary,0.0357
+VRSK,"Verisk Analytics Inc",Industrials,0.0786
+CTSH,"Cognizant Tech Solutions A",Information Technology,0.0867
+XEL,"Xcel Energy Inc",Utilities,0.1519
+IDXX,"Idexx Laboratories Inc",Health Care,0.1681
+GEHC,"Ge Healthcare Technology",Health Care,0.1149
+DDOG,"Datadog Inc  Class A",Information Technology,0.1820
+KHC,"Kraft Heinz Co/The",Consumer Staples,0.0640
+FANG,"Diamondback Energy Inc",Energy,0.1102
+TTWO,"Take Two Interactive Softwre",Communication Services,0.1103
+ON,"On Semiconductor",Information Technology,0.0814
+CSGP,"Costar Group Inc",Real Estate,0.0387
+BIIB,"Biogen Inc",Health Care,0.1144
+DXCM,"Dexcom Inc",Health Care,0.0922
+CDW,"Cdw Corp/De",Information Technology,0.0618
+APP,"Applovin Corp Class A",Communication Services,0.3362
+PLTR,"Palantir Technologies Inc A",Information Technology,1.1779
+AXON,"Axon Enterprise Inc",Industrials,0.0745
