@@ -1675,3 +1675,12 @@ a.tick:focus-visible {
 .hm-tip__code {
   font-family: var(--font-id);
 }
+.segmented button:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+.hm-off-note {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}

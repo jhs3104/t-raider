@@ -58,11 +58,8 @@ class BundledSeed(
 
     companion object {
         private const val COLUMNS = 4
-        val SEED_SOURCE =
-            mapOf(
-                HeatmapIndex.SP500 to "번들 시드: SPY 보유 종목(State Street) 2026-11-09 기준 스냅샷",
-                HeatmapIndex.NASDAQ100 to "번들 시드(근사): 나스닥100 일부 종목, S&P500 비중으로 환산",
-                HeatmapIndex.KOSPI200 to "번들 시드(근사): 코스피200 시가총액 상위 일부, 비중은 대략값",
-            )
+
+        /** 번들한 시드는 S&P500뿐이다. 받은 파일의 스냅샷이다. */
+        val SEED_SOURCE = mapOf(HeatmapIndex.SP500 to "SPY 보유 종목(State Street) 2026-11-09 기준 스냅샷, 갱신 전")
     }
 }

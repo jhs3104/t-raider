@@ -44,7 +44,7 @@ class RefreshIndexConstituentsServiceTest {
         repo.replace(IndexConstituents(HeatmapIndex.SP500, snapshot(4, "live").items, "live", null, clock.instant()))
         val seeded = RefreshIndexConstituentsService({ null }, seed, repo, clock, min).seedEmpty()
 
-        assertEquals(listOf(HeatmapIndex.NASDAQ100, HeatmapIndex.KOSPI200), seeded)
+        assertEquals(listOf(HeatmapIndex.KOSPI200), seeded)
         assertEquals("live", repo.rows.getValue(HeatmapIndex.SP500).source)
         assertEquals("seed-kospi200", repo.rows.getValue(HeatmapIndex.KOSPI200).source)
     }
@@ -56,7 +56,7 @@ class RefreshIndexConstituentsServiceTest {
         service.seedEmpty()
         val failed = service.refresh()
 
-        assertEquals(setOf(HeatmapIndex.SP500, HeatmapIndex.NASDAQ100, HeatmapIndex.KOSPI200), failed.keys)
+        assertEquals(setOf(HeatmapIndex.SP500, HeatmapIndex.KOSPI200), failed.keys)
         assertEquals("seed-sp500", repo.rows.getValue(HeatmapIndex.SP500).source)
         assertEquals(5, repo.count(HeatmapIndex.SP500))
     }
@@ -90,21 +90,21 @@ class RefreshIndexConstituentsServiceTest {
 
         assertEquals(emptyMap(), failed)
         assertEquals("live", repo.rows.getValue(HeatmapIndex.SP500).source)
-        assertEquals("seed-nasdaq100", repo.rows.getValue(HeatmapIndex.NASDAQ100).source)
+        assertEquals("seed-kospi200", repo.rows.getValue(HeatmapIndex.KOSPI200).source)
     }
 
     @Test
     fun refreshEmptyFillsSeedThenTriesDownloadOnlyForEmptyIndexes() {
         val repo = MemoryRepo()
-        repo.replace(IndexConstituents(HeatmapIndex.NASDAQ100, snapshot(4, "live").items, "live", null, clock.instant()))
+        repo.replace(IndexConstituents(HeatmapIndex.KOSPI200, snapshot(4, "live").items, "live", null, clock.instant()))
         val asked = mutableListOf<HeatmapIndex>()
         RefreshIndexConstituentsService({
             asked += it
             null
         }, seed, repo, clock, min).refreshEmpty()
 
-        assertEquals(listOf(HeatmapIndex.SP500, HeatmapIndex.KOSPI200), asked)
+        assertEquals(listOf(HeatmapIndex.SP500), asked)
         assertEquals("seed-sp500", repo.rows.getValue(HeatmapIndex.SP500).source)
-        assertEquals("live", repo.rows.getValue(HeatmapIndex.NASDAQ100).source)
+        assertEquals("live", repo.rows.getValue(HeatmapIndex.KOSPI200).source)
     }
 }

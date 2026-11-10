@@ -385,7 +385,8 @@ export interface GlobalIndicators {
 
 // ---- 지수 히트맵 ----
 
-export type HeatmapIndexId = "sp500" | "nasdaq100" | "kospi200";
+/** 나스닥100은 구성 목록 출처를 확인하지 못해 없다(ADR-0015). */
+export type HeatmapIndexId = "sp500" | "kospi200";
 
 export interface HeatmapItem {
   symbol: string;

@@ -21,7 +21,7 @@ class TossIndexProvider(
     private val clock: Clock,
 ) : IndexQuoteProvider {
     private val sessions = TossSessionStatus(toss, clock)
-    private val previousCloses = PreviousCloseCache()
+    private val previousCloses = PreviousCloseCache(clock)
 
     override fun supports(id: IndexId) = id == IndexId.KOSPI
 

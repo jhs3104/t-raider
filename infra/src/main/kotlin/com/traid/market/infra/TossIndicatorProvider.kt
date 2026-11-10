@@ -38,7 +38,7 @@ class TossIndicatorProvider(
     private val etfPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
     private val indicatorPrices = TimedValue<Map<String, TossPrice>>(clock, PRICE_TTL)
     private val sessions = TossSessionStatus(toss, clock)
-    private val previousCloses = PreviousCloseCache()
+    private val previousCloses = PreviousCloseCache(clock)
     private val usdKrw = TimedValue<GlobalIndicatorSnapshot>(clock, USD_KRW_TTL)
 
     override fun supports(id: GlobalIndicatorId) = id in ETFS || id in INDICATORS || id == GlobalIndicatorId.USD_KRW

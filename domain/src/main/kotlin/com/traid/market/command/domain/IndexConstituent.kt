@@ -5,14 +5,16 @@ import com.traid.common.Symbol
 import java.time.Instant
 import java.time.LocalDate
 
-/** 히트맵으로 그리는 지수. slug는 API 경로와 DB 키로 쓴다. */
+/**
+ * 히트맵으로 그리는 지수. slug는 API 경로와 DB 키로 쓴다.
+ * 나스닥100은 확인된 구성 목록 출처가 없어 넣지 않았다(ADR-0015).
+ */
 enum class HeatmapIndex(
     val slug: String,
     val label: String,
     val market: Market,
 ) {
     SP500("sp500", "S&P500", Market.US),
-    NASDAQ100("nasdaq100", "나스닥100", Market.US),
     KOSPI200("kospi200", "코스피200", Market.KR),
     ;
 

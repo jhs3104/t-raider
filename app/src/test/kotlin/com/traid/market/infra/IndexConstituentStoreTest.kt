@@ -37,7 +37,6 @@ class IndexConstituentStoreTest : DbTest() {
 
         assertEquals(1, store.count(HeatmapIndex.SP500))
         assertEquals(1, store.count(HeatmapIndex.KOSPI200))
-        assertEquals(0, store.count(HeatmapIndex.NASDAQ100))
         val view = store.find("sp500")!!
         assertEquals(listOf("NVDA"), view.items.map { it.symbol.value })
         assertEquals("SPY", view.source)
@@ -49,6 +48,6 @@ class IndexConstituentStoreTest : DbTest() {
     @Test
     fun unknownIndexIsNullAndEmptyIndexIsEmpty() {
         assertNull(store.find("dow"))
-        assertEquals(emptyList(), store.find("nasdaq100")!!.items)
+        assertNull(store.find("nasdaq100"))
     }
 }

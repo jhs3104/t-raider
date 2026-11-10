@@ -21,6 +21,7 @@ class TossClient(
     private val props: TraidProperties.Toss,
     private val http: RestClient,
     clock: Clock = Clock.systemUTC(),
+    private val limits: TossRateLimits = TossRateLimits(),
 ) {
     private val tokens = TossTokenCache(props, http, clock)
 
@@ -30,7 +31,7 @@ class TossClient(
         if (symbols.isEmpty()) {
             emptyList()
         } else {
-            get("/api/v1/prices", listOf("symbols" to symbols.joinToString(",") { it.value }))
+            get("/api/v1/prices", listOf("symbols" to symbols.joinToString(",") { it.value }), gate = limits.quotes)
                 .path("result")
                 .items()
                 .map { it.toPrice() }
@@ -45,6 +46,7 @@ class TossClient(
         get(
             "/api/v1/candles",
             listOf("symbol" to symbol.value, "interval" to interval, "count" to count, "before" to before?.format(ISO)),
+            gate = limits.candles,
         ).path("result").toCandlePage()
 
     /** 종목 기본 정보(이름). 읽기 전용 GET이다. */
@@ -59,7 +61,7 @@ class TossClient(
         }
 
     fun indicatorPrices(symbols: List<String>): List<TossPrice> =
-        get("/api/v1/market-indicators/prices", listOf("symbols" to symbols.joinToString(",")))
+        get("/api/v1/market-indicators/prices", listOf("symbols" to symbols.joinToString(",")), gate = limits.quotes)
             .path("result")
             .items()
             .map { it.toPrice() }
@@ -74,6 +76,7 @@ class TossClient(
         return get(
             "/api/v1/market-indicators/$symbol/candles",
             listOf("interval" to interval, "count" to count, "before" to before?.format(ISO)),
+            gate = limits.candles,
         ).path("result").toCandlePage()
     }
 
@@ -103,6 +106,7 @@ class TossClient(
         path: String,
         params: List<Pair<String, Any?>> = emptyList(),
         accountSeq: Long? = null,
+        gate: TossRateGate? = null,
     ): JsonNode {
         TossOrderPathGuard.check(path)
         check(props.enabled) { "토스 키가 설정되지 않았다" }
@@ -111,13 +115,17 @@ class TossClient(
         val body =
             HttpFailures.redacted("토스 요청 실패: $path") {
                 try {
+                    gate?.acquire()
                     send(path, query, accountSeq, token)
                 } catch (e: RestClientResponseException) {
+                    if (e.statusCode.value() == TOO_MANY_REQUESTS) gate?.rateLimited()
                     if (e.statusCode.value() != UNAUTHORIZED) throw e
                     tokens.invalidate(token)
+                    gate?.acquire()
                     send(path, query, accountSeq, tokens.token())
                 }
             }
+        gate?.succeeded()
         return HttpFailures.parseJson(body, "토스 요청 실패: $path 빈 응답")
     }
 
@@ -142,6 +150,7 @@ class TossClient(
     private companion object {
         const val ACCOUNT_HEADER = "X-Tossinvest-Account"
         const val UNAUTHORIZED = 401
+        const val TOO_MANY_REQUESTS = 429
         val ISO: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
         val INDICATOR = Regex("^[A-Z0-9_]{1,20}$")
     }

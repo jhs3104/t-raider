@@ -116,6 +116,9 @@ export function Skeleton({ height, width = "100%" }: { height: number; width?: n
 interface Option<T extends string | number> {
   value: T;
   label: string;
+  /** 선택할 수 없는 항목. 이유는 title로 보인다. */
+  disabled?: boolean;
+  title?: string;
 }
 
 /** 하나만 고르는 칩 묶음(필터). 화살표 키 대신 Tab으로 오가는 단순한 단추 묶음이다. */
@@ -147,18 +150,30 @@ export function ChipGroup<T extends string | number>({
 }
 
 export function Segmented<T extends string | number>({ label, options, value, onChange }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void }) {
+  const enabled = options.filter((o) => !o.disabled);
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => {
-          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          e.preventDefault();
-          const i = options.findIndex((x) => x.value === value);
-          const next = options[(i + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length]!;
-          onChange(next.value);
-          const group = e.currentTarget.parentElement;
-          requestAnimationFrame(() => group?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
-        }}>
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          aria-disabled={o.disabled || undefined}
+          disabled={o.disabled}
+          title={o.title}
+          tabIndex={o.value === value ? 0 : -1}
+          onClick={() => onChange(o.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            e.preventDefault();
+            const i = enabled.findIndex((x) => x.value === value);
+            const next = enabled[(i + (e.key === "ArrowRight" ? 1 : enabled.length - 1)) % enabled.length]!;
+            onChange(next.value);
+            const group = e.currentTarget.parentElement;
+            requestAnimationFrame(() => group?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
+          }}
+        >
           {o.label}
         </button>
       ))}

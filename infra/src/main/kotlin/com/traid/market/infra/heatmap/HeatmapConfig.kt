@@ -10,7 +10,9 @@ import com.traid.market.query.HeatmapQuery
 import com.traid.market.query.HeatmapQuoteSource
 import com.traid.market.query.HeatmapService
 import com.traid.market.query.IndexConstituentQuery
+import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.kis.KisFuturesMaster
 import com.traid.support.toss.TossClient
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -26,14 +28,20 @@ import java.time.Clock
 import java.time.Duration
 
 /**
- * 자동으로 받는 출처: S&P500만(State Street SPY와 업종 ETF 11개의 공개 xlsx, 2026-11-10 확인).
- * 나스닥100(Invesco QQQ)은 내려받기가 406으로 막혔고, 코스피200(삼성 KODEX 200)은 내려받는 파일 주소를 찾지 못해
- * 확인하지 못했다. 둘은 번들 시드만 쓴다. docs/reference/external-apis.md 참고.
+ * 자동으로 받는 출처 (2026-11-10 확인, docs/reference/external-apis.md):
+ * - S&P500: State Street SPY와 업종 ETF 11개의 공개 xlsx.
+ * - 코스피200: 한투 종목 마스터(kospi_code.mst)의 코스피200 편입 표시와 시가총액.
+ * 나스닥100은 확인된 출처가 없어 다루지 않는다.
  */
 class IssuerHoldingsSource(
     private val sp500: () -> ConstituentSnapshot,
+    private val kospi200: () -> ConstituentSnapshot,
 ) : IndexConstituentSource {
-    override fun fetch(index: HeatmapIndex): ConstituentSnapshot? = if (index == HeatmapIndex.SP500) sp500() else null
+    override fun fetch(index: HeatmapIndex): ConstituentSnapshot? =
+        when (index) {
+            HeatmapIndex.SP500 -> sp500()
+            HeatmapIndex.KOSPI200 -> kospi200()
+        }
 
     companion object {
         const val USER_AGENT = "t-raider/1.0 (personal use)"
@@ -57,7 +65,11 @@ class IssuerHoldingsSource(
 class HeatmapConfig {
     @Bean
     @Profile("!fake")
-    fun indexConstituentSource(): IndexConstituentSource = IssuerHoldingsSource { SpdrSp500Source(IssuerHoldingsSource::download).fetch() }
+    fun indexConstituentSource(props: TraidProperties): IndexConstituentSource =
+        IssuerHoldingsSource(
+            sp500 = { SpdrSp500Source(IssuerHoldingsSource::download).fetch() },
+            kospi200 = { Kospi200Master.parse(KisFuturesMaster.download(props.kis.kospiMasterUrl)) },
+        )
 
     /** fake 프로필은 외부에서 받지 않고 번들 시드만 쓴다. */
     @Bean

@@ -166,10 +166,15 @@
   - 시트 1개. 1행 `Fund Name:`, 2행 `Ticker Symbol:`, 3행 `Holdings:` / `As of 09-Nov-2026`, 5행 머리글 `Name, Ticker, Identifier, SEDOL, Weight, Sector, Shares Held, Local Currency`, 6행부터 종목(505줄) 뒤에 면책 문구. 문자열은 공유 문자열(`t="s"`), 숫자는 `t="n"`.
   - `Weight`는 퍼센트 숫자(`7.857311` = 7.857%, 합 약 100). **`Sector` 열은 모든 줄이 `-`라서 업종은 이 파일에 없다.** 티커 `-`(현금 등)나 `2602335D` 같은 비중 3e-6의 번호형 줄이 섞여 있다.
   - 업종은 SPDR 업종 ETF 11개의 같은 형식 파일로 구한다: 주소의 `spy`를 `xlk`(정보기술) `xlv`(헬스케어) `xlf`(금융) `xly`(경기소비재) `xlp`(필수소비재) `xle`(에너지) `xli`(산업재) `xlb`(소재) `xlre`(부동산) `xlu`(유틸리티) `xlc`(커뮤니케이션서비스)로 바꾼다. 전부 200. 각 종목은 한 업종 ETF에 들어 있다.
-- **나스닥100 (미확인):** Invesco QQQ 보유 종목 다운로드(`https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0?audienceType=Investor&action=download&ticker=QQQ`)는 406에 빈 본문이었다. 우회하지 않고 미확인으로 두며, 번들 시드(`infra/src/main/resources/heatmap/nasdaq100.csv`)만 쓴다.
-- **코스피200 (미확인):** 삼성 KODEX 200 상품 페이지(`https://www.samsungfund.com/etf/product/view.do?id=2ETF01`)는 200이지만 HTML이고 내려받는 파일 주소가 보이지 않았다. KRX 정보데이터시스템은 시도하지 않았다. 번들 시드(`kospi200.csv`)만 쓴다.
-- 시드: `sp500.csv`는 위 파일에서 만든 스냅샷(505줄, 2026-11-09 기준)이다. `nasdaq100.csv`(84줄)는 나스닥100 편입 종목을 기억에 따라 고르고 비중은 S&P500 비중을 다시 100으로 맞춘 근사값이다(S&P500에 없는 종목은 뺐다). `kospi200.csv`(65줄)는 시가총액 상위 종목과 대략적인 비중을 손으로 적은 값이다. 둘 다 출처로 검증하지 않았으니 화면에 "시드(근사)"로 표시한다.
+- **코스피200 (확인함, 새 출처 없음):** 한투 코스피 종목 마스터(위 "국내 종목 마스터"의 `kospi_code.mst.zip`)에 코스피200 편입 표시와 시가총액이 들어 있다. 필드 위치는 공식 저장소 `stocks_info/kis_kospi_code_mst.py`의 `field_specs`와 `종목마스터정보(코스피).h`(2026-11-10 curl로 받아 대조)에서 확인했다. 뒷부분 고정 227자 기준:
+  - 0~2 증권그룹(`ST`=주권). 18번째 글자(0부터) `kospi200_apnt_cls_code` = KOSPI200 섹터업종, `0`=해당없음, 그 외 편입. 코드: 1 건설, 2 중공업, 3 철강소재, 4 에너지화학, 5 정보통신, 6 금융, 7 필수소비재, 8 자유소비재, 9 산업재, A 건강관리, B 커뮤니케이션서비스(헤더 파일 주석 그대로).
+  - 212~221(끝에서 다섯째 필드, 9자, 0 채움) `prdy_avls_scal` = 전일기준 시가총액(억원). 그 뒤에 그룹사코드 3자와 1자 플래그 3개가 온다.
+  - 실제 파일(2026-11-10) 점검: `ST`이면서 섹터업종이 0이 아닌 종목이 201개, 시가총액 합 38,151,041억원. 첫 줄 `000080`은 섹터 7, 시가총액 `000011466`. `KOSPI100`·`KOSPI50` 열은 `Y`/`N`이라 쓰지 않는다.
+  - 앱은 편입 종목의 시가총액 몫(%)을 비중으로 쓴다. 지수 공식 비중(유동비율 반영)과는 다르다. 화면 출처 문구에 그렇게 적는다. 상장 종목 갱신이 받는 파일과 같아서 주 1회와 앱 시작 때 자동으로 받고 시드가 없다.
+- **나스닥100 (확인하지 못함):** Invesco QQQ 보유 종목 다운로드(`https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0?audienceType=Investor&action=download&ticker=QQQ`)는 처음 `-L` 없이 406이었다. `Accept: */*`와 `text/csv`, 일반 UA로 다시 해 보니 301로 `https://www.invesco.com/us/en/financial-products/etfs.html`(HTML 페이지, 426KB)로 옮겨질 뿐 CSV는 오지 않는다. 문서화된 내려받기 주소를 찾지 못했다. 나스닥 공식 사이트의 구성 종목 파일은 문서로 확인된 주소가 없고 HTML은 긁지 않는다. 그래서 나스닥100 히트맵은 만들지 않고, 화면에서 탭을 막고 "구성 목록 출처 미확인"이라고 적는다. 기억에서 쓴 목록·비중은 싣지 않는다.
+- 시드: `sp500.csv`만 있다. 위 SPY·업종 ETF 파일에서 만든 스냅샷(505줄, 2026-11-09 기준)이다.
 
 ### 히트맵 시세
 
-- 토스 `GET /api/v1/prices?symbols=`(최대 200종목, 국내·미국 모두)로 현재가를 한 번에 받고, 전일 종가는 `GET /api/v1/candles?symbol=&interval=1d&count=5`로 구한다(전일 대비 값이 `prices`에 없기 때문이다). 일봉 한도는 초당 20건이라 호출 간격을 60ms 둔다. 전일 종가는 날짜가 바뀌기 전까지 다시 받지 않는다. 키가 없으면 호출하지 않는다.
+- 토스 `GET /api/v1/prices?symbols=`(최대 200종목, 국내·미국 모두)로 현재가를 한 번에 받고, 전일 종가는 `GET /api/v1/candles?symbol=&interval=1d&count=5`로 구한다(전일 대비 값이 `prices`에 없기 때문이다). 전일 종가는 날짜가 바뀌기 전까지 다시 받지 않는다. 키가 없으면 호출하지 않는다.
+- 호출 한도는 TossClient 안의 문 하나가 지킨다: 일봉(종목·지표 모두) 약 15/s, 시세(`prices`) 10/s. 429를 받으면 일봉(또는 시세) 호출을 요청 없이 1초, 2초, 4초 … 최대 2분 쉬고(WARN 로그, 비밀값 없음), 성공하면 처음으로 돌아간다. 실패·전일 종가 없음은 10분 동안 다시 부르지 않고, 받는 중인 종목은 건너뛴다.

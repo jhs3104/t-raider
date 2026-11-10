@@ -10,6 +10,7 @@ import com.traid.news.infra.jsonResponse
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import com.traid.support.toss.TossClient
+import com.traid.support.toss.TossRateLimits
 import com.traid.testsupport.MutableClock
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -66,15 +67,8 @@ class TossHeatmapQuoteSourceTest {
 
     private fun source(keys: Boolean = true): TossHeatmapQuoteSource {
         val props = TraidProperties.Toss(if (keys) "id" else "", if (keys) "secret" else "", server.baseUrl())
-        val toss = TossClient(props, HttpClients.restClient(props.baseUrl), clock)
-        return TossHeatmapQuoteSource(
-            toss,
-            clock,
-            TossSessionStatus(toss, clock),
-            batchSize = 200,
-            timeout = Duration.ofSeconds(20),
-            candleSpacing = Duration.ZERO,
-        )
+        val toss = TossClient(props, HttpClients.restClient(props.baseUrl), clock, TossRateLimits.unlimited())
+        return TossHeatmapQuoteSource(toss, clock, TossSessionStatus(toss, clock), batchSize = 200, timeout = Duration.ofSeconds(20))
     }
 
     /** 현재가 110, 전일 종가 100 이면 +10%. */
@@ -134,14 +128,57 @@ class TossHeatmapQuoteSourceTest {
     }
 
     @Test
-    fun leavesSymbolsWithoutPreviousCloseOutAndRetriesThemNextTime() {
+    fun cachesFailuresForTenMinutesInsteadOfRetryingNonstop() {
         val source = source()
-        val first = source.quotes(Market.US, listOf(Symbol("AAA"), Symbol("BAD")))
+        val both = listOf(Symbol("AAA"), Symbol("BAD"))
+        val first = source.quotes(Market.US, both)
 
         assertEquals(setOf(Symbol("AAA")), first.changeRates.keys)
+
+        fun badCandles() = synchronized(paths) { paths.count { it.startsWith("/api/v1/candles") && it.contains("symbol=BAD") } }
+        assertEquals(1, badCandles())
+
         clock.now = clock.now.plus(Duration.ofSeconds(61))
-        source.quotes(Market.US, listOf(Symbol("AAA"), Symbol("BAD")))
-        assertEquals(2, synchronized(paths) { paths.count { it.startsWith("/api/v1/candles") && it.contains("symbol=BAD") } })
+        source.quotes(Market.US, both)
+        assertEquals(1, badCandles()) // 10분 안에는 다시 부르지 않는다
+
+        clock.now = clock.now.plus(Duration.ofMinutes(10))
+        source.quotes(Market.US, both)
+        assertEquals(2, badCandles())
+    }
+
+    @Test
+    fun skipsSymbolsAlreadyBeingFetchedByAnotherRequest() {
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = request.requestUrl!!
+                    val p = url.encodedPath
+                    paths += request.path!!
+                    return when {
+                        p.startsWith("/oauth2/token") -> jsonResponse(fixture("toss/token.json"))
+                        p == "/api/v1/market-calendar/US" -> MockResponse().setResponseCode(404)
+                        p == "/api/v1/prices" ->
+                            jsonResponse(
+                                prices(url.queryParameter("symbols")!!),
+                            ).setBodyDelay(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        p == "/api/v1/candles" -> jsonResponse(candles())
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+        val source = source()
+        val list = symbols(20)
+        val first =
+            java.util.concurrent.CompletableFuture
+                .supplyAsync { source.quotes(Market.US, list) }
+        Thread.sleep(200) // 첫 요청이 가격을 기다리는 중
+        val second = source.quotes(Market.US, list)
+
+        assertTrue(second.changeRates.isEmpty())
+        assertEquals(20, first.get().changeRates.size)
+        assertEquals(1, count("/api/v1/prices"))
+        assertEquals(20, count("/api/v1/candles"))
     }
 
     @Test
@@ -165,14 +202,8 @@ class TossHeatmapQuoteSourceTest {
                         MockResponse().setResponseCode(500)
                     }
             }
-        val toss = TossClient(props, HttpClients.restClient(props.baseUrl), clock)
-        val snapshot =
-            TossHeatmapQuoteSource(
-                toss,
-                clock,
-                TossSessionStatus(toss, clock),
-                candleSpacing = Duration.ZERO,
-            ).quotes(Market.US, symbols(3))
+        val toss = TossClient(props, HttpClients.restClient(props.baseUrl), clock, TossRateLimits.unlimited())
+        val snapshot = TossHeatmapQuoteSource(toss, clock, TossSessionStatus(toss, clock)).quotes(Market.US, symbols(3))
 
         assertTrue(snapshot.changeRates.isEmpty())
     }

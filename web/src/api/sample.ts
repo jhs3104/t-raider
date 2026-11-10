@@ -419,15 +419,6 @@ const SAMPLE_HEATMAP: Record<HeatmapIndexId, { label: string; market: "KR" | "US
       ["에너지", [["XOM", "Exxon Mobil Corp", 0.9, 0.016]]],
     ],
   },
-  nasdaq100: {
-    label: "나스닥100",
-    market: "US",
-    sectors: [
-      ["정보기술", [["AAPL", "Apple Inc", 9.0, 0.006], ["NVDA", "Nvidia Corp", 8.5, 0.021], ["MSFT", "Microsoft Corp", 8.0, -0.004], ["AVGO", "Broadcom Inc", 3.0, 0.013]]],
-      ["커뮤니케이션서비스", [["GOOGL", "Alphabet Inc Cl A", 3.3, 0.003], ["META", "Meta Platforms Inc", 2.9, -0.009]]],
-      ["경기소비재", [["AMZN", "Amazon.Com Inc", 5.2, 0.011], ["TSLA", "Tesla Inc", 2.7, -0.027]]],
-    ],
-  },
   kospi200: {
     label: "코스피200",
     market: "KR",

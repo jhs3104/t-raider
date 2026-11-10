@@ -27,22 +27,18 @@ class BundledSeedTest {
     }
 
     @Test
-    fun bundledFilesLoadWithKoreanSectorsAndBiggestFirst() {
+    fun onlySp500HasABundledSeedAndItIsRealData() {
         val seed = BundledSeed()
-        val minimum = mapOf(HeatmapIndex.SP500 to 400, HeatmapIndex.NASDAQ100 to 60, HeatmapIndex.KOSPI200 to 50)
-        for (index in HeatmapIndex.entries) {
-            val snapshot = assertNotNull(seed.load(index), "${index.slug} seed")
-            assertTrue(snapshot.items.size >= minimum.getValue(index), "${index.slug} size ${snapshot.items.size}")
-            assertTrue(snapshot.items.none { it.sector.any { c -> c in 'A'..'Z' || c in 'a'..'z' } }, "${index.slug} sectors in Korean")
-            assertEquals(snapshot.items.size, snapshot.items.distinctBy { it.symbol }.size)
-        }
+        val snapshot = assertNotNull(seed.load(HeatmapIndex.SP500))
+        assertTrue(snapshot.items.size >= 400, "size ${snapshot.items.size}")
+        assertTrue(snapshot.items.none { it.sector.any { c -> c in 'A'..'Z' || c in 'a'..'z' } }, "sectors in Korean")
+        assertEquals(snapshot.items.size, snapshot.items.distinctBy { it.symbol }.size)
         assertEquals(
             "AAPL",
-            seed
-                .load(HeatmapIndex.SP500)!!
-                .items
+            snapshot.items
                 .first()
                 .symbol.value,
         )
+        assertNull(seed.load(HeatmapIndex.KOSPI200))
     }
 }

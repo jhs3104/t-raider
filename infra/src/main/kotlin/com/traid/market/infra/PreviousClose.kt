@@ -7,6 +7,9 @@ import com.traid.support.toss.TossCandle
 import com.traid.support.toss.TossClient
 import com.traid.support.toss.TossPrice
 import java.math.BigDecimal
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -47,16 +50,35 @@ internal fun changeFrom(
  * 심볼과 현재가 날짜별 전일 종가. 일봉은 하루에 한 번만 바뀌므로 같은 날짜의 값은 다시 받지 않는다.
  * 값을 못 구했으면(null) 저장하지 않아 다음에 다시 시도한다.
  */
-internal class PreviousCloseCache {
+internal class PreviousCloseCache(
+    private val clock: Clock = Clock.systemUTC(),
+    private val failureTtl: Duration = Duration.ofMinutes(10),
+) {
     private val values = ConcurrentHashMap<String, BigDecimal>()
+    private val failures = ConcurrentHashMap<String, Instant>()
 
+    /**
+     * 못 구했거나(null) 호출이 실패한 키는 failureTtl 동안 다시 부르지 않고 null을 돌려준다.
+     * 실패 예외는 처음 한 번만 호출자에게 던진다.
+     */
     fun get(
         symbol: String,
         priceDate: LocalDate,
         load: () -> BigDecimal?,
     ): BigDecimal? {
         val key = "$symbol|$priceDate"
-        return values[key] ?: load()?.also { values[key] = it }
+        values[key]?.let { return it }
+        val now = clock.instant()
+        failures[key]?.let { if (Duration.between(it, now) < failureTtl) return null }
+        val loaded =
+            try {
+                load()
+            } catch (e: Exception) {
+                failures[key] = now
+                throw e
+            }
+        if (loaded == null) failures[key] = now else values[key] = loaded
+        return loaded
     }
 }
 
