@@ -1105,6 +1105,39 @@ a.sym:hover {
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+.drawing-tools {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+.drawing-tools .source-note:empty {
+  display: none;
+}
+.drawing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+.drawing-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.drawing-list__remove {
+  padding: 0 7px;
+  min-height: 24px;
+  line-height: 1;
+}
+.legend__swatch--dash {
+  height: 0;
+  border-top: 2px dashed currentColor;
+  background: none;
+}
 .legend__swatch {
   display: inline-block;
   width: 10px;

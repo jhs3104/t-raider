@@ -121,3 +121,13 @@ export function judgmentMarkers(
   }
   return markers.sort((a, b) => a.at - b.at).map((m) => m.marker);
 }
+
+/**
+ * 차트가 알려 준 시각을 실제 시각(ms)으로 되돌린다. 분봉은 chartTime이 더한 9시간을 빼고,
+ * 일봉(날짜)은 같은 날짜의 봉이 있으면 그 봉의 시각을, 없으면 그 날짜 UTC 자정을 쓴다.
+ */
+export function chartTimeToMs(time: string | number, candles: Candle[], interval: CandleInterval, market: MarketCode): number {
+  if (typeof time === "number") return (time - KST_OFFSET_S) * 1000;
+  const bar = candles.find((c) => chartTime(c.time, interval, market) === time);
+  return bar ? parseInstant(bar.time).getTime() : Date.parse(`${time}T00:00:00Z`);
+}

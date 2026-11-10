@@ -4,6 +4,8 @@ import type {
   Briefing,
   CandleInterval,
   Candles,
+  Drawing,
+  DrawingInput,
   GlobalIndicators,
   Horizon,
   NewsItem,
@@ -108,6 +110,18 @@ export const api = {
     request<NewsItem[]>(`/api/news${query({ verdict: q.verdict, market: q.market, owned: q.owned || undefined, page: q.page, size: q.size })}`),
   candles: (symbol: string, interval: CandleInterval, count: number, before?: string) =>
     request<Candles>(`/api/instruments/${encodeURIComponent(symbol)}/candles${query({ interval, count, before })}`),
+  drawings: (symbol: string, interval: CandleInterval) =>
+    request<Drawing[]>(`/api/instruments/${encodeURIComponent(symbol)}/drawings${query({ interval })}`),
+  addDrawing: (symbol: string, interval: CandleInterval, input: DrawingInput) =>
+    request<Drawing[]>(`/api/instruments/${encodeURIComponent(symbol)}/drawings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ interval, ...input }),
+    }),
+  removeDrawing: (symbol: string, id: string) =>
+    request<void>(`/api/instruments/${encodeURIComponent(symbol)}/drawings/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearDrawings: (symbol: string, interval: CandleInterval) =>
+    request<void>(`/api/instruments/${encodeURIComponent(symbol)}/drawings${query({ interval })}`, { method: "DELETE" }),
   themes: () => request<ThemeRow[]>("/api/themes"),
   themeCandidates: () => request<ThemeCandidate[]>("/api/theme-candidates"),
   approveThemeCandidate: (name: string) =>

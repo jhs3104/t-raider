@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import { sampleCandles } from "../api/sample";
-import type { Candle, CandleInterval, Candles, StockSearchItem, WatchlistItem } from "../api/types";
+import type { Candle, CandleInterval, Candles, Drawing, DrawingInput, StockSearchItem, WatchlistItem } from "../api/types";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
+import { DrawingToolbar } from "../components/DrawingToolbar";
+import { summaryParts, type DrawingTool } from "../lib/levels";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
 import { mergeCandles } from "../lib/chart";
@@ -228,6 +230,19 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
     [symbol, interval, count],
     interval === "1m" ? 60_000 : undefined,
   );
+  const [showAuto, setShowAuto] = useState(true);
+  const [tool, setTool] = useState<DrawingTool | null>(null);
+  const drawings = useApi<Drawing[]>(
+    () => api.drawings(symbol, interval),
+    () => [],
+    [symbol, interval],
+  );
+  const drawingAction = useAction();
+  const addDrawing = (input: DrawingInput) => {
+    // 수평선은 하나 긋고 도구를 끈다. 추세선도 완성하면 끈다.
+    setTool(null);
+    void drawingAction.run(() => api.addDrawing(symbol, interval, input)).then((ok) => ok && drawings.reload());
+  };
   const [model, setModel] = useState<string>("all");
   const [older, setOlder] = useState<Older | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -336,9 +351,34 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             resetKey={loaded?.key ?? key}
             onNeedOlder={loadOlder}
             loadingOlder={loadingOlder}
+            levels={loaded?.levels}
+            showAuto={showAuto}
+            drawings={drawings.data ?? []}
+            tool={tool}
+            onDraw={addDrawing}
             label={`${name ?? symbol} ${interval === "1d" ? "일봉" : "분봉"} 캔들 차트`}
           />
         )}
+        {candles.length > 0 ? (
+          <DrawingToolbar
+            tool={tool}
+            onTool={setTool}
+            showAuto={showAuto}
+            onShowAuto={setShowAuto}
+            drawings={drawings.data ?? []}
+            onRemove={(id) => void drawingAction.run(() => api.removeDrawing(symbol, id)).then((ok) => ok && drawings.reload())}
+            onClear={() => void drawingAction.run(() => api.clearDrawings(symbol, interval)).then((ok) => ok && drawings.reload())}
+            market={market}
+            disabledReason={sample ? "서버에 연결되면 선을 그릴 수 있습니다" : null}
+            busy={drawingAction.busy}
+            error={drawingAction.error}
+          />
+        ) : null}
+        {showAuto && loaded?.levels ? (
+          <p className="source-note" style={{ marginTop: 6 }}>
+            {summaryParts(loaded.levels.summary, market).join(" · ")}
+          </p>
+        ) : null}
         <div className="legend" style={{ marginTop: 8 }}>
           <span>
             <i className="legend__swatch" style={{ background: "var(--up)" }} />
@@ -355,6 +395,13 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
           <span>
             <i className="legend__swatch" style={{ background: "var(--text)", height: 2 }} />
             {MA_PERIOD}봉 이동평균
+          </span>
+          <span style={{ color: "var(--muted)" }}>
+            <i className="legend__swatch legend__swatch--dash" />
+            자동 선: 고점·저점에서 계산한 지지·저항선과 추세선(AI 판단 아님)
+          </span>
+          <span>
+            <i className="legend__swatch" style={{ background: "var(--accent)" }} />내 선 (직접 그은 선)
           </span>
           <span>출처: 토스증권 시세 · 판정 표시는 기사 발행 시각이 속한 봉에 찍음</span>
         </div>

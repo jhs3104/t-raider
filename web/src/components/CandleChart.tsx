@@ -1,10 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
   ColorType,
   CrosshairMode,
   HistogramSeries,
   LineSeries,
+  LineStyle,
+  type IPriceLine,
   createChart,
   createSeriesMarkers,
   type IChartApi,
@@ -12,9 +14,10 @@ import {
   type ISeriesMarkersPluginApi,
   type Time,
 } from "lightweight-charts";
-import type { Candle, CandleInterval, CandleJudgment, MarketCode } from "../api/types";
-import { chartCaption, chartTime, crosshairLabel, judgmentMarkers, movingAverage, prependedCount } from "../lib/chart";
+import type { Candle, CandleInterval, CandleJudgment, ChartLevels, Drawing, DrawingInput, MarketCode } from "../api/types";
+import { chartCaption, chartTime, chartTimeToMs, crosshairLabel, judgmentMarkers, movingAverage, parseInstant, prependedCount } from "../lib/chart";
 import { formatNumber } from "../lib/format";
+import { applyClick, levelTitle, trendSegment, type DrawingTool, type Pt } from "../lib/levels";
 
 // 차트 색은 tokens.css와 같은 값이다. 캔버스는 CSS 변수를 읽지 못해서 여기에 다시 적는다.
 const C = {
@@ -46,10 +49,25 @@ interface Props {
   /** 왼쪽 끝 근처로 스크롤하면 부른다. 겹침과 끝 판단은 부르는 쪽이 한다. */
   onNeedOlder?: () => void;
   loadingOlder?: boolean;
+  /** 서버가 계산한 지지·저항선과 추세선. showAuto가 꺼져 있으면 그리지 않는다. */
+  levels?: ChartLevels | null;
+  showAuto?: boolean;
+  /** 사용자가 직접 그은 선(연두색). */
+  drawings?: Drawing[];
+  /** 지금 고른 그리기 도구. 있으면 차트를 누를 때 선을 만든다. */
+  tool?: DrawingTool | null;
+  onDraw?: (input: DrawingInput) => void;
 }
 
+/** 자동 선은 상승·하락 색을 흐리게, 직접 그은 선은 포인트 연두로 그려 서로 구분한다. */
+const LINE = { resistance: "rgba(242, 96, 107, 0.75)", support: "rgba(91, 141, 255, 0.75)", auto: "#b9bbc1", manual: "#c9f26b" };
+
 /** 캔들 + 거래량 + 20봉 이동평균 + 판정 표시(호재 ▲ 아래, 악재 ▼ 위, 판단 보류·중립 ●). */
-export function CandleChart({ candles, judgments, interval, market, label, resetKey, onNeedOlder, loadingOlder }: Props) {
+export function CandleChart({ candles, judgments, interval, market, label, resetKey, onNeedOlder, loadingOlder, levels, showAuto = true, drawings = [], tool = null, onDraw }: Props) {
+  const overlays = useRef<{ lines: IPriceLine[]; series: ISeriesApi<"Line">[] }>({ lines: [], series: [] });
+  const draw = useRef({ tool, onDraw, candles, pending: null as Pt | null });
+  draw.current = { ...draw.current, tool, onDraw, candles };
+  const [pendingPt, setPendingPt] = useState<Pt | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<{
@@ -102,11 +120,24 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
     const ma = c.addSeries(LineSeries, { color: C.ma, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     const markers = createSeriesMarkers(candle, []);
+    c.subscribeClick((param) => {
+      const d = draw.current;
+      if (!d.tool || !param.point) return;
+      const time = param.time ?? c.timeScale().coordinateToTime(param.point.x);
+      const price = candle.coordinateToPrice(param.point.y);
+      if (time == null || price == null || typeof time === "object") return;
+      const click = { t: chartTimeToMs(time, d.candles, view.current.interval, view.current.market), p: price };
+      const step = applyClick(d.tool, d.pending, click);
+      d.pending = step.pending;
+      setPendingPt(step.pending);
+      if (step.created) d.onDraw?.(step.created);
+    });
     chart.current = c;
     series.current = { candle, volume, ma, markers };
     return () => {
       series.current = null;
       chart.current = null;
+      overlays.current = { lines: [], series: [] };
       c.remove();
     };
   }, []);
@@ -135,9 +166,68 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
     applied.current = { key: resetKey, first: candles[0] };
   }, [candles, judgments, interval, market, resetKey]);
 
+  // 도구를 바꾸거나 끄면(Escape 포함) 첫 점을 버린다.
+  useEffect(() => {
+    draw.current.pending = null;
+    setPendingPt(null);
+  }, [tool, interval]);
+
+  // 자동 선(지지·저항 가격선, 추세선)과 직접 그은 선을 다시 그린다.
+  useEffect(() => {
+    const c = chart.current;
+    const s = series.current;
+    if (!c || !s) return;
+    const o = overlays.current;
+    o.lines.forEach((l) => s.candle.removePriceLine(l));
+    o.series.forEach((x) => c.removeSeries(x));
+    o.lines = [];
+    o.series = [];
+    const lastMs = candles.length ? parseInstant(candles[candles.length - 1]!.time).getTime() : 0;
+    const t = (ms: number) => chartTime(new Date(ms).toISOString(), interval, market) as Time;
+    const addLine = (points: Pt[], color: string, lineStyle: LineStyle, lineWidth: 1 | 2) => {
+      if (points.length < 2) return;
+      const ls = c.addSeries(LineSeries, { color, lineWidth, lineStyle, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      ls.setData(points.map((p) => ({ time: t(p.t), value: p.p })));
+      o.series.push(ls);
+    };
+    if (showAuto && levels) {
+      for (const lv of levels.levels) {
+        o.lines.push(
+          s.candle.createPriceLine({
+            price: lv.price,
+            color: lv.kind === "RESISTANCE" ? LINE.resistance : LINE.support,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: false,
+            title: levelTitle(lv, market),
+          }),
+        );
+      }
+      for (const tl of levels.trendLines) {
+        const pts = [tl.from, tl.to, tl.last].map((p) => ({ t: parseInstant(p.time).getTime(), p: p.price }));
+        addLine(pts.filter((p, i) => i === 0 || p.t > pts[i - 1]!.t), LINE.auto, tl.broken ? LineStyle.SparseDotted : LineStyle.Dotted, 1);
+      }
+    }
+    for (const d of drawings) {
+      if (d.kind === "HORIZONTAL" && d.price != null) {
+        o.lines.push(s.candle.createPriceLine({ price: d.price, color: LINE.manual, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "내 선" }));
+      } else if (d.kind === "TREND" && d.from && d.to) {
+        const a = { t: parseInstant(d.from.time).getTime(), p: d.from.price };
+        const b = { t: parseInstant(d.to.time).getTime(), p: d.to.price };
+        addLine(trendSegment(a, b, lastMs), LINE.manual, LineStyle.Solid, 2);
+      }
+    }
+    // 추세선을 그리는 중이면 첫 점을 표시한다.
+    if (pendingPt) {
+      const mark = c.addSeries(LineSeries, { color: LINE.manual, lineWidth: 1, pointMarkersVisible: true, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      mark.setData([{ time: t(pendingPt.t), value: pendingPt.p }]);
+      o.series.push(mark);
+    }
+  }, [levels, showAuto, drawings, candles, interval, market, pendingPt]);
+
   return (
     <>
-      <div ref={host} className="chart" role="img" aria-label={label} />
+      <div ref={host} className="chart" role="img" aria-label={label} style={tool ? { cursor: "crosshair" } : undefined} />
       <p className="source-note" style={{ marginTop: 6 }}>
         {chartCaption(market, interval)}
         {loadingOlder ? " · 이전 봉 불러오는 중" : ""}

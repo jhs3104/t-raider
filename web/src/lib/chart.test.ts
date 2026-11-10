@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle, CandleJudgment } from "../api/types";
-import { chartCaption, chartTime, crosshairLabel, judgmentMarkers, mergeCandles, movingAverage, parseInstant, prependedCount } from "./chart";
+import { chartCaption, chartTime, chartTimeToMs, crosshairLabel, judgmentMarkers, mergeCandles, movingAverage, parseInstant, prependedCount } from "./chart";
 
 const candle = (time: string, close: number): Candle => ({ time, open: close, high: close, low: close, close, volume: 1 });
 
@@ -113,5 +113,17 @@ describe("judgmentMarkers", () => {
   it("drops articles published before the first candle and marks withheld ones as circles", () => {
     const markers = judgmentMarkers(candles, [j("POSITIVE", "2026-10-01T00:00:00Z"), j("POSITIVE", "2026-11-06T02:00:00Z", true)], "1d", { up: "R", down: "B", neutral: "G" });
     expect(markers).toEqual([{ time: "2026-11-06", position: "inBar", shape: "circle", color: "G", text: "보류" }]);
+  });
+});
+
+describe("chartTimeToMs", () => {
+  it("undoes the Korean shift of minute candles", () => {
+    const iso = "2026-11-06T01:05:00Z";
+    expect(chartTimeToMs(chartTime(iso, "1m") as number, [], "1m", "KR")).toBe(Date.parse(iso));
+  });
+  it("uses the matching daily bar time, else the date at UTC midnight", () => {
+    const bars = [candle("2026-11-05T15:00:00Z", 1)];
+    expect(chartTimeToMs("2026-11-06", bars, "1d", "KR")).toBe(Date.parse("2026-11-05T15:00:00Z"));
+    expect(chartTimeToMs("2026-11-09", bars, "1d", "KR")).toBe(Date.parse("2026-11-09T00:00:00Z"));
   });
 });

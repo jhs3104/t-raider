@@ -142,6 +142,65 @@ export interface Candles {
   nextBefore?: string | null;
   /** 거래소(KOSPI, KOSDAQ, NASDAQ, NYSE, AMEX). 모르면 null. `before`로 받은 쪽에는 없다. */
   exchange?: string | null;
+  /** 받은 봉으로 서버가 계산한 지지·저항선과 추세선(계산값, AI 판단 아님). `before`로 받은 쪽에는 없다. */
+  levels?: ChartLevels | null;
+}
+
+export interface PriceLevel {
+  kind: "SUPPORT" | "RESISTANCE";
+  price: number;
+  touches: number;
+  firstTouch: string;
+  lastTouch: string;
+}
+
+export interface ChartPoint {
+  time: string;
+  price: number;
+}
+
+export interface TrendLine {
+  direction: "RISING" | "FALLING";
+  from: ChartPoint;
+  to: ChartPoint;
+  /** 선을 마지막 봉 자리까지 늘린 끝점. */
+  last: ChartPoint;
+  slope: number;
+  /** 마지막 종가가 선을 벗어났는지. */
+  broken: boolean;
+}
+
+export interface ChartLevels {
+  levels: PriceLevel[];
+  trendLines: TrendLine[];
+  summary: {
+    lastClose: number;
+    supportDistancePct: number | null;
+    resistanceDistancePct: number | null;
+    atr: number | null;
+    volumeRatio: number | null;
+  } | null;
+}
+
+export type DrawingKind = "HORIZONTAL" | "TREND";
+export type DrawingPoint = ChartPoint;
+
+/** 사용자가 직접 그은 선. 수평선은 price, 추세선은 from·to. */
+export interface Drawing {
+  id: string;
+  kind: DrawingKind;
+  interval: CandleInterval;
+  price: number | null;
+  from: DrawingPoint | null;
+  to: DrawingPoint | null;
+  createdAt: string;
+}
+
+export interface DrawingInput {
+  kind: DrawingKind;
+  price?: number;
+  from?: DrawingPoint;
+  to?: DrawingPoint;
 }
 
 export interface ThemeCandidate {
