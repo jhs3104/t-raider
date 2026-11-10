@@ -41,6 +41,10 @@ class ApiTestBeans {
 
     @Bean fun watchlistService(): WatchlistService = mockk()
 
+    @Bean fun chartDrawingService(): com.traid.account.command.application.ChartDrawingService = mockk()
+
+    @Bean fun chartDrawingQuery(): com.traid.account.query.ChartDrawingQuery = mockk()
+
     @Bean fun approveService(): ApproveThemeCandidateService = mockk()
 
     @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)

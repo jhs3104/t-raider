@@ -6,6 +6,7 @@ import com.traid.judgment.query.JudgmentQuery
 import com.traid.market.query.CandlePageView
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
+import com.traid.market.query.chartLevelsOf
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import org.springframework.web.bind.annotation.GetMapping
@@ -51,6 +52,7 @@ class InstrumentController(
                 runCatching { assembler.nameOf(sym) }.getOrNull(),
                 page.nextBefore,
                 runCatching { listed.exchangeOf(sym, Market.inferFrom(symbol)) }.getOrNull()?.name,
+                runCatching { chartLevelsOf(page.candles, interval) }.getOrNull(),
             )
         }
     }

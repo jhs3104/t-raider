@@ -138,7 +138,22 @@ class ChartLevelsTest {
 
     @Test
     fun `summary has distances atr and volume ratio`() {
-        val bars = List(30) { i -> bar(i, if (i % 10 == 5) 102.0 else 110.0, if (i % 10 == 5) 90.0 else 98.0, close = 100.0, volume = if (i == 29) 300.0 else 100.0) }
+        val bars =
+            List(30) { i ->
+                bar(
+                    i,
+                    if (i % 10 ==
+                        5
+                    ) {
+                        102.0
+                    } else {
+                        110.0
+                    },
+                    if (i % 10 == 5) 90.0 else 98.0,
+                    close = 100.0,
+                    volume = if (i == 29) 300.0 else 100.0,
+                )
+            }
         val s = ChartLevels.compute(bars, 3).summary!!
         assertEquals(100.0, s.lastClose, 1e-9)
         assertNotNull(s.atr)

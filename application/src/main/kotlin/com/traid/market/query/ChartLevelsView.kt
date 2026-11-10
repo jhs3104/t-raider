@@ -53,6 +53,7 @@ fun chartLevelsOf(
             Bar(it.time, it.open.toDouble(), it.high.toDouble(), it.low.toDouble(), it.close.toDouble(), it.volume.toDouble())
         }
     val r = ChartLevels.compute(bars, if (interval == "1m") ChartLevels.MINUTE_SWING else ChartLevels.DAILY_SWING)
+
     fun com.traid.market.command.domain.ChartPoint.view() = ChartPointView(time, price)
     return ChartLevelsView(
         r.levels.map { PriceLevelView(it.kind.name, it.price, it.touches, it.firstTouch, it.lastTouch) },

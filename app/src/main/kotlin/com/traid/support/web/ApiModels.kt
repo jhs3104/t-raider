@@ -1,6 +1,8 @@
 package com.traid.support.web
 
+import com.traid.account.query.DrawingPointView
 import com.traid.market.query.CandleView
+import com.traid.market.query.ChartLevelsView
 import com.traid.market.query.SeriesPointView
 import java.math.BigDecimal
 import java.time.Instant
@@ -144,6 +146,16 @@ data class CandlesDto(
     val nextBefore: Instant? = null,
     /** 거래소 이름(KOSPI, KOSDAQ, NASDAQ, NYSE, AMEX). 모르면 null. */
     val exchange: String? = null,
+    /** 받은 봉으로 계산한 지지·저항선과 추세선(계산값, AI 판단 아님). `before`로 받은 쪽에는 없다. */
+    val levels: ChartLevelsView? = null,
+)
+
+data class DrawingRequest(
+    val interval: String? = null,
+    val kind: String? = null,
+    val price: Double? = null,
+    val from: DrawingPointView? = null,
+    val to: DrawingPointView? = null,
 )
 
 data class AccuracyRowDto(

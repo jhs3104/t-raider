@@ -163,7 +163,20 @@ object ChartLevels {
                 .map { c ->
                     val price = c.map { it.price }.average()
                     val sorted = c.sortedBy { it.index }
-                    val level = PriceLevel(price, c.size, sorted.first().time, sorted.last().time, if (price < last) LevelKind.SUPPORT else LevelKind.RESISTANCE)
+                    val level =
+                        PriceLevel(
+                            price,
+                            c.size,
+                            sorted.first().time,
+                            sorted.last().time,
+                            if (price <
+                                last
+                            ) {
+                                LevelKind.SUPPORT
+                            } else {
+                                LevelKind.RESISTANCE
+                            },
+                        )
                     level to (c.size + sorted.last().index.toDouble() / bars.size)
                 }.sortedByDescending { it.second }
         return LevelKind.entries.flatMap { kind -> ranked.filter { it.first.kind == kind }.take(TOP_PER_SIDE).map { it.first } }
@@ -186,6 +199,7 @@ object ChartLevels {
         for (a in same.dropLast(1).takeLast(TREND_LOOKBACK_PIVOTS).reversed()) {
             if (rising != (b.price > a.price)) continue
             val slope = (b.price - a.price) / (b.index - a.index)
+
             fun at(i: Int) = b.price + slope * (i - b.index)
 
             fun beyond(i: Int) = if (rising) at(i) - bars[i].close > tolerance else bars[i].close - at(i) > tolerance
