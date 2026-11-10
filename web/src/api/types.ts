@@ -140,6 +140,8 @@ export interface Candles {
   name?: string | null;
   /** 더 이전 봉을 받을 때 `before`로 넘기는 시각. null이면 더 이전 봉이 없다. */
   nextBefore?: string | null;
+  /** 거래소(KOSPI, KOSDAQ, NASDAQ, NYSE, AMEX). 모르면 null. `before`로 받은 쪽에는 없다. */
+  exchange?: string | null;
 }
 
 export interface ThemeCandidate {
@@ -174,6 +176,8 @@ export interface StockSearchItem {
   symbol: string;
   market: MarketCode;
   name: string;
+  /** KOSPI, KOSDAQ, NASDAQ, NYSE, AMEX. 거래소를 모르면 null. */
+  exchange: string | null;
 }
 
 export interface WatchlistItem {

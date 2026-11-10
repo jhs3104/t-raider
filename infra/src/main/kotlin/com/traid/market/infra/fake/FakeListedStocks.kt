@@ -1,5 +1,6 @@
 package com.traid.market.infra.fake
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.application.ListedStockSource
@@ -19,7 +20,20 @@ class FakeListedStocks : ListedStockSource {
                 Market.US -> listOf("NVDA" to "엔비디아", "AAPL" to "애플", "TSLA" to "테슬라", "MSFT" to "마이크로소프트", "AMZN" to "아마존닷컴")
             }
         val filler = (1..FILLER).map { i -> (if (market == Market.KR) "9%05d".format(i) else "ZZ%03d".format(i)) to "샘플종목$i" }
-        return (base + filler).map { (code, name) -> ListedStock(Symbol(code), name, market) }
+        return (base + filler).map { (code, name) ->
+            ListedStock(
+                Symbol(code),
+                name,
+                market,
+                if (market ==
+                    Market.KR
+                ) {
+                    Exchange.KOSPI
+                } else {
+                    Exchange.NASDAQ
+                },
+            )
+        }
     }
 
     private companion object {

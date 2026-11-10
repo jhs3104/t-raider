@@ -7,7 +7,7 @@ import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
 import { mergeCandles } from "../lib/chart";
 import { changeTone, formatChangeRate, formatClock, formatKrwEquivalent, formatPrice, formatShortDateTime } from "../lib/format";
-import { marketOf } from "../lib/labels";
+import { exchangeLabel, marketOf } from "../lib/labels";
 import { href } from "../lib/router";
 import { pickSymbol } from "../lib/symbolSearch";
 import { useAction, useApi, type ApiState } from "../lib/useApi";
@@ -174,7 +174,7 @@ function SymbolForm({ current }: { current: string | null }) {
             >
               <span className="symbol-result__name">{r.name}</span>
               <span className="symbol-result__code id">{r.symbol}</span>
-              <span className="symbol-result__market">{r.market === "KR" ? "국내" : "미국"}</span>
+              <span className="symbol-result__market">{exchangeLabel(r.exchange, r.market)}</span>
             </li>
           ))}
         </ul>
@@ -282,7 +282,7 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
         <span className="instrument-head__name">{name ?? <span className="id">{symbol}</span>}</span>
         <span className="muted">
           {name ? <span className="id">{symbol} · </span> : null}
-          {market === "KR" ? "국내" : "미국"}
+          {exchangeLabel(loaded?.exchange, market)}
         </span>
         {last ? (
           <>

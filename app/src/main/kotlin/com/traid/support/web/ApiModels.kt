@@ -142,6 +142,8 @@ data class CandlesDto(
     val judgments: List<CandleJudgmentDto>,
     val name: String? = null,
     val nextBefore: Instant? = null,
+    /** 거래소 이름(KOSPI, KOSDAQ, NASDAQ, NYSE, AMEX). 모르면 null. */
+    val exchange: String? = null,
 )
 
 data class AccuracyRowDto(

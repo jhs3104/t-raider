@@ -65,6 +65,14 @@
 - 예: `AAPL` 애플 `APPLE INC` 2, `NVDA` 엔비디아 `NVIDIA CORP` 2, `SOXX` (한글명 자리에 영문) 3.
 - 한국어 기사는 한글명("엔비디아")으로 쓰므로 한글명으로 맞춘다.
 
+### 거래소별 마스터 (2026-11-10 직접 내려받아 확인)
+
+- `GET https://new.real.download.dws.co.kr/common/master/kosdaq_code.mst.zip`: zip 안에 `kosdaq_code.mst` 하나, 1,832줄. 코스피 마스터와 같은 모양이고 **뒷부분이 221자**다(코스피는 227자). 뒷부분 첫 2자 그룹 코드 분포(앞 3,000줄): `ST` 1,812, `FS` 11, `DR` 9. 스팩은 이름에 "스팩"이 들어 있다.
+- `GET https://new.real.download.dws.co.kr/common/master/nysmst.cod.zip`(약 89KB): `NYSMST.COD` 하나, 2,826줄, 전 줄 24열. 열 2 거래소 `NYS`, 3 `뉴욕`, 4 티커, 5 `NYS`+티커, 6 한글명, 7 영문명, 8 종류(`2` 주식 2,446, `3` ETF 380). 나스닥과 열 배치가 같다.
+- `GET https://new.real.download.dws.co.kr/common/master/amsmst.cod.zip`(약 134KB): `AMSMST.COD` 하나, 4,797줄, 전 줄 24열. 열 2 거래소 `AMS`, 종류 `2` 주식 287, `3` ETF 4,510. 나스닥과 열 배치가 같다.
+- 티커에 `/`가 들어간 유닛·워런트 줄(`AAC/UN` 등)이 주식(종류 2)으로 섞여 있다. `Symbol`이 받지 못하는 코드는 건너뛴다.
+- 같은 티커가 여러 파일에 있을 수 있어 합칠 때 앞에 둔 거래소가 이긴다(나스닥, NYSE, AMEX 순).
+
 ## 네이버 검색 API (뉴스)
 
 - `GET https://openapi.naver.com/v1/search/news.json?query=&display=100&start=1&sort=date`

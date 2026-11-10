@@ -1,5 +1,6 @@
 package com.traid.market.query
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
@@ -87,11 +88,15 @@ interface MarketQuery {
         to: LocalDate,
     ): List<DailyBarView>
 
-    /** KR은 코스피(토스), US는 나스닥 종합(FRED, 시가=고가=저가=종가). */
+    /**
+     * KR은 코스피(토스), US는 나스닥 종합(FRED, 시가=고가=저가=종가).
+     * exchange가 코스닥이면 KR 벤치마크로 코스닥 지수(토스)를 쓴다. 그 밖의 거래소는 시장 기본값이다.
+     */
     fun benchmarkDailyBars(
         market: Market,
         from: LocalDate,
         to: LocalDate,
+        exchange: Exchange? = null,
     ): List<DailyBarView>
 
     /** interval은 "1m" 또는 "1d". 오래된 봉부터, count는 최대 200. before를 주면 그 시각 이전 봉을 준다. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { pickSymbol } from "./symbolSearch";
 
-const hynix = { symbol: "000660", market: "KR" as const, name: "SK하이닉스" };
-const samsung = { symbol: "005930", market: "KR" as const, name: "삼성전자" };
+const hynix = { symbol: "000660", market: "KR" as const, name: "SK하이닉스", exchange: "KOSPI" };
+const samsung = { symbol: "005930", market: "KR" as const, name: "삼성전자", exchange: "KOSPI" };
 
 describe("pickSymbol", () => {
   it("이름으로 찾은 목록에서 고른 줄을 연다", () => {

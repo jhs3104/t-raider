@@ -1,5 +1,6 @@
 package com.traid.market.infra.fake
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
@@ -86,7 +87,8 @@ class FakeMarketQuery(
         market: Market,
         from: LocalDate,
         to: LocalDate,
-    ) = bars("BENCHMARK-$market", from, to)
+        exchange: Exchange?,
+    ) = bars("BENCHMARK-${exchange ?: market}", from, to)
 
     /** 가짜 봉은 과거로 끝없이 이어진다. nextBefore는 이 쪽의 가장 오래된 봉 시각이다. */
     override fun instrumentCandlePage(

@@ -30,6 +30,12 @@ class TossPriceHistory(
         to: LocalDate,
     ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSPI_INDICATOR, "1d", PAGE, before) }
 
+    /** 코스닥 지수 일봉. */
+    fun kosdaqBars(
+        from: LocalDate,
+        to: LocalDate,
+    ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSDAQ_INDICATOR, "1d", PAGE, before) }
+
     /** 오래된 봉부터. count는 200으로 제한한다. */
     fun candlePage(
         symbol: Symbol,

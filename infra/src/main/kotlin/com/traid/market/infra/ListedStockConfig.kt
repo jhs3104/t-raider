@@ -20,7 +20,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/** 한투 종목 마스터(키 없는 공개 파일)에서 코스피·코스닥·나스닥 주식 목록을 받는다. 국내는 코스피와 코스닥을 합쳐 한 시장(KR)으로 쓴다. */
+/** 한투 종목 마스터(키 없는 공개 파일)에서 코스피·코스닥·나스닥·NYSE·AMEX 주식 목록을 받는다. 국내는 코스피와 코스닥을 합쳐 한 시장(KR)으로 쓴다. */
 class KisListedStockSource(
     private val props: TraidProperties.Kis,
     private val download: (String) -> ByteArray = KisFuturesMaster::download,
@@ -30,7 +30,12 @@ class KisListedStockSource(
             Market.KR ->
                 (KospiStockMaster.parse(download(props.kospiMasterUrl)) + KosdaqStockMaster.parse(download(props.kosdaqMasterUrl)))
                     .distinctBy { it.symbol }
-            Market.US -> NasdaqStockMaster.parse(download(props.nasdaqMasterUrl))
+            Market.US ->
+                (
+                    NasdaqStockMaster.parse(download(props.nasdaqMasterUrl)) +
+                        NyseStockMaster.parse(download(props.nyseMasterUrl)) +
+                        AmexStockMaster.parse(download(props.amexMasterUrl))
+                ).distinctBy { it.symbol }
         }
 }
 

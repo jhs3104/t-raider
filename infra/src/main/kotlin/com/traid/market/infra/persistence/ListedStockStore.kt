@@ -1,5 +1,6 @@
 package com.traid.market.infra.persistence
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.domain.ListedStock
@@ -28,6 +29,7 @@ class ListedStockEntity(
     var market: String,
     var symbol: String,
     var name: String,
+    var exchange: String? = null,
     @Column(name = "refreshed_at")
     var refreshedAt: Instant,
 )
@@ -59,7 +61,14 @@ class ListedStockStore(
         jpa.flush()
         jpa.saveAll(
             stocks.distinctBy { it.symbol }.map {
-                ListedStockEntity("${market.name}:${it.symbol.value}", market.name, it.symbol.value, it.name, refreshedAt)
+                ListedStockEntity(
+                    "${market.name}:${it.symbol.value}",
+                    market.name,
+                    it.symbol.value,
+                    it.name,
+                    it.exchange?.name,
+                    refreshedAt,
+                )
             },
         )
         // 커밋 전에 비우면 다른 스레드가 옛 목록을 다시 읽어 하루 내내 들고 있을 수 있다. 커밋 뒤에 비운다.
@@ -85,7 +94,14 @@ class ListedStockStore(
             .findAll()
             .mapNotNull { e ->
                 val market = Market.entries.firstOrNull { it.name == e.market } ?: return@mapNotNull null
-                runCatching { ListedStockView(Symbol(e.symbol), e.name, market) }.getOrNull()
+                runCatching {
+                    ListedStockView(
+                        Symbol(e.symbol),
+                        e.name,
+                        market,
+                        Exchange.entries.firstOrNull { it.name == e.exchange },
+                    )
+                }.getOrNull()
             }.also { cache = it }
 
     @Transactional(readOnly = true)

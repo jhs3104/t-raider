@@ -1,5 +1,6 @@
 package com.traid.market.infra
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.application.GlobalIndicatorBoardService
@@ -43,8 +44,9 @@ class MarketQueryAdapter(
         market: Market,
         from: LocalDate,
         to: LocalDate,
+        exchange: Exchange?,
     ) = when (market) {
-        Market.KR -> history.kospiBars(from, to)
+        Market.KR -> if (exchange == Exchange.KOSDAQ) history.kosdaqBars(from, to) else history.kospiBars(from, to)
         Market.US -> fred.benchmarkBars(from, to)
     }.map { it.toView() }
 

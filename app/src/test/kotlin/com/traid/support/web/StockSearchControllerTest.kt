@@ -1,5 +1,6 @@
 package com.traid.support.web
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.query.ListedStockQuery
@@ -25,7 +26,7 @@ class StockSearchControllerTest {
     @BeforeEach
     fun reset() {
         clearAllMocks()
-        every { stocks.search(any(), any()) } returns listOf(ListedStockView(Symbol("000660"), "SK하이닉스", Market.KR))
+        every { stocks.search(any(), any()) } returns listOf(ListedStockView(Symbol("000660"), "SK하이닉스", Market.KR, Exchange.KOSPI))
     }
 
     @Test
@@ -35,6 +36,7 @@ class StockSearchControllerTest {
             jsonPath("$[0].symbol") { value("000660") }
             jsonPath("$[0].market") { value("KR") }
             jsonPath("$[0].name") { value("SK하이닉스") }
+            jsonPath("$[0].exchange") { value("KOSPI") }
         }
         verify { stocks.search("하이닉스", 10) }
     }
@@ -48,5 +50,14 @@ class StockSearchControllerTest {
             }.andExpect { status { isOk() } }
         verify { stocks.search("a", 30) }
         mvc.get("/api/stocks") { param("q", "x".repeat(51)) }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun exchangeIsNullWhenUnknown() {
+        every { stocks.search(any(), any()) } returns listOf(ListedStockView(Symbol("NVDA"), "엔비디아", Market.US))
+        mvc.get("/api/stocks") { param("q", "엔비디아") }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].exchange") { value(null) }
+        }
     }
 }

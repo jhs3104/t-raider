@@ -1,5 +1,6 @@
 package com.traid.evaluation.command.application
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.evaluation.command.domain.Outcome
@@ -11,6 +12,8 @@ import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView
 import com.traid.market.query.GlobalIndicatorView
 import com.traid.market.query.IndexQuoteView
+import com.traid.market.query.ListedStockQuery
+import com.traid.market.query.ListedStockView
 import com.traid.market.query.MarketQuery
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -86,6 +89,8 @@ class EvaluateJudgmentsServiceTest {
     ) : MarketQuery {
         var stockCalls = 0
         var benchCalls = 0
+        val benchExchanges = mutableListOf<Exchange?>()
+        var kosdaqBench: List<DailyBarView>? = null
 
         override fun indexBoard() = emptyList<IndexQuoteView>()
 
@@ -106,9 +111,11 @@ class EvaluateJudgmentsServiceTest {
             market: Market,
             from: LocalDate,
             to: LocalDate,
+            exchange: Exchange?,
         ): List<DailyBarView> {
             benchCalls++
-            return bench.filter { it.date in from..to }
+            benchExchanges += exchange
+            return (if (exchange == Exchange.KOSDAQ && kosdaqBench != null) kosdaqBench!! else bench).filter { it.date in from..to }
         }
 
         override fun instrumentCandlePage(
@@ -118,6 +125,17 @@ class EvaluateJudgmentsServiceTest {
             before: java.time.Instant?,
         ) = com.traid.market.query
             .CandlePageView(emptyList<CandleView>(), null)
+    }
+
+    private class FakeListed(
+        private val stocks: List<ListedStockView> = emptyList(),
+    ) : ListedStockQuery {
+        override fun all() = stocks
+
+        override fun search(
+            text: String,
+            limit: Int,
+        ) = emptyList<ListedStockView>()
     }
 
     private class FakeOutcomes : OutcomeRepository {
@@ -156,7 +174,8 @@ class EvaluateJudgmentsServiceTest {
         judgments: FakeJudgments,
         market: FakeMarket,
         outcomes: FakeOutcomes,
-    ) = EvaluateJudgmentsService(judgments, market, outcomes, Duration.ofDays(30), Clock.fixed(now, ZoneOffset.UTC))
+        listed: ListedStockQuery = FakeListed(),
+    ) = EvaluateJudgmentsService(judgments, market, listed, outcomes, Duration.ofDays(30), Clock.fixed(now, ZoneOffset.UTC))
 
     @Test
     fun serviceSkipsBackfillButEvaluatesWithheld() {
@@ -271,5 +290,44 @@ class EvaluateJudgmentsServiceTest {
         service(FakeJudgments(js), market, FakeOutcomes()).evaluatePending()
         assertEquals(1, market.stockCalls)
         assertEquals(1, market.benchCalls)
+    }
+
+    @Test
+    fun kosdaqStockIsComparedAgainstKosdaqIndex() {
+        val j = view(symbol = Symbol("247540"))
+        val listed = FakeListed(listOf(ListedStockView(Symbol("247540"), "에코프로비엠", Market.KR, Exchange.KOSDAQ)))
+        // 코스피는 +2%, 코스닥은 +5%. 종목은 +10%.
+        val kosdaq =
+            listOf(
+                bar("2026-11-05", "500", "500"),
+                bar("2026-11-06", "500", "500"),
+                bar("2026-11-09", "500", "510"),
+                bar("2026-11-10", "510", "510"),
+                bar("2026-11-11", "510", "510"),
+                bar("2026-11-12", "510", "510"),
+                bar("2026-11-13", "510", "525"),
+            )
+        val market = FakeMarket(stockBars, benchBars).also { it.kosdaqBench = kosdaq }
+        val outcomes = FakeOutcomes()
+        service(FakeJudgments(listOf(j)), market, outcomes, listed).evaluatePending()
+        assertEquals(listOf<Exchange?>(Exchange.KOSDAQ), market.benchExchanges)
+        assertEquals(
+            0,
+            BigDecimal("0.05").compareTo(
+                outcomes.map
+                    .getValue(j.id)
+                    .return5d!!
+                    .subtract(outcomes.map.getValue(j.id).excess5d!!),
+            ),
+        )
+    }
+
+    @Test
+    fun kospiStockAndUnknownExchangeUseDefaultBenchmark() {
+        val j = view()
+        val listed = FakeListed(listOf(ListedStockView(Symbol("005930"), "삼성전자", Market.KR, Exchange.KOSPI)))
+        val market = FakeMarket(stockBars, benchBars)
+        service(FakeJudgments(listOf(j)), market, FakeOutcomes(), listed).evaluatePending()
+        assertEquals(listOf<Exchange?>(null), market.benchExchanges)
     }
 }

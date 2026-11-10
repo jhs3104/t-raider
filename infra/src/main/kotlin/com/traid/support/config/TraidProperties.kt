@@ -75,6 +75,8 @@ data class TraidProperties(
         val kospiMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip",
         val kosdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kosdaq_code.mst.zip",
         val nasdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nasmst.cod.zip",
+        val nyseMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nysmst.cod.zip",
+        val amexMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/amsmst.cod.zip",
         val nightFuturesCode: String = "",
         val codes: Codes = Codes(),
         /** REST 요청 사이 최소 간격. 초당 건수 제한(EGW00201)을 피한다. */

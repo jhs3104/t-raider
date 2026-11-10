@@ -1,5 +1,6 @@
 package com.traid.market.infra
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.domain.ListedStock
@@ -12,12 +13,12 @@ import java.util.zip.ZipInputStream
  * 형식 근거는 docs/reference/external-apis.md "국내 종목 마스터".
  */
 object KospiStockMaster {
-    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 227)
+    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 227, exchange = Exchange.KOSPI)
 }
 
 /** 한투 코스닥 종목 마스터(`kosdaq_code.mst.zip`). 코스피와 같은 모양이고 뒷부분만 221자다. */
 object KosdaqStockMaster {
-    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 221)
+    fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 221, exchange = Exchange.KOSDAQ)
 }
 
 private object KrStockMaster {
@@ -32,11 +33,12 @@ private object KrStockMaster {
     fun parse(
         zipBytes: ByteArray,
         rearLength: Int,
+        exchange: Exchange,
     ): List<ListedStock> {
         val text = unzip(zipBytes) ?: return emptyList()
         return text
             .lineSequence()
-            .mapNotNull { parseLine(it, rearLength) }
+            .mapNotNull { parseLine(it, rearLength, exchange) }
             .distinctBy { it.symbol }
             .toList()
     }
@@ -44,6 +46,7 @@ private object KrStockMaster {
     private fun parseLine(
         line: String,
         rearLength: Int,
+        exchange: Exchange,
     ): ListedStock? {
         if (line.length <= rearLength + STANDARD_CODE_END) return null
         val front = line.substring(0, line.length - rearLength)
@@ -53,21 +56,17 @@ private object KrStockMaster {
         val name = front.substring(STANDARD_CODE_END).trim()
         if (code.isEmpty() || name.isEmpty() || SPAC in name) return null
         val symbol = runCatching { Symbol(code) }.getOrNull() ?: return null
-        return ListedStock(symbol, name, Market.KR)
+        return ListedStock(symbol, name, Market.KR, exchange)
     }
 }
 
 /**
- * 한투 나스닥 종목 마스터(`nasmst.cod.zip`, cp949, 탭 구분 24열)에서 주식만 꺼낸다.
- * 열: 4 티커, 6 한글명, 7 영문명, 8 종류(2 주식, 3 ETF). 형식 근거는 docs/reference/external-apis.md "해외 종목 마스터".
+ * 한투 해외 종목 마스터(`nasmst.cod.zip`, `nysmst.cod.zip`, `amsmst.cod.zip`; cp949, 탭 구분 24열)에서 주식만 꺼낸다.
+ * 세 파일의 열 배치가 같다. 열: 4 티커, 6 한글명, 7 영문명, 8 종류(2 주식, 3 ETF). 형식 근거는 docs/reference/external-apis.md "해외 종목 마스터".
  */
-object NasdaqStockMaster {
-    private const val COLUMNS = 24
-    private const val COL_TICKER = 4
-    private const val COL_KOREAN_NAME = 6
-    private const val COL_KIND = 8
-    private const val KIND_STOCK = "2"
-
+private class UsStockMaster(
+    private val exchange: Exchange,
+) {
     fun parse(zipBytes: ByteArray): List<ListedStock> {
         val text = unzip(zipBytes) ?: return emptyList()
         return text
@@ -83,8 +82,34 @@ object NasdaqStockMaster {
         val name = cols[COL_KOREAN_NAME].trim()
         if (name.isEmpty()) return null
         val symbol = runCatching { Symbol(cols[COL_TICKER].trim()) }.getOrNull() ?: return null
-        return ListedStock(symbol, name, Market.US)
+        return ListedStock(symbol, name, Market.US, exchange)
     }
+
+    private companion object {
+        const val COLUMNS = 24
+        const val COL_TICKER = 4
+        const val COL_KOREAN_NAME = 6
+        const val COL_KIND = 8
+        const val KIND_STOCK = "2"
+    }
+}
+
+object NasdaqStockMaster {
+    private val master = UsStockMaster(Exchange.NASDAQ)
+
+    fun parse(zipBytes: ByteArray): List<ListedStock> = master.parse(zipBytes)
+}
+
+object NyseStockMaster {
+    private val master = UsStockMaster(Exchange.NYSE)
+
+    fun parse(zipBytes: ByteArray): List<ListedStock> = master.parse(zipBytes)
+}
+
+object AmexStockMaster {
+    private val master = UsStockMaster(Exchange.AMEX)
+
+    fun parse(zipBytes: ByteArray): List<ListedStock> = master.parse(zipBytes)
 }
 
 private fun unzip(zipBytes: ByteArray): String? =

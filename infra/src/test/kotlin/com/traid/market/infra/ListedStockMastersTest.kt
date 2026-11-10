@@ -1,5 +1,6 @@
 package com.traid.market.infra
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.domain.ListedStock
@@ -51,10 +52,10 @@ class ListedStockMastersTest {
             )
         assertEquals(
             listOf(
-                ListedStock(Symbol("000660"), "SK하이닉스", Market.KR),
-                ListedStock(Symbol("005930"), "삼성전자", Market.KR),
-                ListedStock(Symbol("005935"), "삼성전자우", Market.KR),
-                ListedStock(Symbol("900140"), "엘브이엠씨홀딩스", Market.KR),
+                ListedStock(Symbol("000660"), "SK하이닉스", Market.KR, Exchange.KOSPI),
+                ListedStock(Symbol("005930"), "삼성전자", Market.KR, Exchange.KOSPI),
+                ListedStock(Symbol("005935"), "삼성전자우", Market.KR, Exchange.KOSPI),
+                ListedStock(Symbol("900140"), "엘브이엠씨홀딩스", Market.KR, Exchange.KOSPI),
             ),
             stocks,
         )
@@ -71,7 +72,7 @@ class ListedStockMastersTest {
                     line("005930", "삼성전자", "ST"),
                 ),
             )
-        assertEquals(listOf(ListedStock(Symbol("005930"), "삼성전자", Market.KR)), stocks)
+        assertEquals(listOf(ListedStock(Symbol("005930"), "삼성전자", Market.KR, Exchange.KOSPI)), stocks)
     }
 
     @Test
@@ -87,8 +88,8 @@ class ListedStockMastersTest {
             )
         assertEquals(
             listOf(
-                ListedStock(Symbol("247540"), "에코프로비엠", Market.KR),
-                ListedStock(Symbol("900110"), "딥커머스", Market.KR),
+                ListedStock(Symbol("247540"), "에코프로비엠", Market.KR, Exchange.KOSDAQ),
+                ListedStock(Symbol("900110"), "딥커머스", Market.KR, Exchange.KOSDAQ),
             ),
             stocks,
         )
@@ -126,10 +127,61 @@ class ListedStockMastersTest {
             )
         assertEquals(
             listOf(
-                ListedStock(Symbol("NVDA"), "엔비디아", Market.US),
-                ListedStock(Symbol("AAPL"), "애플", Market.US),
+                ListedStock(Symbol("NVDA"), "엔비디아", Market.US, Exchange.NASDAQ),
+                ListedStock(Symbol("AAPL"), "애플", Market.US, Exchange.NASDAQ),
             ),
             stocks,
         )
+    }
+
+    @Test
+    fun kosdaqUsesShorterRearAndKosdaqExchange() {
+        val stocks =
+            KosdaqStockMaster.parse(
+                zipNamed(
+                    "kosdaq_code.mst",
+                    line("247540", "에코프로비엠", "ST", rear = 221),
+                    line("091990", "셀트리온헬스케어", "ST", rear = 221),
+                    line("900110", "딥커머스", "FS", rear = 221),
+                    line("123450", "미래스팩1호", "ST", rear = 221),
+                    line("0000H0", "KODEX 코스닥150", "EF", rear = 221),
+                ),
+            )
+        assertEquals(
+            listOf(
+                ListedStock(Symbol("247540"), "에코프로비엠", Market.KR, Exchange.KOSDAQ),
+                ListedStock(Symbol("091990"), "셀트리온헬스케어", Market.KR, Exchange.KOSDAQ),
+                ListedStock(Symbol("900110"), "딥커머스", Market.KR, Exchange.KOSDAQ),
+            ),
+            stocks,
+        )
+    }
+
+    @Test
+    fun nyseAndAmexUseTheNasdaqLayoutWithTheirOwnExchange() {
+        val nyse =
+            NyseStockMaster.parse(
+                zipNamed(
+                    "NYSMST.COD",
+                    nasdaq("A", "애질런트 테크놀로지스", "AGILENT TECHNOLOGIES INC", "2"),
+                    nasdaq("SPY", "SPDR S&P500", "SPDR S&P 500 ETF", "3"),
+                ),
+            )
+        val amex =
+            AmexStockMaster.parse(
+                zipNamed(
+                    "AMSMST.COD",
+                    nasdaq("BTG", "B2골드", "B2GOLD CORP", "2"),
+                    nasdaq("GLD", "SPDR 골드", "SPDR GOLD SHARES", "3"),
+                ),
+            )
+        assertEquals(listOf(ListedStock(Symbol("A"), "애질런트 테크놀로지스", Market.US, Exchange.NYSE)), nyse)
+        assertEquals(listOf(ListedStock(Symbol("BTG"), "B2골드", Market.US, Exchange.AMEX)), amex)
+    }
+
+    @Test
+    fun exchangeMustBelongToTheMarket() {
+        org.junit.jupiter.api
+            .assertThrows<IllegalArgumentException> { ListedStock(Symbol("NVDA"), "엔비디아", Market.US, Exchange.KOSPI) }
     }
 }

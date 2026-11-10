@@ -30,6 +30,7 @@ internal fun previousCloseBefore(
 
 /** 토스 market-indicators에서 코스피를 가리키는 심볼. */
 internal const val KOSPI_INDICATOR = "KOSPI"
+internal const val KOSDAQ_INDICATOR = "KOSDAQ"
 
 /** 현재가와 전일 종가로 만든 등락. 전일 종가가 없으면 둘 다 null. */
 internal class Change(

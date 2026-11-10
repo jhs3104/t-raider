@@ -1,5 +1,6 @@
 package com.traid.evaluation.command.application
 
+import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol
@@ -15,6 +16,7 @@ import com.traid.evaluation.command.domain.Returns
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
 import com.traid.market.query.DailyBarView
+import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
@@ -30,6 +32,7 @@ data class EvaluationReport(
 class EvaluateJudgmentsService(
     private val judgments: JudgmentQuery,
     private val market: MarketQuery,
+    private val listed: ListedStockQuery,
     private val outcomes: OutcomeRepository,
     /** 이 기간 안의 판정만 평가한다 (traid.evaluation.lookback). */
     private val lookback: Duration,
@@ -66,24 +69,32 @@ class EvaluateJudgmentsService(
     private inner class SeriesCache(
         pending: List<JudgmentView>,
     ) {
-        private val benchFrom = mutableMapOf<Market, LocalDate>()
+        private val benchFrom = mutableMapOf<Benchmark, LocalDate>()
+        private val exchanges = listed.all().associate { (it.market to it.symbol) to it.exchange }
         private val stockFrom = mutableMapOf<Pair<Market, Symbol>, LocalDate>()
         private val cache = mutableMapOf<Any, Result<List<PriceBar>>>()
 
         init {
             for (j in pending) {
                 val from = MarketSessions.tradingDateOf(j.targetMarket, j.publishedAt).minusDays(LOOKBEHIND_DAYS)
-                benchFrom.merge(j.targetMarket, from) { x, y -> minOf(x, y) }
+                benchFrom.merge(benchmarkOf(j.targetMarket, j.targetSymbol), from) { x, y -> minOf(x, y) }
                 j.targetSymbol?.let { stockFrom.merge(j.targetMarket to it, from) { x, y -> minOf(x, y) } }
             }
         }
 
-        fun bench(m: Market): List<PriceBar> =
+        /** 종목의 거래소가 벤치마크를 가른다(코스닥은 코스닥 지수). 시장 전체 판정(종목 없음)과 거래소를 모르는 종목은 시장 기본값이다. */
+        fun benchmarkOf(
+            m: Market,
+            symbol: Symbol?,
+        ) = Benchmark(m, symbol?.let { exchanges[m to it] }?.takeIf { it == Exchange.KOSDAQ })
+
+        fun bench(b: Benchmark): List<PriceBar> =
             cache
-                .getOrPut(m) {
+                .getOrPut(b) {
                     runCatching {
+                        val m = b.market
                         val today = MarketSessions.tradingDateOf(m, clock.instant())
-                        settled(market.benchmarkDailyBars(m, benchFrom.getValue(m), today), m, today)
+                        settled(market.benchmarkDailyBars(m, benchFrom.getValue(b), today, b.exchange), m, today)
                     }
                 }.getOrThrow()
 
@@ -106,7 +117,7 @@ class EvaluateJudgmentsService(
     ): Outcome? {
         val m = j.targetMarket
         val symbol = j.targetSymbol
-        val bench = cache.bench(m)
+        val bench = cache.bench(cache.benchmarkOf(m, symbol))
         val series = if (symbol == null) bench else cache.stock(m, symbol)
 
         val found = ReferenceRule.reference(j.publishedAt, m, series) ?: return null
@@ -178,6 +189,12 @@ class EvaluateJudgmentsService(
             .filter { !(open && it.date == today) }
             .map { PriceBar(it.date, it.open, it.close) }
     }
+
+    /** 벤치마크 지수를 가르는 키. exchange가 null이면 시장 기본 지수다. */
+    private data class Benchmark(
+        val market: Market,
+        val exchange: Exchange?,
+    )
 
     private companion object {
         const val LOOKBEHIND_DAYS = 10L

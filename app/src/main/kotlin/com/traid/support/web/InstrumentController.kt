@@ -1,8 +1,10 @@
 package com.traid.support.web
 
+import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.market.query.CandlePageView
+import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
@@ -18,6 +20,7 @@ class InstrumentController(
     private val articles: ArticleQuery,
     private val judgments: JudgmentQuery,
     private val assembler: OverviewAssembler,
+    private val listed: ListedStockQuery,
 ) {
     @GetMapping("/api/instruments/{symbol}/candles")
     fun candles(
@@ -42,7 +45,13 @@ class InstrumentController(
         return if (beforeAt != null) {
             CandlesDto(page.candles, emptyList(), null, page.nextBefore)
         } else {
-            CandlesDto(page.candles, judgmentsFor(sym), runCatching { assembler.nameOf(sym) }.getOrNull(), page.nextBefore)
+            CandlesDto(
+                page.candles,
+                judgmentsFor(sym),
+                runCatching { assembler.nameOf(sym) }.getOrNull(),
+                page.nextBefore,
+                runCatching { listed.exchangeOf(sym, Market.inferFrom(symbol)) }.getOrNull()?.name,
+            )
         }
     }
 
