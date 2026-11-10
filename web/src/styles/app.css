@@ -1517,3 +1517,161 @@ a.tick:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ---------- 지수 히트맵 ---------- */
+
+.heatmap-section {
+  margin-top: var(--s3);
+}
+.heatmap-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.hm-closed {
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  padding: 2px var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-tag);
+}
+.heatmap {
+  position: relative;
+  width: 100%;
+  background: var(--bg);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+.hm-sector {
+  position: absolute;
+  background: var(--bg);
+  border: 1px solid var(--bg);
+  box-sizing: border-box;
+}
+.hm-sector__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 0 var(--s2) 0 2px;
+  font-size: var(--fs-meta);
+  line-height: 17px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.hm-sector__name {
+  font-weight: 600;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-sector__avg {
+  flex: none;
+}
+.hm-cell {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: filter var(--t-fast) var(--ease-out);
+}
+.hm-cell:hover,
+.hm-cell:focus-visible {
+  filter: brightness(1.18);
+  z-index: 2;
+}
+.hm-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 0;
+}
+.hm-cell__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 3px;
+  line-height: 1.2;
+}
+.hm-cell__name {
+  font-weight: 650;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hm-cell__rate {
+  font-size: 0.82em;
+  opacity: 0.92;
+}
+.hm-tip {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  padding: var(--s2) var(--s3);
+  font-size: var(--fs-label);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+.hm-tip__name {
+  font-size: var(--fs-body);
+  font-weight: 650;
+  color: var(--text);
+}
+.hm-tip__sub {
+  color: var(--muted);
+  margin-bottom: var(--s2);
+}
+.hm-tip__row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-2);
+}
+.heatmap-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s6);
+  justify-content: space-between;
+}
+.hm-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.hm-legend__bar {
+  width: 140px;
+  height: 8px;
+  border-radius: 4px;
+}
+.hm-legend__none {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: var(--s3);
+}
+.hm-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line-strong);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-cell {
+    transition: none;
+  }
+}
+.hm-tip__code {
+  font-family: var(--font-id);
+}

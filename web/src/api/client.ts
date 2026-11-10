@@ -9,6 +9,8 @@ import type {
   Drawing,
   DrawingInput,
   GlobalIndicators,
+  Heatmap,
+  HeatmapIndexId,
   Horizon,
   NewsItem,
   NewsQuery,
@@ -108,6 +110,7 @@ function query(params: Record<string, string | number | boolean | undefined>): s
 export const api = {
   overview: () => request<Overview>("/api/overview"),
   globalIndicators: () => request<GlobalIndicators>("/api/global-indicators"),
+  heatmap: (index: HeatmapIndexId) => request<Heatmap>(`/api/heatmaps/${index}`),
   news: (q: NewsQuery = {}) =>
     request<NewsItem[]>(`/api/news${query({ verdict: q.verdict, market: q.market, owned: q.owned || undefined, page: q.page, size: q.size })}`),
   candles: (symbol: string, interval: CandleInterval, count: number, before?: string) =>

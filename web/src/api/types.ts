@@ -382,3 +382,32 @@ export interface GlobalIndicators {
   /** 항상 4묶음, 순서: US_RISK, RATES_FX, KR_INDEX, COMMODITY_CRYPTO. */
   groups: IndicatorGroup[];
 }
+
+// ---- 지수 히트맵 ----
+
+export type HeatmapIndexId = "sp500" | "nasdaq100" | "kospi200";
+
+export interface HeatmapItem {
+  symbol: string;
+  name: string;
+  /** 지수 안의 비중(%). 칸 넓이. */
+  weight: number;
+  /** 전일 대비 등락률(소수 비율, 0.012 = +1.2%). 시세를 못 받았으면 null. */
+  changeRate: number | null;
+}
+
+export interface HeatmapSector {
+  name: string;
+  items: HeatmapItem[];
+}
+
+export interface Heatmap {
+  index: HeatmapIndexId;
+  label: string;
+  asOf: string | null;
+  /** 구성 종목 출처 문구. 번들 시드면 "시드"가 들어 있다. */
+  source: string;
+  sessionStatus: SessionStatus;
+  sessionLabel: string;
+  sectors: HeatmapSector[];
+}

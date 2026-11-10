@@ -8,6 +8,8 @@ import type {
   Candles,
   GlobalIndicatorId,
   GlobalIndicators,
+  Heatmap,
+  HeatmapIndexId,
   Granularity,
   SessionStatus,
   Horizon,
@@ -399,5 +401,54 @@ export function sampleGlobalIndicators(now = new Date()): GlobalIndicators {
         };
       }),
     })),
+  };
+}
+
+// ---- 히트맵 예시 ----
+
+const SAMPLE_HEATMAP: Record<HeatmapIndexId, { label: string; market: "KR" | "US"; sectors: [string, [string, string, number, number | null][]][] }> = {
+  sp500: {
+    label: "S&P500",
+    market: "US",
+    sectors: [
+      ["정보기술", [["AAPL", "Apple Inc", 7.9, 0.006], ["NVDA", "Nvidia Corp", 6.6, 0.021], ["MSFT", "Microsoft Corp", 6.2, -0.004], ["AVGO", "Broadcom Inc", 2.3, 0.013], ["AMD", "Advanced Micro Devices", 0.7, -0.018]]],
+      ["커뮤니케이션서비스", [["GOOGL", "Alphabet Inc Cl A", 2.6, 0.003], ["META", "Meta Platforms Inc", 2.2, -0.009], ["NFLX", "Netflix Inc", 0.9, 0.0]]],
+      ["경기소비재", [["AMZN", "Amazon.Com Inc", 4.0, 0.011], ["TSLA", "Tesla Inc", 2.0, -0.027], ["HD", "Home Depot Inc", 0.6, null]]],
+      ["금융", [["BRK.B", "Berkshire Hathaway Inc Class B", 1.6, 0.002], ["JPM", "Jpmorgan Chase & Co", 1.5, 0.007], ["V", "Visa Inc Class A", 1.0, -0.001]]],
+      ["헬스케어", [["LLY", "Eli Lilly & Co", 1.4, -0.012], ["UNH", "Unitedhealth Group Inc", 0.9, 0.004]]],
+      ["에너지", [["XOM", "Exxon Mobil Corp", 0.9, 0.016]]],
+    ],
+  },
+  nasdaq100: {
+    label: "나스닥100",
+    market: "US",
+    sectors: [
+      ["정보기술", [["AAPL", "Apple Inc", 9.0, 0.006], ["NVDA", "Nvidia Corp", 8.5, 0.021], ["MSFT", "Microsoft Corp", 8.0, -0.004], ["AVGO", "Broadcom Inc", 3.0, 0.013]]],
+      ["커뮤니케이션서비스", [["GOOGL", "Alphabet Inc Cl A", 3.3, 0.003], ["META", "Meta Platforms Inc", 2.9, -0.009]]],
+      ["경기소비재", [["AMZN", "Amazon.Com Inc", 5.2, 0.011], ["TSLA", "Tesla Inc", 2.7, -0.027]]],
+    ],
+  },
+  kospi200: {
+    label: "코스피200",
+    market: "KR",
+    sectors: [
+      ["정보기술", [["005930", "삼성전자", 24, 0.012], ["000660", "SK하이닉스", 9, 0.025], ["006400", "삼성SDI", 0.9, -0.014]]],
+      ["경기소비재", [["005380", "현대차", 2.6, -0.006], ["000270", "기아", 2.0, -0.002]]],
+      ["금융", [["105560", "KB금융", 1.8, 0.004], ["055550", "신한지주", 1.4, 0.001]]],
+      ["헬스케어", [["207940", "삼성바이오로직스", 2.8, null], ["068270", "셀트리온", 1.7, -0.021]]],
+    ],
+  },
+};
+
+export function sampleHeatmap(index: HeatmapIndexId, now = new Date()): Heatmap {
+  const s = SAMPLE_HEATMAP[index];
+  return {
+    index,
+    label: s.label,
+    asOf: now.toISOString(),
+    source: "예시 데이터",
+    sessionStatus: "CLOSED",
+    sessionLabel: SESSION_LABEL.CLOSED,
+    sectors: s.sectors.map(([name, items]) => ({ name, items: items.map(([symbol, itemName, weight, changeRate]) => ({ symbol, name: itemName, weight, changeRate })) })),
   };
 }
