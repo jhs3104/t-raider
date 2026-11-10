@@ -138,7 +138,8 @@ export function cellLabel(it: HeatmapItem, w: number, h: number, market: "KR" | 
   const fs = Math.max(10, Math.min(24, Math.sqrt(w * h) / 5.5));
   const charW = fs * 0.62;
   const fits = (s: string) => s.length * charW <= w - 8;
-  const text = fits(it.name) ? it.name : market === "US" && fits(it.symbol) ? it.symbol : fits(it.symbol) && it.symbol.length <= 6 ? it.symbol : null;
+  // 국내는 종목 코드가 숫자라 알아볼 수 없다. 이름이 길면 말줄임으로 줄이고 코드로 바꾸지 않는다.
+  const text = fits(it.name) ? it.name : market === "KR" ? (w >= 44 ? it.name : null) : fits(it.symbol) ? it.symbol : null;
   if (!text) return null;
   return { text, showRate: h >= fs * 2.4 + 4 && w >= fs * 3.4 };
 }

@@ -1608,7 +1608,7 @@ a.tick:focus-visible {
   text-overflow: ellipsis;
 }
 .hm-cell__rate {
-  font-size: 0.82em;
+  font-size: max(10px, 0.82em);
   opacity: 0.92;
 }
 .hm-tip {
