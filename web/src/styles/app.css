@@ -1492,3 +1492,28 @@ a.tick:focus-visible {
   color: var(--text);
   background: var(--panel-raised);
 }
+
+/* 범례를 사실 / 내 입력 / AI 판정으로 나눠 출처가 섞이지 않게 한다. */
+.legend-groups {
+  margin-top: var(--s3);
+  display: grid;
+  gap: 6px;
+}
+.legend__title {
+  min-width: 4.5em;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.drawing-list__title {
+  font-weight: 600;
+  color: var(--text-2);
+}
+.chip-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.chip-btn:focus-visible,
+.drawing-list__remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

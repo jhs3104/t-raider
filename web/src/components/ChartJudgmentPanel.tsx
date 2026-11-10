@@ -36,7 +36,7 @@ export function ChartJudgmentPanel({ symbol, market, sample, hasCandles }: { sym
     <Panel
       title="차트 판정 (AI)"
       className="ai-panel"
-      meta={d?.modelId ?? undefined}
+      meta={d?.modelId ? `AI 의견 · ${d.modelId}` : "AI 의견"}
       aside={
         <button type="button" className="btn btn--primary" disabled={blocked != null || action.busy} onClick={request} aria-describedby="chart-judge-hint">
           {action.busy ? "해석하는 중…" : "차트 해석 요청"}
@@ -62,7 +62,11 @@ export function ChartJudgmentPanel({ symbol, market, sample, hasCandles }: { sym
         </p>
       ) : null}
       {d && d.judgments.length === 0 ? (
-        <Empty title="이 종목의 차트 판정이 없습니다">장이 끝난 뒤 관심·보유 종목은 자동으로 판정하고, 다른 종목은 위 단추로 요청합니다.</Empty>
+        d.enabled ? (
+          <Empty title="이 종목의 차트 판정이 없습니다">장이 끝난 뒤 관심·보유 종목은 자동으로 판정하고, 다른 종목은 위 단추로 요청합니다.</Empty>
+        ) : (
+          <Empty title="차트 판정을 쓰지 않는 상태입니다">모델이 설정되지 않아 판정이 만들어지지 않습니다. 설정하면 이 자리에 기록이 쌓입니다.</Empty>
+        )
       ) : (
         <ul className="ai-list">
           {(d?.judgments ?? []).map((j) => (
@@ -81,11 +85,10 @@ function JudgmentItem({ j, market }: { j: ChartJudgment; market: "KR" | "US" }) 
   return (
     <li className="ai-item">
       <div className="ai-item__head">
-        <span className={`verdict ${cls}`} aria-label={`${directionText(j.direction, j.withheld)}, 확률 ${p}`}>
-          <span aria-hidden="true">{directionText(j.direction, j.withheld)}</span>
-          <span className="verdict__p num" aria-hidden="true">
-            {p}
-          </span>
+        <span className={`verdict ${cls}`}>
+          <span>{directionText(j.direction, j.withheld)}</span>
+          <span className="sr-only">, 확률</span>
+          <span className="verdict__p num">{p}</span>
         </span>
         <span className="ai-item__meta">
           <span className="id">{j.modelId}</span> · <span className="id">{j.promptVersion}</span>

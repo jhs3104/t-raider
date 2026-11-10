@@ -33,21 +33,21 @@ export function DrawingToolbar({ tool, onTool, showAuto, onShowAuto, drawings, o
   const pick = (t: DrawingTool) => onTool(tool === t ? null : t);
   return (
     <div className="drawing-tools">
-      <div className="chips" role="group" aria-label="차트 선">
+      <div className="chips" role="group" aria-label="차트 선" aria-describedby="drawing-hint">
         <button type="button" className="chip-btn" aria-pressed={showAuto} onClick={() => onShowAuto(!showAuto)}>
           자동 선
         </button>
-        <button type="button" className="chip-btn" aria-pressed={tool === "horizontal"} disabled={disabled} title={disabledReason ?? undefined} onClick={() => pick("horizontal")}>
+        <button type="button" className="chip-btn" aria-pressed={tool === "horizontal"} disabled={disabled} onClick={() => pick("horizontal")}>
           수평선
         </button>
-        <button type="button" className="chip-btn" aria-pressed={tool === "trend"} disabled={disabled} title={disabledReason ?? undefined} onClick={() => pick("trend")}>
+        <button type="button" className="chip-btn" aria-pressed={tool === "trend"} disabled={disabled} onClick={() => pick("trend")}>
           추세선
         </button>
         <button type="button" className="chip-btn" disabled={disabled || busy || drawings.length === 0} onClick={onClear}>
-          지우기
+          내 선 모두 지우기
         </button>
       </div>
-      <p className="source-note" role="status" aria-live="polite">
+      <p className="source-note" id="drawing-hint" role="status" aria-live="polite">
         {disabledReason ??
           (tool === "horizontal"
             ? "차트를 누르면 그 가격에 수평선을 긋습니다. Esc로 취소"
@@ -58,6 +58,7 @@ export function DrawingToolbar({ tool, onTool, showAuto, onShowAuto, drawings, o
       {error ? <p className="flag">{error}</p> : null}
       {drawings.length > 0 ? (
         <ul className="drawing-list" aria-label="내가 그은 선">
+          <li className="drawing-list__title">내 선</li>
           {drawings.map((d) => (
             <li key={d.id}>
               <i className="legend__swatch" style={{ background: "var(--accent)" }} />
@@ -69,7 +70,7 @@ export function DrawingToolbar({ tool, onTool, showAuto, onShowAuto, drawings, o
                     ? `${formatNumber(d.from.price, market === "KR" ? 0 : 2)} → ${formatNumber(d.to.price, market === "KR" ? 0 : 2)}`
                     : ""}
               </span>
-              <button type="button" className="btn drawing-list__remove" aria-label={`${DRAWING_KIND_LABEL[d.kind]} 지우기`} disabled={busy} onClick={() => onRemove(d.id)}>
+              <button type="button" className="btn drawing-list__remove" aria-label={`${DRAWING_KIND_LABEL[d.kind]} ${d.kind === "HORIZONTAL" && d.price != null ? formatNumber(d.price, market === "KR" ? 0 : 2) : ""} 지우기`} disabled={busy} onClick={() => onRemove(d.id)}>
                 ×
               </button>
             </li>

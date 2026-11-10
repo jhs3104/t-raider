@@ -380,31 +380,40 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             {summaryParts(loaded.levels.summary, market).join(" · ")}
           </p>
         ) : null}
-        <div className="legend" style={{ marginTop: 8 }}>
-          <span>
-            <i className="legend__swatch" style={{ background: "var(--up)" }} />
-            상승 봉 · 호재 판정 ▲
-          </span>
-          <span>
-            <i className="legend__swatch" style={{ background: "var(--down)" }} />
-            하락 봉 · 악재 판정 ▼
-          </span>
-          <span>
-            <i className="legend__swatch" style={{ background: "var(--muted)" }} />
-            중립 · 판단 보류 ●
-          </span>
-          <span>
-            <i className="legend__swatch" style={{ background: "var(--text)", height: 2 }} />
-            {MA_PERIOD}봉 이동평균
-          </span>
-          <span style={{ color: "var(--muted)" }}>
-            <i className="legend__swatch legend__swatch--dash" />
-            자동 선: 고점·저점에서 계산한 지지·저항선과 추세선(AI 판단 아님)
-          </span>
-          <span>
-            <i className="legend__swatch" style={{ background: "var(--accent)" }} />내 선 (직접 그은 선)
-          </span>
-          <span>출처: 토스증권 시세 · 판정 표시는 기사 발행 시각이 속한 봉에 찍음</span>
+        <div className="legend-groups">
+          <div className="legend" role="group" aria-label="사실: 시세와 계산한 선">
+            <b className="legend__title">사실</b>
+            <span>
+              <i className="legend__swatch" style={{ background: "var(--up)" }} />
+              상승 봉
+            </span>
+            <span>
+              <i className="legend__swatch" style={{ background: "var(--down)" }} />
+              하락 봉
+            </span>
+            <span>
+              <i className="legend__swatch" style={{ background: "var(--text)", height: 2 }} />
+              {MA_PERIOD}봉 이동평균
+            </span>
+            <span>
+              <i className="legend__swatch legend__swatch--dash" />
+              자동 선: 고점·저점에서 계산한 지지·저항선과 추세선
+            </span>
+            <span>출처: 토스증권 시세</span>
+          </div>
+          <div className="legend" role="group" aria-label="내가 입력한 것">
+            <b className="legend__title">내 입력</b>
+            <span>
+              <i className="legend__swatch" style={{ background: "var(--accent)" }} />내 선 (직접 그은 선)
+            </span>
+          </div>
+          <div className="legend" role="group" aria-label="AI 판정 표시">
+            <b className="legend__title">AI 판정</b>
+            <span>▲ 호재 (빨강)</span>
+            <span>▼ 악재 (파랑)</span>
+            <span>● 중립·판단 보류 (회색)</span>
+            <span>기사 발행 시각이 속한 봉에 찍음</span>
+          </div>
         </div>
       </Panel>
 
