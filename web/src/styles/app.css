@@ -1401,3 +1401,11 @@ a.sym:hover {
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+
+/* 종목 링크(관심 종목 줄, 종목 칩)는 키보드로 옮길 때 잘리지 않는 안쪽 윤곽선과 밝은 글자를 쓴다. */
+a.sym:focus-visible,
+a.tick:focus-visible {
+  outline-offset: -2px;
+  color: var(--text);
+  background: var(--panel-raised);
+}

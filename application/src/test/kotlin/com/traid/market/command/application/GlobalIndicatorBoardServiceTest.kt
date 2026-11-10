@@ -24,7 +24,9 @@ class GlobalIndicatorBoardServiceTest {
         private val delayMs: Long = 0,
     ) : GlobalIndicatorProvider {
         @Volatile var failAll = false
-        private val counter = java.util.concurrent.atomic.AtomicInteger()
+        private val counter =
+            java.util.concurrent.atomic
+                .AtomicInteger()
         val calls get() = counter.get()
 
         override fun supports(id: GlobalIndicatorId) = id in ids
