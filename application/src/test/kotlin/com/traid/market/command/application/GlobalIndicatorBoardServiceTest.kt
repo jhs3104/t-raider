@@ -20,15 +20,20 @@ class GlobalIndicatorBoardServiceTest {
     private class Stub(
         private val ids: Set<GlobalIndicatorId>,
         private val fail: Set<GlobalIndicatorId> = emptySet(),
+        private val granularity: Granularity = Granularity.DAILY,
+        private val delayMs: Long = 0,
     ) : GlobalIndicatorProvider {
-        var calls = 0
+        @Volatile var failAll = false
+        private val counter = java.util.concurrent.atomic.AtomicInteger()
+        val calls get() = counter.get()
 
         override fun supports(id: GlobalIndicatorId) = id in ids
 
         override fun snapshot(id: GlobalIndicatorId): GlobalIndicatorSnapshot {
-            calls++
-            if (id in fail) error("boom")
-            return GlobalIndicatorSnapshot(id, BigDecimal(calls), null, null, null, Granularity.DAILY, emptyList(), "stub", true)
+            val n = counter.incrementAndGet()
+            if (delayMs > 0) Thread.sleep(delayMs)
+            if (id in fail || failAll) error("boom")
+            return GlobalIndicatorSnapshot(id, BigDecimal(n), null, null, null, granularity, emptyList(), "stub", true)
         }
     }
 
@@ -68,7 +73,7 @@ class GlobalIndicatorBoardServiceTest {
 
     @Test
     fun cachesFor60Seconds() {
-        val p = Stub(GlobalIndicatorId.entries.toSet())
+        val p = Stub(GlobalIndicatorId.entries.toSet(), granularity = Granularity.INTRADAY)
         val service = GlobalIndicatorBoardService(listOf(p), clock)
         service.board()
         assertEquals(16, p.calls)
@@ -78,5 +83,54 @@ class GlobalIndicatorBoardServiceTest {
         clock.now = clock.now.plusSeconds(2)
         service.board()
         assertEquals(32, p.calls)
+    }
+
+    @Test
+    fun dailyIndicatorsAreCachedLonger() {
+        val p = Stub(GlobalIndicatorId.entries.toSet())
+        val service = GlobalIndicatorBoardService(listOf(p), clock)
+        service.board()
+        clock.now = clock.now.plus(Duration.ofMinutes(14))
+        service.board()
+        assertEquals(16, p.calls)
+        clock.now = clock.now.plus(Duration.ofMinutes(2))
+        service.board()
+        assertEquals(32, p.calls)
+    }
+
+    @Test
+    fun loadsIndicatorsInParallel() {
+        val p = Stub(GlobalIndicatorId.entries.toSet(), delayMs = 200)
+        val service = GlobalIndicatorBoardService(listOf(p), clock)
+        val started = System.nanoTime()
+        service.board()
+        val ms = (System.nanoTime() - started) / 1_000_000
+        // 순차였다면 16 x 200ms = 3200ms 이상
+        assertTrue(ms < 1500, "병렬로 읽어야 한다: ${ms}ms")
+    }
+
+    @Test
+    fun slowIndicatorTimesOutWithoutBlockingBoard() {
+        val slow = Stub(setOf(GlobalIndicatorId.GOLD), delayMs = 3000)
+        val fast = Stub(GlobalIndicatorId.entries.toSet() - GlobalIndicatorId.GOLD)
+        val service = GlobalIndicatorBoardService(listOf(slow, fast), clock, Duration.ofMillis(300))
+        val started = System.nanoTime()
+        val board = service.board()
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 2000)
+        val gold = board.first { it.id == GlobalIndicatorId.GOLD }
+        assertNull(gold.value)
+        assertTrue(gold.configured)
+        assertTrue(board.filter { it.id != GlobalIndicatorId.GOLD }.all { it.value != null })
+    }
+
+    @Test
+    fun failedRefreshKeepsLastGoodValue() {
+        val p = Stub(GlobalIndicatorId.entries.toSet(), granularity = Granularity.INTRADAY)
+        val service = GlobalIndicatorBoardService(listOf(p), clock)
+        val first = service.board().first { it.id == GlobalIndicatorId.GOLD }
+        p.failAll = true
+        clock.now = clock.now.plusSeconds(61)
+        val second = service.board().first { it.id == GlobalIndicatorId.GOLD }
+        assertEquals(first.value, second.value)
     }
 }
