@@ -1,6 +1,7 @@
 package com.traid.support.web
 
 import com.traid.evaluation.query.AccuracyQuery
+import com.traid.evaluation.query.ChartAccuracyQuery
 import com.traid.evaluation.query.Row
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class AccuracyController(
     private val accuracy: AccuracyQuery,
+    private val chartAccuracy: ChartAccuracyQuery,
 ) {
     @GetMapping("/api/accuracy")
     fun accuracy(
@@ -25,6 +27,7 @@ class AccuracyController(
             },
             s.byProbabilityBucket.map { it.toDto() },
             s.byMarket.map { it.toDto() },
+            chartAccuracy.byModel().map { ChartAccuracyRowDto(it.modelId, it.judged, it.hits, it.hitRate, it.withheld) },
         )
     }
 

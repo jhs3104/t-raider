@@ -45,6 +45,12 @@ class ApiTestBeans {
 
     @Bean fun chartDrawingQuery(): com.traid.account.query.ChartDrawingQuery = mockk()
 
+    @Bean fun chartAccuracyQuery(): com.traid.evaluation.query.ChartAccuracyQuery = mockk(relaxed = true)
+
+    @Bean fun chartJudgmentQuery(): com.traid.judgment.query.ChartJudgmentQuery = mockk()
+
+    @Bean fun judgeChartService(): com.traid.judgment.command.application.JudgeChartService = mockk()
+
     @Bean fun approveService(): ApproveThemeCandidateService = mockk()
 
     @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)

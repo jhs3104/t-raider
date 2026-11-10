@@ -171,6 +171,45 @@ data class AccuracyDto(
     val byModel: List<AccuracyRowDto>,
     val byProbabilityBucket: List<AccuracyRowDto>,
     val byMarket: List<AccuracyRowDto>,
+    /** 차트 판정의 5거래일 적중률. 기사 판정 통계와 섞지 않는다. */
+    val chartJudgment: List<ChartAccuracyRowDto> = emptyList(),
+)
+
+data class ChartAccuracyRowDto(
+    val key: String,
+    val judged: Int,
+    val hits: Int,
+    val hitRate: BigDecimal?,
+    val withheld: Int,
+)
+
+data class ChartJudgmentDto(
+    val id: String,
+    val symbol: String,
+    val exchange: String?,
+    val asOfBar: java.time.LocalDate,
+    val modelId: String,
+    val promptVersion: String,
+    val direction: String,
+    val directionLabel: String,
+    val probability: BigDecimal,
+    val withheld: Boolean,
+    val reasons: List<String>,
+    val keyLevel: Double?,
+    val judgedAt: Instant,
+)
+
+data class ChartJudgmentsDto(
+    /** 차트 판정 모델이 설정돼 있는지. false면 요청 단추를 막는다. */
+    val enabled: Boolean,
+    val modelId: String?,
+    val judgments: List<ChartJudgmentDto>,
+)
+
+data class ChartJudgmentCreatedDto(
+    /** false면 같은 기준 봉을 이미 판정한 기록을 그대로 돌려준 것이다. */
+    val created: Boolean,
+    val judgment: ChartJudgmentDto,
 )
 
 data class WatchlistItemDto(

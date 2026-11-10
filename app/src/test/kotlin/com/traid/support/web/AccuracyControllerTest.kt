@@ -2,6 +2,8 @@ package com.traid.support.web
 
 import com.traid.evaluation.query.AccuracyQuery
 import com.traid.evaluation.query.AccuracySummary
+import com.traid.evaluation.query.ChartAccuracyQuery
+import com.traid.evaluation.query.ChartAccuracyRow
 import com.traid.evaluation.query.Row
 import io.mockk.clearAllMocks
 import io.mockk.every
@@ -22,9 +24,12 @@ class AccuracyControllerTest {
 
     @Autowired lateinit var accuracy: AccuracyQuery
 
+    @Autowired lateinit var chartAccuracy: ChartAccuracyQuery
+
     @BeforeEach
     fun stubs() {
         clearAllMocks()
+        every { chartAccuracy.byModel() } returns emptyList()
         every { accuracy.summary(any(), any()) } returns
             AccuracySummary(listOf(Row("jev", 10, 6, BigDecimal("0.6"))), emptyList(), emptyList())
     }
@@ -40,6 +45,18 @@ class AccuracyControllerTest {
             jsonPath("$.byMarket.length()") { value(0) }
         }
         verify { accuracy.summary(5, true) }
+    }
+
+    @Test
+    fun chartJudgmentSectionIsSeparateFromArticleStats() {
+        every { chartAccuracy.byModel() } returns listOf(ChartAccuracyRow("ollama:qwen3:8b", 8, 5, BigDecimal("0.625"), 2))
+        mvc.get("/api/accuracy").andExpect {
+            jsonPath("$.byModel[0].key") { value("jev") }
+            jsonPath("$.chartJudgment[0].key") { value("ollama:qwen3:8b") }
+            jsonPath("$.chartJudgment[0].judged") { value(8) }
+            jsonPath("$.chartJudgment[0].withheld") { value(2) }
+            jsonPath("$.chartJudgment[0].hitRate") { value(0.625) }
+        }
     }
 
     @Test

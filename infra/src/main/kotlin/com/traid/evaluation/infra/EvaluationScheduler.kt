@@ -1,5 +1,6 @@
 package com.traid.evaluation.infra
 
+import com.traid.evaluation.command.application.EvaluateChartJudgmentsService
 import com.traid.evaluation.command.application.EvaluateJudgmentsService
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class EvaluationScheduler(
     private val service: EvaluateJudgmentsService,
+    private val chartService: EvaluateChartJudgmentsService,
 ) {
     private val log = LoggerFactory.getLogger(EvaluationScheduler::class.java)
 
@@ -20,6 +22,12 @@ class EvaluationScheduler(
             log.info("Evaluated judgments: {}", service.evaluatePending())
         } catch (e: Exception) {
             log.error("Evaluation run failed", e)
+        }
+        // 차트 판정은 기사 판정과 따로 채점하고 따로 집계한다.
+        try {
+            log.info("Evaluated chart judgments: {}", chartService.evaluatePending())
+        } catch (e: Exception) {
+            log.error("Chart evaluation run failed", e)
         }
     }
 }
