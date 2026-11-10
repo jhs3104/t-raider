@@ -1,8 +1,6 @@
 package com.traid.support.web
 
 import com.traid.account.command.application.ChartDrawingService
-import com.traid.account.command.domain.DrawingInterval
-import com.traid.account.command.domain.DrawingPoint
 import com.traid.account.query.ChartDrawingQuery
 import com.traid.account.query.ChartDrawingView
 import com.traid.account.query.DrawingPointView
@@ -28,7 +26,7 @@ class ChartDrawingController(
     fun list(
         @PathVariable symbol: String,
         @RequestParam(defaultValue = "1d") interval: String,
-    ): List<ChartDrawingView> = query.drawings(parseSymbol(symbol), parseInterval(interval).code)
+    ): List<ChartDrawingView> = query.drawings(parseSymbol(symbol), parseInterval(interval))
 
     @PostMapping("/api/instruments/{symbol}/drawings")
     @ResponseStatus(HttpStatus.CREATED)
@@ -41,13 +39,17 @@ class ChartDrawingController(
         try {
             when (request.kind) {
                 "HORIZONTAL" -> service.addHorizontal(sym, interval, request.price ?: throw BadRequestException("수평선은 가격이 필요합니다"))
-                "TREND" -> service.addTrend(sym, interval, point(request.from), point(request.to))
+                "TREND" -> {
+                    val from = point(request.from)
+                    val to = point(request.to)
+                    service.addTrend(sym, interval, from.time, from.price, to.time, to.price)
+                }
                 else -> throw BadRequestException("kind는 HORIZONTAL 또는 TREND여야 합니다")
             }
         } catch (e: IllegalArgumentException) {
             throw BadRequestException(e.message ?: "선 모양이 올바르지 않습니다")
         }
-        return query.drawings(sym, interval.code)
+        return query.drawings(sym, interval)
     }
 
     @DeleteMapping("/api/instruments/{symbol}/drawings/{id}")
@@ -64,9 +66,14 @@ class ChartDrawingController(
         @RequestParam interval: String,
     ) = service.clear(parseSymbol(symbol), parseInterval(interval))
 
-    private fun point(p: DrawingPointView?): DrawingPoint = DrawingPoint((p ?: throw BadRequestException("추세선은 두 점이 필요합니다")).time, p.price)
+    private fun point(p: DrawingPointView?): DrawingPointView = p ?: throw BadRequestException("추세선은 두 점이 필요합니다")
 
-    private fun parseInterval(raw: String) = DrawingInterval.of(raw) ?: throw BadRequestException("interval은 1m 또는 1d만 쓸 수 있습니다")
+    private fun parseInterval(raw: String): String =
+        try {
+            service.requireInterval(raw)
+        } catch (e: IllegalArgumentException) {
+            throw BadRequestException(e.message ?: "interval이 올바르지 않습니다")
+        }
 
     private fun parseSymbol(raw: String): Symbol =
         try {

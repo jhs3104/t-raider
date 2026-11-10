@@ -23,7 +23,16 @@ data class ChartJudgmentView(
     val reasons: List<String>,
     val keyLevel: Double?,
     val judgedAt: Instant,
-)
+) {
+    /** 화면에 보이는 방향 이름. */
+    val directionLabel: String
+        get() =
+            when (direction) {
+                "UP" -> "상승"
+                "DOWN" -> "하락"
+                else -> "중립"
+            }
+}
 
 /** 다른 영역에 공개하는 차트 판정 조회. */
 interface ChartJudgmentQuery {

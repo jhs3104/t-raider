@@ -43,6 +43,18 @@ class ArchitectureTest {
     }
 
     @ArchTest
+    fun webDoesNotDependOnCommandDomain(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("com.traid.support.web..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..command.domain..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    @ArchTest
     fun layersPointInward(classes: JavaClasses) {
         noClasses()
             .that()

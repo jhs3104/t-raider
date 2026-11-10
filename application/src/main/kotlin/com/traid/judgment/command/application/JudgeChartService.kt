@@ -18,12 +18,16 @@ import java.util.UUID
 sealed interface ChartJudgeResult {
     data class Created(
         val judgment: ChartJudgment,
-    ) : ChartJudgeResult
+    ) : ChartJudgeResult {
+        val id: java.util.UUID get() = judgment.id
+    }
 
     /** 같은 (종목, 기준 봉, 모델, 프롬프트 버전)이 이미 있다. */
     data class AlreadyJudged(
         val judgment: ChartJudgment,
-    ) : ChartJudgeResult
+    ) : ChartJudgeResult {
+        val id: java.util.UUID get() = judgment.id
+    }
 
     /** 모델이 설정되지 않았다. */
     data object Disabled : ChartJudgeResult

@@ -4,7 +4,6 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.command.application.ChartJudgeResult
 import com.traid.judgment.command.application.JudgeChartService
-import com.traid.judgment.command.domain.ChartDirection
 import com.traid.judgment.query.ChartJudgmentQuery
 import com.traid.judgment.query.ChartJudgmentView
 import org.springframework.http.HttpStatus
@@ -40,8 +39,8 @@ class ChartJudgmentController(
     ): ChartJudgmentCreatedDto {
         val sym = parseSymbol(symbol)
         return when (val r = service.judge(sym, Market.inferFrom(sym.value))) {
-            is ChartJudgeResult.Created -> ChartJudgmentCreatedDto(true, view(r.judgment.id, sym).toDto())
-            is ChartJudgeResult.AlreadyJudged -> ChartJudgmentCreatedDto(false, view(r.judgment.id, sym).toDto())
+            is ChartJudgeResult.Created -> ChartJudgmentCreatedDto(true, view(r.id, sym).toDto())
+            is ChartJudgeResult.AlreadyJudged -> ChartJudgmentCreatedDto(false, view(r.id, sym).toDto())
             ChartJudgeResult.Disabled ->
                 throw ApiStatusException(HttpStatus.SERVICE_UNAVAILABLE, "차트 판정 모델이 설정되지 않았습니다 (OLLAMA_BASE_URL, OLLAMA_MODEL)")
             ChartJudgeResult.NoData -> throw ApiStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "판정할 만큼 일봉이 없습니다")
@@ -64,7 +63,7 @@ class ChartJudgmentController(
             modelId,
             promptVersion,
             direction,
-            ChartDirection.valueOf(direction).label,
+            directionLabel,
             probability,
             withheld,
             reasons,

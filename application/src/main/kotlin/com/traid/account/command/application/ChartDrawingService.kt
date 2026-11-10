@@ -7,24 +7,41 @@ import com.traid.account.command.domain.DrawingKind
 import com.traid.account.command.domain.DrawingPoint
 import com.traid.common.Symbol
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 class ChartDrawingService(
     private val repository: ChartDrawingRepository,
     private val clock: Clock,
 ) {
+    /** 간격 코드(1d, 1m)를 검사해 그대로 돌려준다. 모르는 코드면 IllegalArgumentException. */
+    fun requireInterval(code: String): String = interval(code).code
+
     fun addHorizontal(
         symbol: Symbol,
-        interval: DrawingInterval,
+        intervalCode: String,
         price: Double,
-    ): ChartDrawing = save(ChartDrawing(UUID.randomUUID(), symbol, interval, DrawingKind.HORIZONTAL, price, null, null, clock.instant()))
+    ) = save(ChartDrawing(UUID.randomUUID(), symbol, interval(intervalCode), DrawingKind.HORIZONTAL, price, null, null, clock.instant()))
 
     fun addTrend(
         symbol: Symbol,
-        interval: DrawingInterval,
-        from: DrawingPoint,
-        to: DrawingPoint,
-    ): ChartDrawing = save(ChartDrawing(UUID.randomUUID(), symbol, interval, DrawingKind.TREND, null, from, to, clock.instant()))
+        intervalCode: String,
+        fromTime: Instant,
+        fromPrice: Double,
+        toTime: Instant,
+        toPrice: Double,
+    ) = save(
+        ChartDrawing(
+            UUID.randomUUID(),
+            symbol,
+            interval(intervalCode),
+            DrawingKind.TREND,
+            null,
+            DrawingPoint(fromTime, fromPrice),
+            DrawingPoint(toTime, toPrice),
+            clock.instant(),
+        ),
+    )
 
     fun list(
         symbol: Symbol,
@@ -38,8 +55,13 @@ class ChartDrawingService(
 
     fun clear(
         symbol: Symbol,
-        interval: DrawingInterval,
-    ) = repository.deleteAll(symbol, interval)
+        intervalCode: String,
+    ) = repository.deleteAll(symbol, interval(intervalCode))
 
-    private fun save(d: ChartDrawing): ChartDrawing = d.also(repository::save)
+    private fun interval(code: String): DrawingInterval =
+        DrawingInterval.of(code) ?: throw IllegalArgumentException("interval은 1m 또는 1d만 쓸 수 있습니다")
+
+    private fun save(d: ChartDrawing) {
+        repository.save(d)
+    }
 }

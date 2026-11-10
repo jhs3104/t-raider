@@ -1,7 +1,6 @@
 package com.traid.support.web
 
 import com.traid.account.command.application.ChartDrawingService
-import com.traid.account.command.domain.DrawingInterval
 import com.traid.account.query.ChartDrawingQuery
 import com.traid.account.query.ChartDrawingView
 import com.traid.common.Symbol
@@ -45,23 +44,14 @@ class ChartDrawingControllerTest {
     fun reset() {
         clearAllMocks()
         every { query.drawings(sym, "1d") } returns listOf(view)
-        every { service.addHorizontal(sym, any(), any()) } returns mockDrawing()
-        every { service.addTrend(sym, any(), any(), any()) } returns mockDrawing()
+        every { service.requireInterval(any()) } answers {
+            firstArg<String>().also { require(it == "1d" || it == "1m") { "interval은 1m 또는 1d만 쓸 수 있습니다" } }
+        }
+        every { service.addHorizontal(sym, any(), any()) } returns Unit
+        every { service.addTrend(sym, any(), any(), any(), any(), any()) } returns Unit
         every { service.remove(sym, any()) } returns Unit
         every { service.clear(sym, any()) } returns Unit
     }
-
-    private fun mockDrawing() =
-        com.traid.account.command.domain.ChartDrawing(
-            java.util.UUID.randomUUID(),
-            sym,
-            DrawingInterval.DAILY,
-            com.traid.account.command.domain.DrawingKind.HORIZONTAL,
-            1.0,
-            null,
-            null,
-            Instant.EPOCH,
-        )
 
     private fun post(body: String) =
         mvc.post("/api/instruments/005930/drawings") {
@@ -81,11 +71,11 @@ class ChartDrawingControllerTest {
     @Test
     fun addsHorizontalAndTrend() {
         post("""{"interval":"1d","kind":"HORIZONTAL","price":71200}""").andExpect { status { isCreated() } }
-        verify { service.addHorizontal(sym, DrawingInterval.DAILY, 71200.0) }
+        verify { service.addHorizontal(sym, "1d", 71200.0) }
         post(
             """{"interval":"1d","kind":"TREND","from":{"time":"2026-11-01T00:00:00Z","price":70000},"to":{"time":"2026-11-05T00:00:00Z","price":71000}}""",
         ).andExpect { status { isCreated() } }
-        verify { service.addTrend(sym, DrawingInterval.DAILY, any(), any()) }
+        verify { service.addTrend(sym, "1d", any(), any(), any(), any()) }
     }
 
     @Test
@@ -104,6 +94,6 @@ class ChartDrawingControllerTest {
         mvc.delete("/api/instruments/005930/drawings/3f2b8a52-0000-4000-8000-000000000001").andExpect { status { isNoContent() } }
         mvc.delete("/api/instruments/005930/drawings/nope").andExpect { status { isBadRequest() } }
         mvc.delete("/api/instruments/005930/drawings?interval=1d").andExpect { status { isNoContent() } }
-        verify { service.clear(sym, DrawingInterval.DAILY) }
+        verify { service.clear(sym, "1d") }
     }
 }
