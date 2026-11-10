@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 비밀값 파일 읽기와 git push를 막는다.
+# 비밀값 파일 읽기와 강제 push를 막는다. 일반 push는 허용한다.
 # Read/Grep: 경로가 비밀값 파일이면 차단.
-# Bash: git push, 그리고 비밀값 파일을 읽거나 복사하거나 내보내는 명령만 차단한다. 단순 언급은 막지 않는다.
+# Bash: 강제 push(--force, -f, --force-with-lease, +refspec), 그리고 비밀값 파일을 읽거나 복사하거나 내보내는 명령만 차단한다. 단순 언급은 막지 않는다.
 source "$(dirname "$0")/_lib.sh"
 read_input
 
@@ -79,10 +79,11 @@ case "$TOOL_NAME" in
     [ -n "$FILE_PATH" ] && check_path "$FILE_PATH"
     ;;
   Bash)
-    # 따옴표 안의 글(커밋 메시지 등)은 git push 판단에서 뺀다
+    # 따옴표 안의 글(커밋 메시지 등)은 git push 판단에서 뺀다. 일반 push는 허용하고 강제 push만 막는다.
     noquote="$(printf '%s' "$COMMAND" | sed -e 's/"[^"]*"//g' -e "s/'[^']*'//g")"
-    if printf '%s' "$noquote" | grep -Eq '(^|[;&|(`[:space:]])git([[:space:]]+(-C[[:space:]]+[^[:space:]]+|-c[[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+push([[:space:]]|$)'; then
-      deny "git push 는 하지 않는다. 원격 반영은 사용자가 직접 한다."
+    pushcmd="$(printf '%s' "$noquote" | grep -Eo '(^|[;&|(`[:space:]])git([[:space:]]+(-C[[:space:]]+[^[:space:]]+|-c[[:space:]]+[^[:space:]]+|--[A-Za-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+push([[:space:]][^;&|]*)?' || true)"
+    if [ -n "$pushcmd" ] && printf '%s' "$pushcmd" | grep -Eq '[[:space:]](--force(-with-lease|-if-includes)?(=[^[:space:]]*)?|-[A-Za-z]*f[A-Za-z]*|\+[^[:space:]]+)([[:space:]]|$)'; then
+      deny "강제 push는 하지 않는다. 원격 이력을 덮어쓰지 않는다."
     fi
     # 명령을 ; && || | 개행 $( ( 백틱 기준으로 나눠서 조각마다 검사
     while IFS= read -r seg || [ -n "$seg" ]; do

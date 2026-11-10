@@ -34,7 +34,8 @@
       "Bash(git log:*)"
     ],
     "deny": [
-      "Bash(git push:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
       "Read(./.env)",
       "Read(./**/application-local.yml)"
     ]

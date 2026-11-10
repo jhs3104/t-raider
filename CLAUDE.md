@@ -12,7 +12,7 @@
 
 - 단계별로 진행하고, 단계가 끝나면 멈춰서 확인받는다.
 - 단계가 끝날 때 검증한다: 백엔드는 `./gradlew check`(모든 모듈), 화면은 `npm run check`.
-- 커밋까지만 한다. 원격 반영은 사용자가 직접 한다 (`git push` 금지).
+- 단계가 끝나면 커밋하고 `main`을 원격에 push한다. 강제 push(`--force`, `-f`, `+refspec`)는 하지 않는다.
 - Gradle은 래퍼(`./gradlew`)로만 실행한다. JDK는 21 (`JAVA_HOME=$(/usr/libexec/java_home -v 21)`).
 - 용어는 `docs/glossary.md`를 따른다. 표의 "쓰지 않는 말"로 이름을 짓지 않는다.
 - 주문·한도·비상 정지·토스 클라이언트를 건드리면 `trading-safety-reviewer` 에이전트로, DDD 경계가 걸린 변경은 `ddd-reviewer` 에이전트로 검토한다.
