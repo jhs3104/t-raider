@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { api } from "../api/client";
 import { sampleCandles } from "../api/sample";
 import type { Candle, CandleInterval, Candles, Drawing, DrawingInput, StockSearchItem, WatchlistItem } from "../api/types";
+import { ChartJudgmentPanel } from "../components/ChartJudgmentPanel";
 import { CandleChart, MA_PERIOD } from "../components/CandleChart";
 import { DrawingToolbar } from "../components/DrawingToolbar";
 import { summaryParts, type DrawingTool } from "../lib/levels";
@@ -406,6 +407,8 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
           <span>출처: 토스증권 시세 · 판정 표시는 기사 발행 시각이 속한 봉에 찍음</span>
         </div>
       </Panel>
+
+      <ChartJudgmentPanel symbol={symbol} market={market} sample={sample} hasCandles={candles.length > 0} />
 
       <Panel
         title="판정 기록"

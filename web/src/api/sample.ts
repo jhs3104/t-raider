@@ -256,6 +256,7 @@ export function sampleAccuracy(horizon: Horizon, includeLate: boolean): Accuracy
       row("0.9-1.0", 9, 7),
     ],
     byMarket: [row("KR", 71 + extra, 40 + h), row("US", 39, 21)],
+    chartJudgment: [{ ...row("ollama:qwen2.5-14b", 18, 10), withheld: 4 }],
   };
 }
 

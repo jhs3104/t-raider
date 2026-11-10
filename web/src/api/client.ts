@@ -1,5 +1,7 @@
 import type {
   Accuracy,
+  ChartJudgmentCreated,
+  ChartJudgments,
   ApiErrorBody,
   Briefing,
   CandleInterval,
@@ -122,6 +124,9 @@ export const api = {
     request<void>(`/api/instruments/${encodeURIComponent(symbol)}/drawings/${encodeURIComponent(id)}`, { method: "DELETE" }),
   clearDrawings: (symbol: string, interval: CandleInterval) =>
     request<void>(`/api/instruments/${encodeURIComponent(symbol)}/drawings${query({ interval })}`, { method: "DELETE" }),
+  chartJudgments: (symbol: string) => request<ChartJudgments>(`/api/instruments/${encodeURIComponent(symbol)}/chart-judgments`),
+  judgeChart: (symbol: string) =>
+    request<ChartJudgmentCreated>(`/api/instruments/${encodeURIComponent(symbol)}/chart-judgments`, { method: "POST" }),
   themes: () => request<ThemeRow[]>("/api/themes"),
   themeCandidates: () => request<ThemeCandidate[]>("/api/theme-candidates"),
   approveThemeCandidate: (name: string) =>

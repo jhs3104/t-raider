@@ -758,6 +758,56 @@ a.tick:hover {
   font-weight: 600;
 }
 
+/* ---------- 차트 판정 (AI 의견) ---------- */
+
+/* 계산한 선(사실)과 눈에 띄게 나누려고 점선 틀을 쓴다. */
+.ai-panel {
+  border-style: dashed;
+}
+.ai-note {
+  margin: 0 0 var(--s3);
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  max-width: 68ch;
+}
+.ai-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ai-item {
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+.ai-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.ai-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.ai-item__meta {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.ai-item__reasons {
+  margin: var(--s2) 0 0;
+  padding-left: 1.1em;
+  color: var(--text);
+  font-size: var(--fs-label);
+}
+.ai-item__withheld,
+.ai-item__key {
+  margin: var(--s2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
 /* ---------- 뉴스 행 ---------- */
 
 .news-list {

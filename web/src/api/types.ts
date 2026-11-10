@@ -228,6 +228,45 @@ export interface Accuracy {
   byModel: AccuracyRow[];
   byProbabilityBucket: AccuracyRow[];
   byMarket: AccuracyRow[];
+  /** 차트 판정의 5거래일 적중률. 기사 판정 통계와 섞지 않는다. */
+  chartJudgment: ChartAccuracyRow[];
+}
+
+export interface ChartAccuracyRow extends AccuracyRow {
+  /** 평가가 끝난 판단 보류 수. judged와 hitRate에는 들어가지 않는다. */
+  withheld: number;
+}
+
+export type ChartDirection = "UP" | "DOWN" | "NEUTRAL";
+
+/** 차트 판정(AI 의견). 계산한 선은 사실이고 이 값은 모델의 해석이다. */
+export interface ChartJudgment {
+  id: string;
+  symbol: string;
+  exchange: string | null;
+  asOfBar: string;
+  modelId: string;
+  promptVersion: string;
+  direction: ChartDirection;
+  directionLabel: string;
+  probability: number;
+  withheld: boolean;
+  reasons: string[];
+  keyLevel: number | null;
+  judgedAt: string;
+}
+
+export interface ChartJudgments {
+  /** 모델이 설정돼 있는지. false면 요청 단추를 막는다. */
+  enabled: boolean;
+  modelId: string | null;
+  judgments: ChartJudgment[];
+}
+
+export interface ChartJudgmentCreated {
+  /** false면 같은 기준 봉을 이미 판정한 기록을 그대로 돌려준 것. */
+  created: boolean;
+  judgment: ChartJudgment;
 }
 
 /** 종목명·코드 검색 결과 한 줄. 상장 종목(코스피·나스닥 주식)만. */

@@ -186,7 +186,16 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
     const t = (ms: number) => chartTime(new Date(ms).toISOString(), interval, market) as Time;
     const addLine = (points: Pt[], color: string, lineStyle: LineStyle, lineWidth: 1 | 2) => {
       if (points.length < 2) return;
-      const ls = c.addSeries(LineSeries, { color, lineWidth, lineStyle, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      // 오른쪽으로 늘린 선이 가격 눈금을 끌고 가지 않게 자동 눈금 범위에서 뺀다(선이 범위를 벗어나면 화면 밖으로 잘린다).
+      const ls = c.addSeries(LineSeries, {
+        color,
+        lineWidth,
+        lineStyle,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        autoscaleInfoProvider: () => null,
+      });
       ls.setData(points.map((p) => ({ time: t(p.t), value: p.p })));
       o.series.push(ls);
     };
