@@ -23,7 +23,7 @@ class NewsConfig {
     ) = CollectArticlesService(feeds, targets, articles, state, clock)
 
     @Bean
-    fun newsRelevance() = NewsRelevance.load()
+    fun newsRelevance(listed: ListedStockQuery) = NewsRelevance.load(names = { listed.names().mapKeys { it.key.value } })
 
     @Bean
     fun collectionTargetProvider(

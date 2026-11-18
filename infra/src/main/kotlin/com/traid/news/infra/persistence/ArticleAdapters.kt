@@ -159,12 +159,13 @@ class ArticleQueryJpa(
         val out = mutableListOf<ArticleView>()
         var seen = 0L
         var offset = 0
+        val names = relevance.names()
         q.maxResults = RELEVANCE_BATCH
         while (out.size < size) {
             q.firstResult = offset
             val batch = q.resultList
             for (e in batch) {
-                if (!e.isRelevant()) continue
+                if (!e.isRelevant(names)) continue
                 if (seen++ >= skip) {
                     out += e.toView()
                     if (out.size == size) break
@@ -176,7 +177,8 @@ class ArticleQueryJpa(
         return out
     }
 
-    private fun ArticleEntity.isRelevant() = sourceType != SourceType.KIS_NEWS_KR.name || relevance.keep(title, symbols.isNotEmpty())
+    private fun ArticleEntity.isRelevant(names: Map<String, String>) =
+        sourceType != SourceType.KIS_NEWS_KR.name || relevance.keep(title, symbols, names)
 
     override fun collectionCursors(): List<SourceCollectionView> =
         cursors.findAll().map { SourceCollectionView(SourceTypeView.valueOf(it.sourceType), it.lastCollectedUntil) }

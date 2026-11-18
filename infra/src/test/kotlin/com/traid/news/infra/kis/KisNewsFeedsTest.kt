@@ -183,6 +183,17 @@ class KisNewsFeedsTest {
     }
 
     @Test
+    fun codeNeedsNameInTitleWhenNamesKnown() {
+        val names = mapOf("005930" to "삼성전자", "000000" to "(주)뉴 트리")
+        val r = NewsRelevance.load()
+        val food = "‘흰밥과 계란찜’…수능날 두뇌 ‘풀가동’ 시킬 아침 식단[미담:味談]"
+        assertFalse(r.keep(food, listOf("000000"), names))
+        assertTrue(r.keep("삼성전자, 3분기 영업익…", listOf("005930"), names))
+        assertTrue(r.keep("뉴트리 대표 결혼 소식", listOf("000000"), names))
+        assertTrue(r.keep(food, listOf("000000"), emptyMap()))
+    }
+
+    @Test
     fun domesticStopsWhenServerHasNoMore() {
         server.enqueue(token())
         server.enqueue(page(krBody(kr("1", "100000", "a")), false))

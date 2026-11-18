@@ -106,7 +106,13 @@ class ArticleRepositoryJpaTest : DbTest() {
     fun hidesStoredNaverArticlesAtReadTimeWithoutDeletingThem() {
         val tag = UUID.randomUUID().toString()
         val naver = article("n-$tag", base).copy(sourceType = SourceType.NAVER_NEWS)
-        val kis = article("k-$tag", base, symbols = setOf("005930")).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
+        val kis =
+            article(
+                "k-$tag",
+                base,
+                symbols = setOf("005930"),
+                title = "삼성전자 3분기 실적",
+            ).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
         listOf(naver, kis).forEach(repo::save)
 
         val shown = query.recent(ArticleFilter(ids = setOf(naver.id, kis.id)), 0, 20).map { it.id }
@@ -126,7 +132,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         ) = article("k$n-$tag", base, symbols = symbols, title = title).copy(sourceType = SourceType.KIS_NEWS_KR, url = "")
         val junk = kis("1", "두 달 만난 여자친구…")
         val market = kis("2", "코스피 상승 마감")
-        val withCode = kis("3", "사건 터진 회사", setOf("005930"))
+        val withCode = kis("3", "사건 터진 삼성전자", setOf("005930"))
         listOf(junk, market, withCode).forEach(repo::save)
 
         val ids = setOf(junk.id, market.id, withCode.id)

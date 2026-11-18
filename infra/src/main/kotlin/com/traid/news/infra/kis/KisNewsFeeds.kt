@@ -52,7 +52,8 @@ class KisDomesticNewsFeed(
                     continuation,
                 )
             }.let { (rows, truncated) ->
-                val kept = rows.filter { relevance.keep(HtmlText.clean(it.title), it.symbols.any(KR_CODE::matches)) }
+                val names = relevance.names()
+                val kept = rows.filter { relevance.keep(HtmlText.clean(it.title), it.symbols.filter(KR_CODE::matches), names) }
                 // 제목은 로그에 남기지 않는다. 분류 코드(news_lrdv_code)별 건수만 남긴다.
                 val codes = rows.groupingBy { it.lrdvCode.ifEmpty { "-" } }.eachCount().toSortedMap()
                 log.info(
