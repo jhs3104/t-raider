@@ -6,9 +6,14 @@ import org.springframework.web.client.RestClient
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 
-/** Ollama /api/chat 호출 한 번. format에 JSON 스키마를 주고, 응답 content를 JSON으로 읽어 돌려준다. */
+/**
+ * Ollama /api/chat 호출 한 번. format에 JSON 스키마를 주고, 응답 content를 JSON으로 읽어 돌려준다.
+ * 판정은 같은 입력에 같은 답이 나와야 하므로 temperature 0으로 부르고, 생각 모드(qwen3 등)는 끈다.
+ * keep_alive로 모델을 메모리에 남겨 판정마다 다시 올리지 않는다.
+ */
 object OllamaChat {
     val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
+    private const val KEEP_ALIVE = "30m"
 
     fun client(
         baseUrl: String,
@@ -26,6 +31,9 @@ object OllamaChat {
             mapOf(
                 "model" to model,
                 "stream" to false,
+                "think" to false,
+                "keep_alive" to KEEP_ALIVE,
+                "options" to mapOf("temperature" to 0),
                 "format" to format,
                 "messages" to
                     listOf(

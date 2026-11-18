@@ -64,6 +64,9 @@ class OllamaDecisionModelTest {
         val body = HttpClients.json.readTree(req.body.readUtf8())
         assertEquals("qwen3:8b", body["model"].asString())
         assertEquals(false, body["stream"].asBoolean())
+        assertEquals(false, body["think"].asBoolean())
+        assertEquals(0, body["options"]["temperature"].asInt())
+        assertEquals("30m", body["keep_alive"].asString())
         val schema =
             """{"type":"object","properties":{"verdict":{"enum":["positive","negative","neutral"]},
             "probability":{"type":"number","minimum":0,"maximum":1},
