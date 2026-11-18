@@ -99,8 +99,8 @@ impeccable 스킬을 사용한다 (`.claude/skills/impeccable`). 다른 frontend
 
 ## 환경
 
-- 개발: MacBook M1 8GB. 로컬 LLM은 돌리지 않는다. 같은 네트워크에 있는 데스크톱의 Ollama를 부르거나 가짜 응답을 쓴다.
-- 실행: Windows 데스크톱(RTX 4070 Super). 나중에 맥미니로 옮긴다. 같은 코드가 Windows와 macOS에서 똑같이 돌아야 한다.
+- 개발·실행: 맥미니(Apple M6, 32GB). Homebrew로 PostgreSQL 17(`traid` DB, 사용자 `postgres`, 로컬 trust)과 Ollama(`qwen3:30b`, `localhost:11434`)를 이 기계에서 돌린다. Node는 Homebrew(`/opt/homebrew/bin`).
+- 예비 실행 기계: Windows 데스크톱(RTX 4070 Super). 같은 코드가 Windows와 macOS에서 똑같이 돌아야 한다.
 - dev 서버는 하나만 띄운다.
 - 편집 훅은 ktlint CLI가 PATH에 있을 때만 포맷한다. Gradle은 편집마다 돌리지 않고, 검사는 `./gradlew check`가 맡는다.
 - 시스템 `python3`는 3.8이다.
