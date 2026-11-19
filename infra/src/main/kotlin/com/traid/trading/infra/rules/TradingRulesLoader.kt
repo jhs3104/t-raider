@@ -23,7 +23,7 @@ import java.time.Duration
 /** 규칙 파일이 없거나 잘못됐다. 엔진은 시작하지 않는다(fail closed). */
 class TradingRulesException(
     message: String,
-) : RuntimeException(message)
+) : IllegalStateException(message)
 
 /** 읽고 검증을 마친 규칙. [hash]는 파일 내용의 SHA-256이고 주문마다 [version]과 함께 남는다. */
 data class LoadedRules(

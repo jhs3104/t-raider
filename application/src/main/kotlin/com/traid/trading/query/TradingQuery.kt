@@ -127,6 +127,39 @@ data class BacktestSummaryView(
     val equityCurve: List<EquityPointView>,
 )
 
+/** 모의 운용 기록에서 센 통과 기준(ADR-0016 조건 3)용 사실. */
+data class PaperStatsView(
+    val firstOrderAt: Instant?,
+    val ordersTotal: Int,
+    val closedTrades: Int,
+    /** 비용을 뺀 순손익(원). */
+    val netPnlKrw: BigDecimal,
+    /** 규칙 ID나 입력 스냅샷이 비어 있는 주문 수. 0이어야 한다. */
+    val ordersWithoutRecord: Int,
+)
+
+/** 통과 기준 한 항목. current와 target은 단위(unit)로 읽는 숫자이고, 숫자로 못 재는 항목은 current가 null이다. */
+data class GoLiveCriterionView(
+    val id: String,
+    val title: String,
+    val current: BigDecimal?,
+    val target: BigDecimal?,
+    val unit: String,
+    val met: Boolean,
+    val note: String,
+)
+
+data class GoLiveGateView(
+    val criteria: List<GoLiveCriterionView>,
+    /** 모든 항목을 채웠는가. 채워도 실거래는 자동으로 켜지지 않는다(사용자가 직접 켠다). */
+    val allMet: Boolean,
+)
+
+/** 실거래 통과 기준 진행. 읽기 전용이다. */
+interface GoLiveGateQuery {
+    fun gate(): GoLiveGateView
+}
+
 /** 화면용 조회. 쓰기는 없다. */
 interface TradingQuery {
     fun positions(): List<PositionView>
@@ -141,4 +174,6 @@ interface TradingQuery {
     fun closedTrades(): List<ClosedTradeView>
 
     fun latestBacktest(): BacktestSummaryView?
+
+    fun paperStats(): PaperStatsView
 }

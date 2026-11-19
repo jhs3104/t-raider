@@ -23,6 +23,7 @@ import com.traid.trading.query.ClosedTradeView
 import com.traid.trading.query.EquityPointView
 import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.OrderView
+import com.traid.trading.query.PaperStatsView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.RuleStatView
 import com.traid.trading.query.TradingQuery
@@ -123,6 +124,18 @@ class TradingQueryService(
             lastCycleAt = saved?.lastCycleAt,
             lastCycleSummary = saved?.lastCycleSummary,
             alerts = saved?.alerts ?: emptyList(),
+        )
+    }
+
+    override fun paperStats(): PaperStatsView {
+        val all = orders.findCreatedSince(Instant.EPOCH)
+        val closed = trades.findAll()
+        return PaperStatsView(
+            firstOrderAt = all.minOfOrNull { it.createdAt },
+            ordersTotal = all.size,
+            closedTrades = closed.size,
+            netPnlKrw = closed.fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) },
+            ordersWithoutRecord = all.count { it.ruleId.isBlank() || it.inputSnapshot.values.isEmpty() },
         )
     }
 

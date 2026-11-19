@@ -1,0 +1,135 @@
+package com.traid.trading.infra
+
+import com.traid.evaluation.query.GoLiveSampleQuery
+import com.traid.evaluation.query.ModelCheckGateQuery
+import com.traid.support.config.TraidProperties
+import com.traid.support.toss.TossClient
+import com.traid.trading.command.application.BacktestResultStore
+import com.traid.trading.command.application.BacktestRunner
+import com.traid.trading.command.application.BacktestService
+import com.traid.trading.command.application.EngineStatusStore
+import com.traid.trading.command.application.KillSwitch
+import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.PortfolioAssembler
+import com.traid.trading.command.domain.ClosedTradeRepository
+import com.traid.trading.command.domain.CostAssumptions
+import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.infra.views.ViewJudgmentSource
+import com.traid.trading.infra.views.ViewWatchlistSource
+import com.traid.trading.query.GoLiveGateQuery
+import com.traid.trading.query.TradingQuery
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.jdbc.core.JdbcTemplate
+import java.nio.file.Path
+import java.time.Clock
+
+/**
+ * app 쪽의 trading 배선: 조회, 비상 정지 쓰기, 백테스트, 통과 기준. 엔진(engine 모듈)은 이 설정을 올리지 않는다.
+ * 규칙 파일이 깨져 있어도 app은 뜬다. 조회는 기본 한도로 보여 주고, 백테스트는 503으로 거절한다.
+ */
+@Configuration
+class TradingAppConfig {
+    @Bean
+    fun tradingStopFile(
+        @Value("\${traid.trading.stop-file:}") path: String,
+    ) = StopFile(if (path.isBlank()) StopFile.defaultPath() else Path.of(path.trim()))
+
+    /** app이 읽는 비상 정지 상태. 엔진과 같은 두 경로(DB, 정지 파일)를 같은 규칙으로 읽는다. */
+    @Bean
+    fun tradingKillSwitch(
+        store: KillSwitchStore,
+        stopFile: StopFile,
+        clock: Clock,
+    ): KillSwitch = CompositeKillSwitch(store, stopFile, clock)
+
+    @Bean
+    fun tradingAppQuotes(
+        toss: ObjectProvider<TossClient>,
+        clock: Clock,
+        positions: PositionRepository,
+    ) = TossQuoteSource(toss.ifAvailable, clock, universe = { positions.findAll().map { it.symbol } })
+
+    @Bean
+    fun tradingPortfolios(
+        positions: PositionRepository,
+        orders: OrderRepository,
+    ) = PortfolioAssembler(positions, orders)
+
+    @Bean
+    fun tradingQuery(
+        positions: PositionRepository,
+        orders: OrderRepository,
+        ledgers: DailyLedgerRepository,
+        rules: TradingRulesHolder,
+        quotes: TossQuoteSource,
+        killSwitch: KillSwitch,
+        status: EngineStatusStore,
+        backtests: BacktestResultStore,
+        trades: ClosedTradeRepository,
+        portfolios: PortfolioAssembler,
+        clock: Clock,
+    ): TradingQuery =
+        TradingQueryService(
+            positions,
+            orders,
+            ledgers,
+            rules.loadedOrNull()?.limits ?: TradingLimits(),
+            quotes,
+            killSwitch,
+            status,
+            backtests,
+            trades,
+            portfolios,
+            clock,
+        )
+
+    @Bean
+    fun tradingBacktestService(
+        rules: TradingRulesHolder,
+        jdbc: JdbcTemplate,
+        toss: ObjectProvider<TossClient>,
+        quotes: TossQuoteSource,
+        backtests: BacktestResultStore,
+        props: TraidProperties,
+        clock: Clock,
+    ) = BacktestService({
+        val loaded = rules.require()
+        BacktestRunner(
+            loaded.rules,
+            loaded.limits,
+            ViewWatchlistSource(jdbc),
+            TossBacktestBars(toss.ifAvailable),
+            ViewJudgmentSource(jdbc, loaded.rules.primaryModel, props.judgment.threshold),
+            backtests,
+            { quotes.usdKrw() },
+            clock,
+        )
+    })
+
+    @Bean
+    fun tradingGoLiveGate(
+        modelCheck: ModelCheckGateQuery,
+        samples: GoLiveSampleQuery,
+        query: TradingQuery,
+        rules: TradingRulesHolder,
+        props: TraidProperties,
+        clock: Clock,
+    ): GoLiveGateQuery {
+        val costs = { rules.loadedOrNull()?.rules?.costs ?: CostAssumptions() }
+        return GoLiveGateService(
+            modelCheck,
+            samples,
+            query,
+            { rules.loadedOrNull()?.rules?.primaryModel ?: props.judgment.primaryModel },
+            { costs().roundTripKrPct },
+            { costs().roundTripUsPct },
+            clock,
+        )
+    }
+}
