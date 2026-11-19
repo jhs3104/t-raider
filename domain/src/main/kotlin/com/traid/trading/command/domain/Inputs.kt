@@ -1,0 +1,138 @@
+package com.traid.trading.command.domain
+
+import com.traid.common.Market
+import com.traid.common.MarketSessions
+import com.traid.common.Symbol
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+
+enum class Side { BUY, SELL }
+
+enum class OrderKind { ENTRY, EXIT, PROTECTIVE_STOP }
+
+/** 실거래 모드는 없다. ADR-0016 통과 전에는 PAPER 하나뿐이다. */
+enum class TradingMode { PAPER, }
+
+/** 판정 컨텍스트의 enum을 가져오지 않고 같은 이름으로 따로 둔다. */
+enum class JudgmentDirection { POSITIVE, NEGATIVE, NEUTRAL }
+
+@JvmInline
+value class OrderId(
+    val value: String,
+) {
+    init {
+        require(value.isNotBlank()) { "orderId" }
+    }
+
+    override fun toString(): String = value
+}
+
+/** 마지막 종가(완결된 일봉). */
+data class DailyClose(
+    val date: LocalDate,
+    val close: BigDecimal,
+)
+
+data class SymbolSnapshot(
+    val symbol: Symbol,
+    val market: Market,
+    val lastPrice: BigDecimal,
+    val lastPriceAt: Instant,
+    /** 오늘 이전에 끝난 일봉 종가, 오래된 것부터. */
+    val closes: List<DailyClose>,
+)
+
+data class MarketSnapshot(
+    val at: Instant,
+    val symbols: Map<Symbol, SymbolSnapshot>,
+    val watchlist: Set<Symbol>,
+    val usdKrw: BigDecimal,
+) {
+    fun fx(market: Market): BigDecimal = if (market == Market.US) usdKrw else BigDecimal.ONE
+}
+
+/** 판정 1건의 매매용 사본. 모든 플래그는 판정 쪽에서 계산해서 넘긴다. */
+data class JudgmentSignal(
+    val id: String,
+    val symbol: Symbol,
+    val market: Market,
+    val direction: JudgmentDirection,
+    val probability: BigDecimal,
+    val modelId: String,
+    /** 판정이 끝난 시각. */
+    val decidedAt: Instant,
+    val withheld: Boolean = false,
+    val late: Boolean = false,
+    val backfill: Boolean = false,
+    /** 매매 가능 판정(용어집): 기준 가격 시각보다 먼저 끝났다. */
+    val actionable: Boolean = true,
+    val articleIds: List<String> = emptyList(),
+)
+
+data class IndicatorReading(
+    val value: BigDecimal,
+    val observedAt: Instant,
+)
+
+data class Signals(
+    val judgments: List<JudgmentSignal>,
+    /** 어젯밤 나스닥 등락(%). */
+    val nasdaqChangePct: IndicatorReading? = null,
+)
+
+data class Position(
+    val symbol: Symbol,
+    val market: Market,
+    val quantity: Int,
+    val avgCost: BigDecimal,
+    /** 아직 팔지 않은 수량에 해당하는 진입 비용(현지 통화). */
+    val entryFee: BigDecimal,
+    val openedAt: Instant,
+    val entryRuleId: String,
+    val entryOrderId: OrderId,
+    val initialQuantity: Int = quantity,
+    /** 일부 청산으로 이미 확정한 순손익(현지 통화). */
+    val realizedNative: BigDecimal = BigDecimal.ZERO,
+) {
+    fun openedOn(): LocalDate = MarketSessions.tradingDateOf(market, openedAt)
+}
+
+data class Portfolio(
+    val positions: List<Position> = emptyList(),
+    /** 진입 주문이 아직 살아 있는 종목. */
+    val openBuySymbols: Set<Symbol> = emptySet(),
+    /** 청산 주문이 아직 살아 있는 종목. */
+    val openSellSymbols: Set<Symbol> = emptySet(),
+    /** 이미 주문을 낸 판정 ID. 같은 판정으로 다시 사지 않는다. */
+    val usedJudgmentIds: Set<String> = emptySet(),
+    /** UNKNOWN 주문이 있는 종목. 대사가 끝날 때까지 건드리지 않는다. */
+    val unresolvedSymbols: Set<Symbol> = emptySet(),
+) {
+    fun position(symbol: Symbol): Position? = positions.firstOrNull { it.symbol == symbol }
+}
+
+/** 주문을 낸 이유가 된 숫자와 판정 ID. 주문마다 그대로 남긴다. */
+data class InputSnapshot(
+    val at: Instant,
+    val values: Map<String, String>,
+    val judgmentIds: List<String> = emptyList(),
+)
+
+/** 규칙이 낸 주문 의도. 한도 검사를 통과해야 주문이 된다. */
+data class OrderIntent(
+    val ruleId: String,
+    val kind: OrderKind,
+    val symbol: Symbol,
+    val market: Market,
+    val side: Side,
+    val quantity: Int,
+    /** 지정가. 보호 주문이면 발동 가격. */
+    val limitPrice: BigDecimal,
+    /** 결정 시점의 마지막 가격. */
+    val lastPrice: BigDecimal,
+    /** 원화 환산 금액 = 수량 x 지정가 x 환율. */
+    val notionalKrw: BigDecimal,
+    val snapshot: InputSnapshot,
+    val protects: OrderId? = null,
+)

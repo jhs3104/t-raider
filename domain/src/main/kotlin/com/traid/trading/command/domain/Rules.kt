@@ -1,0 +1,99 @@
+package com.traid.trading.command.domain
+
+import com.traid.common.Market
+import java.math.BigDecimal
+import java.time.Duration
+
+/** 매매 대상 범위. 처음에는 관심 종목만 쓴다 (ADR-0018). */
+enum class UniverseMode { WATCHLIST, }
+
+/**
+ * 규칙 묶음. 평범한 값이라서 YAML과 1:1로 대응한다. 퍼센트 값은 퍼센트 단위다 (-5 = -5%).
+ * 기록에 남긴 [version]의 내용은 바꾸지 않는다. 규칙을 바꾸면 새 version을 쓴다.
+ */
+data class RuleSet(
+    val version: String,
+    /** 주 판정자의 모델 ID. 이 모델의 판정만 매매 입력으로 쓴다. */
+    val primaryModel: String,
+    val universe: UniverseMode = UniverseMode.WATCHLIST,
+    /** 판정과 시세가 이보다 오래되면 그것에 기대는 규칙은 발동하지 않는다. 진입 주문 유효 시간도 이 값이다. */
+    val staleness: Duration = Duration.ofMinutes(30),
+    /** 지표(나스닥 등락)용 기준 시간. 밤새 쌓인 값을 아침에 쓰므로 판정보다 길다. */
+    val indicatorStaleness: Duration = Duration.ofHours(18),
+    val entry: EntryRule = EntryRule(),
+    val exit: ExitRules = ExitRules(),
+    val sizing: SizingOptions = SizingOptions(),
+    val pricing: PricingOptions = PricingOptions(),
+    val costs: CostAssumptions = CostAssumptions(),
+) {
+    init {
+        require(version.isNotBlank()) { "version" }
+        require(primaryModel.isNotBlank()) { "primaryModel" }
+        require(!staleness.isNegative && !staleness.isZero) { "staleness" }
+        require(!indicatorStaleness.isNegative && !indicatorStaleness.isZero) { "indicatorStaleness" }
+        // 진입마다 손절 보호 주문을 짝으로 만들므로 손절은 필수다.
+        require(exit.stopLossPct.signum() < 0) { "exit.stopLossPct must be negative (protective stop is mandatory)" }
+    }
+}
+
+/** 진입: 주 판정자가 호재, 확률 [minProbability] 이상이고 마지막 종가가 [smaDays]일 이동평균 위. */
+data class EntryRule(
+    val id: String = "entry.judgment_sma",
+    val minProbability: BigDecimal = BigDecimal("0.8"),
+    val smaDays: Int = 20,
+) {
+    init {
+        require(smaDays >= 1) { "smaDays" }
+        require(minProbability.signum() > 0 && minProbability <= BigDecimal.ONE) { "minProbability" }
+    }
+}
+
+/** 청산 규칙. null이면 그 규칙은 끈다. 손절은 끌 수 없다. */
+data class ExitRules(
+    val stopLossPct: BigDecimal = BigDecimal("-5"),
+    val takeProfitPct: BigDecimal? = BigDecimal("10"),
+    val negativeJudgmentMinProbability: BigDecimal? = BigDecimal("0.8"),
+    val maxHoldingTradingDays: Int? = 5,
+) {
+    init {
+        require(takeProfitPct == null || takeProfitPct.signum() > 0) { "takeProfitPct" }
+        require(maxHoldingTradingDays == null || maxHoldingTradingDays >= 1) { "maxHoldingTradingDays" }
+    }
+}
+
+data class SizingOptions(
+    /** 진입 1건의 목표 금액(원). */
+    val targetAmountKrw: BigDecimal = BigDecimal("300000"),
+    val nasdaqHalving: NasdaqHalving = NasdaqHalving(),
+) {
+    init {
+        require(targetAmountKrw.signum() > 0) { "targetAmountKrw" }
+    }
+}
+
+/** 선택 규칙(기본 꺼짐): 어젯밤 나스닥 등락이 [thresholdPct]보다 낮으면 국내 신규 매수 크기를 [factor]배로. */
+data class NasdaqHalving(
+    val enabled: Boolean = false,
+    val thresholdPct: BigDecimal = BigDecimal("-1"),
+    val factor: BigDecimal = BigDecimal("0.5"),
+)
+
+/** 지정가를 마지막 가격에서 얼마나 벗어나게 낼지(퍼센트). 매도는 아래로 내서 체결을 쉽게 한다. */
+data class PricingOptions(
+    val buyOffsetPct: BigDecimal = BigDecimal.ZERO,
+    val sellOffsetPct: BigDecimal = BigDecimal("0.5"),
+)
+
+/** 비용 가정(ADR-0016). 왕복 퍼센트이며 체결마다 절반씩 반영한다. */
+data class CostAssumptions(
+    val roundTripKrPct: BigDecimal = BigDecimal("0.3"),
+    val roundTripUsPct: BigDecimal = BigDecimal("0.5"),
+) {
+    fun roundTripPct(market: Market): BigDecimal =
+        when (market) {
+            Market.KR -> roundTripKrPct
+            Market.US -> roundTripUsPct
+        }
+
+    fun perSidePct(market: Market): BigDecimal = roundTripPct(market).divide(BigDecimal(2))
+}
