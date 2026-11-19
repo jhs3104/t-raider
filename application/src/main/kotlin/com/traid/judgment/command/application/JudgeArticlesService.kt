@@ -7,6 +7,7 @@ import com.traid.judgment.command.domain.Judgment
 import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.JudgmentTarget
 import com.traid.judgment.command.domain.LatePolicy
+import com.traid.judgment.command.domain.ThresholdPolicy
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.namesWithAccount
 import com.traid.news.query.ArticleQuery
@@ -39,6 +40,8 @@ class JudgeArticlesService(
     /** 기사 발행 뒤 이 시간이 지나서 한 판정은 늦은 판정이다 (traid.judgment.late-after). */
     private val lateAfter: Duration,
     private val clock: Clock,
+    /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
+    private val thresholds: ThresholdPolicy = ThresholdPolicy(java.math.BigDecimal("0.6")),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -144,7 +147,7 @@ class JudgeArticlesService(
                     judgedAt = judgedAt,
                     late = LatePolicy.isLate(article.publishedAt, judgedAt, lateAfter),
                     backfill = article.backfill,
-                ),
+                ).decidedWith(thresholds),
             )
             Outcome.SAVED
         } catch (e: Exception) {

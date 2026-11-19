@@ -53,6 +53,9 @@ interface JudgmentQuery {
         to: Instant,
     ): List<JudgmentView>
 
+    /** ID로 찾은 판정. 없는 ID는 건너뛴다. */
+    fun byIds(ids: Collection<UUID>): List<JudgmentView> = emptyList()
+
     /** 등록된 판정 모델마다 켜짐 여부와 이번 달(서울 기준) 호출 수. */
     fun modelUsage(): List<ModelUsageView> = emptyList()
 }

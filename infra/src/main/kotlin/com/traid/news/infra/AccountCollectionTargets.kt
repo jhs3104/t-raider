@@ -45,7 +45,7 @@ class AccountCollectionTargets(
         }
         account.holdings().forEach { offer(it.symbol, it.market, it.name, TargetPriority.HOLDING) }
         account.watchlist().forEach { offer(it.symbol, it.market, it.name, TargetPriority.WATCHLIST) }
-        account.universe().forEach { offer(it.symbol, it.market, it.name, TargetPriority.INDEX_MEMBER) }
+        account.indexMembers().forEach { offer(it.symbol, it.market, it.name, TargetPriority.INDEX_MEMBER) }
         return bySymbol.values.toList()
     }
 }

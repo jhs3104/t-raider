@@ -8,10 +8,12 @@ import com.traid.trading.command.application.RunTradingCycle
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.infra.PendingKillState
 import com.traid.trading.infra.TossQuoteSource
 import com.traid.trading.infra.persistence.EngineRuntime
 import com.traid.trading.infra.persistence.JdbcEngineStatusStore
 import com.traid.trading.infra.rules.LoadedRules
+import com.traid.trading.infra.rules.TradingRulesLoader
 import com.traid.trading.infra.views.ViewJudgmentSource
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
@@ -32,6 +34,7 @@ class EngineRunner(
     private val reconcile: ReconcileOnStartup,
     private val status: JdbcEngineStatusStore,
     private val killSwitchStore: KillSwitchStore,
+    private val pending: PendingKillState,
     private val quotes: TossQuoteSource,
     private val judgments: ViewJudgmentSource,
     private val rules: LoadedRules,
@@ -50,6 +53,7 @@ class EngineRunner(
         }
 
     override fun run(args: ApplicationArguments) {
+        checkEntryThreshold()
         startup()
         if (autostart) {
             scheduler.scheduleWithFixedDelay({ tick() }, delay)
@@ -73,9 +77,9 @@ class EngineRunner(
             val count = report.mismatches.size
             val reason = "startup reconcile found $count mismatch(es); check them, then RESUME with confirm: $shown"
             val halt = KillSwitchState(KillLevel.HALT, reason.take(500), now, "db")
-            runCatching {
-                killSwitchStore.write(halt, "engine", now)
-            }.onFailure { log.error("could not write the HALT state: {}", it.javaClass.simpleName) }
+            // DB에 쓰지 못해도 정지로 시작한다: 메모리 정지를 들고 있다가 순환마다 다시 쓴다(쓰기에 성공하면 푼다).
+            pending.state = halt
+            writePendingHalt()
             runCatching {
                 status.save(
                     EngineStatus(
@@ -92,8 +96,27 @@ class EngineRunner(
         return report
     }
 
+    /** DB에 아직 쓰지 못한 시작 시 전체 정지를 다시 쓴다. 성공하면 메모리 정지를 푼다(이제 DB가 같은 상태를 말한다). */
+    private fun writePendingHalt() {
+        val halt = pending.state ?: return
+        runCatching { killSwitchStore.write(halt.copy(source = "db"), "engine", clock.instant()) }
+            .onSuccess { pending.state = null }
+            .onFailure { log.error("could not write the HALT state (kept in memory, retrying): {}", it.javaClass.simpleName) }
+    }
+
+    /**
+     * 규칙의 진입 확률 기준이 주 판정자의 판단 보류 기준값보다 낮으면 시작하지 않는다.
+     * 기준값은 app이 DB에 남긴 값(없으면 가장 최근 판정에 저장된 값)이다. 둘 다 없으면 확인할 수 없으므로 시작은 하되
+     * 상태에 이유를 남긴다(저장된 판단 보류 여부가 없는 판정은 어차피 매매에 쓰지 않는다).
+     */
+    fun checkEntryThreshold() {
+        val threshold = runCatching { judgments.thresholdOf(rules.rules.primaryModel) }.getOrNull() ?: return
+        TradingRulesLoader.thresholdProblem(rules.rules, threshold)?.let { throw IllegalStateException("Engine refuses to start: $it") }
+    }
+
     /** 순환 한 번. 실패는 가두고 심장박동은 늘 쓴다. */
     fun tick() {
+        writePendingHalt()
         try {
             cycle.run()
         } catch (e: Exception) {
@@ -112,10 +135,21 @@ class EngineRunner(
                 rulesVersion = rules.version,
                 rulesHash = rules.hash,
                 tossConfigured = tossOn,
-                entriesDisabledReason = if (tossOn) null else "Toss credentials are not configured: no quotes, so no entries are placed",
+                entriesDisabledReason = entriesDisabledReason(tossOn),
                 staleInputs = staleFlags(now),
             ),
         )
+    }
+
+    private fun entriesDisabledReason(tossOn: Boolean): String? {
+        val reasons = mutableListOf<String>()
+        if (!tossOn) reasons += "Toss credentials are not configured: no quotes, so no entries are placed"
+        if (runCatching { judgments.thresholdOf(rules.rules.primaryModel) }.getOrNull() == null) {
+            reasons +=
+                "primary model threshold unknown (the app has not recorded one): only judgments with a stored withheld flag can be traded, exits still run"
+        }
+        pending.state?.let { reasons += "startup HALT could not be written to the database yet (kept in memory): ${it.reason}" }
+        return reasons.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
 
     private fun staleFlags(now: Instant): Map<String, Boolean> {

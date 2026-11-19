@@ -74,7 +74,7 @@ class JudgeArticlesServiceTest {
     }
 
     private class FakeAccount(
-        val universe: List<Instrument> = emptyList(),
+        val indexMembers: List<Instrument> = emptyList(),
         val watchlist: List<WatchlistView> = emptyList(),
         val holdings: List<HoldingView> = emptyList(),
     ) : AccountQuery {
@@ -82,7 +82,7 @@ class JudgeArticlesServiceTest {
 
         override fun watchlist() = watchlist
 
-        override fun universe() = universe
+        override fun indexMembers() = indexMembers
 
         override fun ownedSymbols() = holdings.map { it.symbol }.toSet()
     }
@@ -172,6 +172,10 @@ class JudgeArticlesServiceTest {
         store: CallCounterStore = FakeStore(),
         account: AccountQuery = FakeAccount(),
         listed: ListedStockQuery = FakeListed(),
+        thresholds: com.traid.judgment.command.domain.ThresholdPolicy =
+            com.traid.judgment.command.domain.ThresholdPolicy(
+                BigDecimal("0.6"),
+            ),
     ) = JudgeArticlesService(
         models,
         articles,
@@ -182,7 +186,25 @@ class JudgeArticlesServiceTest {
         Duration.ofDays(7),
         Duration.ofHours(6),
         clock,
+        thresholds,
     )
+
+    @Test
+    fun theAppliedThresholdAndTheWithheldDecisionAreStoredWithEveryJudgment() {
+        val repo = FakeRepo()
+        val policy =
+            com.traid.judgment.command.domain
+                .ThresholdPolicy(BigDecimal("0.6"), mapOf("jev" to BigDecimal("0.85")))
+        service(listOf(FakeModel("jev")), FakeArticles(listOf(article(setOf("005930")))), repo, thresholds = policy).judgePending()
+        val saved = repo.saved.single()
+        assertEquals(0, BigDecimal("0.85").compareTo(saved.threshold)) // 모델별 기준값
+        assertEquals(true, saved.withheld) // 0.8 < 0.85
+        // 기본 기준값이면 보류가 아니다
+        val repo2 = FakeRepo()
+        service(listOf(FakeModel("jev")), FakeArticles(listOf(article(setOf("005930")))), repo2).judgePending()
+        assertEquals(false, repo2.saved.single().withheld)
+        assertEquals(0, BigDecimal("0.6").compareTo(repo2.saved.single().threshold))
+    }
 
     @Test
     fun oneJudgmentPerSymbolOrMarketWide() {
@@ -363,7 +385,7 @@ class JudgeArticlesServiceTest {
         val a = article(setOf("005930", "000660", "NVDA"), market = null)
         val account =
             FakeAccount(
-                universe = listOf(Instrument(Symbol("005930"), Market.KR, "삼성전자")),
+                indexMembers = listOf(Instrument(Symbol("005930"), Market.KR, "삼성전자")),
                 watchlist = listOf(WatchlistView(Symbol("NVDA"), Market.US, "NVIDIA", now)),
             )
         val model = FakeModel("jev")

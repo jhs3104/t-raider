@@ -21,8 +21,6 @@ traid:
   toss:
     client-id: ${TOSS_CLIENT_ID:}
     client-secret: ${TOSS_CLIENT_SECRET:}
-  judgment:
-    threshold: 0.6
   trading:
     # paper만 받는다. 다른 값이면 엔진은 시작하지 않는다.
     mode: ${TRADING_MODE:paper}

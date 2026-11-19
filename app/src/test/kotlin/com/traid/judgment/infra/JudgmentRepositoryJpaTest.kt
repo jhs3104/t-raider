@@ -203,4 +203,20 @@ class JudgmentRepositoryJpaTest : DbTest() {
         assertEquals(50000, after.limit)
         assertFalse(after.enabled)
     }
+
+    @Test
+    fun theThresholdAndWithheldDecidedAtJudgmentTimeAreStoredAndWinOverTheCurrentPolicy() {
+        val a = newArticle()
+        val stock = JudgmentTarget.Stock(Symbol("005930"), Market.KR)
+        // 판정할 때 기준값 0.7을 적용해서 0.65는 판단 보류로 저장했다.
+        val j = judgment(a, stock, modelId = "fake", probability = "0.65").copy(threshold = BigDecimal("0.7"), withheld = true)
+        repo.save(j)
+        val view = query.forArticles(listOf(a)).getValue(a).single()
+        assertTrue(view.withheld) // 지금 정책(기본 0.6)이라면 보류가 아니지만 저장된 값을 따른다
+        assertEquals(1, query.byIds(listOf(j.id)).size)
+        // 옛 행(저장된 값 없음)은 지금 정책으로 계산한다: 평가는 바뀌지 않는다.
+        val old = judgment(newArticle(), stock, probability = "0.65")
+        repo.save(old)
+        assertFalse(query.byIds(listOf(old.id)).single().withheld)
+    }
 }

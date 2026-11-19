@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 class TradingViewsTest : DbTest() {
     @Autowired lateinit var jdbc: JdbcTemplate
 
-    private val source get() = ViewJudgmentSource(jdbc, "jev", BigDecimal("0.6"))
+    private val source get() = ViewJudgmentSource(jdbc, "jev")
 
     // 2026-11-19 목요일. 10:00 KST = 01:00Z. 국내 정규장은 00:00Z~06:30Z.
     private val asOf = Instant.parse("2026-11-19T01:00:00Z")
@@ -58,6 +58,9 @@ class TradingViewsTest : DbTest() {
         outcomeWithheld: Boolean? = null,
         outcomeActionable: Boolean? = null,
         withOutcome: Boolean = outcomeWithheld != null || outcomeActionable != null,
+        // 판정할 때 app이 적용한 기준값. recorded가 false면 옛 행처럼 기준값과 보류 여부를 저장하지 않는다.
+        threshold: String = "0.6",
+        recorded: Boolean = true,
     ): String {
         val article = UUID.randomUUID()
         jdbc.update(
@@ -71,7 +74,7 @@ class TradingViewsTest : DbTest() {
         )
         jdbc.update(
             """insert into judgment (id, article_id, target_symbol, target_market, model_id, prompt_version, verdict, probability,
-               published_at, judged_at, late, backfill) values (?, ?, ?, 'KR', ?, 'p1', ?, ?, ?, ?, ?, ?)""",
+               published_at, judged_at, late, backfill, threshold, withheld) values (?, ?, ?, 'KR', ?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)""",
             UUID.fromString(id),
             article,
             symbol,
@@ -82,6 +85,8 @@ class TradingViewsTest : DbTest() {
             ts(judged),
             late,
             backfill,
+            if (recorded) BigDecimal(threshold) else null,
+            if (recorded) BigDecimal(probability) < BigDecimal(threshold) else null,
         )
         if (withOutcome) {
             jdbc.update(
@@ -137,7 +142,7 @@ class TradingViewsTest : DbTest() {
     @Test
     fun withheldJudgmentsAreExcludedWithAndWithoutAnOutcome() {
         judgment(id(), probability = "0.5") // 결과 없음: 확률이 기준값보다 낮다
-        judgment(id(), probability = "0.9", outcomeWithheld = true, outcomeActionable = true) // 결과가 보류라고 말한다
+        judgment(id(), probability = "0.9", threshold = "0.95") // 판정할 때 적용한 기준값(0.95)으로는 보류였다
         assertTrue(read().isEmpty())
     }
 
@@ -232,10 +237,28 @@ class TradingViewsTest : DbTest() {
     }
 
     @Test
-    fun theWithholdThresholdOfTheModelDecidesWhenThereIsNoOutcome() {
-        judgment(id(), probability = "0.9") // 결과 없음
-        assertEquals(1, ViewJudgmentSource(jdbc, "jev", BigDecimal("0.6")).judgments(from, asOf).size)
-        // 모델별 기준값이 0.95이면 0.9는 판단 보류다. 전역 기본값 0.6으로는 놓친다.
-        assertTrue(ViewJudgmentSource(jdbc, "jev", BigDecimal("0.95")).judgments(from, asOf).isEmpty())
+    fun theThresholdAppliedAtJudgmentTimeDecidesAndAnOldRowIsNeverTraded() {
+        val held = judgment(id(), probability = "0.65", threshold = "0.7") // 0.65 < 0.7: 판단 보류
+        val taken = judgment(id(), probability = "0.75", threshold = "0.7")
+        judgment(id(), probability = "0.99", recorded = false) // 옛 행: 저장된 보류 여부가 없다
+        val ids = read().map { it.id }
+        assertEquals(listOf(taken), ids)
+        assertTrue(held !in ids)
+        // 계약 뷰가 저장된 값을 그대로 낸다.
+        val row = jdbc.queryForMap("select withheld, threshold from trading_judgment_v where judgment_id = ?", UUID.fromString(held))
+        assertEquals(true, row["withheld"])
+        assertEquals(0, BigDecimal("0.7").compareTo(row["threshold"] as BigDecimal))
+    }
+
+    @Test
+    fun thePrimaryModelThresholdComesFromTheAppsTableThenFromTheLatestJudgment() {
+        jdbc.update("delete from judgment_threshold")
+        assertNull(source.thresholdOf("jev"))
+        judgment(id(), threshold = "0.7", judged = "2026-11-19T00:10:00Z")
+        judgment(id(), threshold = "0.8", judged = "2026-11-19T00:20:00Z")
+        assertEquals(0, BigDecimal("0.8").compareTo(source.thresholdOf("jev"))) // 가장 최근 판정
+        jdbc.update("insert into judgment_threshold (model_id, threshold, updated_at) values ('jev', 0.75, current_timestamp)")
+        assertEquals(0, BigDecimal("0.75").compareTo(source.thresholdOf("jev"))) // app이 남긴 값이 먼저
+        jdbc.update("delete from judgment_threshold")
     }
 }

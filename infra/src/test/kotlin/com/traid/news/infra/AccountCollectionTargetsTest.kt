@@ -38,7 +38,7 @@ class AccountCollectionTargetsTest {
 
         override fun watchlist() = w
 
-        override fun universe() = u
+        override fun indexMembers() = u
 
         override fun ownedSymbols() = h.map { it.symbol }.toSet()
     }

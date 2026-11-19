@@ -114,7 +114,7 @@ class TradingAppConfig {
             loaded.limits,
             ViewWatchlistSource(jdbc),
             TossBacktestBars(toss.ifAvailable),
-            ViewJudgmentSource(jdbc, loaded.rules.primaryModel, props.judgment.thresholdFor(loaded.rules.primaryModel)),
+            ViewJudgmentSource(jdbc, loaded.rules.primaryModel),
             backtests,
             { quotes.usdKrw() },
             clock,

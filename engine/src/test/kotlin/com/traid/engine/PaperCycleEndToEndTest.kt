@@ -34,6 +34,7 @@ import com.traid.trading.infra.persistence.JdbcPositionRepository
 import com.traid.trading.infra.persistence.RulesFingerprint
 import com.traid.trading.infra.persistence.SpringTransactionRunner
 import com.traid.trading.infra.rules.TradingRulesLoader
+import com.traid.trading.infra.views.ViewJudgmentSource
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -228,5 +229,59 @@ class PaperCycleEndToEndTest {
         assertNotNull(JdbcEngineStatusStore(jdbc).find())
         assertNull(JdbcPositionRepository(jdbc).find(samsung))
         assertEquals(UUID.nameUUIDFromBytes("x".toByteArray()).toString().length, 36)
+    }
+
+    private fun storedJudgment(
+        probability: String,
+        threshold: String?,
+    ) {
+        val article = UUID.randomUUID()
+        val published = java.sql.Timestamp.from(Instant.parse("2026-11-19T00:30:00Z"))
+        val judged = java.sql.Timestamp.from(Instant.parse("2026-11-19T00:55:00Z"))
+        jdbc.update(
+            """insert into article (id, source_type, external_key, kind, title, summary, url, published_at, collected_at, language, backfill, target_priority)
+               values (?, 'TEST', ?, 'NEWS', 't', 's', 'http://x', ?, ?, 'ko', false, 'NORMAL')""",
+            article,
+            "k-$article",
+            published,
+            published,
+        )
+        jdbc.update(
+            """insert into judgment (id, article_id, target_symbol, target_market, model_id, prompt_version, verdict, probability, published_at, judged_at, late, backfill, threshold, withheld)
+               values (?, ?, '005930', 'KR', 'jev', 'p1', 'POSITIVE', ?, ?, ?, false, false, ?, ?)""",
+            UUID.randomUUID(),
+            article,
+            java.math.BigDecimal(probability),
+            published,
+            judged,
+            threshold?.let { java.math.BigDecimal(it) },
+            threshold?.let { java.math.BigDecimal(probability) < java.math.BigDecimal(it) },
+        )
+    }
+
+    private fun cleanJudgments() {
+        listOf("outcome", "judgment", "article_symbol", "article").forEach { jdbc.update("delete from $it") }
+    }
+
+    @Test
+    fun theEngineDoesNotEnterOnAJudgmentTheAppRecordedAsWithheldOrOnAnOldRowWithoutTheRecord() {
+        cleanJudgments()
+        try {
+            quotes.prices[samsung] = bd("106")
+            // 기준값 0.95를 적용했을 때 0.9는 판단 보류로 저장됐다(확률 0.9는 규칙의 0.8 이상이지만 사지 않는다).
+            storedJudgment("0.90", "0.95")
+            // 저장된 판단 보류 여부가 없는 옛 행.
+            storedJudgment("0.99", null)
+            val e = engine(ViewJudgmentSource(jdbc, "jev"))
+            e.cycle.run()
+            e.cycle.run()
+            assertEquals(0, count("select count(*) from trading_order"))
+            // 같은 시각에 기준값 0.7로 저장된 0.85 판정은 산다.
+            storedJudgment("0.85", "0.70")
+            e.cycle.run()
+            assertEquals(1, count("select count(*) from trading_order where kind = 'ENTRY'"))
+        } finally {
+            cleanJudgments()
+        }
     }
 }

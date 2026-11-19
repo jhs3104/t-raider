@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class UniverseFileLoaderTest {
-    private val loader = UniverseFileLoader()
+class IndexMembersFileLoaderTest {
+    private val loader = IndexMembersFileLoader()
 
     @Test
-    fun universeLoaderSkipsCommentAndBlankLines() {
+    fun indexMembersLoaderSkipsCommentAndBlankLines() {
         val lines =
             listOf("# 사용자가 채운다", "symbol,name", "", "  ", "005930,삼성전자", "bad symbol!,이상함", "000660,SK하이닉스", "noname")
         val result = loader.parse(lines, Market.KR)

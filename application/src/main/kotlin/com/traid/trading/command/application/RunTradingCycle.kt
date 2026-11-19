@@ -282,8 +282,8 @@ class RunTradingCycle(
             if (position.symbol in live) continue
             r.guarded("protect ${position.symbol.value}", Unit) {
                 val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
-                // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 1로 두고, 주문 게이트가 주문 순간에 마지막으로 안 환율을 다시 쓴다.
-                val fx = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrDefault(BigDecimal.ONE)
+                // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 null로 두고 기록에 fxMissing이 남는다(1로 채우지 않는다).
+                val fx: BigDecimal? = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrNull()
                 val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
                 val outcome = submit(r, intent, now)
                 if (outcome.outcome == "SENT") {

@@ -532,5 +532,7 @@ class RunTradingCycleTest {
         val protective = rig.orders().single { it.kind == OrderKind.PROTECTIVE && it.symbol == aapl }
         assertEquals(OrderStatus.SUBMITTED, protective.status)
         assertTrue(protective.limitsState.quoteStale)
+        assertTrue(protective.limitsState.fxMissing)
+        assertEquals(null, protective.limitsState.symbolExposureKrw)
     }
 }

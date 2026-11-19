@@ -70,13 +70,15 @@ data class LimitsState(
     val holdings: Int,
     val maxHoldings: Int,
     /** 이 종목의 현재 투입 금액(원)과 한도. */
-    val symbolExposureKrw: BigDecimal,
+    val symbolExposureKrw: BigDecimal?,
     val perSymbolMaxKrw: BigDecimal,
     /** 한도에 닿아 오늘 신규 매수를 멈춘 상태. */
     val buysHalted: Boolean,
     /** 주문 순간의 시세가 기준보다 오래됐거나 없었다(청산·보호 주문만 이 상태로 나간다). */
     val quoteStale: Boolean = false,
     val quoteAgeSeconds: Long? = null,
+    /** 환율을 몰라서 원화 금액(symbolExposureKrw)을 채우지 못했다(청산·보호 주문만 이 상태로 나간다). */
+    val fxMissing: Boolean = false,
 )
 
 enum class RejectReason {
@@ -117,11 +119,11 @@ object LimitCheck {
         portfolio: Portfolio,
         ledger: DailyLedger,
         limits: TradingLimits,
-        /** 원화 환율(국내 1). 호출하는 쪽이 주문 순간에 새로 구한 값이다. 금액은 여기서 직접 계산한다. */
-        fx: BigDecimal,
+        /** 원화 환율(국내 1). 호출하는 쪽이 주문 순간에 새로 구한 값이다. 금액은 여기서 직접 계산한다. 모르면 null(매수는 거절). */
+        fx: BigDecimal?,
     ): LimitDecision {
         val state = stateOf(intent, portfolio, ledger, limits, fx)
-        val notionalKrw = intent.limitPrice.multiply(BigDecimal(intent.quantity)).multiply(fx)
+        val notionalKrw = fx?.let { intent.limitPrice.multiply(BigDecimal(intent.quantity)).multiply(it) }
 
         fun reject(
             reason: RejectReason,
@@ -154,6 +156,9 @@ object LimitCheck {
             }
             return LimitDecision.Approved(state)
         }
+        if (notionalKrw == null || state.symbolExposureKrw == null) {
+            return reject(RejectReason.INVALID_ORDER, "exchange rate is missing: cannot check the amount of a buy")
+        }
         if (ledger.realizedPnlKrw <= limits.dailyLossKrw.negate()) {
             return reject(RejectReason.DAILY_LOSS, "realized ${ledger.realizedPnlKrw} reached -${limits.dailyLossKrw}")
         }
@@ -181,13 +186,13 @@ object LimitCheck {
         portfolio: Portfolio,
         ledger: DailyLedger,
         limits: TradingLimits,
-        fx: BigDecimal,
+        fx: BigDecimal?,
     ): LimitsState {
         val existing = portfolio.position(intent.symbol)
         // 투입 금액 = 보유분 + 아직 체결되지 않은 같은 종목 매수 주문.
         val held = existing?.let { it.avgCost.multiply(BigDecimal(it.quantity)) } ?: BigDecimal.ZERO
         val pending = portfolio.pendingBuyNative[intent.symbol] ?: BigDecimal.ZERO
-        val exposure = held.add(pending).multiply(fx)
+        val exposure = fx?.let { held.add(pending).multiply(it) }
         val holdings = holdingsCount(portfolio)
         val halted = ledger.buysHalted(limits)
         return LimitsState(
@@ -201,6 +206,7 @@ object LimitCheck {
             symbolExposureKrw = exposure,
             perSymbolMaxKrw = limits.perSymbolMaxKrw,
             buysHalted = halted,
+            fxMissing = fx == null,
         )
     }
 }

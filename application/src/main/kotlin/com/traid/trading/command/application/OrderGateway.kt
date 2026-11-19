@@ -79,7 +79,8 @@ class OrderGateway(
         // 국내 종목은 환율이 필요 없다(1). 미국 종목은 환율과 그 시각을 받아서 신선도를 본다.
         val fxQuote = if (intent.market == Market.US) runCatching { quotes.usdKrwQuote() }.getOrNull() else null
         val fxFresh = intent.market != Market.US || (fxQuote != null && Duration.between(fxQuote.at, now) <= maxFxAge)
-        val fx = if (intent.market == Market.US) fxQuote?.price ?: impliedFx(intent) else BigDecimal.ONE
+        // 환율을 모르면 null로 둔다(1로 채워 원화라고 부르지 않는다). 청산·보호 주문은 그대로 나가고 기록에 fxMissing이 남는다.
+        val fx: BigDecimal? = if (intent.market == Market.US) fxQuote?.price else BigDecimal.ONE
         val checked = intent.copy(lastPrice = quote?.price ?: intent.lastPrice)
 
         val stale = !quoteFresh || !fxFresh
@@ -145,14 +146,6 @@ class OrderGateway(
             }
         }
     }
-
-    /** 환율을 못 받은 청산·보호 주문용. 의도가 담고 있던 금액에서 거꾸로 구한다(한도 판정에는 쓰지 않는 매도 쪽이다). */
-    private fun impliedFx(intent: OrderIntent): BigDecimal =
-        if (intent.quantity > 0 && intent.limitPrice.signum() > 0) {
-            intent.notionalKrw.divide(intent.limitPrice.multiply(BigDecimal(intent.quantity)), java.math.MathContext.DECIMAL64)
-        } else {
-            BigDecimal.ONE
-        }
 
     private fun refuse(
         created: Order,

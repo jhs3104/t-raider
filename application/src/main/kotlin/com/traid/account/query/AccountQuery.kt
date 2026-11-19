@@ -29,14 +29,14 @@ interface AccountQuery {
 
     fun watchlist(): List<WatchlistView>
 
-    fun universe(): List<Instrument>
+    fun indexMembers(): List<Instrument>
 
     fun ownedSymbols(): Set<Symbol>
 
     /** 종목 이름: 지수 구성 종목 < 관심 < 보유 순으로 덮어쓴다. */
     fun instrumentNames(): Map<Symbol, String> {
         val names = linkedMapOf<Symbol, String>()
-        universe().forEach { names[it.symbol] = it.name }
+        indexMembers().forEach { names[it.symbol] = it.name }
         watchlist().forEach { names[it.symbol] = it.name }
         holdings().forEach { names[it.symbol] = it.name }
         return names

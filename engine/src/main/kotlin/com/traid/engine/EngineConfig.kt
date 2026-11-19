@@ -3,7 +3,6 @@ package com.traid.engine
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
-import com.traid.support.config.TraidProperties
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.Broker
 import com.traid.trading.command.application.EngineStatusStore
@@ -27,6 +26,7 @@ import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingMode
 import com.traid.trading.infra.CompositeKillSwitch
+import com.traid.trading.infra.PendingKillState
 import com.traid.trading.infra.StopFile
 import com.traid.trading.infra.TossQuoteSource
 import com.traid.trading.infra.TossTradingCalendar
@@ -78,19 +78,23 @@ class EngineConfig {
         @Value("\${traid.trading.stop-file:}") path: String,
     ) = StopFile(StopFile.resolve(path))
 
+    /** DB에 쓰지 못한 시작 시 전체 정지를 메모리에 들고 있다가 다시 쓴다. 그동안 비상 정지 읽기가 이 값을 따른다. */
+    @Bean
+    fun pendingKillState() = PendingKillState()
+
     @Bean
     fun killSwitch(
         store: KillSwitchStore,
         stopFile: StopFile,
         clock: Clock,
-    ): KillSwitch = CompositeKillSwitch(store, stopFile, clock)
+        pending: PendingKillState,
+    ): KillSwitch = CompositeKillSwitch(store, stopFile, clock, pending)
 
     @Bean
     fun judgmentSource(
         jdbc: JdbcTemplate,
         rules: LoadedRules,
-        props: TraidProperties,
-    ) = ViewJudgmentSource(jdbc, rules.rules.primaryModel, props.judgment.thresholdFor(rules.rules.primaryModel))
+    ) = ViewJudgmentSource(jdbc, rules.rules.primaryModel)
 
     @Bean
     fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
@@ -213,6 +217,7 @@ class EngineConfig {
         reconcile: ReconcileOnStartup,
         status: JdbcEngineStatusStore,
         killSwitchStore: KillSwitchStore,
+        pending: PendingKillState,
         quotes: TossQuoteSource,
         judgments: ViewJudgmentSource,
         rules: LoadedRules,
@@ -220,5 +225,5 @@ class EngineConfig {
         clock: Clock,
         @Value("\${traid.trading.cycle-delay:PT10S}") delay: Duration,
         @Value("\${traid.trading.autostart:true}") autostart: Boolean,
-    ) = EngineRunner(cycle, reconcile, status, killSwitchStore, quotes, judgments, rules, mode, clock, delay, autostart)
+    ) = EngineRunner(cycle, reconcile, status, killSwitchStore, pending, quotes, judgments, rules, mode, clock, delay, autostart)
 }

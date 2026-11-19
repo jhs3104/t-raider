@@ -236,6 +236,9 @@ class OrderGatewayTest {
         val protective =
             assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.SELL, OrderKind.PROTECTIVE).copy(limitPrice = bd("95"))))
         assertTrue(protective.order.limitsState.quoteStale)
+        // 환율을 모르면 1로 채우지 않고 원화 금액을 비우고 표시한다.
+        assertTrue(protective.order.limitsState.fxMissing)
+        assertEquals(null, protective.order.limitsState.symbolExposureKrw)
     }
 
     @Test

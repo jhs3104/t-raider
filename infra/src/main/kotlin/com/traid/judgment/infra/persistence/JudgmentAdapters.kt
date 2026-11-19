@@ -89,6 +89,9 @@ class JudgmentQueryJpa(
                 .groupBy { it.articleId }
         }
 
+    override fun byIds(ids: Collection<UUID>): List<JudgmentView> =
+        if (ids.isEmpty()) emptyList() else jpa.findAllById(ids).map { it.toDomain().toView() }
+
     override fun modelUsage(): List<ModelUsageView> {
         val month = YearMonth.from(clock.instant().atZone(SEOUL))
         return registry.models.map {
@@ -194,6 +197,8 @@ private fun Judgment.toEntity() =
         judgedAt = judgedAt,
         late = late,
         backfill = backfill,
+        threshold = threshold,
+        withheld = withheld,
     )
 
 private fun JudgmentEntity.targetOf(): JudgmentTarget {
@@ -221,4 +226,6 @@ private fun JudgmentEntity.toDomain(): Judgment =
         judgedAt = judgedAt,
         late = late,
         backfill = backfill,
+        threshold = threshold,
+        withheld = withheld,
     )

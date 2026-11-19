@@ -59,6 +59,11 @@ class StopFile(
     }
 }
 
+/** DB에 쓰지 못한 전체 정지. 쓰기에 성공하면 비운다. */
+class PendingKillState {
+    @Volatile var state: KillSwitchState? = null
+}
+
 /**
  * 비상 정지 읽기. 읽는 일(DB 줄, 정지 파일)만 하고, 합치는 규칙은 도메인의 [KillSwitchPolicy]가 정한다:
  * 더 센 단계가 이기고, 읽을 수 없거나 DB 줄이 없으면 전체 정지(HALT)다.
@@ -67,6 +72,7 @@ class CompositeKillSwitch(
     private val store: KillSwitchStore,
     private val stopFile: StopFile,
     private val clock: Clock,
+    private val pending: PendingKillState = PendingKillState(),
 ) : KillSwitch {
     override fun state(): KillSwitchState {
         val stored =
@@ -75,6 +81,6 @@ class CompositeKillSwitch(
             } catch (e: Exception) {
                 StoredKillState.Unreadable
             }
-        return KillSwitchPolicy.merge(stopFile.exists(), stopFile.path.toString(), stored, clock.instant())
+        return KillSwitchPolicy.merge(stopFile.exists(), stopFile.path.toString(), stored, clock.instant(), pending.state)
     }
 }

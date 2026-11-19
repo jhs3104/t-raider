@@ -147,8 +147,8 @@ data class OrderIntent(
     val limitPrice: BigDecimal,
     /** 결정 시점의 마지막 가격. */
     val lastPrice: BigDecimal,
-    /** 원화 환산 금액 = 수량 x 지정가 x 환율. */
-    val notionalKrw: BigDecimal,
+    /** 원화 환산 금액. 환율을 모르면 null이다(1로 두고 원화라고 부르지 않는다). */
+    val notionalKrw: BigDecimal?,
     val snapshot: InputSnapshot,
     val protects: OrderId? = null,
 ) {

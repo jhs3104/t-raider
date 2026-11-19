@@ -78,7 +78,7 @@ class RuleEvaluatorTest {
         val i = eval(snapshot(last = "10000")).single()
         assertEquals(30, i.quantity)
         assertEquals(0, bd("10000").compareTo(i.limitPrice))
-        assertEquals(0, bd("300000").compareTo(i.notionalKrw))
+        assertEquals(0, bd("300000").compareTo(i.notionalKrw!!))
     }
 
     @Test

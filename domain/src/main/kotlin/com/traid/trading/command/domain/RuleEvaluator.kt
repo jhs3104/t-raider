@@ -62,7 +62,8 @@ object RuleEvaluator {
         rules: RuleSet,
         position: Position,
         lastPrice: BigDecimal,
-        fx: BigDecimal,
+        /** 환율. 보호 주문(매도)은 환율을 몰라도 낼 수 있으므로 null을 받는다. */
+        fx: BigDecimal?,
         now: Instant,
     ): OrderIntent {
         val stop = protectiveOrderPrice(rules, position)
@@ -75,7 +76,7 @@ object RuleEvaluator {
             quantity = position.quantity,
             limitPrice = stop,
             lastPrice = lastPrice,
-            notionalKrw = stop.multiply(BigDecimal(position.quantity)).multiply(fx),
+            notionalKrw = fx?.let { stop.multiply(BigDecimal(position.quantity)).multiply(it) },
             snapshot =
                 InputSnapshot(
                     now,

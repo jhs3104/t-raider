@@ -39,4 +39,7 @@ class JudgmentEntity(
     var judgedAt: Instant,
     var late: Boolean,
     var backfill: Boolean,
+    /** 판정할 때 적용한 기준값과 판단 보류 여부. 옛 행은 null이다. */
+    var threshold: BigDecimal? = null,
+    var withheld: Boolean? = null,
 )

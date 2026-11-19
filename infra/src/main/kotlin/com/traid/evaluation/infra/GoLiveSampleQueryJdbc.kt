@@ -7,7 +7,6 @@ import com.traid.judgment.query.JudgmentQuery
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal
-import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -60,9 +59,5 @@ class GoLiveSampleQueryJdbc(
     }
 
     /** 판정 컨텍스트의 공개 조회로 판정 ID의 판정을 찾는다. */
-    private fun viewsOf(ids: Set<UUID>) =
-        judgments
-            .all(Instant.EPOCH, Instant.now().plusSeconds(60))
-            .filter { it.id in ids }
-            .associateBy { it.id }
+    private fun viewsOf(ids: Set<UUID>) = judgments.byIds(ids).associateBy { it.id }
 }

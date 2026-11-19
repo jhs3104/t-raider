@@ -23,15 +23,15 @@ import java.time.Instant
  * 시점 기준이다: 판정이 끝난 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
  * 매매에 쓸 수 있는 판정만 나간다: 주 판정 모델, 판단 보류 아님, 늦은 판정 아님, 소급 아님, 매매 가능, 기간 안.
  *
- * `outcome`은 기준일 일봉이 확정된 뒤에야 채워지므로 방금 난 판정에는 없다. 그때는
- *  - 판단 보류는 확률과 기준값([withholdBelow])으로 계산하고,
- *  - 매매 가능 여부는 기준 가격 시각의 가장 이른 후보(발행 뒤 첫 시가 또는 종가)보다 먼저 끝났는지로 보수적으로 판단한다
- *    (휴장일이 끼면 실제 기준 시각은 더 늦으므로 놓치는 쪽으로만 틀린다).
+ * 판단 보류는 판정할 때 app이 적용한 기준값으로 정해 저장한 값(`withheld`)만 믿는다. 엔진은 기준값 설정을 따로 갖지 않는다.
+ * 저장된 값이 없는 옛 행(null)은 판단 보류로 보고 매매에 쓰지 않는다.
+ * `outcome`은 기준일 일봉이 확정된 뒤에야 채워지므로 방금 난 판정에는 없다. 매매 가능 여부는 그때
+ * 기준 가격 시각의 가장 이른 후보(발행 뒤 첫 시가 또는 종가)보다 먼저 끝났는지로 보수적으로 판단한다
+ * (휴장일이 끼면 실제 기준 시각은 더 늦으므로 놓치는 쪽으로만 틀린다).
  */
 class ViewJudgmentSource(
     private val jdbc: JdbcTemplate,
     private val primaryModel: String,
-    private val withholdBelow: BigDecimal = BigDecimal("0.6"),
 ) : JudgmentSource,
     StoredJudgmentHistory {
     override fun judgments(
@@ -80,6 +80,24 @@ class ViewJudgmentSource(
 
     fun latestNasdaqAt(asOf: Instant): Instant? = nasdaqChangePct(asOf)?.observedAt
 
+    /**
+     * 주 판정자의 현재 기준값. app이 시작할 때 남긴 값(`trading_judgment_threshold_v`)을 먼저 보고,
+     * 없으면 그 모델의 가장 최근 판정에 저장된 기준값을 본다. 둘 다 없으면 null이다.
+     */
+    fun thresholdOf(modelId: String): BigDecimal? =
+        jdbc
+            .query(
+                "select threshold from trading_judgment_threshold_v where model_id = ?",
+                { rs, _ -> rs.getBigDecimal(1) },
+                modelId,
+            ).firstOrNull()
+            ?: jdbc
+                .query(
+                    "select threshold from trading_judgment_v where model_id = ? and threshold is not null order by judged_at desc limit 1",
+                    { rs, _ -> rs.getBigDecimal(1) },
+                    modelId,
+                ).firstOrNull()
+
     private fun read(
         from: Instant,
         to: Instant,
@@ -87,10 +105,10 @@ class ViewJudgmentSource(
         jdbc
             .query(
                 """select judgment_id, symbol, market, model_id, verdict, probability, judged_at, published_at, late, backfill,
-                          article_backfill, outcome_withheld, outcome_actionable
+                          article_backfill, withheld, outcome_actionable
                    from trading_judgment_v
                    where model_id = ? and judged_at >= ? and judged_at <= ? and symbol <> ''
-                     and late = false and backfill = false and article_backfill = false
+                     and late = false and backfill = false and article_backfill = false and withheld = false
                    order by judged_at, judgment_id""",
                 ROW,
                 primaryModel,
@@ -110,7 +128,7 @@ class ViewJudgmentSource(
         val publishedAt: Instant,
         val late: Boolean,
         val backfill: Boolean,
-        val outcomeWithheld: Boolean?,
+        val withheld: Boolean?,
         val outcomeActionable: Boolean?,
     )
 
@@ -123,7 +141,7 @@ class ViewJudgmentSource(
             probability = probability,
             modelId = modelId,
             decidedAt = judgedAt,
-            withheld = outcomeWithheld ?: (probability < withholdBelow),
+            withheld = withheld != false,
             late = late,
             backfill = backfill,
             actionable = outcomeActionable ?: judgedBeforeEarliestReference(),
@@ -164,7 +182,7 @@ class ViewJudgmentSource(
                     rs.getTimestamp("published_at").toInstant(),
                     rs.getBoolean("late"),
                     rs.getBoolean("backfill"),
-                    rs.getObject("outcome_withheld")?.let { rs.getBoolean("outcome_withheld") },
+                    rs.getObject("withheld")?.let { rs.getBoolean("withheld") },
                     rs.getObject("outcome_actionable")?.let { rs.getBoolean("outcome_actionable") },
                 )
             }

@@ -1,19 +1,19 @@
 package com.traid.account.infra
 
-import com.traid.account.command.domain.Universe
+import com.traid.account.command.domain.IndexMembers
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
-/** 클래스패스의 universe 폴더 CSV를 읽는다. 주석(#)과 빈 줄, 헤더는 건너뛰고 잘못된 줄은 경고만 남기고 버린다. */
+/** 클래스패스의 index-members 폴더 CSV를 읽는다. 주석(#)과 빈 줄, 헤더는 건너뛰고 잘못된 줄은 경고만 남기고 버린다. */
 @Component
-class UniverseFileLoader : Universe {
+class IndexMembersFileLoader : IndexMembers {
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val loaded: List<Instrument> by lazy {
-        load("universe/kospi200.csv", Market.KR) + load("universe/nasdaq100.csv", Market.US)
+        load("index-members/kospi200.csv", Market.KR) + load("index-members/nasdaq100.csv", Market.US)
     }
 
     override fun members(): List<Instrument> = loaded

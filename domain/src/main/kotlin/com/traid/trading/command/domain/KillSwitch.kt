@@ -47,8 +47,11 @@ object KillSwitchPolicy {
         stopFileDescription: String,
         stored: StoredKillState,
         now: Instant,
+        /** DB에 아직 쓰지 못한 전체 정지(메모리에만 있다). 있으면 어떤 경로보다 먼저 따른다. */
+        pending: KillSwitchState? = null,
     ): KillSwitchState {
         val candidates = mutableListOf<KillSwitchState>()
+        pending?.let { if (it.level != KillLevel.NONE) candidates += it.copy(source = "memory") }
         if (fileExists ==
             null
         ) {
