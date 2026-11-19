@@ -12,10 +12,13 @@ UID_NUM="$(id -u)"
 
 mkdir -p "$TARGET_DIR" "$HOME/Library/Logs/t-raider"
 
+RUNTIME="${TRAID_RUNTIME_DIR:-$HOME/.t-raider}"
+
 install_one() {
-  local name="$1" script="$2" label="com.t-raider.$1"
-  if [ ! -f "$ROOT/scripts/$script" ]; then
-    echo "[$name] scripts/$script 가 아직 없어서 건너뜁니다."
+  local name="$1" label="com.t-raider.$1"
+  # 서비스는 저장소가 아니라 deploy.sh 가 ~/.t-raider 에 둔 jar 를 띄운다(macOS가 ~/Documents 접근을 막는다).
+  if [ -z "$DRY" ] && [ ! -f "$RUNTIME/$name/$name.jar" ]; then
+    echo "[$name] $RUNTIME/$name/$name.jar 가 없어서 건너뜁니다. 먼저 scripts/macos/deploy.sh 를 실행하세요."
     return 0
   fi
   local plist="$TARGET_DIR/$label.plist"
@@ -34,8 +37,8 @@ install_one() {
   echo "[$name] 설치하고 켰습니다: $label"
 }
 
-install_one app run-app.sh
-install_one engine run-engine.sh
+install_one app
+install_one engine
 
 if [ -z "$DRY" ]; then
   echo

@@ -107,7 +107,7 @@ impeccable 스킬을 사용한다 (`.claude/skills/impeccable`). 다른 frontend
 - 개발·실행: 맥미니(Apple M6, 32GB). Homebrew로 PostgreSQL 17(`traid` DB, 사용자 `postgres`, 로컬 trust)과 Ollama(`qwen3:30b`, `localhost:11434`)를 이 기계에서 돌린다. Node는 Homebrew(`/opt/homebrew/bin`).
 - 예비 실행 기계: Windows 데스크톱(RTX 4070 Super). 같은 코드가 Windows와 macOS에서 똑같이 돌아야 한다.
 - dev 서버는 하나만 띄운다.
-- 맥미니에서는 launchd 사용자 에이전트(`com.t-raider.app`, engine은 `run-engine.sh`가 생기면 `com.t-raider.engine`)로 상시 실행한다: `scripts/macos/install-services.sh`·`status.sh`·`uninstall-services.sh`, 로그는 `~/Library/Logs/t-raider/`, 화면은 app이 8080에서 같이 내놓는다. 서비스가 8080을 쓰는 동안은 `run-local.sh`를 같이 띄우지 않는다.
+- 맥미니에서는 launchd 사용자 에이전트(`com.t-raider.app`, `com.t-raider.engine`)로 상시 실행한다. macOS가 서비스의 `~/Documents` 접근을 막으므로 서비스는 `scripts/macos/deploy.sh`가 `~/.t-raider/`에 배포한 jar·`.env`만 쓴다. 코드를 바꾼 뒤 서비스에 반영하려면 `deploy.sh`를 돌린다. 설치·상태·제거는 `scripts/macos/install-services.sh`·`status.sh`·`uninstall-services.sh`, 로그는 `~/Library/Logs/t-raider/`, 화면은 app이 8080에서 같이 내놓는다. 서비스가 8080을 쓰는 동안은 `run-local.sh`를 같이 띄우지 않는다. `~/.t-raider/.env`도 `.env`처럼 읽지 않는다.
 - 편집 훅은 ktlint CLI가 PATH에 있을 때만 포맷한다. Gradle은 편집마다 돌리지 않고, 검사는 `./gradlew check`가 맡는다.
 - 시스템 `python3`는 3.8이다.
 
