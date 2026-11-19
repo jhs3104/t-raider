@@ -4,7 +4,6 @@
   margin-bottom: var(--s3);
   padding: var(--s4) var(--s5);
   border: 1px solid var(--warn);
-  border-left-width: 6px;
   border-radius: var(--r-panel);
   background: var(--warn-wash);
 }

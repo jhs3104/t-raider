@@ -399,7 +399,7 @@ function OrdersPanel({ orders, names }: { orders: ApiState<TradingOrder[]>; name
                     <tr className={expanded ? "is-open" : undefined}>
                       <td>
                         <button type="button" className="tr-toggle" aria-expanded={expanded} aria-controls={detailId} aria-label={`${o.symbol} 주문 상세 ${expanded ? "접기" : "펼치기"}`} onClick={() => setOpen(expanded ? null : o.id)}>
-                          {expanded ? "▾" : "▸"}
+                          <Chevron open={expanded} />
                         </button>
                       </td>
                       <td className="num" style={{ whiteSpace: "nowrap" }}>{formatShortDateTime(o.createdAt)}</td>
@@ -729,5 +729,13 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
         </div>
       )}
     </Panel>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? "rotate(90deg)" : undefined, transition: "transform 150ms var(--ease-out)" }}>
+      <path d="M6 3.5 10.5 8 6 12.5" />
+    </svg>
   );
 }

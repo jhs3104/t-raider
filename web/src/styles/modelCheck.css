@@ -82,7 +82,8 @@ kbd {
 .mc-blind {
   margin: 0 0 var(--s3);
   padding: var(--s2) var(--s3);
-  border-left: 2px solid var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-control);
   background: var(--accent-wash);
   color: var(--text-2);
   font-size: var(--fs-body);
@@ -277,7 +278,8 @@ kbd {
 .mc-warn {
   margin: 0 0 var(--s3);
   padding: var(--s2) var(--s3);
-  border-left: 2px solid var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-control);
   background: var(--warn-wash);
   font-size: var(--fs-label);
   color: var(--text-2);
