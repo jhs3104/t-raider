@@ -74,8 +74,23 @@ class ArchitectureTest {
             .check(classes)
     }
 
+    // 주문이 증권사로 가는 길은 하나다. OrderGateway만 Broker.submit을 부른다(한도 검사와 비상 정지 확인을 거친다).
+    @ArchTest
+    fun onlyOrderGatewayCallsBrokerSubmit(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .doNotHaveFullyQualifiedName("com.traid.trading.command.application.OrderGateway")
+            .should()
+            .callMethod(
+                "com.traid.trading.command.application.Broker",
+                "submit",
+                "com.traid.trading.command.application.BrokerOrderRequest",
+            ).allowEmptyShould(true)
+            .check(classes)
+    }
+
     private companion object {
-        val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account")
+        val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account", "trading")
     }
 }
 
