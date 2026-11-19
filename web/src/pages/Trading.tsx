@@ -15,6 +15,7 @@ import { combineDisconnected } from "../lib/apiState";
 import {
   KILL_LEVEL_LABEL,
   defaultBacktestRange,
+  describeCriterion,
   equityPath,
   formatAgeSeconds,
   formatKrw,
@@ -59,11 +60,14 @@ export function Trading({ watchlist }: { watchlist: ApiState<WatchlistItem[]> })
 
       {status.error ? <ErrorBox message={status.error} onRetry={status.reload} /> : null}
       {status.data ? <ModeBanner status={status.data} sample={status.sample} /> : status.loading ? <Skeleton height={120} /> : null}
-      {status.data ? <KillSwitchPanel status={status.data} sample={status.sample} onChanged={status.reload} /> : null}
-
-      <div className="grid-2">
-        <LimitsPanel limits={limits} />
-        <GatePanel gate={gate} />
+      <div className="tr-cols">
+        <div className="tr-cols__col">
+          {status.data ? <KillSwitchPanel status={status.data} sample={status.sample} onChanged={status.reload} /> : null}
+          <LimitsPanel limits={limits} />
+        </div>
+        <div className="tr-cols__col">
+          <GatePanel gate={gate} />
+        </div>
       </div>
       <PositionsPanel positions={positions} names={names} />
       <OrdersPanel orders={orders} names={names} />
@@ -125,11 +129,12 @@ function PnlText({ value }: { value: number }) {
 function ModeBanner({ status, sample }: { status: TradingStatus; sample: boolean }) {
   const now = useNow();
   const stale = Object.entries(status.staleInputs).filter(([, v]) => v);
-  const paper = status.mode.toUpperCase() === "PAPER";
+  const noBeat = status.heartbeatAt == null;
+  const calm = status.engineAlive && stale.length === 0 && status.alerts.length === 0 && !status.entriesDisabledReason;
   return (
-    <section className="tr-banner" aria-label="매매 모드와 엔진 상태">
+    <section className={`tr-banner${calm ? " tr-banner--calm" : ""}`} aria-label="매매 모드와 엔진 상태">
       <div className="tr-banner__mode">
-        <strong>{paper ? "모의 매매 · 실제 주문 없음" : `모드 ${status.mode}`}</strong>
+        <strong>모의 매매 · 실제 주문 없음</strong>
         <span>이 화면의 주문은 모의 체결이며 실제보다 낙관적입니다. 실거래는 통과 기준을 넘기 전에는 켜지 않습니다.</span>
       </div>
       <dl className="tr-banner__facts">
@@ -138,9 +143,9 @@ function ModeBanner({ status, sample }: { status: TradingStatus; sample: boolean
           <dd>
             <span className="state">
               <span className={`dot${status.engineAlive ? " dot--on" : " dot--off"}`} aria-hidden="true" />
-              {status.engineAlive ? "돌아가는 중" : "멈춤"}
+              {status.engineAlive ? "돌아가는 중" : noBeat ? "심장박동 없음" : "멈춤"}
             </span>
-            <span className="muted num"> · 심장박동 {formatAgeSeconds(status.heartbeatAgeSeconds)}</span>
+            {noBeat ? null : <span className="muted num"> · 심장박동 {formatAgeSeconds(status.heartbeatAgeSeconds)}</span>}
           </dd>
         </div>
         <div>
@@ -175,7 +180,7 @@ function ModeBanner({ status, sample }: { status: TradingStatus; sample: boolean
       {!status.engineAlive && !sample ? (
         <Empty title="매매 엔진이 돌고 있지 않습니다">
           <p>
-            심장박동이 90초 넘게 없습니다. 엔진은 앱과 별도 프로그램입니다. 상시 서비스로 쓰려면 <span className="id">scripts/macos/deploy.sh</span>와 <span className="id">scripts/macos/install-services.sh</span>를 실행하고, 개발 중에는{" "}
+            {noBeat ? "엔진이 남긴 심장박동 기록이 아직 없습니다." : "심장박동이 90초 넘게 없습니다."} 엔진은 앱과 별도 프로그램입니다. 상시 서비스로 쓰려면 <span className="id">scripts/macos/deploy.sh</span>와 <span className="id">scripts/macos/install-services.sh</span>를 실행하고, 개발 중에는{" "}
             <span className="id">scripts/run-engine.sh</span>를 실행합니다. 엔진이 멈춰 있는 동안에는 아래 표가 마지막으로 기록된 값입니다.
           </p>
         </Empty>
@@ -306,7 +311,7 @@ function LimitsPanel({ limits }: { limits: ApiState<TradingLimits> }) {
       ) : (
         <div className="tr-bars">
           <Bar label="오늘 주문" ratio={usageRatio(d.ordersToday, d.maxOrdersPerDay)} value={`${d.ordersToday} / ${d.maxOrdersPerDay}건`} />
-          <Bar label="오늘 손실" ratio={lossUsage(d)} value={`${formatKrw(d.realizedPnlKrw, true)} / 한도 -${formatNumber(Math.abs(d.dailyLossKrw))}원`} />
+          <Bar label="오늘 손실" ratio={lossUsage(d)} value={`${formatKrw(Math.max(0, -d.realizedPnlKrw))} / 한도 ${formatKrw(Math.abs(d.dailyLossKrw))}`} />
           <Bar label="보유 종목" ratio={usageRatio(d.holdings, d.maxHoldings)} value={`${d.holdings} / ${d.maxHoldings}종목`} />
           <p className="source-note">종목당 최대 {formatKrw(d.perSymbolMaxKrw)}</p>
           <p className={d.buysHalted ? "tr-warn tr-flagline" : "muted tr-flagline"}>{d.buysHalted ? "한도에 닿아 오늘 신규 매수를 멈췄습니다." : "신규 매수 가능 (한도 미도달)"}</p>
@@ -554,24 +559,20 @@ function GatePanel({ gate }: { gate: ApiState<GoLiveGate> }) {
           </p>
           <ul className="tr-gate">
             {d.criteria.map((c) => {
-              const manual = c.current == null;
-              const ratio = !manual && c.target != null && c.target > 0 ? usageRatio(Math.max(0, c.current ?? 0), c.target) : null;
+              const row = describeCriterion(c);
+              const ratio = row.ratio;
               return (
                 <li key={c.id} className={c.met ? "is-met" : undefined}>
                   <div className="tr-gate__head">
                     <span className="tr-gate__mark" aria-hidden="true">{c.met ? "충족" : "미충족"}</span>
-                    <strong>{c.title}</strong>
-                    {manual ? <span className="tr-tag">직접 확인</span> : null}
+                    <strong>{row.title}</strong>
+                    {row.kind === "manual" ? <span className="tr-tag">직접 확인</span> : null}
                     <span className="sr-only">{c.met ? "충족" : "미충족"}</span>
-                    {!manual ? (
-                      <span className="num tr-gate__val">
-                        {formatNumber(c.current)} / {formatNumber(c.target)}
-                        {c.unit}
-                      </span>
-                    ) : null}
+                    {row.kind === "insufficient" ? <span className="tr-gate__val muted">데이터 부족</span> : null}
+                    {row.valueText ? <span className="num tr-gate__val">{row.valueText}</span> : null}
                   </div>
                   {ratio != null ? (
-                    <div className="meter" role="img" aria-label={`${c.title} ${Math.round(ratio * 100)}%`}>
+                    <div className="meter" role="img" aria-label={`${row.title} ${Math.round(ratio * 100)}%`}>
                       <i style={{ width: cssPercent(ratio) }} />
                     </div>
                   ) : null}

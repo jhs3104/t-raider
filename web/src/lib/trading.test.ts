@@ -24,3 +24,15 @@ describe("trading helpers", () => {
     expect(equityPath([0, 10], 100, 40)?.d).toMatch(/^M0\.0/);
   });
 });
+
+import { describeCriterion } from "./trading";
+
+describe("describeCriterion", () => {
+  it("handles each kind", () => {
+    expect(describeCriterion({ id: "model_check_gate", title: "x", current: 0, target: 200, unit: "labels" }).valueText).toBe("0 건 / 200 건");
+    expect(describeCriterion({ id: "paper_net_pnl", title: "x", current: -1700, target: 0, unit: "KRW" }).valueText).toBe("현재 -1,700 원 (기준: 0 초과)");
+    expect(describeCriterion({ id: "judgment_net_excess_mean", title: "x", current: null, target: 0, unit: "%" }).kind).toBe("insufficient");
+    expect(describeCriterion({ id: "user_switch", title: "x", current: null, target: null, unit: "manual" }).kind).toBe("manual");
+    expect(describeCriterion({ id: "orders_without_record", title: "x", current: 0, target: 0, unit: "count" }).valueText).toBe("0 건 (기준: 0 건)");
+  });
+});

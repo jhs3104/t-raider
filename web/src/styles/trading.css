@@ -399,3 +399,30 @@
     animation: none;
   }
 }
+
+/* 엔진이 정상이고 경고가 없을 때는 조용하게: 1px 테두리만 */
+.tr-banner--calm {
+  border-color: var(--line-strong);
+  background: transparent;
+}
+.tr-banner--calm .tr-banner__mode strong {
+  color: var(--text);
+}
+
+/* 왼쪽(정지·한도)과 오른쪽(통과 기준)을 나란히 */
+.tr-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  align-items: start;
+}
+.tr-cols__col {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .tr-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

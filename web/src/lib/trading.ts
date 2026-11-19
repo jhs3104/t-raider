@@ -80,3 +80,61 @@ export function equityPath(values: number[], w: number, h: number, pad = 4): { d
   const d = values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   return { d, zeroY: y(0) };
 }
+
+const GATE_TITLE: Record<string, string> = {
+  model_check_gate: "모델 확인: 정답 표시 수",
+  judgment_sample_size: "판정 표본 수",
+  judgment_net_excess_mean: "판정 순초과수익 평균",
+  judgment_net_excess_ci_lower: "판정 순초과수익 신뢰구간 하한",
+  paper_days: "모의 운용 기간",
+  paper_closed_trades: "모의로 청산한 거래 수",
+  paper_net_pnl: "모의 순손익(비용 뺀 값)",
+  orders_without_record: "규칙·입력 기록이 빈 주문",
+  kill_switch_drill: "비상 정지 훈련",
+  broker_protective_orders: "증권사 보호 주문 확인",
+  user_switch: "실거래 스위치(사용자가 직접 켬)",
+};
+
+const GATE_UNIT: Record<string, string> = {
+  labels: "건",
+  label: "건",
+  count: "건",
+  trades: "건",
+  orders: "건",
+  samples: "건",
+  건: "건",
+  days: "일",
+  day: "일",
+  일: "일",
+  krw: "원",
+  원: "원",
+  "%": "%",
+  pct: "%",
+  percent: "%",
+};
+
+/** 0을 넘어야 하는 기준. 목표가 0이라 진행 막대가 뜻이 없다. */
+const ABOVE_ZERO = new Set(["paper_net_pnl", "judgment_net_excess_mean", "judgment_net_excess_ci_lower"]);
+
+export interface GateRow {
+  title: string;
+  /** manual은 "직접 확인" 배지, insufficient는 "데이터 부족". */
+  kind: "manual" | "insufficient" | "above-zero" | "exact-zero" | "ratio";
+  valueText: string | null;
+  ratio: number | null;
+}
+
+export function gateUnitLabel(unit: string): string {
+  return GATE_UNIT[unit.toLowerCase()] ?? unit;
+}
+
+export function describeCriterion(c: { id: string; title: string; current: number | null; target: number | null; unit: string }): GateRow {
+  const title = GATE_TITLE[c.id] ?? c.title;
+  if (c.unit.toLowerCase() === "manual") return { title, kind: "manual", valueText: null, ratio: null };
+  if (c.current == null) return { title, kind: "insufficient", valueText: null, ratio: null };
+  const u = gateUnitLabel(c.unit);
+  const fmt = (v: number) => `${Number.isInteger(v) ? v.toLocaleString("en-US") : v.toFixed(2)} ${u}`;
+  if (ABOVE_ZERO.has(c.id)) return { title, kind: "above-zero", valueText: `현재 ${fmt(c.current)} (기준: 0 초과)`, ratio: null };
+  if (c.target == null || c.target === 0) return { title, kind: "exact-zero", valueText: `${fmt(c.current)} (기준: ${fmt(c.target ?? 0)})`, ratio: null };
+  return { title, kind: "ratio", valueText: `${fmt(c.current)} / ${fmt(c.target)}`, ratio: usageRatio(Math.max(0, c.current), c.target) };
+}

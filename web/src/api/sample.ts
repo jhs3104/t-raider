@@ -676,11 +676,11 @@ export function sampleGoLiveGate(): GoLiveGate {
   return {
     allMet: false,
     criteria: [
-      { id: "paper-days", title: "모의 운용 기간", current: 9, target: 60, unit: "일", met: false, note: "첫 주문부터 오늘까지의 날수" },
-      { id: "closed-trades", title: "청산한 거래 수", current: 2, target: 100, unit: "건", met: false, note: "표본이 적으면 손익을 믿지 않는다" },
-      { id: "paper-net-pnl", title: "비용을 뺀 모의 순손익", current: -1_700, target: 0, unit: "원", met: false, note: "0원을 넘어야 한다" },
-      { id: "orders-without-record", title: "규칙·입력 기록이 빈 주문", current: 0, target: 0, unit: "건", met: true, note: "모든 주문에 규칙 ID와 입력 스냅샷이 있어야 한다" },
-      { id: "kill-switch-drill", title: "비상 정지 훈련", current: null, target: null, unit: "", met: false, note: "정지 파일과 화면 정지를 각각 한 번씩 확인한다. 사람이 직접 확인하는 항목" },
+      { id: "paper_days", title: "모의 운용 기간", current: 9, target: 60, unit: "일", met: false, note: "첫 주문부터 오늘까지의 날수" },
+      { id: "paper_closed_trades", title: "청산한 거래 수", current: 2, target: 100, unit: "건", met: false, note: "표본이 적으면 손익을 믿지 않는다" },
+      { id: "paper_net_pnl", title: "비용을 뺀 모의 순손익", current: -1_700, target: 0, unit: "원", met: false, note: "0원을 넘어야 한다" },
+      { id: "orders_without_record", title: "규칙·입력 기록이 빈 주문", current: 0, target: 0, unit: "건", met: true, note: "모든 주문에 규칙 ID와 입력 스냅샷이 있어야 한다" },
+      { id: "kill_switch_drill", title: "비상 정지 훈련", current: null, target: null, unit: "manual", met: false, note: "정지 파일과 화면 정지를 각각 한 번씩 확인한다. 사람이 직접 확인하는 항목" },
     ],
   };
 }
