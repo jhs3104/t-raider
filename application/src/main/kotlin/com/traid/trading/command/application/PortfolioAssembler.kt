@@ -1,0 +1,34 @@
+package com.traid.trading.command.application
+
+import com.traid.trading.command.domain.OrderKind
+import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.Portfolio
+import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.Side
+import java.time.Duration
+import java.time.Instant
+
+/** 저장소의 보유 종목과 살아 있는 주문에서 규칙·한도 입력용 [Portfolio]를 만든다. */
+class PortfolioAssembler(
+    private val positions: PositionRepository,
+    private val orders: OrderRepository,
+    /** 같은 판정으로 다시 주문하지 않기 위해 거슬러 볼 기간. */
+    private val usedJudgmentLookback: Duration = Duration.ofDays(2),
+) {
+    fun load(now: Instant): Portfolio {
+        val open = orders.findByStatus(OrderStatus.entries.filter { it.open }.toSet())
+        return Portfolio(
+            positions = positions.findAll(),
+            openBuySymbols = open.filter { it.side == Side.BUY }.map { it.symbol }.toSet(),
+            openSellSymbols = open.filter { it.kind == OrderKind.EXIT }.map { it.symbol }.toSet(),
+            usedJudgmentIds =
+                orders
+                    .findCreatedSince(now.minus(usedJudgmentLookback))
+                    .filter { it.kind == OrderKind.ENTRY }
+                    .flatMap { it.inputSnapshot.judgmentIds }
+                    .toSet(),
+            unresolvedSymbols = open.filter { it.status == OrderStatus.UNKNOWN }.map { it.symbol }.toSet(),
+        )
+    }
+}

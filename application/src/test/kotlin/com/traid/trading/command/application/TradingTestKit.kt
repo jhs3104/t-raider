@@ -1,0 +1,194 @@
+package com.traid.trading.command.application
+
+import com.traid.common.Instrument
+import com.traid.common.Market
+import com.traid.common.Symbol
+import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.IndicatorReading
+import com.traid.trading.command.domain.InputSnapshot
+import com.traid.trading.command.domain.JudgmentDirection
+import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.OrderId
+import com.traid.trading.command.domain.OrderIntent
+import com.traid.trading.command.domain.OrderKind
+import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.TradingLimits
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+
+fun bd(s: String) = BigDecimal(s)
+
+val SAMSUNG = Symbol("005930")
+
+class FakeQuotes : QuoteSource {
+    val prices = HashMap<Symbol, BigDecimal>()
+    val closes = HashMap<Symbol, List<DailyClose>>()
+    var fx: BigDecimal = bd("1400")
+    var clock: SteppingClock? = null
+
+    override fun lastPrice(
+        symbol: Symbol,
+        market: Market,
+    ): Quote? = prices[symbol]?.let { Quote(it, clock?.instant() ?: Instant.EPOCH) }
+
+    override fun dailyCloses(
+        symbol: Symbol,
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyClose> = (closes[symbol] ?: emptyList()).filter { it.date.isBefore(before) }.takeLast(count)
+
+    override fun usdKrw(): BigDecimal = fx
+}
+
+/** 시점 필터를 일부러 하지 않는 신호원. 미래 판정이 새어 들어와도 규칙이 막는지 본다. */
+class LeakySignals(
+    val all: MutableList<JudgmentSignal> = mutableListOf(),
+    var nasdaq: IndicatorReading? = null,
+) : SignalSource {
+    override fun judgments(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<JudgmentSignal> = all.toList()
+
+    override fun nasdaqChangePct(asOf: Instant): IndicatorReading? = nasdaq
+}
+
+class PointInTimeSignals(
+    val all: MutableList<JudgmentSignal> = mutableListOf(),
+) : SignalSource {
+    override fun judgments(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<JudgmentSignal> = all.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
+
+    override fun nasdaqChangePct(asOf: Instant): IndicatorReading? = null
+}
+
+enum class SpyMode { NORMAL, TIMEOUT_AFTER_DELIVERY, TIMEOUT_LOST, THROW, REJECT }
+
+/** submit 호출을 세는 증권사 감시자. 실제 처리는 모의 증권사에 맡긴다. */
+class SpyBroker(
+    private val delegate: Broker,
+) : Broker by delegate {
+    val submits = mutableListOf<BrokerOrderRequest>()
+    val cancels = mutableListOf<OrderId>()
+    var mode = SpyMode.NORMAL
+
+    override fun submit(request: BrokerOrderRequest): BrokerSubmitResult {
+        submits += request
+        return when (mode) {
+            SpyMode.NORMAL -> delegate.submit(request)
+            SpyMode.TIMEOUT_AFTER_DELIVERY -> {
+                delegate.submit(request)
+                BrokerSubmitResult.Timeout
+            }
+            SpyMode.TIMEOUT_LOST -> BrokerSubmitResult.Timeout
+            SpyMode.THROW -> error("connection reset")
+            SpyMode.REJECT -> BrokerSubmitResult.Rejected("insufficient funds")
+        }
+    }
+
+    override fun cancel(orderId: OrderId): BrokerCancelResult {
+        cancels += orderId
+        return delegate.cancel(orderId)
+    }
+}
+
+/** 엔진 전체를 메모리로 조립한 시험대. 2026-11-19(목) 10:00 KST에서 시작한다. */
+class Rig(
+    val rules: RuleSet = RuleSet(version = "v1", primaryModel = "jev"),
+    val limits: TradingLimits = TradingLimits(),
+    start: Instant = Instant.parse("2026-11-19T01:00:00Z"),
+    val signals: SignalSource = PointInTimeSignals(),
+) {
+    val clock = SteppingClock(start)
+    val quotes = FakeQuotes().also { it.clock = clock }
+    val store = InMemoryTradingStore()
+    val paper = PaperBroker(quotes, rules.costs, clock)
+    val broker = SpyBroker(paper)
+    var killed = false
+    var killSwitchBroken = false
+    val watch = mutableListOf(Instrument(SAMSUNG, Market.KR, "삼성전자"))
+    private var seq = 0
+    val portfolios = PortfolioAssembler(store.positions, store.orders)
+    private val killSwitch =
+        KillSwitch {
+            if (killSwitchBroken) error("db down")
+            KillSwitchState(killed, if (killed) "test" else null)
+        }
+    val gateway =
+        OrderGateway(broker, killSwitch, store.orders, store.ledgers, portfolios, limits, { OrderId("o-${++seq}") }, clock)
+    val fills = FillProcessor(broker, store.orders, store.fills, store.positions, store.ledgers, store.trades, quotes, clock)
+    val calendar = TradingCalendar { _, date -> date.dayOfWeek.value in 1..5 }
+    val cycle =
+        RunTradingCycle(
+            rules,
+            broker,
+            gateway,
+            fills,
+            killSwitch,
+            quotes,
+            signals,
+            { watch.toList() },
+            calendar,
+            store.orders,
+            store.positions,
+            portfolios,
+            store.status,
+            clock,
+        )
+
+    init {
+        val days = generateSequence(LocalDate.of(2026, 11, 18)) { it.minusDays(1) }.take(20).toList().reversed()
+        quotes.closes[SAMSUNG] = days.mapIndexed { i, d -> DailyClose(d, if (i == 19) bd("105") else bd("100")) }
+    }
+
+    fun judge(
+        id: String = "j1",
+        direction: JudgmentDirection = JudgmentDirection.POSITIVE,
+        p: String = "0.9",
+        at: Instant = clock.instant().minusSeconds(300),
+        symbol: Symbol = SAMSUNG,
+        model: String = "jev",
+    ) {
+        (signals as PointInTimeSignals).all += JudgmentSignal(id, symbol, Market.KR, direction, bd(p), model, at)
+    }
+
+    fun price(
+        p: String,
+        symbol: Symbol = SAMSUNG,
+    ) {
+        quotes.prices[symbol] = bd(p)
+    }
+
+    /** 진입 주문을 내고 체결시켜 보유 종목과 짝 보호 주문까지 만든다. */
+    fun enter(last: String = "106") {
+        price(last)
+        judge()
+        cycle.run()
+        cycle.run()
+    }
+
+    fun intent(
+        side: Side = Side.BUY,
+        kind: OrderKind = if (side == Side.BUY) OrderKind.ENTRY else OrderKind.EXIT,
+        qty: Int = 5,
+        limit: String = "10000",
+        last: String = "10000",
+        symbol: Symbol = SAMSUNG,
+    ) = OrderIntent(
+        "entry.judgment_sma",
+        kind,
+        symbol,
+        Market.KR,
+        side,
+        qty,
+        bd(limit),
+        bd(last),
+        bd(limit).multiply(BigDecimal(qty)),
+        InputSnapshot(clock.instant(), mapOf("k" to "v"), listOf("j1")),
+    )
+}

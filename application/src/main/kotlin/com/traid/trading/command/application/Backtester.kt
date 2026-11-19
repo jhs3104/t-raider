@@ -1,0 +1,320 @@
+package com.traid.trading.command.application
+
+import com.traid.common.Instrument
+import com.traid.common.Market
+import com.traid.common.MarketSessions
+import com.traid.common.Symbol
+import com.traid.trading.command.domain.ClosedTrade
+import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.IndicatorReading
+import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.OrderId
+import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.Position
+import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.TradingLimits
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class DailyBar(
+    val date: LocalDate,
+    val open: BigDecimal,
+    val close: BigDecimal,
+)
+
+data class BacktestSeries(
+    val symbol: Symbol,
+    val market: Market,
+    val bars: List<DailyBar>,
+)
+
+data class BacktestInput(
+    val rules: RuleSet,
+    val limits: TradingLimits,
+    val series: List<BacktestSeries>,
+    /** 저장된 판정. 판정이 끝난 시각(decidedAt)으로만 쓰인다. */
+    val signals: List<JudgmentSignal>,
+    val nasdaqReadings: List<IndicatorReading> = emptyList(),
+    val watchlist: Set<Symbol>,
+    val usdKrw: BigDecimal = BigDecimal("1400"),
+)
+
+data class RuleStat(
+    val ruleId: String,
+    val trades: Int,
+    val wins: Int,
+    val netPnlKrw: BigDecimal,
+)
+
+data class EquityPoint(
+    val at: Instant,
+    /** 확정 순손익 + 보유 종목 평가손익(원). */
+    val pnlKrw: BigDecimal,
+)
+
+data class BacktestResult(
+    val trades: List<ClosedTrade>,
+    /** 비용을 뺀 확정 순손익(원). */
+    val netPnlKrw: BigDecimal,
+    val maxDrawdownKrw: BigDecimal,
+    /** 거래가 없으면 null. 비율(0.5 = 50%). */
+    val winRate: BigDecimal?,
+    val tradeCount: Int,
+    val byEntryRule: List<RuleStat>,
+    val byExitRule: List<RuleStat>,
+    /** 거절 사유별 건수. */
+    val refusals: Map<String, Int>,
+    val ordersSubmitted: Int,
+    val openPositions: List<Position>,
+    val equityCurve: List<EquityPoint>,
+    /** 모의 체결은 실제보다 낙관적이다. 항상 true. */
+    val optimistic: Boolean = true,
+)
+
+data class BacktestRecord(
+    val ranAt: Instant,
+    val ruleSetVersion: String,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val result: BacktestResult,
+)
+
+interface BacktestResultStore {
+    fun save(record: BacktestRecord)
+
+    fun latest(): BacktestRecord?
+}
+
+/** 테스트와 백테스트가 시각을 직접 움직이는 시계. */
+class SteppingClock(
+    var now: Instant,
+    private val zone: ZoneId = ZoneId.of("UTC"),
+) : Clock() {
+    override fun getZone(): ZoneId = zone
+
+    override fun withZone(zone: ZoneId): Clock = SteppingClock(now, zone)
+
+    override fun instant(): Instant = now
+}
+
+/**
+ * 같은 규칙 평가·한도·주문 게이트 코드를 일봉과 저장된 판정에 돌린다 (엔진의 [RunTradingCycle]을 그대로 쓴다).
+ * 하루에 두 번(시가, 종가 직전) 순환한다. 일중 고저는 보지 않으므로 보호 주문 발동도 이 두 시점 가격으로만 본다.
+ * 입력이 같으면 결과도 같다.
+ */
+class Backtester {
+    fun run(input: BacktestInput): BacktestResult {
+        val clock = SteppingClock(Instant.EPOCH)
+        val store = InMemoryTradingStore()
+        val tradingDays: Map<Market, Set<LocalDate>> =
+            input.series.groupBy { it.market }.mapValues { (_, list) -> list.flatMap { s -> s.bars.map { it.date } }.toSet() }
+        val calendar = TradingCalendar { market, date -> date in (tradingDays[market] ?: emptySet()) }
+        val quotes = TickQuotes(input, clock)
+        val broker =
+            PaperBroker(quotes, input.rules.costs, clock) { market, at ->
+                MarketSessions.status(market, at) { calendar.isTradingDay(market, it) } == com.traid.common.SessionStatus.OPEN
+            }
+        val signals = StoredSignals(input.signals, input.nasdaqReadings)
+        var seq = 0
+        val portfolios = PortfolioAssembler(store.positions, store.orders)
+        val gateway =
+            OrderGateway(
+                broker,
+                { KillSwitchState(false) },
+                store.orders,
+                store.ledgers,
+                portfolios,
+                input.limits,
+                { OrderId("bt-${++seq}") },
+                clock,
+            )
+        val fillProcessor =
+            FillProcessor(broker, store.orders, store.fills, store.positions, store.ledgers, store.trades, quotes, clock)
+        val watch = input.series.filter { it.symbol in input.watchlist }.map { Instrument(it.symbol, it.market, it.symbol.value) }
+        val cycle =
+            RunTradingCycle(
+                input.rules,
+                broker,
+                gateway,
+                fillProcessor,
+                { KillSwitchState(false) },
+                quotes,
+                signals,
+                { watch },
+                calendar,
+                store.orders,
+                store.positions,
+                portfolios,
+                store.status,
+                clock,
+            )
+
+        val equity = mutableListOf<EquityPoint>()
+        for (tick in ticks(tradingDays)) {
+            clock.now = tick.at
+            quotes.setTick(tick.market, tick.date, tick.phase)
+            cycle.run()
+            if (tick.phase == Phase.CLOSE) equity += EquityPoint(tick.at, pnl(store, quotes, input.usdKrw))
+        }
+        return summarize(store, equity)
+    }
+
+    private enum class Phase { OPEN, CLOSE }
+
+    private data class Tick(
+        val at: Instant,
+        val market: Market,
+        val date: LocalDate,
+        val phase: Phase,
+    )
+
+    private fun ticks(days: Map<Market, Set<LocalDate>>): List<Tick> =
+        days
+            .flatMap { (market, dates) ->
+                dates.flatMap { date ->
+                    val (open, close) = MarketSessions.regularSession(market, date)
+                    listOf(
+                        Tick(open.toInstant(), market, date, Phase.OPEN),
+                        // 마감 1분 전. 이때까지는 장이 열려 있다.
+                        Tick(close.toInstant().minus(Duration.ofMinutes(1)), market, date, Phase.CLOSE),
+                    )
+                }
+            }.sortedWith(compareBy<Tick> { it.at }.thenBy { it.market })
+
+    private fun pnl(
+        store: InMemoryTradingStore,
+        quotes: TickQuotes,
+        usdKrw: BigDecimal,
+    ): BigDecimal {
+        val realized = store.trades.findAll().fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) }
+        val unrealized =
+            store.positions.findAll().fold(BigDecimal.ZERO) { a, p ->
+                val last = quotes.lastKnown(p.symbol) ?: p.avgCost
+                val fx = if (p.market == Market.US) usdKrw else BigDecimal.ONE
+                a.add(last.subtract(p.avgCost).multiply(BigDecimal(p.quantity)).multiply(fx))
+            }
+        return realized.add(unrealized)
+    }
+
+    private fun summarize(
+        store: InMemoryTradingStore,
+        equity: List<EquityPoint>,
+    ): BacktestResult {
+        val trades = store.trades.findAll()
+        var peak = BigDecimal.ZERO
+        var maxDd = BigDecimal.ZERO
+        for (p in equity) {
+            if (p.pnlKrw > peak) peak = p.pnlKrw
+            val dd = peak.subtract(p.pnlKrw)
+            if (dd > maxDd) maxDd = dd
+        }
+        val wins = trades.count { it.netPnlKrw.signum() > 0 }
+        val refusals =
+            store.orders
+                .all()
+                .filter { it.status == OrderStatus.REJECTED && it.fill == null }
+                .groupingBy { it.reason?.substringBefore(':') ?: "UNKNOWN" }
+                .eachCount()
+                .toSortedMap()
+        return BacktestResult(
+            trades = trades,
+            netPnlKrw = trades.fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) },
+            maxDrawdownKrw = maxDd,
+            winRate =
+                if (trades.isEmpty()) {
+                    null
+                } else {
+                    BigDecimal(
+                        wins,
+                    ).divide(BigDecimal(trades.size), MathContext.DECIMAL64).setScale(4, RoundingMode.HALF_UP)
+                },
+            tradeCount = trades.size,
+            byEntryRule = stats(trades) { it.entryRuleId },
+            byExitRule = stats(trades) { it.exitRuleId },
+            refusals = refusals,
+            ordersSubmitted = store.ledgers.all().sumOf { it.ordersSubmitted },
+            openPositions = store.positions.findAll(),
+            equityCurve = equity,
+        )
+    }
+
+    private fun stats(
+        trades: List<ClosedTrade>,
+        key: (ClosedTrade) -> String,
+    ): List<RuleStat> =
+        trades
+            .groupBy(key)
+            .toSortedMap()
+            .map { (id, list) ->
+                RuleStat(id, list.size, list.count { it.netPnlKrw.signum() > 0 }, list.fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) })
+            }
+
+    /** 지금 틱의 시가 또는 종가를 마지막 가격으로 내놓는다. 그날 봉이 없는 종목은 시세가 없다. */
+    private class TickQuotes(
+        private val input: BacktestInput,
+        private val clock: Clock,
+    ) : QuoteSource {
+        private val current = HashMap<Symbol, BigDecimal>()
+        private val known = HashMap<Symbol, BigDecimal>()
+
+        fun setTick(
+            market: Market,
+            date: LocalDate,
+            phase: Phase,
+        ) {
+            for (s in input.series.filter { it.market == market }) {
+                val bar = s.bars.firstOrNull { it.date == date }
+                if (bar == null) {
+                    current.remove(s.symbol)
+                } else {
+                    val price = if (phase == Phase.OPEN) bar.open else bar.close
+                    current[s.symbol] = price
+                    known[s.symbol] = price
+                }
+            }
+        }
+
+        fun lastKnown(symbol: Symbol): BigDecimal? = known[symbol]
+
+        override fun lastPrice(
+            symbol: Symbol,
+            market: Market,
+        ): Quote? = current[symbol]?.let { Quote(it, clock.instant()) }
+
+        override fun dailyCloses(
+            symbol: Symbol,
+            market: Market,
+            before: LocalDate,
+            count: Int,
+        ): List<DailyClose> =
+            input.series
+                .filter { it.symbol == symbol && it.market == market }
+                .flatMap { it.bars }
+                .filter { it.date.isBefore(before) }
+                .sortedBy { it.date }
+                .takeLast(count)
+                .map { DailyClose(it.date, it.close) }
+
+        override fun usdKrw(): BigDecimal = input.usdKrw
+    }
+
+    /** 저장된 판정. 일부러 시점 필터를 걸어서, 규칙 쪽의 시점 검사가 따로 막는지 시험할 수 있다. */
+    private class StoredSignals(
+        private val judgments: List<JudgmentSignal>,
+        private val nasdaq: List<IndicatorReading>,
+    ) : SignalSource {
+        override fun judgments(
+            notBefore: Instant,
+            asOf: Instant,
+        ): List<JudgmentSignal> = judgments.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
+
+        override fun nasdaqChangePct(asOf: Instant): IndicatorReading? =
+            nasdaq.filter { !it.observedAt.isAfter(asOf) }.maxByOrNull { it.observedAt }
+    }
+}
