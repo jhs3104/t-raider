@@ -159,6 +159,8 @@ data class TraidProperties(
 
     data class Evaluation(
         val lookback: Duration = Duration.ofDays(30),
+        /** 판정 모델 확인 관문(ADR-0019): 시장마다 정답을 붙일 목표 건수. */
+        val modelCheckTargetPerMarket: Int = 100,
     )
 }
 

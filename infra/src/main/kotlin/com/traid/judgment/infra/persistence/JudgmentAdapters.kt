@@ -119,6 +119,7 @@ class JudgmentQueryJpa(
             judgedAt = judgedAt,
             late = late,
             backfill = backfill,
+            promptVersion = promptVersion,
         )
     }
 }
