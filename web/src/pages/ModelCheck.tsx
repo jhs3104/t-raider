@@ -131,12 +131,14 @@ function LabelTab({ onBump, onChanged, onGoResult }: { onBump: (m: MarketCode, d
   const current = pending[0] ?? null;
   const sample = queue.sample;
 
-  // 남은 게 두 건 이하이면 새로 받아 온다. 건너뛴 건 서버가 모르므로 화면이 기억해 둔다.
+  // 정답을 붙여 남은 게 두 건 이하가 되면 새로 받아 온다. 건너뛰기만 해서는 받지 않는다(같은 목록이 되풀이되므로).
   const reloadRef = useRef(queue.reload);
   reloadRef.current = queue.reload;
+  const pendingRef = useRef(pending.length);
+  pendingRef.current = pending.length;
   useEffect(() => {
-    if (!queue.loading && !queue.sample && queue.data && pending.length <= 2 && pending.length < queue.data.length) reloadRef.current();
-  }, [pending.length, queue.loading, queue.sample, queue.data]);
+    if (history.length > 0 && !sample && pendingRef.current <= 2) reloadRef.current();
+  }, [history.length, sample]);
 
   const label = useCallback(
     async (value: LabelValue) => {
@@ -259,7 +261,7 @@ function LabelTab({ onBump, onChanged, onGoResult }: { onBump: (m: MarketCode, d
           </p>
           <div className="mc-actions" role="group" aria-label="정답">
             {VALUES.map((v, i) => (
-              <button key={v} type="button" className={`mc-btn mc-btn--${TONE[v]}`} onClick={() => void label(v)} disabled={action.busy && !sample}>
+              <button key={v} type="button" className={`mc-btn mc-btn--${TONE[v]}`} onClick={() => void label(v)}>
                 {LABEL_TEXT[v]}
                 <kbd>{i + 1}</kbd>
               </button>
