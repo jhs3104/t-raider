@@ -1,0 +1,124 @@
+package com.traid.trading.command.domain
+
+import com.traid.common.Market
+import com.traid.common.Symbol
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class PositionBookTest {
+    private val t0 = Instant.parse("2026-11-19T01:00:00Z")
+    private val sym = Symbol("005930")
+
+    private fun bd(s: String) = BigDecimal(s)
+
+    private fun order(
+        side: Side,
+        rule: String,
+    ): Order {
+        val intent =
+            OrderIntent(
+                rule,
+                if (side == Side.BUY) OrderKind.ENTRY else OrderKind.EXIT,
+                sym,
+                Market.KR,
+                side,
+                10,
+                bd("100"),
+                bd("100"),
+                bd("1000"),
+                InputSnapshot(t0, emptyMap()),
+            )
+        val st = LimitCheck.stateOf(intent, Portfolio(), DailyLedger(LocalDate.of(2026, 11, 19)), TradingLimits())
+        return Order.create(intent, OrderId("o-$rule"), st, t0)
+    }
+
+    private fun fill(
+        side: Side,
+        qty: Int,
+        price: String,
+        fee: String,
+    ) = Fill("f", OrderId("x"), sym, Market.KR, side, qty, bd(price), bd(fee), t0.plusSeconds(60), true)
+
+    @Test
+    fun buyOpensPosition() {
+        val c = PositionBook.apply(null, order(Side.BUY, "entry.judgment_sma"), fill(Side.BUY, 10, "100", "1.5"), BigDecimal.ONE)
+        val p = assertNotNull(c.position)
+        assertEquals(10, p.quantity)
+        assertEquals(0, bd("100").compareTo(p.avgCost))
+        assertEquals(0, bd("1.5").compareTo(p.entryFee))
+        assertEquals("entry.judgment_sma", p.entryRuleId)
+        assertEquals(0, BigDecimal.ZERO.compareTo(c.realizedNative))
+    }
+
+    @Test
+    fun fullSellClosesTradeWithNetPnlAfterCosts() {
+        val open =
+            PositionBook
+                .apply(
+                    null,
+                    order(Side.BUY, "entry.judgment_sma"),
+                    fill(Side.BUY, 10, "100", "1.5"),
+                    BigDecimal.ONE,
+                ).position
+        val c = PositionBook.apply(open, order(Side.SELL, "exit.take_profit"), fill(Side.SELL, 10, "110", "1.65"), BigDecimal.ONE)
+        assertNull(c.position)
+        val trade = assertNotNull(c.closedTrade)
+        // (110-100)*10 - 1.65 - 1.5 = 96.85
+        assertEquals(0, bd("96.85").compareTo(trade.netPnlKrw))
+        assertEquals("exit.take_profit", trade.exitRuleId)
+        assertEquals("entry.judgment_sma", trade.entryRuleId)
+    }
+
+    @Test
+    fun fxConvertsTradePnl() {
+        val open = PositionBook.apply(null, order(Side.BUY, "e"), fill(Side.BUY, 10, "100", "0"), BigDecimal("1400")).position
+        val c = PositionBook.apply(open, order(Side.SELL, "x"), fill(Side.SELL, 10, "101", "0"), BigDecimal("1400"))
+        assertEquals(0, bd("14000").compareTo(c.closedTrade?.netPnlKrw))
+    }
+
+    @Test
+    fun addingToPositionAveragesCost() {
+        val a = PositionBook.apply(null, order(Side.BUY, "e"), fill(Side.BUY, 10, "100", "1"), BigDecimal.ONE).position
+        val b = PositionBook.apply(a, order(Side.BUY, "e"), fill(Side.BUY, 10, "110", "1"), BigDecimal.ONE).position
+        assertEquals(20, b?.quantity)
+        assertEquals(0, bd("105").compareTo(b?.avgCost))
+    }
+
+    @Test
+    fun partialSellKeepsRemainderAndCarriesRealized() {
+        val a = PositionBook.apply(null, order(Side.BUY, "e"), fill(Side.BUY, 10, "100", "2"), BigDecimal.ONE).position
+        val c = PositionBook.apply(a, order(Side.SELL, "x"), fill(Side.SELL, 4, "110", "0"), BigDecimal.ONE)
+        val p = assertNotNull(c.position)
+        assertEquals(6, p.quantity)
+        assertEquals(0, bd("1.2").compareTo(p.entryFee))
+        assertEquals(0, bd("39.2").compareTo(c.realizedNative)) // 40 - 0.8
+        assertNull(c.closedTrade)
+    }
+
+    @Test
+    fun sellWithoutPositionOrBeyondHeldFails() {
+        assertFailsWith<IllegalStateException> {
+            PositionBook.apply(
+                null,
+                order(Side.SELL, "x"),
+                fill(Side.SELL, 1, "1", "0"),
+                BigDecimal.ONE,
+            )
+        }
+        val a = PositionBook.apply(null, order(Side.BUY, "e"), fill(Side.BUY, 2, "100", "0"), BigDecimal.ONE).position
+        assertFailsWith<IllegalStateException> {
+            PositionBook.apply(
+                a,
+                order(Side.SELL, "x"),
+                fill(Side.SELL, 3, "1", "0"),
+                BigDecimal.ONE,
+            )
+        }
+    }
+}
