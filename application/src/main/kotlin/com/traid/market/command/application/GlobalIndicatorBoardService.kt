@@ -3,6 +3,7 @@ package com.traid.market.command.application
 import com.traid.market.command.domain.GlobalIndicatorId
 import com.traid.market.command.domain.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.Granularity
+import com.traid.market.command.domain.IndicatorObservation
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
@@ -21,6 +22,7 @@ class GlobalIndicatorBoardService(
     private val providers: List<GlobalIndicatorProvider>,
     private val clock: Clock,
     private val perIndicatorTimeout: Duration = Duration.ofSeconds(8),
+    private val recorder: IndicatorObservationRecorder = IndicatorObservationRecorder.NONE,
 ) {
     private val log = LoggerFactory.getLogger(GlobalIndicatorBoardService::class.java)
     private val pool: ExecutorService =
@@ -39,6 +41,7 @@ class GlobalIndicatorBoardService(
         val now = clock.instant()
         val stale = GlobalIndicatorId.entries.filter { isStale(entries[it], now) }
         // 모두 한꺼번에 시작하고 지표마다 마감을 둔다. 가장 느린 지표 하나가 전체 시간을 정하고, 그것도 마감을 넘기지 않는다.
+        val fresh = ArrayList<IndicatorObservation>()
         val started = stale.map { it to CompletableFuture.supplyAsync({ load(it) }, pool) }
         for ((id, future) in started) {
             val previous = entries[id]
@@ -53,10 +56,18 @@ class GlobalIndicatorBoardService(
                     log.warn("글로벌 지표 조회 실패: {} ({})", id, e.javaClass.simpleName)
                     null
                 }
-            entries[id] = merge(id, snapshot, previous, now)
+            val merged = merge(id, snapshot, previous, now)
+            entries[id] = merged
+            if (snapshot != null && merged.snapshot === snapshot) observationOf(snapshot, now)?.let { fresh += it }
         }
+        recorder.recordSafely(fresh)
         return GlobalIndicatorId.entries.map { entries.getValue(it).snapshot }
     }
+
+    private fun observationOf(
+        s: GlobalIndicatorSnapshot,
+        now: Instant,
+    ): IndicatorObservation? = s.value?.let { IndicatorObservation(HISTORY_PREFIX + s.id.name, s.asOf ?: now, it, s.changeRate, s.source) }
 
     private fun merge(
         id: GlobalIndicatorId,
@@ -91,7 +102,10 @@ class GlobalIndicatorBoardService(
         }
     }
 
-    private companion object {
+    companion object {
+        /** 지수판과 이름이 겹치는 지표(NASDAQ100, KOSPI)를 이력에서 가르는 접두사. */
+        const val HISTORY_PREFIX = "global:"
+
         val INTRADAY_TTL: Duration = Duration.ofSeconds(60)
         val DAILY_TTL: Duration = Duration.ofMinutes(15)
 

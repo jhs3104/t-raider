@@ -116,10 +116,15 @@ class ReferenceRuleTest {
     fun usSessionTimesFollowDaylightSaving() {
         val summer = ref("2026-07-01", Reference.Kind.OPEN) // EDT 09:30 = 13:30Z
         assertEquals(Instant.parse("2026-07-01T13:30:00Z"), ReferenceRule.referencePriceTime(Market.US, summer))
-        assertEquals(Instant.parse("2026-07-01T20:00:00Z"), ReferenceRule.referencePriceTime(Market.US, ref("2026-07-01", Reference.Kind.CLOSE)))
+        assertEquals(
+            Instant.parse("2026-07-01T20:00:00Z"),
+            ReferenceRule.referencePriceTime(Market.US, ref("2026-07-01", Reference.Kind.CLOSE)),
+        )
         val winter = ref("2026-11-09", Reference.Kind.OPEN) // EST 09:30 = 14:30Z
         assertEquals(Instant.parse("2026-11-09T14:30:00Z"), ReferenceRule.referencePriceTime(Market.US, winter))
         assertTrue(ReferenceRule.actionable(Instant.parse("2026-11-09T14:00:00Z"), Market.US, winter))
-        assertFalse(ReferenceRule.actionable(Instant.parse("2026-11-09T14:00:00Z"), Market.US, summer.copy(day = LocalDate.parse("2026-07-01"))))
+        assertFalse(
+            ReferenceRule.actionable(Instant.parse("2026-11-09T14:00:00Z"), Market.US, summer.copy(day = LocalDate.parse("2026-07-01"))),
+        )
     }
 }
