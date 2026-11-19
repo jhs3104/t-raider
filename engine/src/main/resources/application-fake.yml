@@ -1,0 +1,7 @@
+# PostgreSQL과 토스 키 없이 엔진 배선을 볼 때 쓴다: --spring.profiles.active=fake
+spring:
+  datasource:
+    url: jdbc:h2:mem:traid-engine;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver

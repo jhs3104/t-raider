@@ -1,7 +1,6 @@
 package com.traid.trading.infra
 
 import com.traid.trading.command.application.BacktestResultStore
-import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitchService
 import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.PaperBrokerStore
@@ -74,9 +73,6 @@ class TradingPersistenceConfig {
 
     @Bean
     fun tradingEngineStatus(jdbc: JdbcTemplate): JdbcEngineStatusStore = JdbcEngineStatusStore(jdbc)
-
-    @Bean
-    fun tradingEngineStatusStore(store: JdbcEngineStatusStore): EngineStatusStore = store
 
     @Bean
     fun tradingKillSwitchStore(jdbc: JdbcTemplate): KillSwitchStore = JdbcKillSwitchStore(jdbc)

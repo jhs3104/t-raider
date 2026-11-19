@@ -1,0 +1,33 @@
+# 매매 엔진 설정. 비밀값은 환경변수로만 읽고, 비어 있으면 해당 어댑터는 꺼진 채로 엔진이 기동한다.
+# 프로필: local(PostgreSQL), fake(H2 메모리 DB, 토스 없음)
+spring:
+  application:
+    name: t-raider-engine
+  main:
+    # 웹 서버를 띄우지 않는다. 엔진은 DB와 파일로만 바깥과 주고받는다.
+    web-application-type: none
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/traid}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+
+traid:
+  toss:
+    client-id: ${TOSS_CLIENT_ID:}
+    client-secret: ${TOSS_CLIENT_SECRET:}
+  judgment:
+    threshold: 0.6
+  trading:
+    # paper만 받는다. 다른 값이면 엔진은 시작하지 않는다.
+    mode: ${TRADING_MODE:paper}
+    # 순환 사이 쉬는 시간(ISO-8601). 앞 순환이 끝난 뒤부터 센다.
+    cycle-delay: ${ENGINE_CYCLE_DELAY:PT10S}
+    # 비어 있으면 ${user.home}/.t-raider/STOP
+    stop-file: ${TRADING_STOP_FILE:}
+    autostart: true

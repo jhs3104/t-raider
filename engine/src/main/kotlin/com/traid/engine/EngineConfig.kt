@@ -1,0 +1,226 @@
+package com.traid.engine
+
+import com.traid.common.Market
+import com.traid.common.MarketSessions
+import com.traid.common.SessionStatus
+import com.traid.support.config.TraidProperties
+import com.traid.support.toss.TossClient
+import com.traid.trading.command.application.Broker
+import com.traid.trading.command.application.EngineStatusStore
+import com.traid.trading.command.application.FillProcessor
+import com.traid.trading.command.application.KillSwitch
+import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.OrderGateway
+import com.traid.trading.command.application.OrderIdGenerator
+import com.traid.trading.command.application.PaperBroker
+import com.traid.trading.command.application.PaperBrokerStore
+import com.traid.trading.command.application.PortfolioAssembler
+import com.traid.trading.command.application.QuoteSource
+import com.traid.trading.command.application.ReconcileOnStartup
+import com.traid.trading.command.application.RunTradingCycle
+import com.traid.trading.command.application.TradingCalendar
+import com.traid.trading.command.application.TransactionRunner
+import com.traid.trading.command.domain.ClosedTradeRepository
+import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.OrderId
+import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.infra.CompositeKillSwitch
+import com.traid.trading.infra.StopFile
+import com.traid.trading.infra.TossQuoteSource
+import com.traid.trading.infra.TossTradingCalendar
+import com.traid.trading.infra.TradingRulesHolder
+import com.traid.trading.infra.persistence.JdbcEngineStatusStore
+import com.traid.trading.infra.rules.LoadedRules
+import com.traid.trading.infra.views.ViewJudgmentSource
+import com.traid.trading.infra.views.ViewWatchlistSource
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.jdbc.core.JdbcTemplate
+import java.nio.file.Path
+import java.time.Clock
+import java.time.Duration
+import java.util.UUID
+
+/** 시작할 때 모드를 확인한다. paper 말고는 받지 않는다. 다른 값이면 엔진은 시작하지 않는다(fail closed). */
+object TradingModeGuard {
+    fun require(raw: String?): TradingMode {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value.equals("paper", ignoreCase = true)) return TradingMode.PAPER
+        throw IllegalStateException(
+            "Engine refuses to start: trading mode '$value' is not supported. Only 'paper' is allowed (ADR-0016, 0018).",
+        )
+    }
+}
+
+/** 엔진의 배선. 주문은 [OrderGateway] 하나를 거쳐 [PaperBroker] 하나로만 간다. */
+@Configuration
+class EngineConfig {
+    @Bean
+    fun tradingMode(
+        @Value("\${traid.trading.mode:paper}") raw: String,
+    ): TradingMode = TradingModeGuard.require(raw)
+
+    /** 규칙 파일. 없거나 잘못됐으면 여기서 실패해서 엔진이 시작하지 않는다. */
+    @Bean
+    fun loadedRules(holder: TradingRulesHolder): LoadedRules =
+        try {
+            holder.require()
+        } catch (e: Exception) {
+            throw IllegalStateException("Engine refuses to start: ${e.message}", e)
+        }
+
+    @Bean
+    fun stopFile(
+        @Value("\${traid.trading.stop-file:}") path: String,
+    ) = StopFile(if (path.isBlank()) StopFile.defaultPath() else Path.of(path.trim()))
+
+    @Bean
+    fun killSwitch(
+        store: KillSwitchStore,
+        stopFile: StopFile,
+        clock: Clock,
+    ): KillSwitch = CompositeKillSwitch(store, stopFile, clock)
+
+    @Bean
+    fun judgmentSource(
+        jdbc: JdbcTemplate,
+        rules: LoadedRules,
+        props: TraidProperties,
+    ) = ViewJudgmentSource(jdbc, rules.rules.primaryModel, props.judgment.threshold)
+
+    @Bean
+    fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
+
+    @Bean
+    fun tossQuotes(
+        toss: ObjectProvider<TossClient>,
+        clock: Clock,
+        watchlist: ViewWatchlistSource,
+        positions: PositionRepository,
+        jdbc: JdbcTemplate,
+    ) = TossQuoteSource(
+        toss.ifAvailable,
+        clock,
+        universe = { (watchlist.watchlist().map { it.symbol } + positions.findAll().map { it.symbol }).distinct() },
+        fallbackFx = {
+            jdbc
+                .query(
+                    "select observed_value from trading_indicator_v where indicator_id = 'global:USD_KRW' order by observed_at desc limit 1",
+                    { rs, _ -> rs.getBigDecimal(1) },
+                ).firstOrNull()
+        },
+    )
+
+    @Bean
+    fun tradingCalendar(
+        toss: ObjectProvider<TossClient>,
+        clock: Clock,
+    ): TradingCalendar = TossTradingCalendar(toss.ifAvailable, clock)
+
+    /** 주문 포트 구현은 PaperBroker 하나다. 상태는 DB에 남아서 재시작해도 이어진다. */
+    @Bean
+    fun broker(
+        quotes: QuoteSource,
+        rules: LoadedRules,
+        clock: Clock,
+        store: PaperBrokerStore,
+        calendar: TradingCalendar,
+    ): Broker =
+        PaperBroker(quotes, rules.rules.costs, clock, store) { market: Market, at ->
+            MarketSessions.status(market, at) { calendar.isTradingDay(market, it) } == SessionStatus.OPEN
+        }
+
+    @Bean
+    fun portfolioAssembler(
+        positions: PositionRepository,
+        orders: OrderRepository,
+    ) = PortfolioAssembler(positions, orders)
+
+    @Bean
+    fun orderIds() = OrderIdGenerator { OrderId("eng-" + UUID.randomUUID()) }
+
+    @Bean
+    fun orderGateway(
+        broker: Broker,
+        killSwitch: KillSwitch,
+        orders: OrderRepository,
+        ledgers: DailyLedgerRepository,
+        portfolios: PortfolioAssembler,
+        rules: LoadedRules,
+        quotes: QuoteSource,
+        ids: OrderIdGenerator,
+        clock: Clock,
+        mode: TradingMode,
+        tx: TransactionRunner,
+    ) = OrderGateway(broker, killSwitch, orders, ledgers, portfolios, rules.limits, quotes, ids, clock, mode, tx)
+
+    @Bean
+    fun fillProcessor(
+        broker: Broker,
+        orders: OrderRepository,
+        positions: PositionRepository,
+        ledgers: DailyLedgerRepository,
+        trades: ClosedTradeRepository,
+        quotes: QuoteSource,
+        clock: Clock,
+        tx: TransactionRunner,
+    ) = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, tx)
+
+    @Bean
+    fun runTradingCycle(
+        rules: LoadedRules,
+        broker: Broker,
+        gateway: OrderGateway,
+        fills: FillProcessor,
+        killSwitch: KillSwitch,
+        quotes: QuoteSource,
+        judgments: ViewJudgmentSource,
+        watchlist: ViewWatchlistSource,
+        calendar: TradingCalendar,
+        orders: OrderRepository,
+        positions: PositionRepository,
+        portfolios: PortfolioAssembler,
+        status: EngineStatusStore,
+        clock: Clock,
+    ) = RunTradingCycle(
+        rules.rules,
+        broker,
+        gateway,
+        fills,
+        killSwitch,
+        quotes,
+        judgments,
+        watchlist,
+        calendar,
+        orders,
+        positions,
+        portfolios,
+        status,
+        clock,
+    )
+
+    @Bean
+    fun reconcileOnStartup(
+        broker: Broker,
+        orders: OrderRepository,
+        positions: PositionRepository,
+    ) = ReconcileOnStartup(broker, orders, positions)
+
+    @Bean
+    fun engineRunner(
+        cycle: RunTradingCycle,
+        reconcile: ReconcileOnStartup,
+        status: JdbcEngineStatusStore,
+        quotes: TossQuoteSource,
+        judgments: ViewJudgmentSource,
+        rules: LoadedRules,
+        mode: TradingMode,
+        clock: Clock,
+        @Value("\${traid.trading.cycle-delay:PT10S}") delay: Duration,
+        @Value("\${traid.trading.autostart:true}") autostart: Boolean,
+    ) = EngineRunner(cycle, reconcile, status, quotes, judgments, rules, mode, clock, delay, autostart)
+}
