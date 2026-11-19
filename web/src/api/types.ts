@@ -422,3 +422,128 @@ export interface Heatmap {
   sessionLabel: string;
   sectors: HeatmapSector[];
 }
+
+// ---- 자동매매(모의) ----
+
+export type KillLevel = "NONE" | "PAUSE_ENTRIES" | "HALT";
+export type KillAction = "PAUSE_ENTRIES" | "HALT" | "RESUME";
+
+export interface TradingStatus {
+  mode: string;
+  heartbeatAt: string | null;
+  heartbeatAgeSeconds: number | null;
+  engineAlive: boolean;
+  killLevel: KillLevel;
+  killSwitchStopped: boolean;
+  /** db, file, unreadable. */
+  killSwitchSource: string | null;
+  killSwitchReason: string | null;
+  rulesVersion: string | null;
+  rulesHash: string | null;
+  /** 입력 이름(quotes, judgments, indicators)별로 기준 시간보다 오래됐는가. */
+  staleInputs: Record<string, boolean>;
+  tossConfigured: boolean | null;
+  entriesDisabledReason: string | null;
+  lastCycleAt: string | null;
+  lastCycleSummary: string | null;
+  alerts: string[];
+}
+
+export interface TradingPosition {
+  symbol: string;
+  market: MarketCode;
+  quantity: number;
+  avgCost: number;
+  lastPrice: number | null;
+  returnPct: number | null;
+  openedAt: string;
+  entryRuleId: string;
+  protectiveOrderPrice: number | null;
+}
+
+export interface TradingLimits {
+  date: string;
+  ordersToday: number;
+  maxOrdersPerDay: number;
+  realizedPnlKrw: number;
+  dailyLossKrw: number;
+  holdings: number;
+  maxHoldings: number;
+  perSymbolMaxKrw: number;
+  buysHalted: boolean;
+}
+
+export interface TradingOrder {
+  id: string;
+  mode: string;
+  status: string;
+  kind: string;
+  ruleId: string;
+  symbol: string;
+  market: MarketCode;
+  side: string;
+  quantity: number;
+  limitPrice: number;
+  createdAt: string;
+  reason: string | null;
+  inputValues: Record<string, string>;
+  judgmentIds: string[];
+  limits: TradingLimits;
+  fillPrice: number | null;
+  optimisticFill: boolean | null;
+}
+
+export interface ClosedTrade {
+  symbol: string;
+  market: MarketCode;
+  quantity: number;
+  entryPrice: number;
+  exitPrice: number;
+  entryAt: string;
+  exitAt: string;
+  entryRuleId: string;
+  exitRuleId: string;
+  netPnlKrw: number;
+}
+
+export interface RuleStat {
+  ruleId: string;
+  trades: number;
+  wins: number;
+  netPnlKrw: number;
+}
+
+export interface BacktestSummary {
+  ranAt: string;
+  ruleSetVersion: string;
+  from: string | null;
+  to: string | null;
+  tradeCount: number;
+  netPnlKrw: number;
+  maxDrawdownKrw: number;
+  winRate: number | null;
+  byEntryRule: RuleStat[];
+  byExitRule: RuleStat[];
+  optimistic: boolean;
+  priceOnly: boolean;
+  note: string;
+  ordersSubmitted: number;
+  refusals: Record<string, number>;
+  trades: ClosedTrade[];
+  equityCurve: { at: string; pnlKrw: number }[];
+}
+
+export interface GoLiveCriterion {
+  id: string;
+  title: string;
+  current: number | null;
+  target: number | null;
+  unit: string;
+  met: boolean;
+  note: string;
+}
+
+export interface GoLiveGate {
+  criteria: GoLiveCriterion[];
+  allMet: boolean;
+}

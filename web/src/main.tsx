@@ -4,6 +4,7 @@ import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/modelCheck.css";
+import "./styles/trading.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

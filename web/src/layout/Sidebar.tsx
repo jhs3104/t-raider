@@ -13,6 +13,7 @@ const NAV: { page: Route["page"]; label: string; to: string }[] = [
   { page: "insight", label: "정세 · 테마", to: href.insight },
   { page: "accuracy", label: "적중률", to: href.accuracy },
   { page: "modelCheck", label: "모델 확인", to: href.modelCheck },
+  { page: "trading", label: "자동매매 (모의)", to: href.trading },
   { page: "status", label: "상태", to: href.status },
 ];
 

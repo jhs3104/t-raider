@@ -1,0 +1,733 @@
+import { Fragment, useEffect, useId, useState, type FormEvent } from "react";
+import { ApiError, ApiUnreachable, api } from "../api/client";
+import {
+  sampleBacktest,
+  sampleClosedTrades,
+  sampleGoLiveGate,
+  sampleTradingLimits,
+  sampleTradingOrders,
+  sampleTradingPositions,
+  sampleTradingStatus,
+} from "../api/sample";
+import type { BacktestSummary, GoLiveGate, KillAction, TradingLimits, TradingOrder, TradingStatus, WatchlistItem } from "../api/types";
+import { Empty, ErrorBox, PageHead, Panel, SampleBadge, Skeleton } from "../components/ui";
+import { combineDisconnected } from "../lib/apiState";
+import {
+  KILL_LEVEL_LABEL,
+  defaultBacktestRange,
+  equityPath,
+  formatAgeSeconds,
+  formatKrw,
+  killSourceLabel,
+  lossUsage,
+  orderKindLabel,
+  orderStatusLabel,
+  sideLabel,
+  staleLabel,
+  usageRatio,
+} from "../lib/trading";
+import { cssPercent, formatNumber, formatPrice, formatRatio, formatRelativeTime, formatShortDateTime, changeTone } from "../lib/format";
+import { href } from "../lib/router";
+import { useApi, useNow, type ApiState } from "../lib/useApi";
+
+const STATUS_MS = 10_000;
+const REST_MS = 30_000;
+
+/** 자동매매 화면(모의 모드). 이 화면에는 주문을 내는 버튼이 없다. 쓰기는 비상 정지와 백테스트뿐이다. */
+export function Trading({ watchlist }: { watchlist: ApiState<WatchlistItem[]> }) {
+  const status = useApi(() => api.tradingStatus(), () => sampleTradingStatus(), [], STATUS_MS);
+  const limits = useApi(() => api.tradingLimits(), () => sampleTradingLimits(), [], REST_MS);
+  const positions = useApi(() => api.tradingPositions(), () => sampleTradingPositions(), [], REST_MS);
+  const orders = useApi(() => api.tradingOrders(50), () => sampleTradingOrders(), [], REST_MS);
+  const closed = useApi(() => api.tradingClosedTrades(), () => sampleClosedTrades(), [], REST_MS);
+  const gate = useApi(() => api.goLiveGate(), () => sampleGoLiveGate(), [], REST_MS);
+  const backtest = useApi<BacktestSummary | null>(() => api.latestBacktest().then((b) => b ?? null), () => sampleBacktest(), [], REST_MS);
+
+  const all = [status, limits, positions, orders, closed, gate, backtest];
+  const anySample = all.some((s) => s.sample);
+  const names = useSymbolNames(
+    [...(positions.data ?? []).map((p) => p.symbol), ...(orders.data ?? []).map((o) => o.symbol), ...(closed.data ?? []).map((t) => t.symbol), ...(backtest.data?.trades ?? []).map((t) => t.symbol)],
+    watchlist.data,
+  );
+  const reloadAll = () => all.forEach((s) => s.reload());
+
+  return (
+    <>
+      <PageHead title="자동매매 (모의)" asOf={status.loadedAt} asOfLabel="불러옴" disconnected={combineDisconnected(all)} loading={status.loading} onRefresh={reloadAll}>
+        {anySample ? <SampleBadge /> : null}
+      </PageHead>
+
+      {status.error ? <ErrorBox message={status.error} onRetry={status.reload} /> : null}
+      {status.data ? <ModeBanner status={status.data} sample={status.sample} /> : status.loading ? <Skeleton height={120} /> : null}
+      {status.data ? <KillSwitchPanel status={status.data} sample={status.sample} onChanged={status.reload} /> : null}
+
+      <div className="grid-2">
+        <LimitsPanel limits={limits} />
+        <GatePanel gate={gate} />
+      </div>
+      <PositionsPanel positions={positions} names={names} />
+      <OrdersPanel orders={orders} names={names} />
+      <ClosedPanel closed={closed} names={names} />
+      <BacktestPanel latest={backtest} names={names} sample={backtest.sample} />
+    </>
+  );
+}
+
+// ---------- 종목 이름 ----------
+
+const nameCache = new Map<string, string>();
+
+/** 관심 종목 이름을 먼저 쓰고, 없는 종목은 종목 검색 API로 한 번씩 찾아 둔다. */
+function useSymbolNames(symbols: string[], watchlist: WatchlistItem[] | null): (symbol: string) => string | null {
+  const [, bump] = useState(0);
+  const key = [...new Set(symbols)].sort().join(",");
+  const watched = new Map((watchlist ?? []).map((w) => [w.symbol, w.name]));
+  useEffect(() => {
+    let alive = true;
+    const missing = key.split(",").filter((s) => s && !watched.has(s) && !nameCache.has(s)).slice(0, 12);
+    for (const s of missing) {
+      nameCache.set(s, "");
+      api
+        .searchStocks(s, 5)
+        .then((rows) => {
+          const hit = rows.find((r) => r.symbol.toUpperCase() === s.toUpperCase());
+          if (hit) nameCache.set(s, hit.name);
+          if (alive) bump((n) => n + 1);
+        })
+        .catch(() => nameCache.delete(s));
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return (symbol) => watched.get(symbol) ?? (nameCache.get(symbol) || null);
+}
+
+function SymbolCell({ symbol, names }: { symbol: string; names: (s: string) => string | null }) {
+  const name = names(symbol);
+  return (
+    <a className="tr-sym" href={href.instrument(symbol)}>
+      {name ? <span>{name}</span> : null}
+      <span className="id">{symbol}</span>
+    </a>
+  );
+}
+
+const money = (v: number | null | undefined, market: "KR" | "US") => (v == null ? "—" : formatPrice(v, market));
+
+function PnlText({ value }: { value: number }) {
+  return <span className={`num ${changeTone(value)}`}>{formatKrw(value, true)}</span>;
+}
+
+// ---------- 1. 모드 배너 ----------
+
+function ModeBanner({ status, sample }: { status: TradingStatus; sample: boolean }) {
+  const now = useNow();
+  const stale = Object.entries(status.staleInputs).filter(([, v]) => v);
+  const paper = status.mode.toUpperCase() === "PAPER";
+  return (
+    <section className="tr-banner" aria-label="매매 모드와 엔진 상태">
+      <div className="tr-banner__mode">
+        <strong>{paper ? "모의 매매 · 실제 주문 없음" : `모드 ${status.mode}`}</strong>
+        <span>이 화면의 주문은 모의 체결이며 실제보다 낙관적입니다. 실거래는 통과 기준을 넘기 전에는 켜지 않습니다.</span>
+      </div>
+      <dl className="tr-banner__facts">
+        <div>
+          <dt>엔진</dt>
+          <dd>
+            <span className="state">
+              <span className={`dot${status.engineAlive ? " dot--on" : " dot--off"}`} aria-hidden="true" />
+              {status.engineAlive ? "돌아가는 중" : "멈춤"}
+            </span>
+            <span className="muted num"> · 심장박동 {formatAgeSeconds(status.heartbeatAgeSeconds)}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>규칙 버전</dt>
+          <dd className="id" title={status.rulesHash ?? undefined}>
+            {status.rulesVersion ?? "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>마지막 순환</dt>
+          <dd className="num">{status.lastCycleAt ? <span title={formatShortDateTime(status.lastCycleAt)}>{formatRelativeTime(status.lastCycleAt, now)}</span> : "기록 없음"}</dd>
+        </div>
+        <div>
+          <dt>토스 시세</dt>
+          <dd>{status.tossConfigured == null ? "알 수 없음" : status.tossConfigured ? "설정됨" : <span className="flag">키 없음</span>}</dd>
+        </div>
+      </dl>
+      {status.lastCycleSummary ? <p className="tr-banner__line">순환 요약: {status.lastCycleSummary}</p> : null}
+      {stale.length > 0 ? (
+        <p className="tr-banner__line tr-warn" role="status">
+          오래된 입력: {stale.map(([k]) => staleLabel(k)).join(", ")}. 해당 입력이 필요한 규칙은 진입하지 않습니다.
+        </p>
+      ) : null}
+      {status.entriesDisabledReason ? <p className="tr-banner__line tr-warn">신규 매수 꺼짐: {status.entriesDisabledReason}</p> : null}
+      {status.alerts.length > 0 ? (
+        <ul className="tr-alerts" role="alert">
+          {status.alerts.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      ) : null}
+      {!status.engineAlive && !sample ? (
+        <Empty title="매매 엔진이 돌고 있지 않습니다">
+          <p>
+            심장박동이 90초 넘게 없습니다. 엔진은 앱과 별도 프로그램입니다. 상시 서비스로 쓰려면 <span className="id">scripts/macos/deploy.sh</span>와 <span className="id">scripts/macos/install-services.sh</span>를 실행하고, 개발 중에는{" "}
+            <span className="id">scripts/run-engine.sh</span>를 실행합니다. 엔진이 멈춰 있는 동안에는 아래 표가 마지막으로 기록된 값입니다.
+          </p>
+        </Empty>
+      ) : null}
+    </section>
+  );
+}
+
+// ---------- 2. 비상 정지 ----------
+
+function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus; sample: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
+  const confirmId = useId();
+  const level = status.killLevel;
+  const stopped = level !== "NONE";
+  const source = killSourceLabel(status.killSwitchSource);
+  const fromFile = status.killSwitchSource === "file";
+
+  async function send(action: KillAction, confirm: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.setKillSwitch(action, confirm);
+      setMessage(`${KILL_LEVEL_LABEL[next.killLevel]} 상태입니다.${next.killLevel !== "NONE" ? "" : " 정지를 풀었습니다."}`);
+      setConfirming(false);
+      setTyped("");
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiUnreachable ? "서버에 연결하지 못했습니다. 정지 요청은 전달되지 않았습니다." : e instanceof ApiError ? e.message : "실패했습니다");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel title="비상 정지" meta={sample ? "예시 데이터라 눌러도 서버에 영향이 없습니다" : undefined}>
+      <div className="tr-kill">
+        <div className={`tr-kill__level tr-kill__level--${level.toLowerCase()}`}>
+          <span className="tr-kill__label">현재 단계</span>
+          <strong>{KILL_LEVEL_LABEL[level]}</strong>
+          {source ? <span className="muted">출처: {source}</span> : null}
+          {status.killSwitchReason ? <span className="muted">사유: {status.killSwitchReason}</span> : null}
+        </div>
+        <div className="tr-kill__actions">
+          <button type="button" className="btn" disabled={busy || sample || level !== "NONE"} onClick={() => void send("PAUSE_ENTRIES", false)}>
+            신규 매수 중지
+          </button>
+          <button type="button" className="btn btn--danger" disabled={busy || sample || level === "HALT"} onClick={() => void send("HALT", false)}>
+            전체 정지
+          </button>
+          <button type="button" className="btn" disabled={busy || sample || !stopped || fromFile} aria-expanded={confirming} aria-controls={confirmId} onClick={() => setConfirming((v) => !v)}>
+            재개
+          </button>
+        </div>
+      </div>
+      <ul className="tr-kill__help">
+        <li>
+          <b>신규 매수 중지</b>: 새 진입만 막습니다. 보유 종목의 청산과 보호 주문은 계속 돕니다.
+        </li>
+        <li>
+          <b>전체 정지</b>: 진입과 청산 모두 멈춥니다. 이미 걸린 보호 주문은 그대로 있습니다.
+        </li>
+        <li>
+          <b>재개</b>: 정지를 풉니다. 이유를 확인한 뒤 확인 문구를 입력해야 합니다.
+        </li>
+      </ul>
+      {fromFile || status.killSwitchSource === "unreadable" ? (
+        <p className="tr-banner__line tr-warn">정지 파일이 있으면 앱은 풀 수 없습니다. <span className="id">scripts/engine-resume.sh</span>로만 풀 수 있습니다.</p>
+      ) : null}
+      {confirming && !fromFile ? (
+        <form
+          id={confirmId}
+          className="tr-confirm"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (typed.trim() === "재개") void send("RESUME", true);
+          }}
+        >
+          <label htmlFor={`${confirmId}-input`}>정지를 풀려면 <b>재개</b>라고 입력하세요.</label>
+          <input id={`${confirmId}-input`} className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+          <button type="submit" className="btn btn--primary" disabled={busy || typed.trim() !== "재개"} aria-busy={busy || undefined}>
+            정지 풀기
+          </button>
+          <button type="button" className="btn" onClick={() => { setConfirming(false); setTyped(""); }}>
+            취소
+          </button>
+        </form>
+      ) : null}
+      <p className="tr-live" role="status" aria-live="polite">
+        {message}
+      </p>
+      {error ? (
+        <p className="error-box" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Panel>
+  );
+}
+
+// ---------- 3. 한도 ----------
+
+function Bar({ label, ratio, value, tone }: { label: string; ratio: number; value: string; tone?: "warn" }) {
+  return (
+    <div className="tr-bar">
+      <div className="tr-bar__head">
+        <span>{label}</span>
+        <span className="num">{value}</span>
+      </div>
+      <div className="meter" role="img" aria-label={`${label} ${Math.round(ratio * 100)}% 사용`}>
+        <i style={{ width: cssPercent(ratio), background: tone === "warn" || ratio >= 0.9 ? "var(--warn)" : undefined }} />
+      </div>
+    </div>
+  );
+}
+
+function LimitsPanel({ limits }: { limits: ApiState<TradingLimits> }) {
+  const d = limits.data;
+  return (
+    <Panel title="오늘 한도 사용" meta={d?.date}>
+      {limits.error ? <ErrorBox message={limits.error} onRetry={limits.reload} /> : null}
+      {!d ? (
+        limits.loading ? <Skeleton height={140} /> : null
+      ) : (
+        <div className="tr-bars">
+          <Bar label="오늘 주문" ratio={usageRatio(d.ordersToday, d.maxOrdersPerDay)} value={`${d.ordersToday} / ${d.maxOrdersPerDay}건`} />
+          <Bar label="오늘 손실" ratio={lossUsage(d)} value={`${formatKrw(d.realizedPnlKrw, true)} / 한도 -${formatNumber(Math.abs(d.dailyLossKrw))}원`} />
+          <Bar label="보유 종목" ratio={usageRatio(d.holdings, d.maxHoldings)} value={`${d.holdings} / ${d.maxHoldings}종목`} />
+          <p className="source-note">종목당 최대 {formatKrw(d.perSymbolMaxKrw)}</p>
+          <p className={d.buysHalted ? "tr-warn tr-flagline" : "muted tr-flagline"}>{d.buysHalted ? "한도에 닿아 오늘 신규 매수를 멈췄습니다." : "신규 매수 가능 (한도 미도달)"}</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- 4. 보유 종목 ----------
+
+function PositionsPanel({ positions, names }: { positions: ApiState<import("../api/types").TradingPosition[]>; names: (s: string) => string | null }) {
+  const rows = positions.data ?? [];
+  return (
+    <Panel title="모의 보유 종목" meta={`${rows.length}종목`}>
+      {positions.error ? <ErrorBox message={positions.error} onRetry={positions.reload} /> : null}
+      {rows.length === 0 ? (
+        positions.loading ? <Skeleton height={80} /> : <Empty title="모의 보유 종목이 없습니다">진입 규칙이 주문을 내면 여기에 나옵니다.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">종목</th>
+                <th scope="col">시장</th>
+                <th scope="col" className="r">수량</th>
+                <th scope="col" className="r">평균 단가</th>
+                <th scope="col" className="r">현재가</th>
+                <th scope="col" className="r">수익률</th>
+                <th scope="col">진입 시각</th>
+                <th scope="col">진입 규칙</th>
+                <th scope="col" className="r">보호 주문 가격</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.symbol}>
+                  <td><SymbolCell symbol={p.symbol} names={names} /></td>
+                  <td>{p.market === "KR" ? "국내" : "미국"}</td>
+                  <td className="r num">{formatNumber(p.quantity)}</td>
+                  <td className="r num">{money(p.avgCost, p.market)}</td>
+                  <td className="r num">{p.lastPrice == null ? <span className="muted">시세 없음</span> : money(p.lastPrice, p.market)}</td>
+                  <td className={`r num ${changeTone(p.returnPct)}`}>{p.returnPct == null ? "—" : `${p.returnPct > 0 ? "+" : ""}${p.returnPct.toFixed(2)}%`}</td>
+                  <td className="num">{formatShortDateTime(p.openedAt)}</td>
+                  <td className="id">{p.entryRuleId}</td>
+                  <td className="r num">{p.protectiveOrderPrice == null ? <span className="flag">보호 주문 없음</span> : money(p.protectiveOrderPrice, p.market)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- 5. 주문 ----------
+
+function OrdersPanel({ orders, names }: { orders: ApiState<TradingOrder[]>; names: (s: string) => string | null }) {
+  const rows = orders.data ?? [];
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Panel title="최근 주문" meta={`${rows.length}건 · 모의`}>
+      {orders.error ? <ErrorBox message={orders.error} onRetry={orders.reload} /> : null}
+      {rows.length === 0 ? (
+        orders.loading ? <Skeleton height={80} /> : <Empty title="주문 기록이 없습니다">엔진이 규칙에 따라 주문을 내면 이유와 입력값이 함께 남습니다.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="table tr-orders">
+            <thead>
+              <tr>
+                <th scope="col"><span className="sr-only">펼치기</span></th>
+                <th scope="col">시각</th>
+                <th scope="col">종목</th>
+                <th scope="col">구분</th>
+                <th scope="col">종류</th>
+                <th scope="col" className="r">수량</th>
+                <th scope="col" className="r">지정가</th>
+                <th scope="col">상태</th>
+                <th scope="col">규칙</th>
+                <th scope="col">이유</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((o) => {
+                const expanded = open === o.id;
+                const detailId = `order-${o.id}`;
+                return (
+                  <Fragment key={o.id}>
+                    <tr className={expanded ? "is-open" : undefined}>
+                      <td>
+                        <button type="button" className="tr-toggle" aria-expanded={expanded} aria-controls={detailId} aria-label={`${o.symbol} 주문 상세 ${expanded ? "접기" : "펼치기"}`} onClick={() => setOpen(expanded ? null : o.id)}>
+                          {expanded ? "▾" : "▸"}
+                        </button>
+                      </td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>{formatShortDateTime(o.createdAt)}</td>
+                      <td><SymbolCell symbol={o.symbol} names={names} /></td>
+                      <td className={o.side === "BUY" ? "up" : "down"}>{sideLabel(o.side)}</td>
+                      <td>{orderKindLabel(o.kind)}</td>
+                      <td className="r num">{formatNumber(o.quantity)}</td>
+                      <td className="r num">{money(o.limitPrice, o.market)}</td>
+                      <td>
+                        <span className={o.status === "REJECTED" || o.status === "UNKNOWN" ? "flag" : undefined}>{orderStatusLabel(o.status)}</span>
+                      </td>
+                      <td className="id">{o.ruleId}</td>
+                      <td className="tr-reason">{o.reason ?? <span className="muted">—</span>}</td>
+                    </tr>
+                    {expanded ? (
+                      <tr id={detailId} className="tr-detail">
+                        <td />
+                        <td colSpan={9}>
+                          <OrderDetail order={o} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="source-note news-foot">모의 체결가는 실제보다 낙관적입니다. 펼치면 주문을 낸 규칙의 입력값과 그때의 한도를 볼 수 있습니다.</p>
+    </Panel>
+  );
+}
+
+function OrderDetail({ order: o }: { order: TradingOrder }) {
+  const inputs = Object.entries(o.inputValues);
+  return (
+    <div className="tr-detail__grid">
+      <section aria-label="체결">
+        <h3>사실 · 체결</h3>
+        <p className="num">
+          체결가 {o.fillPrice == null ? "아직 없음" : money(o.fillPrice, o.market)}
+          {o.optimisticFill ? <span className="tr-tag tr-tag--warn" title="모의 체결이라 실제 호가보다 유리하게 잡혔을 수 있습니다">낙관적 체결</span> : null}
+        </p>
+        <p className="muted">주문 ID <span className="id">{o.id}</span> · 모드 {o.mode}</p>
+      </section>
+      <section aria-label="규칙 입력값">
+        <h3>규칙 입력값</h3>
+        {inputs.length === 0 ? (
+          <p className="muted">기록된 입력값이 없습니다.</p>
+        ) : (
+          <dl className="tr-kv">
+            {inputs.map(([k, v]) => (
+              <div key={k}>
+                <dt className="id">{k}</dt>
+                <dd className="num">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+      <section aria-label="AI 판정" className="tr-ai">
+        <h3>AI 판정 (판단 재료)</h3>
+        {o.judgmentIds.length === 0 ? (
+          <p className="muted">이 주문은 AI 판정을 쓰지 않았습니다.</p>
+        ) : (
+          <>
+            <p className="muted">규칙이 입력으로 읽은 판정입니다. 주문은 규칙이 정했고 AI가 정하지 않았습니다.</p>
+            <ul className="tr-ids">
+              {o.judgmentIds.map((id) => (
+                <li key={id} className="id">
+                  {id}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section aria-label="주문 시점 한도">
+        <h3>그때의 한도</h3>
+        <p className="num">
+          주문 {o.limits.ordersToday}/{o.limits.maxOrdersPerDay}건 · 보유 {o.limits.holdings}/{o.limits.maxHoldings}종목 · 오늘 손익 {formatKrw(o.limits.realizedPnlKrw, true)}
+          {o.limits.buysHalted ? " · 신규 매수 멈춤" : ""}
+        </p>
+      </section>
+    </div>
+  );
+}
+
+// ---------- 6. 청산한 거래 ----------
+
+function ClosedPanel({ closed, names }: { closed: ApiState<import("../api/types").ClosedTrade[]>; names: (s: string) => string | null }) {
+  return (
+    <Panel title="청산한 거래" meta={`${closed.data?.length ?? 0}건 · 비용을 뺀 순손익`}>
+      {closed.error ? <ErrorBox message={closed.error} onRetry={closed.reload} /> : null}
+      <TradeTable trades={closed.data ?? []} names={names} loading={closed.loading} empty="아직 청산한 거래가 없습니다" />
+    </Panel>
+  );
+}
+
+function TradeTable({ trades, names, loading, empty }: { trades: import("../api/types").ClosedTrade[]; names: (s: string) => string | null; loading?: boolean; empty: string }) {
+  if (trades.length === 0) return loading ? <Skeleton height={60} /> : <Empty title={empty} />;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th scope="col">종목</th>
+            <th scope="col" className="r">수량</th>
+            <th scope="col" className="r">진입가</th>
+            <th scope="col" className="r">청산가</th>
+            <th scope="col">진입</th>
+            <th scope="col">청산</th>
+            <th scope="col">진입 규칙</th>
+            <th scope="col">청산 규칙</th>
+            <th scope="col" className="r">순손익</th>
+          </tr>
+        </thead>
+        <tbody>
+          {trades.map((t, i) => (
+            <tr key={`${t.symbol}-${t.exitAt}-${i}`}>
+              <td><SymbolCell symbol={t.symbol} names={names} /></td>
+              <td className="r num">{formatNumber(t.quantity)}</td>
+              <td className="r num">{money(t.entryPrice, t.market)}</td>
+              <td className="r num">{money(t.exitPrice, t.market)}</td>
+              <td className="num">{formatShortDateTime(t.entryAt)}</td>
+              <td className="num">{formatShortDateTime(t.exitAt)}</td>
+              <td className="id">{t.entryRuleId}</td>
+              <td className="id">{t.exitRuleId}</td>
+              <td className="r"><PnlText value={t.netPnlKrw} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------- 7. 실거래 통과 기준 ----------
+
+function GatePanel({ gate }: { gate: ApiState<GoLiveGate> }) {
+  const d = gate.data;
+  return (
+    <Panel title="실거래 통과 기준" meta="ADR-0016">
+      {gate.error ? <ErrorBox message={gate.error} onRetry={gate.reload} /> : null}
+      {!d ? (
+        gate.loading ? <Skeleton height={160} /> : null
+      ) : (
+        <>
+          <p className="tr-gate__all" role="status">
+            통과 전에는 실거래를 켤 수 없습니다. <span className="muted">모든 기준 충족: {d.allMet ? "예" : "아니오"}</span>
+          </p>
+          <ul className="tr-gate">
+            {d.criteria.map((c) => {
+              const manual = c.current == null;
+              const ratio = !manual && c.target != null && c.target > 0 ? usageRatio(Math.max(0, c.current ?? 0), c.target) : null;
+              return (
+                <li key={c.id} className={c.met ? "is-met" : undefined}>
+                  <div className="tr-gate__head">
+                    <span className="tr-gate__mark" aria-hidden="true">{c.met ? "충족" : "미충족"}</span>
+                    <strong>{c.title}</strong>
+                    {manual ? <span className="tr-tag">직접 확인</span> : null}
+                    <span className="sr-only">{c.met ? "충족" : "미충족"}</span>
+                    {!manual ? (
+                      <span className="num tr-gate__val">
+                        {formatNumber(c.current)} / {formatNumber(c.target)}
+                        {c.unit}
+                      </span>
+                    ) : null}
+                  </div>
+                  {ratio != null ? (
+                    <div className="meter" role="img" aria-label={`${c.title} ${Math.round(ratio * 100)}%`}>
+                      <i style={{ width: cssPercent(ratio) }} />
+                    </div>
+                  ) : null}
+                  <p className="muted">{c.note}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="source-note">기준을 모두 채워도 실거래는 자동으로 켜지지 않습니다. 사람이 직접 켭니다.</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- 8. 백테스트 ----------
+
+function EquityCurve({ points }: { points: { at: string; pnlKrw: number }[] }) {
+  const W = 600;
+  const H = 140;
+  const path = equityPath(points.map((p) => p.pnlKrw), W, H);
+  if (!path) return <p className="muted">곡선을 그리기에 점이 부족합니다.</p>;
+  const last = points[points.length - 1]!;
+  return (
+    <figure className="tr-curve">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`누적 순손익 곡선, 마지막 ${formatKrw(last.pnlKrw, true)}`}>
+        <line x1="0" x2={W} y1={path.zeroY} y2={path.zeroY} className="tr-curve__zero" />
+        <path d={path.d} className={`tr-curve__line tr-curve__line--${changeTone(last.pnlKrw)}`} />
+      </svg>
+      <figcaption className="muted num">
+        {formatShortDateTime(points[0]!.at)} ~ {formatShortDateTime(last.at)} · 점선은 0원
+      </figcaption>
+    </figure>
+  );
+}
+
+function RuleTable({ title, rows }: { title: string; rows: BacktestSummary["byEntryRule"] }) {
+  return (
+    <table className="table">
+      <caption className="tr-caption">{title}</caption>
+      <thead>
+        <tr>
+          <th scope="col">규칙</th>
+          <th scope="col" className="r">거래</th>
+          <th scope="col" className="r">승</th>
+          <th scope="col" className="r">순손익</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 ? (
+          <tr><td colSpan={4} className="muted">없음</td></tr>
+        ) : (
+          rows.map((r) => (
+            <tr key={r.ruleId}>
+              <td className="id">{r.ruleId}</td>
+              <td className="r num">{r.trades}</td>
+              <td className="r num">{r.wins}</td>
+              <td className="r"><PnlText value={r.netPnlKrw} /></td>
+            </tr>
+          ))
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSummary | null>; names: (s: string) => string | null; sample: boolean }) {
+  const initial = defaultBacktestRange(new Date());
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const [priceOnly, setPriceOnly] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<BacktestSummary | null>(null);
+  const result = fresh ?? latest.data;
+  const invalid = !from || !to || from > to;
+
+  async function run(e: FormEvent) {
+    e.preventDefault();
+    if (invalid || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setFresh(await api.runBacktest(from, to, priceOnly));
+      latest.reload();
+    } catch (err) {
+      if (err instanceof ApiUnreachable) setError("서버에 연결하지 못했습니다.");
+      else if (err instanceof ApiError) {
+        const lead = err.status === 409 ? "이미 돌고 있는 백테스트가 있습니다. 끝나면 다시 실행하세요. " : err.status === 503 ? "지금은 돌릴 수 없습니다. " : err.status === 400 ? "요청을 확인하세요. " : "";
+        setError(`${lead}${err.message}`);
+      } else setError("실패했습니다");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel title="백테스트" meta={result ? `${formatShortDateTime(result.ranAt)} 실행` : undefined}>
+      <form className="tr-bt-form" onSubmit={run}>
+        <label>
+          <span>시작일</span>
+          <input type="date" className="field" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} required />
+        </label>
+        <label>
+          <span>종료일</span>
+          <input type="date" className="field" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} required />
+        </label>
+        <label className="tr-check">
+          <input type="checkbox" checked={priceOnly} onChange={(e) => setPriceOnly(e.target.checked)} />
+          가격만 쓰기 (priceOnly)
+        </label>
+        <button type="submit" className="btn btn--primary" disabled={busy || invalid || sample} aria-busy={busy || undefined}>
+          {busy ? "돌리는 중…" : "백테스트 실행"}
+        </button>
+      </form>
+      <p className="source-note">
+        판정에 기댄 규칙은 운영을 시작한 뒤 저장된 판정으로만 백테스트할 수 있습니다. 과거 구간 전체를 돌리려면 가격만 쓰기를 켜 두세요. 실제 주문은 나가지 않습니다.
+      </p>
+      <div role="status" aria-live="polite">
+        {busy ? <p className="muted">일봉을 받아 돌리는 중입니다. 시간이 걸릴 수 있습니다.</p> : null}
+      </div>
+      {error ? <p className="error-box" role="alert">{error}</p> : null}
+      {latest.error ? <ErrorBox message={latest.error} onRetry={latest.reload} /> : null}
+
+      {!result ? (
+        latest.loading ? <Skeleton height={120} /> : <Empty title="아직 돌린 백테스트가 없습니다">기간을 정하고 실행하면 결과가 여기에 남습니다.</Empty>
+      ) : (
+        <div className="tr-bt">
+          <dl className="tr-stats">
+            <div><dt>기간</dt><dd className="num">{result.from ?? "?"} ~ {result.to ?? "?"}</dd></div>
+            <div><dt>거래</dt><dd className="num">{formatNumber(result.tradeCount)}건</dd></div>
+            <div><dt>순손익</dt><dd><PnlText value={result.netPnlKrw} /></dd></div>
+            <div><dt>최대 낙폭</dt><dd className="num down">{formatKrw(result.maxDrawdownKrw)}</dd></div>
+            <div><dt>승률</dt><dd className="num">{formatRatio(result.winRate)}</dd></div>
+            <div><dt>규칙 버전</dt><dd className="id">{result.ruleSetVersion}</dd></div>
+          </dl>
+          <p className="tr-banner__line tr-warn">
+            {result.priceOnly ? "가격만 쓴 백테스트: 판정 조건 없이 돌렸으므로 판정에 기댄 규칙의 성적이 아닙니다. " : ""}
+            {result.optimistic ? "모의 체결은 실제보다 낙관적입니다. " : ""}
+            {result.note}
+          </p>
+          <EquityCurve points={result.equityCurve} />
+          <div className="grid-2">
+            <RuleTable title="진입 규칙별" rows={result.byEntryRule} />
+            <RuleTable title="청산 규칙별" rows={result.byExitRule} />
+          </div>
+          {Object.keys(result.refusals).length > 0 ? (
+            <p className="muted">
+              주문 {formatNumber(result.ordersSubmitted)}건 제출, 거절 사유:{" "}
+              {Object.entries(result.refusals).map(([k, v]) => `${k} ${v}건`).join(", ")}
+            </p>
+          ) : null}
+          <h3 className="tr-sub">거래 목록</h3>
+          <TradeTable trades={result.trades} names={names} empty="이 기간에는 거래가 없었습니다" />
+        </div>
+      )}
+    </Panel>
+  );
+}

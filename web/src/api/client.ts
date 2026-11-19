@@ -24,6 +24,14 @@ import type {
   StockSearchItem,
   WatchlistItem,
   WatchlistRequest,
+  BacktestSummary,
+  ClosedTrade,
+  GoLiveGate,
+  KillAction,
+  TradingLimits,
+  TradingOrder,
+  TradingPosition,
+  TradingStatus,
 } from "./types";
 import type { LabelEntry, LabelQueueItem, LabelRequest, LabelValue, ModelCheckReport, ModelCheckStatus } from "./types.modelcheck";
 
@@ -173,4 +181,24 @@ export const api = {
       body: JSON.stringify({ clientId, clientSecret, replaceUnreadable }),
     }),
   deleteTossCredential: () => request<TossCredentialStatus>("/api/settings/toss-credential", { method: "DELETE" }),
+  tradingStatus: () => request<TradingStatus>("/api/trading/status"),
+  tradingPositions: () => request<TradingPosition[]>("/api/trading/positions"),
+  tradingOrders: (limit = 50) => request<TradingOrder[]>(`/api/trading/orders${query({ limit })}`),
+  tradingLimits: () => request<TradingLimits>("/api/trading/limits"),
+  tradingClosedTrades: () => request<ClosedTrade[]>("/api/trading/closed-trades"),
+  /** 돌린 백테스트가 없으면 서버가 204를 주므로 undefined. */
+  latestBacktest: () => request<BacktestSummary | undefined>("/api/trading/backtests/latest"),
+  goLiveGate: () => request<GoLiveGate>("/api/trading/go-live-gate"),
+  setKillSwitch: (action: KillAction, confirm = false) =>
+    request<TradingStatus>("/api/trading/kill-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, confirm }),
+    }),
+  runBacktest: (from: string, to: string, priceOnly: boolean) =>
+    request<BacktestSummary>("/api/trading/backtests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to, priceOnly }),
+    }),
 };

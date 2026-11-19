@@ -11,6 +11,7 @@ import { Insight } from "./pages/Insight";
 import { ModelCheck } from "./pages/ModelCheck";
 import { News } from "./pages/News";
 import { Overview } from "./pages/Overview";
+import { Trading } from "./pages/Trading";
 import { Status } from "./pages/Status";
 
 // 차트 라이브러리는 종목 화면에서만 쓰므로 그 화면을 열 때 불러온다.
@@ -24,6 +25,7 @@ const TITLES: Record<Route["page"], string> = {
   insight: "정세 · 테마",
   accuracy: "적중률",
   modelCheck: "모델 확인",
+  trading: "자동매매 (모의)",
   status: "상태",
 };
 
@@ -59,6 +61,7 @@ export function App() {
         {route.page === "insight" ? <Insight /> : null}
         {route.page === "accuracy" ? <Accuracy /> : null}
         {route.page === "modelCheck" ? <ModelCheck /> : null}
+        {route.page === "trading" ? <Trading watchlist={watchlist} /> : null}
         {route.page === "status" ? <Status /> : null}
       </main>
     </div>

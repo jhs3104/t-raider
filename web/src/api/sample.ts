@@ -1,6 +1,13 @@
 // 서버가 꺼져 있을 때 화면을 채우는 예시 데이터. 숫자와 기사는 승인된 시안의 예시 값이다.
 // 실제 데이터가 아니므로 이 데이터를 쓰는 화면에는 항상 "예시 데이터" 배지가 붙는다.
 import type {
+  BacktestSummary,
+  ClosedTrade,
+  GoLiveGate,
+  TradingLimits,
+  TradingOrder,
+  TradingPosition,
+  TradingStatus,
   Accuracy,
   AccuracyRow,
   Briefing,
@@ -549,4 +556,161 @@ function sampleScore(modelId: string, accuracy: number, withheld: number): Model
 
 export function sampleModelCheckReport(): ModelCheckReport {
   return { nLabeled: 49, labels: ["POSITIVE", "NEGATIVE", "NEUTRAL"], models: [sampleScore("jev", 0.68, 4), sampleScore("ollama:qwen2.5-14b", 0.58, 7)] };
+}
+
+// ---- 자동매매(모의) 예시 ----
+
+export function sampleTradingStatus(now = new Date()): TradingStatus {
+  return {
+    mode: "PAPER",
+    heartbeatAt: ago(now, 0.2),
+    heartbeatAgeSeconds: 12,
+    engineAlive: true,
+    killLevel: "NONE",
+    killSwitchStopped: false,
+    killSwitchSource: null,
+    killSwitchReason: null,
+    rulesVersion: "rules-2026-11-15",
+    rulesHash: "9f3a1c7be204",
+    staleInputs: { quotes: false, judgments: false, indicators: true },
+    tossConfigured: true,
+    entriesDisabledReason: null,
+    lastCycleAt: ago(now, 1),
+    lastCycleSummary: "후보 14종목 검토, 진입 1건, 청산 0건, 거절 2건",
+    alerts: [],
+  };
+}
+
+export function sampleTradingLimits(now = new Date()): TradingLimits {
+  return {
+    date: now.toISOString().slice(0, 10),
+    ordersToday: 3,
+    maxOrdersPerDay: 10,
+    realizedPnlKrw: -42_000,
+    dailyLossKrw: 150_000,
+    holdings: 2,
+    maxHoldings: 5,
+    perSymbolMaxKrw: 1_000_000,
+    buysHalted: false,
+  };
+}
+
+export function sampleTradingPositions(now = new Date()): TradingPosition[] {
+  return [
+    { symbol: "005930", market: "KR", quantity: 12, avgCost: 74_200, lastPrice: 75_600, returnPct: 1.89, openedAt: ago(now, 60 * 26), entryRuleId: "entry-positive-judgment", protectiveOrderPrice: 71_500 },
+    { symbol: "NVDA", market: "US", quantity: 3, avgCost: 182.34, lastPrice: 179.9, returnPct: -1.34, openedAt: ago(now, 60 * 5), entryRuleId: "entry-breakout", protectiveOrderPrice: null },
+  ];
+}
+
+export function sampleTradingOrders(now = new Date()): TradingOrder[] {
+  const limits = sampleTradingLimits(now);
+  return [
+    {
+      id: "ord-3",
+      mode: "PAPER",
+      status: "FILLED",
+      kind: "ENTRY",
+      ruleId: "entry-breakout",
+      symbol: "NVDA",
+      market: "US",
+      side: "BUY",
+      quantity: 3,
+      limitPrice: 182.5,
+      createdAt: ago(now, 60 * 5),
+      reason: "20일 고점 돌파, 거래량 1.8배",
+      inputValues: { close: "182.34", high20: "181.90", volumeRatio: "1.8" },
+      judgmentIds: [],
+      limits,
+      fillPrice: 182.34,
+      optimisticFill: true,
+    },
+    {
+      id: "ord-2",
+      mode: "PAPER",
+      status: "SUBMITTED",
+      kind: "PROTECTIVE",
+      ruleId: "protective-stop",
+      symbol: "005930",
+      market: "KR",
+      side: "SELL",
+      quantity: 12,
+      limitPrice: 71_500,
+      createdAt: ago(now, 60 * 26),
+      reason: "진입 직후 보호 주문 걸기",
+      inputValues: { avgCost: "74200", stopPct: "3.6" },
+      judgmentIds: [],
+      limits,
+      fillPrice: null,
+      optimisticFill: null,
+    },
+    {
+      id: "ord-1",
+      mode: "PAPER",
+      status: "FILLED",
+      kind: "ENTRY",
+      ruleId: "entry-positive-judgment",
+      symbol: "005930",
+      market: "KR",
+      side: "BUY",
+      quantity: 12,
+      limitPrice: 74_300,
+      createdAt: ago(now, 60 * 26 + 1),
+      reason: "호재 판정 확률 0.82, 기준값 0.6 이상",
+      inputValues: { probability: "0.82", threshold: "0.6", lastPrice: "74200" },
+      judgmentIds: ["jdg-8c21", "jdg-8c22"],
+      limits,
+      fillPrice: 74_200,
+      optimisticFill: true,
+    },
+  ];
+}
+
+export function sampleClosedTrades(now = new Date()): ClosedTrade[] {
+  return [
+    { symbol: "000660", market: "KR", quantity: 5, entryPrice: 198_000, exitPrice: 203_500, entryAt: ago(now, 60 * 24 * 3), exitAt: ago(now, 60 * 24 * 2), entryRuleId: "entry-positive-judgment", exitRuleId: "exit-take-profit", netPnlKrw: 26_100 },
+    { symbol: "AAPL", market: "US", quantity: 4, entryPrice: 231.1, exitPrice: 226.4, entryAt: ago(now, 60 * 24 * 5), exitAt: ago(now, 60 * 24 * 4), entryRuleId: "entry-breakout", exitRuleId: "protective-stop", netPnlKrw: -27_800 },
+  ];
+}
+
+export function sampleGoLiveGate(): GoLiveGate {
+  return {
+    allMet: false,
+    criteria: [
+      { id: "paper-days", title: "모의 운용 기간", current: 9, target: 60, unit: "일", met: false, note: "첫 주문부터 오늘까지의 날수" },
+      { id: "closed-trades", title: "청산한 거래 수", current: 2, target: 100, unit: "건", met: false, note: "표본이 적으면 손익을 믿지 않는다" },
+      { id: "paper-net-pnl", title: "비용을 뺀 모의 순손익", current: -1_700, target: 0, unit: "원", met: false, note: "0원을 넘어야 한다" },
+      { id: "orders-without-record", title: "규칙·입력 기록이 빈 주문", current: 0, target: 0, unit: "건", met: true, note: "모든 주문에 규칙 ID와 입력 스냅샷이 있어야 한다" },
+      { id: "kill-switch-drill", title: "비상 정지 훈련", current: null, target: null, unit: "", met: false, note: "정지 파일과 화면 정지를 각각 한 번씩 확인한다. 사람이 직접 확인하는 항목" },
+    ],
+  };
+}
+
+function seoulDayAgo(now: Date, days: number): string {
+  return new Date(now.getTime() + 9 * 3600_000 - days * 24 * 3600_000).toISOString().slice(0, 10);
+}
+
+export function sampleBacktest(now = new Date()): BacktestSummary {
+  const curve = [0, 12_000, 8_000, 31_000, 22_000, 47_000, 39_000, 64_000].map((pnlKrw, i) => ({ at: ago(now, 60 * 24 * (80 - i * 10)), pnlKrw }));
+  return {
+    ranAt: ago(now, 30),
+    ruleSetVersion: "rules-2026-11-15",
+    from: seoulDayAgo(now, 120),
+    to: seoulDayAgo(now, 1),
+    tradeCount: 18,
+    netPnlKrw: 64_000,
+    maxDrawdownKrw: -23_000,
+    winRate: 0.5556,
+    byEntryRule: [{ ruleId: "entry-breakout", trades: 18, wins: 10, netPnlKrw: 64_000 }],
+    byExitRule: [
+      { ruleId: "exit-take-profit", trades: 9, wins: 9, netPnlKrw: 120_000 },
+      { ruleId: "protective-stop", trades: 9, wins: 1, netPnlKrw: -56_000 },
+    ],
+    optimistic: true,
+    priceOnly: true,
+    note: "가격만 쓴 백테스트입니다. 판정에 기댄 규칙은 돌리지 않았습니다. 모의 체결은 실제보다 낙관적입니다.",
+    ordersSubmitted: 36,
+    refusals: { "한도 초과": 4 },
+    trades: sampleClosedTrades(now),
+    equityCurve: curve,
+  };
 }
