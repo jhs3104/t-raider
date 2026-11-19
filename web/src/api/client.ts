@@ -16,6 +16,7 @@ import type {
   NewsQuery,
   Overview,
   Status,
+  TossCredentialStatus,
   ThemeCandidate,
   ThemeCandidateApproval,
   ThemeRow,
@@ -146,4 +147,12 @@ export const api = {
     }),
   removeFromWatchlist: (symbol: string) => request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
   status: () => request<Status>("/api/status"),
+  tossCredential: () => request<TossCredentialStatus>("/api/settings/toss-credential"),
+  saveTossCredential: (clientId: string, clientSecret: string) =>
+    request<TossCredentialStatus>("/api/settings/toss-credential", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId, clientSecret }),
+    }),
+  deleteTossCredential: () => request<TossCredentialStatus>("/api/settings/toss-credential", { method: "DELETE" }),
 };

@@ -1,6 +1,5 @@
 package com.traid.support.toss
 
-import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpFailures
 import org.springframework.http.MediaType
 import org.springframework.util.LinkedMultiValueMap
@@ -17,22 +16,24 @@ import kotlin.concurrent.withLock
  * client_secret과 토큰은 로그와 예외 메시지에 넣지 않고, 원본 예외도 달지 않는다.
  */
 class TossTokenCache(
-    private val props: TraidProperties.Toss,
-    private val http: RestClient,
+    private val credentials: TossCredentialProvider,
+    http: RestClient,
     private val clock: Clock,
     private val store: TossTokenStore = InMemoryTossTokenStore(),
 ) {
+    private val issuer = TossTokenIssuer(http, clock)
     private val lock = ReentrantLock()
 
     @Volatile
     private var token: StoredToken? = null
 
-    private val clientKey: String by lazy { TossClientKey.of(props.clientId) }
+    @Volatile
+    private var memoryKey: String? = null
 
     fun token(): String {
-        check(props.enabled) { "토스 키가 설정되지 않았다" }
-        fresh()?.let { return it }
-        return lock.withLock { fresh() ?: obtain(rejected = null) }
+        val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
+        fresh(cred)?.let { return it }
+        return lock.withLock { fresh(cred) ?: obtain(cred, rejected = null) }
     }
 
     /**
@@ -40,14 +41,16 @@ class TossTokenCache(
      * 저장소의 토큰도 거절당한 것과 같을 때만 줄을 잠그고 다시 발급한다.
      */
     fun replace(rejected: String): String {
-        check(props.enabled) { "토스 키가 설정되지 않았다" }
+        val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
         return lock.withLock {
             if (token?.accessToken == rejected) token = null
-            fresh()?.takeIf { it != rejected } ?: obtain(rejected)
+            fresh(cred)?.takeIf { it != rejected } ?: obtain(cred, rejected)
         }
     }
 
-    private fun fresh(): String? = token?.takeIf { usable(it) }?.accessToken
+    /** 메모리 토큰은 지금 키로 발급한 것일 때만 쓴다(키가 바뀌면 버린다). */
+    private fun fresh(cred: TossCredential): String? =
+        token?.takeIf { memoryKey == TossClientKey.of(cred.clientId) && usable(it) }?.accessToken
 
     private fun usable(t: StoredToken) = clock.instant().isBefore(t.expiresAt.minus(REFRESH_MARGIN))
 
@@ -56,24 +59,54 @@ class TossTokenCache(
         rejected: String?,
     ) = t != null && usable(t) && t.accessToken != rejected
 
-    private fun obtain(rejected: String?): String {
+    private fun obtain(
+        cred: TossCredential,
+        rejected: String?,
+    ): String {
+        val clientKey = TossClientKey.of(cred.clientId)
         val stored = store.read(clientKey)
-        if (stored != null && usable(stored, rejected)) return remember(stored)
-        val result = store.locked(clientKey) { current -> if (current != null && usable(current, rejected)) current else issue() }
-        return remember(result)
+        if (stored != null && usable(stored, rejected)) return remember(clientKey, stored)
+        val result =
+            store.locked(clientKey) { current ->
+                if (current != null &&
+                    usable(current, rejected)
+                ) {
+                    current
+                } else {
+                    issuer.issue(cred.clientId, cred.clientSecret)
+                }
+            }
+        return remember(clientKey, result)
     }
 
-    private fun remember(t: StoredToken): String {
+    private fun remember(
+        clientKey: String,
+        t: StoredToken,
+    ): String {
         token = t
+        memoryKey = clientKey
         return t.accessToken
     }
 
-    private fun issue(): StoredToken {
+    private companion object {
+        val REFRESH_MARGIN: Duration = Duration.ofSeconds(60)
+    }
+}
+
+/** 토큰 발급 HTTP 한 번. 저장과 잠금은 호출하는 쪽이 한다. 예외에는 키도 토큰도 담지 않는다. */
+class TossTokenIssuer(
+    private val http: RestClient,
+    private val clock: Clock,
+) {
+    fun issue(
+        clientId: String,
+        clientSecret: String,
+    ): StoredToken {
         val form =
             LinkedMultiValueMap<String, String>().apply {
                 add("grant_type", "client_credentials")
-                add("client_id", props.clientId)
-                add("client_secret", props.clientSecret)
+                add("client_id", clientId)
+                add("client_secret", clientSecret)
             }
         val body =
             HttpFailures.redacted("토스 토큰 발급 실패:") {
@@ -91,9 +124,5 @@ class TossTokenCache(
         val expiresIn = root.path("expires_in").asLong(0)
         val now = clock.instant()
         return StoredToken(value, now.plusSeconds(expiresIn), now)
-    }
-
-    private companion object {
-        val REFRESH_MARGIN: Duration = Duration.ofSeconds(60)
     }
 }

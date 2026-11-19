@@ -23,10 +23,21 @@ class TossClient(
     clock: Clock = Clock.systemUTC(),
     private val limits: TossRateLimits = TossRateLimits(),
     tokenStore: TossTokenStore = InMemoryTossTokenStore(),
+    private val credentials: TossCredentialProvider =
+        TossCredentialProvider(
+            props,
+            null,
+            TossCredentialCipher(
+                java.nio.file.Path
+                    .of("unused"),
+            ),
+            clock,
+        ),
 ) {
-    private val tokens = TossTokenCache(props, http, clock, tokenStore)
+    private val tokens = TossTokenCache(credentials, http, clock, tokenStore)
 
-    val enabled: Boolean get() = props.enabled
+    /** 키가 있는가(DB 또는 환경변수). 없으면 어떤 요청도 보내지 않는다. */
+    val enabled: Boolean get() = credentials.enabled
 
     fun prices(symbols: List<Symbol>): List<TossPrice> =
         if (symbols.isEmpty()) {
@@ -110,7 +121,7 @@ class TossClient(
         gate: TossRateGate? = null,
     ): JsonNode {
         TossOrderPathGuard.check(path)
-        check(props.enabled) { "토스 키가 설정되지 않았다" }
+        check(credentials.enabled) { "토스 키가 설정되지 않았다" }
         val query = params.filter { it.second != null }
         val token = tokens.token()
         val body =

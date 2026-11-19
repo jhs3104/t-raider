@@ -11,10 +11,14 @@ import com.traid.market.query.MarketQuery
 import com.traid.market.query.StockNameLookup
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
+import com.traid.support.toss.InMemoryTossCredentialStore
+import com.traid.support.toss.TossCredentialCipher
+import com.traid.support.toss.TossCredentialProvider
 import io.mockk.mockk
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -54,6 +58,16 @@ class ApiTestBeans {
     @Bean fun judgeChartService(): com.traid.judgment.command.application.JudgeChartService = mockk()
 
     @Bean fun approveService(): ApproveThemeCandidateService = mockk()
+
+    @Bean fun tossCredentialProvider(
+        props: TraidProperties,
+        clock: Clock,
+    ) = TossCredentialProvider(
+        props.toss,
+        InMemoryTossCredentialStore(),
+        TossCredentialCipher(Path.of("build/test-unused.key")),
+        clock,
+    )
 
     @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)
 }

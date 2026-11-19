@@ -29,5 +29,14 @@ class TossConfig {
         props: TraidProperties,
         clock: Clock,
         tokenStore: TossTokenStore,
-    ) = TossClient(props.toss, HttpClients.restClient(props.toss.baseUrl), clock, tokenStore = tokenStore)
+        credentials: TossCredentialProvider,
+    ) = TossClient(props.toss, HttpClients.restClient(props.toss.baseUrl), clock, tokenStore = tokenStore, credentials = credentials)
+
+    @Bean
+    fun tossCredentialService(
+        props: TraidProperties,
+        clock: Clock,
+        tokenStore: TossTokenStore,
+        credentials: TossCredentialProvider,
+    ) = TossCredentialService(credentials, HttpClients.restClient(props.toss.baseUrl), clock, tokenStore)
 }

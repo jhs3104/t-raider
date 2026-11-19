@@ -11,6 +11,7 @@ import java.time.Duration
 @ConfigurationProperties("traid")
 data class TraidProperties(
     val toss: Toss = Toss(),
+    val secrets: Secrets = Secrets(),
     val yonhap: Yonhap = Yonhap(),
     val dart: Dart = Dart(),
     val sec: Sec = Sec(),
@@ -31,6 +32,11 @@ data class TraidProperties(
 
         override fun toString() = "Toss(clientId=${mask(clientId)}, clientSecret=${mask(clientSecret)}, baseUrl=$baseUrl)"
     }
+
+    /** 암호화한 값(토스 키)을 푸는 마스터 키 파일. 파일 내용은 무작위 32바이트이고 저장소에 올리지 않는다. */
+    data class Secrets(
+        val masterKeyFile: String = "./secrets/master.key",
+    )
 
     /** 연합뉴스 경제·마켓 RSS. 키가 필요 없어 기본으로 켜져 있고 테스트에서는 끈다. */
     data class Yonhap(

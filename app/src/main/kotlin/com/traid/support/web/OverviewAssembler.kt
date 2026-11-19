@@ -36,6 +36,7 @@ class OverviewAssembler(
     private val nameLookup: StockNameLookup,
     private val insight: InsightQuery,
     private val props: TraidProperties,
+    private val tossCredentials: com.traid.support.toss.TossCredentialProvider,
     private val clock: Clock,
 ) {
     fun overview(): OverviewDto {
@@ -142,7 +143,7 @@ class OverviewAssembler(
         val cursors = articles.collectionCursors().associate { it.source to it.lastCollectedUntil }
         val fixed =
             listOf(
-                Triple("토스증권", props.toss.enabled, null),
+                Triple("토스증권", tossCredentials.enabled, null),
                 Triple("한국투자증권 뉴스", props.kis.enabled, SourceTypeView.KIS_NEWS_KR),
                 Triple("연합뉴스", props.yonhap.enabled, SourceTypeView.YONHAP_RSS),
                 Triple("DART", props.dart.enabled, SourceTypeView.DART),
