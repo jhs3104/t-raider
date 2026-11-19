@@ -4,6 +4,9 @@ server:
   # 이 기계에서만 받는다. 다른 기계에서 쓰려면 SERVER_ADDRESS를 바꾸되 /api는 LocalOnlyApiFilter가 계속 로컬 요청만 통과시킨다.
   address: ${SERVER_ADDRESS:127.0.0.1}
 spring:
+  web:
+    resources:
+      add-mappings: false # 정적 파일은 SpaWebConfig가 내놓는다
   application:
     name: t-raider
   datasource:

@@ -150,6 +150,26 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew clean check   # 백엔드 (W
 cd web && npm run check                                             # 화면
 ```
 
+### 상시 실행 (맥미니)
+
+터미널을 열어 두지 않고 app(과 나중에 engine)을 서비스로 돌린다. `npm run dev`와 `run-local.sh`는 개발용이다. 서비스로 돌 때는 app이 화면까지 같이 내놓으므로 http://localhost:8080 하나만 열면 된다 (`bootJar`가 `web/dist`를 jar 안 `static/`에 넣고, 없는 화면 주소는 `index.html`로 보낸다. `/api`와 `/actuator`는 그대로이고 정적 파일도 `LocalOnlyApiFilter`를 거친다).
+
+```bash
+scripts/macos/install-services.sh     # ~/Library/LaunchAgents 에 깔고 켠다. 다시 실행해도 된다
+scripts/macos/status.sh               # launchctl 상태, /actuator/health, 로그 끝 20줄
+scripts/macos/uninstall-services.sh   # 내리고 plist 삭제 (로그는 남김)
+```
+
+- `com.t-raider.app`은 `scripts/run-app.sh`를 부른다. 이 스크립트는 `.env`를 읽고(값은 출력하지 않음), 필요하면 화면과 jar를 빌드하고, JDK 21로 `java -jar`를 실행한다. `com.t-raider.engine`은 `scripts/run-engine.sh`가 생기면 설치된다. 없으면 설치기가 건너뛴다고 알린다.
+- 둘 다 `RunAtLoad`이고 비정상 종료하면 30초 뒤 다시 뜬다. 정상 종료(exit 0)는 다시 띄우지 않는다.
+- 로그는 `~/Library/Logs/t-raider/`: `app.log`(Spring 로그, 10MB씩 14개까지 돌려 쓰고 전체 500MB 상한), `app.launchd.log`·`engine.launchd.log`(표준 출력·오류). 위치는 `LOG_DIR`로 바꾼다.
+- **로그인할 때 시작하지, 부팅할 때 시작하지는 않는다.** 사용자 LaunchAgent이기 때문이다. 재부팅 뒤 바로 돌게 하려면 시스템 설정 > 사용자 및 그룹 > 자동 로그인을 켠다.
+- PostgreSQL과 Ollama는 brew 서비스다. `brew services list`에서 `started`인지 보고, 아니면 `brew services start postgresql@17`, `brew services start ollama`.
+- 업데이트: `git pull` → `launchctl kickstart -k gui/$(id -u)/com.t-raider.app`. 재시작하면 `run-app.sh`가 소스가 바뀐 만큼 다시 빌드한 뒤 띄운다(빌드하는 동안 화면이 잠깐 끊긴다). 직접 한 번 돌려 보려면 서비스를 내린 뒤 `scripts/run-app.sh`.
+- 화면만 고칠 때는 서비스를 그대로 두고 `cd web && npm run dev`(5173, `/api`는 8080으로 프록시). dev 서버는 하나만 띄운다.
+
+Windows(예비 기계)는 `scripts\windows\install-services.ps1`이 작업 스케줄러에 "로그온할 때" 시작하고 실패하면 1분 뒤 재시도하는 작업을 등록한다(`-Uninstall`로 제거). 지금은 `run-local.ps1`(bootRun, 화면은 따로)만 부르고, `scripts\run-engine.ps1`이 없으면 engine은 건너뛴다. **Windows에서는 시험하지 못한 스크립트**라 처음에는 작업 스케줄러에서 직접 확인한다.
+
 ### 주의: Windows 자동 재시작
 
 이 앱은 PC가 켜져 있을 때만 돈다. Windows Update가 밤사이 자동으로 재시작하면 그 동안의 뉴스·공시는 놓친다. 다시 켜지면 꺼져 있던 기간을 따라잡지만, 한투 뉴스는 쪽 수 상한(20쪽)까지만, 연합뉴스 RSS는 최신 120건만 볼 수 있어 오래 꺼져 있었으면 일부가 빠질 수 있다(빠졌을 가능성이 있는 구간은 기록된다). 설정 > Windows Update > 고급 옵션에서 "활성 시간"을 정하거나 재시작 알림을 켜 두는 것을 권한다. 맥미니로 옮기면 상시 실행이 가능하다.
