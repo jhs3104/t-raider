@@ -55,6 +55,7 @@ class AccuracyQueryJpa(
             byModel = rows(decided.groupBy { it.entity.modelId }),
             byProbabilityBucket = buckets(hits),
             byMarket = rows(decided.groupBy { it.entity.market }),
+            actionableByModel = rows(decided.filter { it.entity.actionable == true }.groupBy { it.entity.modelId }),
         )
     }
 
@@ -114,6 +115,7 @@ private fun Outcome.toEntity() =
         hit1d = hit1d,
         hit5d = hit5d,
         evaluatedAt = evaluatedAt,
+        actionable = actionable,
     )
 
 private fun OutcomeEntity.toDomain() =
@@ -133,4 +135,5 @@ private fun OutcomeEntity.toDomain() =
         hit1d = hit1d,
         hit5d = hit5d,
         evaluatedAt = evaluatedAt,
+        actionable = actionable,
     )

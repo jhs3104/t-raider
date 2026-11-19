@@ -6,8 +6,10 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ReferenceRuleTest {
     private fun bar(
@@ -81,5 +83,43 @@ class ReferenceRuleTest {
         assertEquals(LocalDate.parse("2026-11-10"), ReferenceRule.horizonDate(krBars, r, 2))
         val more = krBars + (11..14).map { bar("2026-11-$it", "1", "${it}0") }
         assertEquals(LocalDate.parse("2026-11-13"), ReferenceRule.horizonDate(more, r, 5))
+    }
+
+    private fun ref(
+        day: String,
+        kind: Reference.Kind,
+    ) = Reference(LocalDate.parse(day), BigDecimal("100"), kind)
+
+    @Test
+    fun preOpenJudgmentIsActionableForOpenReference() {
+        val r = ref("2026-11-06", Reference.Kind.OPEN) // KST 09:00 = 00:00Z
+        assertEquals(Instant.parse("2026-11-06T00:00:00Z"), ReferenceRule.referencePriceTime(Market.KR, r))
+        assertTrue(ReferenceRule.actionable(Instant.parse("2026-11-05T23:59:00Z"), Market.KR, r))
+        assertFalse(ReferenceRule.actionable(Instant.parse("2026-11-06T00:00:00Z"), Market.KR, r))
+    }
+
+    @Test
+    fun inSessionJudgmentIsActionableOnlyBeforeClose() {
+        val r = ref("2026-11-06", Reference.Kind.CLOSE) // KST 15:30 = 06:30Z
+        assertTrue(ReferenceRule.actionable(Instant.parse("2026-11-06T01:00:00Z"), Market.KR, r))
+        assertFalse(ReferenceRule.actionable(Instant.parse("2026-11-06T06:30:00Z"), Market.KR, r))
+    }
+
+    @Test
+    fun afterCloseJudgmentForNextOpenIsActionableOnlyIfDoneBeforeNextOpen() {
+        val r = ref("2026-11-09", Reference.Kind.OPEN)
+        assertTrue(ReferenceRule.actionable(Instant.parse("2026-11-06T09:00:00Z"), Market.KR, r))
+        assertFalse(ReferenceRule.actionable(Instant.parse("2026-11-09T00:30:00Z"), Market.KR, r))
+    }
+
+    @Test
+    fun usSessionTimesFollowDaylightSaving() {
+        val summer = ref("2026-07-01", Reference.Kind.OPEN) // EDT 09:30 = 13:30Z
+        assertEquals(Instant.parse("2026-07-01T13:30:00Z"), ReferenceRule.referencePriceTime(Market.US, summer))
+        assertEquals(Instant.parse("2026-07-01T20:00:00Z"), ReferenceRule.referencePriceTime(Market.US, ref("2026-07-01", Reference.Kind.CLOSE)))
+        val winter = ref("2026-11-09", Reference.Kind.OPEN) // EST 09:30 = 14:30Z
+        assertEquals(Instant.parse("2026-11-09T14:30:00Z"), ReferenceRule.referencePriceTime(Market.US, winter))
+        assertTrue(ReferenceRule.actionable(Instant.parse("2026-11-09T14:00:00Z"), Market.US, winter))
+        assertFalse(ReferenceRule.actionable(Instant.parse("2026-11-09T14:00:00Z"), Market.US, summer.copy(day = LocalDate.parse("2026-07-01"))))
     }
 }

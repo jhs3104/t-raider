@@ -36,6 +36,22 @@ object ReferenceRule {
         return null
     }
 
+    /** 기준 가격이 나오는 시각. 시가 기준이면 정규장 시작, 종가 기준이면 정규장 종료. */
+    fun referencePriceTime(
+        market: Market,
+        reference: Reference,
+    ): Instant {
+        val (open, close) = MarketSessions.regularSession(market, reference.day)
+        return (if (reference.kind == Reference.Kind.OPEN) open else close).toInstant()
+    }
+
+    /** 판정이 기준 가격 시각보다 먼저 끝났는가. 이 판정만 그 기준 가격으로 실제 매매할 수 있었다. */
+    fun actionable(
+        judgedAt: Instant,
+        market: Market,
+        reference: Reference,
+    ): Boolean = judgedAt.isBefore(referencePriceTime(market, reference))
+
     /** 기준일 다음 k번째 거래일. 아직 일봉이 없으면 null. */
     fun horizonDate(
         bars: List<PriceBar>,

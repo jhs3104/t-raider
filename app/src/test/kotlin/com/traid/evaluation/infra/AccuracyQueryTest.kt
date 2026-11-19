@@ -36,6 +36,7 @@ class AccuracyQueryTest : DbTest() {
         withheld: Boolean = false,
         late: Boolean = false,
         hit1d: Boolean? = hit,
+        actionable: Boolean? = null,
     ) = outcomes.save(
         Outcome(
             judgmentId = UUID.randomUUID(),
@@ -53,6 +54,7 @@ class AccuracyQueryTest : DbTest() {
             hit1d = hit1d,
             hit5d = hit,
             evaluatedAt = Instant.parse("2026-11-12T00:00:00Z"),
+            actionable = actionable,
         ),
     )
 
@@ -124,5 +126,19 @@ class AccuracyQueryTest : DbTest() {
                 .single()
                 .judged,
         )
+    }
+
+    @Test
+    fun actionableStatsCountOnlyActionableJudgments() {
+        save("0.8", true, actionable = true)
+        save("0.8", false, actionable = false)
+        save("0.8", true) // 옛 행: null
+        save("0.8", true, model = "kev", actionable = true, withheld = true)
+        val s = query.summary(5, true)
+        assertEquals(3, s.byModel.single { it.key == "jev" }.judged)
+        val row = s.actionableByModel.single()
+        assertEquals("jev", row.key)
+        assertEquals(1, row.judged)
+        assertEquals(1, row.hits)
     }
 }

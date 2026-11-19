@@ -162,6 +162,7 @@ class EvaluateJudgmentsService(
             hit1d = hit1,
             hit5d = hit5,
             evaluatedAt = clock.instant(),
+            actionable = ReferenceRule.actionable(j.judgedAt, m, found),
         )
     }
 

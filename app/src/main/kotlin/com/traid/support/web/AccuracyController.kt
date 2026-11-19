@@ -27,6 +27,7 @@ class AccuracyController(
             },
             s.byProbabilityBucket.map { it.toDto() },
             s.byMarket.map { it.toDto() },
+            s.actionableByModel.map { it.toDto() },
             chartAccuracy.byModel().map { ChartAccuracyRowDto(it.modelId, it.judged, it.hits, it.hitRate, it.withheld) },
         )
     }

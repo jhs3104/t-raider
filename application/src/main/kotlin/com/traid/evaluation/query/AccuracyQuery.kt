@@ -17,6 +17,8 @@ data class AccuracySummary(
     val byProbabilityBucket: List<Row>,
     /** 판단 보류는 뺀다. */
     val byMarket: List<Row>,
+    /** byModel과 같은 기준에서 판정이 기준 가격 시각보다 먼저 끝난(매매 가능) 것만. actionable이 null인 옛 행은 뺀다. */
+    val actionableByModel: List<Row> = emptyList(),
 )
 
 /** 적중률 집계. 소급 판정은 결과 자체를 만들지 않으므로 들어오지 않는다. */

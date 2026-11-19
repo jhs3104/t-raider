@@ -188,6 +188,16 @@ class EvaluateJudgmentsServiceTest {
     }
 
     @Test
+    fun actionableIsTrueOnlyWhenJudgedBeforeReferencePriceTime() {
+        val fast = view() // 발행 10:00, 판정 10:01, 기준은 15:30 종가
+        val slow = view(judgedAt = Instant.parse("2026-11-06T06:30:00Z")) // 종가 시각 이후에 끝난 판정
+        val outcomes = FakeOutcomes()
+        service(FakeJudgments(listOf(fast, slow)), FakeMarket(stockBars, benchBars), outcomes).evaluatePending()
+        assertEquals(true, outcomes.map.getValue(fast.id).actionable)
+        assertEquals(false, outcomes.map.getValue(slow.id).actionable)
+    }
+
+    @Test
     fun serviceReevaluatesUntilFiveDayHorizonFilled() {
         val j = view()
         val outcomes = FakeOutcomes()

@@ -228,6 +228,8 @@ export interface Accuracy {
   byModel: AccuracyRow[];
   byProbabilityBucket: AccuracyRow[];
   byMarket: AccuracyRow[];
+  /** 모델별 통계를 판정이 기준 가격 시각보다 먼저 끝난 것으로 좁힌 값. */
+  actionableByModel: AccuracyRow[];
   /** 차트 판정의 5거래일 적중률. 기사 판정 통계와 섞지 않는다. */
   chartJudgment: ChartAccuracyRow[];
 }

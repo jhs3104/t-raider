@@ -39,4 +39,5 @@ class OutcomeEntity(
     var hit5d: Boolean?,
     @Column(name = "evaluated_at")
     var evaluatedAt: Instant,
+    var actionable: Boolean? = null,
 )

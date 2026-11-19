@@ -12,6 +12,7 @@ const MARKET_LABEL: Record<string, string> = { KR: "국내 (코스피 대비)", 
 export function Accuracy() {
   const [horizon, setHorizon] = useState<Horizon>(1);
   const [includeLate, setIncludeLate] = useState(false);
+  const [actionableOnly, setActionableOnly] = useState(false);
   const acc = useApi(() => api.accuracy(horizon, includeLate), () => sampleAccuracy(horizon, includeLate), [horizon, includeLate], 10 * 60_000);
   const d = acc.data;
   const updated = acc.loadedAt ? `${formatClock(acc.loadedAt)} 불러옴` : undefined;
@@ -29,6 +30,7 @@ export function Accuracy() {
           onChange={setHorizon}
         />
         <Toggle label="늦은 판정 포함" checked={includeLate} onChange={setIncludeLate} />
+        <Toggle label="매매 가능 판정만" checked={actionableOnly} onChange={setActionableOnly} />
       </PageHead>
       {acc.error ? <ErrorBox message={acc.error} onRetry={acc.reload} /> : null}
 
@@ -42,7 +44,8 @@ export function Accuracy() {
         <>
           <div className="grid-2">
             <Panel title="모델별" meta={updated}>
-              <RateTable rows={d.byModel} keyLabel="판정 모델" keyClass="id" emptyText="아직 평가가 끝난 판정이 없습니다. 판정 뒤 1거래일이 지나야 첫 값이 나옵니다." />
+              <RateTable rows={actionableOnly ? (d.actionableByModel ?? []) : d.byModel} keyLabel="판정 모델" keyClass="id" emptyText="아직 평가가 끝난 판정이 없습니다. 판정 뒤 1거래일이 지나야 첫 값이 나옵니다." />
+              {actionableOnly ? <p className="source-note">매매 가능 판정만: 기준 가격이 나온 시각(시가 또는 종가)보다 판정이 먼저 끝난 것. 이 기준이 생기기 전의 판정은 빠집니다.</p> : null}
             </Panel>
             <Panel title="시장별" meta={updated}>
               <RateTable rows={d.byMarket} keyLabel="시장" label={(k) => MARKET_LABEL[k] ?? k} emptyText="아직 평가가 끝난 판정이 없습니다." />

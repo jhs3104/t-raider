@@ -26,4 +26,6 @@ data class Outcome(
     val hit1d: Boolean?,
     val hit5d: Boolean?,
     val evaluatedAt: Instant,
+    /** 판정이 기준 가격 시각보다 먼저 끝났는가(매매 가능 판정). 이 필드가 생기기 전의 행은 null. */
+    val actionable: Boolean? = null,
 )
