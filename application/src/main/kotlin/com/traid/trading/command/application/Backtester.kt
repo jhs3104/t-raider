@@ -7,7 +7,7 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.Position
@@ -39,7 +39,7 @@ data class BacktestInput(
     val limits: TradingLimits,
     val series: List<BacktestSeries>,
     /** 저장된 판정. 판정이 끝난 시각(decidedAt)으로만 쓰인다. */
-    val signals: List<JudgmentSignal>,
+    val judgments: List<JudgmentInput>,
     val nasdaqReadings: List<IndicatorReading> = emptyList(),
     val watchlist: Set<Symbol>,
     val usdKrw: BigDecimal = BigDecimal("1400"),
@@ -83,6 +83,8 @@ data class BacktestRecord(
     val from: LocalDate?,
     val to: LocalDate?,
     val result: BacktestResult,
+    /** 가격만 쓴 백테스트인가(판정 조건 없음). */
+    val priceOnly: Boolean = false,
 )
 
 interface BacktestResultStore {
@@ -120,7 +122,7 @@ class Backtester {
             PaperBroker(quotes, input.rules.costs, clock) { market, at ->
                 MarketSessions.status(market, at) { calendar.isTradingDay(market, it) } == com.traid.common.SessionStatus.OPEN
             }
-        val signals = StoredSignals(input.signals, input.nasdaqReadings)
+        val inputs = StoredInputs(input.judgments, input.nasdaqReadings)
         var seq = 0
         val portfolios = PortfolioAssembler(store.positions, store.orders)
         val gateway =
@@ -131,11 +133,12 @@ class Backtester {
                 store.ledgers,
                 portfolios,
                 input.limits,
+                quotes,
                 { OrderId("bt-${++seq}") },
                 clock,
             )
         val fillProcessor =
-            FillProcessor(broker, store.orders, store.fills, store.positions, store.ledgers, store.trades, quotes, clock)
+            FillProcessor(broker, store.orders, store.positions, store.ledgers, store.trades, quotes, clock)
         val watch = input.series.filter { it.symbol in input.watchlist }.map { Instrument(it.symbol, it.market, it.symbol.value) }
         val cycle =
             RunTradingCycle(
@@ -145,7 +148,7 @@ class Backtester {
                 fillProcessor,
                 { KillSwitchState(false) },
                 quotes,
-                signals,
+                inputs,
                 { watch },
                 calendar,
                 store.orders,
@@ -159,6 +162,8 @@ class Backtester {
         for (tick in ticks(tradingDays)) {
             clock.now = tick.at
             quotes.setTick(tick.market, tick.date, tick.phase)
+            cycle.run()
+            // 실제 엔진은 10초 뒤 다음 순환에서 체결을 가져온다. 틱 사이가 길어서 진입 주문이 만료되지 않도록 같은 시각에 한 번 더 돈다.
             cycle.run()
             if (tick.phase == Phase.CLOSE) equity += EquityPoint(tick.at, pnl(store, quotes, input.usdKrw))
         }
@@ -305,14 +310,14 @@ class Backtester {
     }
 
     /** 저장된 판정. 일부러 시점 필터를 걸어서, 규칙 쪽의 시점 검사가 따로 막는지 시험할 수 있다. */
-    private class StoredSignals(
-        private val judgments: List<JudgmentSignal>,
+    private class StoredInputs(
+        private val judgments: List<JudgmentInput>,
         private val nasdaq: List<IndicatorReading>,
-    ) : SignalSource {
+    ) : JudgmentSource {
         override fun judgments(
             notBefore: Instant,
             asOf: Instant,
-        ): List<JudgmentSignal> = judgments.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
+        ): List<JudgmentInput> = judgments.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
 
         override fun nasdaqChangePct(asOf: Instant): IndicatorReading? =
             nasdaq.filter { !it.observedAt.isAfter(asOf) }.maxByOrNull { it.observedAt }

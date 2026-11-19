@@ -5,7 +5,7 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.InputSnapshot
+import com.traid.trading.command.domain.Fx
 import com.traid.trading.command.domain.MarketSnapshot
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
@@ -13,19 +13,19 @@ import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.Resolution
 import com.traid.trading.command.domain.RuleEvaluator
+import com.traid.trading.command.domain.RuleInputs
 import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.Side
-import com.traid.trading.command.domain.Signals
 import com.traid.trading.command.domain.SymbolSnapshot
-import com.traid.trading.command.domain.TradingMode
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 data class IntentResult(
     val ruleId: String,
@@ -36,7 +36,7 @@ data class IntentResult(
 
 data class CycleReport(
     val at: Instant,
-    val killSwitchStopped: Boolean,
+    val killLevel: KillLevel,
     val fillsApplied: Int,
     val reconciled: List<OrderId>,
     /** 대사로도 풀지 못한 주문. 사람이 봐야 한다. */
@@ -44,14 +44,22 @@ data class CycleReport(
     val cancelled: List<OrderId>,
     val protectiveOrders: List<OrderId>,
     val intents: List<IntentResult>,
+    /** 실패한 단계. 한 단계가 실패해도 나머지 단계는 계속 돈다. */
+    val failures: List<String> = emptyList(),
+    val alerts: List<String> = emptyList(),
 ) {
+    val killSwitchStopped: Boolean get() = killLevel != KillLevel.NONE
+
     fun summary(): String =
-        "stopped=$killSwitchStopped fills=$fillsApplied reconciled=${reconciled.size} unresolved=${unresolved.size} " +
-            "cancelled=${cancelled.size} protective=${protectiveOrders.size} intents=${intents.size}"
+        "kill=$killLevel fills=$fillsApplied reconciled=${reconciled.size} unresolved=${unresolved.size} " +
+            "cancelled=${cancelled.size} protective=${protectiveOrders.size} intents=${intents.size} failures=${failures.size}" +
+            if (failures.isEmpty()) "" else " [${failures.joinToString("; ")}]"
 }
 
 /**
- * 엔진 한 번의 순환. 순서는 비상 정지 확인, 체결·대사, 보호 주문과 청산, 진입, 한도, 제출, 기록이다.
+ * 엔진 한 번의 순환. 순서는 비상 정지 확인, 취소, 체결·대사, 보호 주문과 청산, 진입, 한도, 제출, 기록이다.
+ * 정지 단계의 취소는 체결을 가져오기 전에 한다(정지를 읽은 뒤 진입이 체결되어 보호 없이 남지 않게).
+ * 단계마다 실패를 가둔다. 입력(판정, 관심 종목, 환율, 일봉, 시세)이 실패하면 빈 입력으로 이어 가서 청산과 보호 주문은 계속 평가한다.
  * 주문은 모두 [OrderGateway]를 거친다. 이 클래스는 [Broker.submit]을 직접 부르지 않는다.
  */
 class RunTradingCycle(
@@ -61,7 +69,7 @@ class RunTradingCycle(
     private val fillProcessor: FillProcessor,
     private val killSwitch: KillSwitch,
     private val quotes: QuoteSource,
-    private val signals: SignalSource,
+    private val judgmentSource: JudgmentSource,
     private val watchlist: WatchlistSource,
     private val calendar: TradingCalendar,
     private val orders: OrderRepository,
@@ -72,79 +80,151 @@ class RunTradingCycle(
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
-    fun run(): CycleReport {
-        val now = clock.instant()
-        // 정지 상태를 읽지 못하면 정지로 본다.
-        val ks = runCatching { killSwitch.state() }.getOrElse { KillSwitchState(true, "kill switch unreadable") }
-
-        val fills = broker.pollFills().count { fillProcessor.apply(it) }
+    private class Run {
+        val failures = mutableListOf<String>()
+        val alerts = mutableListOf<String>()
         val reconciled = mutableListOf<OrderId>()
         val unresolved = mutableListOf<OrderId>()
-        reconcileOpenOrders(now, reconciled, unresolved)
-
         val cancelled = mutableListOf<OrderId>()
         val protective = mutableListOf<OrderId>()
         val results = mutableListOf<IntentResult>()
+        var fills = 0
+    }
 
-        if (ks.stopped) {
-            // 신규 주문은 없다. 미체결 주문은 취소하지만 자동으로 팔지 않고, 손절 보호 주문은 그대로 둔다.
-            cancelOrders(now, cancelled) { it.kind != OrderKind.PROTECTIVE_STOP }
-            reconcileOpenOrders(now, reconciled, unresolved)
-        } else {
-            val ttl = rules.staleness
-            cancelOrders(now, cancelled) { it.kind == OrderKind.ENTRY && it.createdAt.plus(ttl).isBefore(now) }
-            ensureProtection(now, protective)
-            val snapshot = buildSnapshot(now)
-            val signalInput = Signals(signals.judgments(now.minus(rules.staleness), now), signals.nasdaqChangePct(now))
-            val intents = RuleEvaluator.evaluate(rules, snapshot, signalInput, portfolios.load(now), now)
-            for (intent in intents) results += submit(intent)
+    private fun <T> Run.guarded(
+        step: String,
+        fallback: T,
+        block: () -> T,
+    ): T =
+        try {
+            block()
+        } catch (e: Exception) {
+            failures += "$step: ${e.javaClass.simpleName}"
+            log.warn("cycle step '{}' failed: {}", step, e.javaClass.simpleName)
+            fallback
         }
 
-        val report = CycleReport(now, ks.stopped, fills, reconciled, unresolved.distinct(), cancelled, protective, results)
-        statusStore.save(EngineStatus(TradingMode.PAPER, ks, now, report.summary()))
+    fun run(): CycleReport {
+        val now = clock.instant()
+        val r = Run()
+        // 정지 상태를 읽지 못하면 전체 정지로 본다.
+        val ks =
+            runCatching { killSwitch.state() }.getOrElse {
+                r.failures += "killSwitch: unreadable"
+                KillSwitchState(KillLevel.HALT, "kill switch unreadable", now, "unreadable")
+            }
+
+        // 1. 정지 단계의 취소가 가장 먼저다. 체결을 가져오기 전에 한다.
+        when (ks.level) {
+            KillLevel.HALT -> r.guarded("cancelAll", Unit) { cancelOrders(r, now) { true } }
+            KillLevel.PAUSE_ENTRIES -> r.guarded("cancelEntries", Unit) { cancelOrders(r, now) { it.kind == OrderKind.ENTRY } }
+            KillLevel.NONE -> {
+                val ttl = rules.staleness
+                r.guarded("cancelExpired", Unit) {
+                    cancelOrders(r, now) { it.kind == OrderKind.ENTRY && it.createdAt.plus(ttl).isBefore(now) }
+                }
+            }
+        }
+
+        if (ks.level != KillLevel.HALT) {
+            // 2. 체결과 대사. 전체 정지 중에는 체결을 가져오지 않는다(모의 보호 주문이 발동하지 않는다).
+            val polled = r.guarded("pollFills", emptyList()) { broker.pollFills() }
+            for (f in polled) r.guarded("applyFill ${f.fillId}", Unit) { if (fillProcessor.apply(f)) r.fills++ }
+            r.guarded("reconcile", Unit) { reconcileOpenOrders(r, now) }
+            // 3. 보호 주문. 전체 정지에서 풀린 뒤 첫 순환이 가장 먼저 빠진 보호 주문을 다시 건다.
+            r.guarded("protection", Unit) { ensureProtection(r, now) }
+            // 4. 규칙 평가와 제출.
+            val intents =
+                r.guarded("evaluate", emptyList()) {
+                    val snapshot = buildSnapshot(r, now)
+                    val ruleInputs =
+                        RuleInputs(
+                            r.guarded("judgments", emptyList()) { judgmentSource.judgments(now.minus(rules.staleness), now) },
+                            r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) },
+                        )
+                    RuleEvaluator.evaluate(rules, snapshot, ruleInputs, portfolios.load(now), now)
+                }
+            val allowed = if (ks.level == KillLevel.PAUSE_ENTRIES) intents.filter { it.kind != OrderKind.ENTRY } else intents
+            for (intent in allowed) r.guarded("submit ${intent.symbol.value}", Unit) { r.results += submit(r, intent, now) }
+        }
+        r.guarded("alerts", Unit) { collectAlerts(r) }
+
+        val report =
+            CycleReport(
+                now,
+                ks.level,
+                r.fills,
+                r.reconciled,
+                r.unresolved.distinct(),
+                r.cancelled,
+                r.protective,
+                r.results,
+                r.failures,
+                r.alerts.distinct(),
+            )
+        statusStore.save(EngineStatus(gateway.mode, ks, now, report.summary(), alerts = report.alerts))
         return report
     }
 
-    private fun submit(intent: OrderIntent): IntentResult =
-        when (val outcome = gateway.submit(intent)) {
+    private fun submit(
+        r: Run,
+        intent: OrderIntent,
+        now: Instant,
+    ): IntentResult {
+        // 청산·보호 주문이 거절되기를 되풀이하면 멈춘다(한 시간에 MAX_REJECTS번).
+        if (intent.kind != OrderKind.ENTRY) {
+            val rejected =
+                orders
+                    .findCreatedSince(now.minus(REJECT_WINDOW))
+                    .count { it.symbol == intent.symbol && it.kind == intent.kind && it.status == OrderStatus.REJECTED }
+            if (rejected >= MAX_REJECTS) {
+                r.alerts += "order ${intent.ruleId} for ${intent.symbol.value} rejected $rejected times in the last hour; not retried"
+                return IntentResult(intent.ruleId, intent.symbol, "BACKOFF", "rejected $rejected times")
+            }
+        }
+        return when (val outcome = gateway.submit(intent)) {
             is SubmitOutcome.Sent -> IntentResult(intent.ruleId, intent.symbol, "SENT")
             is SubmitOutcome.Refused -> IntentResult(intent.ruleId, intent.symbol, "REFUSED", outcome.reason.name)
             is SubmitOutcome.BrokerRejected -> IntentResult(intent.ruleId, intent.symbol, "BROKER_REJECTED", outcome.order.reason)
             is SubmitOutcome.Unknown -> IntentResult(intent.ruleId, intent.symbol, "UNKNOWN")
         }
+    }
+
+    private fun collectAlerts(r: Run) {
+        orders.findByStatus(setOf(OrderStatus.UNKNOWN)).forEach { r.alerts += "UNKNOWN order ${it.id} (${it.symbol.value}) is unresolved" }
+        r.failures.forEach { r.alerts += "cycle step failed: $it" }
+    }
 
     /** 체결 알림을 놓쳤거나 응답이 없던 주문을 증권사 조회로 맞춘다. */
     private fun reconcileOpenOrders(
+        r: Run,
         now: Instant,
-        reconciled: MutableList<OrderId>,
-        unresolved: MutableList<OrderId>,
     ) {
         for (order in orders.findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))) {
-            val st = runCatching { broker.find(order.id) }.getOrNull()
-            if (st == null) {
-                // 증권사가 모른다. 맹목적으로 다시 내거나 지우지 않고 남겨 두어 사람에게 알린다.
-                if (order.status == OrderStatus.UNKNOWN) unresolved += order.id
-                continue
-            }
-            when (st.status) {
-                BrokerOrderStatus.OPEN ->
-                    if (order.status ==
-                        OrderStatus.UNKNOWN
-                    ) {
-                        save(order.resolve(Resolution.StillOpen, now), reconciled)
+            when (val found = runCatching { broker.find(order.id) }.getOrDefault(BrokerLookup.Error)) {
+                // 조회가 실패했다. UNKNOWN은 UNKNOWN으로 둔다.
+                BrokerLookup.Error -> if (order.status == OrderStatus.UNKNOWN) r.unresolved += order.id
+                // 증권사가 확실히 모른다고 답했다: 주문은 도착하지 않았다. 끝난 상태로 풀어서 보호 주문이 다시 걸리게 한다.
+                BrokerLookup.NotFound -> close(r, order, Resolution.Cancelled("never arrived at broker"), now)
+                is BrokerLookup.Found -> {
+                    val st = found.state
+                    when (st.status) {
+                        BrokerOrderStatus.OPEN ->
+                            if (order.status == OrderStatus.UNKNOWN) save(r, order.resolve(Resolution.StillOpen, now))
+                        BrokerOrderStatus.FILLED -> st.fill?.let { if (fillProcessor.apply(it)) r.reconciled += order.id }
+                        BrokerOrderStatus.CANCELLED -> close(r, order, Resolution.Cancelled(st.reason ?: "cancelled at broker"), now)
+                        BrokerOrderStatus.REJECTED -> close(r, order, Resolution.Rejected(st.reason ?: "rejected at broker"), now)
                     }
-                BrokerOrderStatus.FILLED -> st.fill?.let { if (fillProcessor.apply(it)) reconciled += order.id }
-                BrokerOrderStatus.CANCELLED -> close(order, Resolution.Cancelled(st.reason ?: "cancelled at broker"), now, reconciled)
-                BrokerOrderStatus.REJECTED -> close(order, Resolution.Rejected(st.reason ?: "rejected at broker"), now, reconciled)
+                }
             }
         }
     }
 
     private fun close(
+        r: Run,
         order: Order,
         resolution: Resolution,
         now: Instant,
-        reconciled: MutableList<OrderId>,
     ) {
         val next =
             when {
@@ -153,105 +233,105 @@ class RunTradingCycle(
                 resolution is Resolution.Rejected -> order.reject(now, resolution.reason)
                 else -> return
             }
-        save(next, reconciled)
+        save(r, next)
     }
 
     private fun save(
+        r: Run,
         order: Order,
-        into: MutableList<OrderId>,
     ) {
         orders.save(order)
-        into += order.id
+        r.reconciled += order.id
     }
 
     private fun cancelOrders(
+        r: Run,
         now: Instant,
-        cancelled: MutableList<OrderId>,
         which: (Order) -> Boolean,
     ) {
         for (order in orders.findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN)).filter(which)) {
             val result = runCatching { broker.cancel(order.id) }.getOrNull()
             if (result == BrokerCancelResult.Cancelled) {
-                cancelled += order.id
+                r.cancelled += order.id
                 // UNKNOWN은 대사가 상태를 정한다.
                 if (order.status == OrderStatus.SUBMITTED) orders.save(order.cancel(now, "cancelled by engine"))
+            } else if (result is BrokerCancelResult.NotCancellable) {
+                // 이미 체결됐을 수 있다. 정지 중에는 체결을 기록만 하고, 빠진 보호 주문은 풀린 뒤에 다시 건다.
+                val found = runCatching { broker.find(order.id) }.getOrNull()
+                if (found is BrokerLookup.Found && found.state.status == BrokerOrderStatus.FILLED) {
+                    found.state.fill?.let { if (fillProcessor.apply(it)) r.fills++ }
+                }
             }
         }
     }
 
     /** 보유 종목마다 손절 보호 주문을 하나씩 둔다. 없으면 만든다. */
     private fun ensureProtection(
+        r: Run,
         now: Instant,
-        created: MutableList<OrderId>,
     ) {
         val live =
             orders
                 .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
-                .filter { it.kind == OrderKind.PROTECTIVE_STOP }
+                .filter { it.kind == OrderKind.PROTECTIVE }
                 .map { it.symbol }
                 .toSet()
         for (position in positions.findAll().sortedBy { it.symbol.value }) {
             if (position.symbol in live) continue
-            val stop = RuleEvaluator.protectiveStopPrice(rules, position)
-            val last = quotes.lastPrice(position.symbol, position.market)?.price ?: position.avgCost
-            val fx = if (position.market == Market.US) quotes.usdKrw() else BigDecimal.ONE
-            val intent =
-                OrderIntent(
-                    ruleId = RuleEvaluator.PROTECTIVE_STOP,
-                    kind = OrderKind.PROTECTIVE_STOP,
-                    symbol = position.symbol,
-                    market = position.market,
-                    side = Side.SELL,
-                    quantity = position.quantity,
-                    limitPrice = stop,
-                    lastPrice = last,
-                    notionalKrw = stop.multiply(BigDecimal(position.quantity)).multiply(fx),
-                    snapshot = protectiveSnapshot(now, position, stop),
-                    protects = position.entryOrderId,
-                )
-            val outcome = gateway.submit(intent)
-            if (outcome is SubmitOutcome.Sent) {
-                created += outcome.order.id
-            } else {
-                log.warn(
-                    "protective order for {} not placed: {}",
-                    position.symbol,
-                    outcome,
-                )
+            r.guarded("protect ${position.symbol.value}", Unit) {
+                val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
+                val fx = Fx.rate(position.market) { quotes.usdKrw() }
+                val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
+                val outcome = submit(r, intent, now)
+                if (outcome.outcome == "SENT") {
+                    orders
+                        .findByStatus(setOf(OrderStatus.SUBMITTED))
+                        .filter { it.kind == OrderKind.PROTECTIVE && it.symbol == position.symbol }
+                        .forEach { r.protective += it.id }
+                } else {
+                    log.warn("protective order for {} not placed: {}", position.symbol, outcome.outcome)
+                }
             }
         }
     }
 
-    private fun protectiveSnapshot(
+    private fun buildSnapshot(
+        r: Run,
         now: Instant,
-        position: Position,
-        stop: BigDecimal,
-    ) = InputSnapshot(
-        now,
-        sortedMapOf(
-            "avgCost" to position.avgCost.toPlainString(),
-            "stopPrice" to stop.toPlainString(),
-            "stopLossPct" to rules.exit.stopLossPct.toPlainString(),
-            "protects" to position.entryOrderId.value,
-            "ruleSetVersion" to rules.version,
-        ),
-    )
-
-    private fun buildSnapshot(now: Instant): MarketSnapshot {
+    ): MarketSnapshot {
         val open =
             Market.entries
-                .filter { MarketSessions.status(it, now) { d -> calendar.isTradingDay(it, d) } == SessionStatus.OPEN }
-                .toSet()
-        val listed = watchlist.watchlist()
+                .filter { m ->
+                    MarketSessions.status(m, now) { d -> runCatching { calendar.isTradingDay(m, d) }.getOrDefault(isWeekday(d)) } ==
+                        SessionStatus.OPEN
+                }.toSet()
+        val listed = r.guarded("watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
         val held = positions.findAll().map { Instrument(it.symbol, it.market, it.symbol.value) }
         val closesCount = maxOf(rules.entry.smaDays, (rules.exit.maxHoldingTradingDays ?: 0) + 1)
+        val targets = (listed + held).filter { it.market in open }.distinctBy { it.symbol }
+        // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 미국 종목만 건너뛴다.
+        val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
         val symbols = LinkedHashMap<Symbol, SymbolSnapshot>()
-        for (inst in (listed + held).filter { it.market in open }.distinctBy { it.symbol }) {
-            val q = quotes.lastPrice(inst.symbol, inst.market) ?: continue
-            val today = MarketSessions.tradingDateOf(inst.market, now)
-            symbols[inst.symbol] =
-                SymbolSnapshot(inst.symbol, inst.market, q.price, q.at, quotes.dailyCloses(inst.symbol, inst.market, today, closesCount))
+        for (inst in targets) {
+            if (inst.market == Market.US && usd == null) continue
+            r.guarded("snapshot ${inst.symbol.value}", Unit) {
+                val q = quotes.lastPrice(inst.symbol, inst.market) ?: return@guarded
+                val today = MarketSessions.tradingDateOf(inst.market, now)
+                val closes =
+                    r.guarded(
+                        "closes ${inst.symbol.value}",
+                        emptyList(),
+                    ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
+                symbols[inst.symbol] = SymbolSnapshot(inst.symbol, inst.market, q.price, q.at, closes)
+            }
         }
-        return MarketSnapshot(now, symbols, listed.filter { it.market in open }.map { it.symbol }.toSet(), quotes.usdKrw())
+        return MarketSnapshot(now, symbols, listed.filter { it.market in open }.map { it.symbol }.toSet(), usd ?: BigDecimal.ONE)
+    }
+
+    private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
+
+    private companion object {
+        const val MAX_REJECTS = 3
+        val REJECT_WINDOW: Duration = Duration.ofHours(1)
     }
 }

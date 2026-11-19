@@ -17,29 +17,29 @@ object RuleEvaluator {
     const val TAKE_PROFIT = "exit.take_profit"
     const val NEGATIVE_JUDGMENT = "exit.negative_judgment"
     const val MAX_HOLDING = "exit.max_holding"
-    const val PROTECTIVE_STOP = "protective.stop_loss"
+    const val PROTECTIVE = "protective.stop_loss"
 
     private val HUNDRED = BigDecimal(100)
 
     fun evaluate(
         rules: RuleSet,
         snapshot: MarketSnapshot,
-        signals: Signals,
+        inputs: RuleInputs,
         portfolio: Portfolio,
         now: Instant,
     ): List<OrderIntent> {
-        val usable = usableJudgments(rules, signals, now)
+        val usable = usableJudgments(rules, inputs, now)
         // 청산과 보호 주문은 시세만으로 돈다. 판정이 낡았으면 판정에 기대는 청산만 조용히 빠진다.
-        return exits(rules, snapshot, usable, portfolio, now) + entries(rules, snapshot, signals, usable, portfolio, now)
+        return exits(rules, snapshot, usable, portfolio, now) + entries(rules, snapshot, inputs, usable, portfolio, now)
     }
 
     /** 시점 기준 입력: 주 판정자의 매매 가능 판정 중 now 이전이고 기준 시간보다 낡지 않은 것. */
     fun usableJudgments(
         rules: RuleSet,
-        signals: Signals,
+        inputs: RuleInputs,
         now: Instant,
-    ): List<JudgmentSignal> =
-        signals.judgments.filter {
+    ): List<JudgmentInput> =
+        inputs.judgments.filter {
             it.modelId == rules.primaryModel &&
                 !it.withheld &&
                 !it.late &&
@@ -49,7 +49,7 @@ object RuleEvaluator {
                 Duration.between(it.decidedAt, now) <= rules.staleness
         }
 
-    fun protectiveStopPrice(
+    fun protectiveOrderPrice(
         rules: RuleSet,
         position: Position,
     ): BigDecimal =
@@ -57,10 +57,44 @@ object RuleEvaluator {
             .multiply(BigDecimal.ONE.add(rules.exit.stopLossPct.divide(HUNDRED, MathContext.DECIMAL64)))
             .roundTo(position.market, RoundingMode.DOWN)
 
+    /** 보유 종목의 손절 보호 주문 의도. 발동 가격은 [protectiveOrderPrice]다. */
+    fun protectiveOrder(
+        rules: RuleSet,
+        position: Position,
+        lastPrice: BigDecimal,
+        fx: BigDecimal,
+        now: Instant,
+    ): OrderIntent {
+        val stop = protectiveOrderPrice(rules, position)
+        return OrderIntent(
+            ruleId = PROTECTIVE,
+            kind = OrderKind.PROTECTIVE,
+            symbol = position.symbol,
+            market = position.market,
+            side = Side.SELL,
+            quantity = position.quantity,
+            limitPrice = stop,
+            lastPrice = lastPrice,
+            notionalKrw = stop.multiply(BigDecimal(position.quantity)).multiply(fx),
+            snapshot =
+                InputSnapshot(
+                    now,
+                    sortedMapOf(
+                        "avgCost" to position.avgCost.toPlainString(),
+                        "stopPrice" to stop.toPlainString(),
+                        "stopLossPct" to rules.exit.stopLossPct.toPlainString(),
+                        "protects" to position.entryOrderId.value,
+                        "ruleSetVersion" to rules.version,
+                    ),
+                ),
+            protects = position.entryOrderId,
+        )
+    }
+
     private fun exits(
         rules: RuleSet,
         snapshot: MarketSnapshot,
-        usable: List<JudgmentSignal>,
+        usable: List<JudgmentInput>,
         portfolio: Portfolio,
         now: Instant,
     ): List<OrderIntent> {
@@ -80,7 +114,7 @@ object RuleEvaluator {
                                     it.direction == JudgmentDirection.NEGATIVE &&
                                     it.probability >= min &&
                                     it.decidedAt.isAfter(position.openedAt)
-                            }.sortedWith(compareByDescending<JudgmentSignal> { it.probability }.thenBy { it.id })
+                            }.sortedWith(compareByDescending<JudgmentInput> { it.probability }.thenBy { it.id })
                     }.orEmpty()
 
             val fired = mutableListOf<String>()
@@ -127,25 +161,29 @@ object RuleEvaluator {
     private fun entries(
         rules: RuleSet,
         snapshot: MarketSnapshot,
-        signals: Signals,
-        usable: List<JudgmentSignal>,
+        inputs: RuleInputs,
+        usable: List<JudgmentInput>,
         portfolio: Portfolio,
         now: Instant,
     ): List<OrderIntent> {
         val rule = rules.entry
         val best =
-            usable
-                .filter { it.direction == JudgmentDirection.POSITIVE && it.probability >= rule.minProbability }
-                .groupBy { it.symbol }
-                .mapValues { (_, list) ->
-                    list
-                        .sortedWith(
-                            compareByDescending<JudgmentSignal> { it.probability }
-                                .thenByDescending { it.decidedAt }
-                                .thenBy { it.id },
-                        ).first()
-                }.values
-                .sortedWith(compareByDescending<JudgmentSignal> { it.probability }.thenBy { it.symbol.value })
+            if (rules.priceOnly) {
+                priceOnlyCandidates(snapshot, now)
+            } else {
+                usable
+                    .filter { it.direction == JudgmentDirection.POSITIVE && it.probability >= rule.minProbability }
+                    .groupBy { it.symbol }
+                    .mapValues { (_, list) ->
+                        list
+                            .sortedWith(
+                                compareByDescending<JudgmentInput> { it.probability }
+                                    .thenByDescending { it.decidedAt }
+                                    .thenBy { it.id },
+                            ).first()
+                    }.values
+                    .sortedWith(compareByDescending<JudgmentInput> { it.probability }.thenBy { it.symbol.value })
+            }
 
         val out = mutableListOf<OrderIntent>()
         for (judgment in best) {
@@ -169,7 +207,7 @@ object RuleEvaluator {
             val lastClose = snap.closes.last().close
             if (lastClose <= sma) continue
 
-            val halved = isHalved(rules, signals, judgment.market, now)
+            val halved = isHalved(rules, inputs, judgment.market, now)
             val factor = if (halved) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
             val fx = snapshot.fx(snap.market)
             val limit =
@@ -215,14 +253,38 @@ object RuleEvaluator {
         return out
     }
 
+    /** 가격만 쓰는 변형의 진입 후보: 관심 종목마다 하루 한 번만 나오는 가짜 입력. 판정이 아니다. */
+    private fun priceOnlyCandidates(
+        snapshot: MarketSnapshot,
+        now: Instant,
+    ): List<JudgmentInput> =
+        snapshot.watchlist
+            .sortedBy { it.value }
+            .mapNotNull { symbol ->
+                val snap = snapshot.symbols[symbol] ?: return@mapNotNull null
+                JudgmentInput(
+                    id = "price-only:${symbol.value}:${MarketSessions.tradingDateOf(snap.market, now)}",
+                    symbol = symbol,
+                    market = snap.market,
+                    direction = JudgmentDirection.POSITIVE,
+                    probability = BigDecimal.ONE,
+                    modelId = "price-only",
+                    decidedAt = now,
+                    withheld = false,
+                    late = false,
+                    backfill = false,
+                    actionable = true,
+                )
+            }
+
     private fun isHalved(
         rules: RuleSet,
-        signals: Signals,
+        inputs: RuleInputs,
         market: Market,
         now: Instant,
     ): Boolean {
         val h = rules.sizing.nasdaqHalving
-        val reading = signals.nasdaqChangePct ?: return false
+        val reading = inputs.nasdaqChangePct ?: return false
         if (!h.enabled || market != Market.KR) return false
         if (reading.observedAt.isAfter(now) || Duration.between(reading.observedAt, now) > rules.indicatorStaleness) return false
         return reading.value < h.thresholdPct

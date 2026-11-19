@@ -55,7 +55,8 @@ class LimitCheckTest {
         portfolio: Portfolio = Portfolio(),
         l: DailyLedger = ledger,
         lim: TradingLimits = limits,
-    ) = LimitCheck.check(intent, portfolio, l, lim)
+        fx: BigDecimal = BigDecimal.ONE,
+    ) = LimitCheck.check(intent, portfolio, l, lim, fx)
 
     private fun assertRejected(
         reason: RejectReason,
@@ -117,7 +118,7 @@ class LimitCheckTest {
         assertRejected(RejectReason.ORDER_COUNT, check(buy(), l = busy))
         val p = Portfolio(positions = listOf(pos("005930")))
         assertIs<LimitDecision.Approved>(check(sell(), p, busy))
-        assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE_STOP, limit = "9500"), p, busy))
+        assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE, limit = "9500"), p, busy))
     }
 
     @Test
@@ -156,7 +157,7 @@ class LimitCheckTest {
     @Test
     fun protectiveStopTriggerPriceIsNotPriceBanded() {
         val p = Portfolio(positions = listOf(pos("005930")))
-        assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE_STOP, limit = "9500"), p))
+        assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE, limit = "9500"), p))
     }
 
     @Test
@@ -171,6 +172,45 @@ class LimitCheckTest {
         val usBuy = buy(limit = "100", last = "100", qty = 3).copy(market = Market.US, notionalKrw = bd("420000"))
         val usPos = pos("AAPL", qty = 1, avg = "100").copy(market = Market.US)
         // 기존 100달러 x 1400원 = 140,000 + 420,000 > 500,000
-        assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(usBuy.copy(symbol = Symbol("AAPL")), Portfolio(positions = listOf(usPos))))
+        assertRejected(
+            RejectReason.SYMBOL_MAX_AMOUNT,
+            check(usBuy.copy(symbol = Symbol("AAPL")), Portfolio(positions = listOf(usPos)), fx = bd("1400")),
+        )
+    }
+
+    @Test
+    fun notionalIsDerivedFromLimitAndFxNotFromTheCallersNumber() {
+        // 호출자가 notionalKrw를 0으로 속여도 한도는 지정가 x 수량 x 환율로 직접 계산한다.
+        val lying = buy(qty = 60, limit = "10000", last = "10000").copy(notionalKrw = BigDecimal.ZERO)
+        assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(lying))
+    }
+
+    @Test
+    fun pendingBuysOnTheSameSymbolCountTowardsTheSymbolLimit() {
+        val pending = Portfolio(openBuySymbols = setOf(Symbol("005930")), pendingBuyNative = mapOf(Symbol("005930") to bd("400000")))
+        assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 20), pending)) // 400,000 + 200,000 > 500,000
+        assertIs<LimitDecision.Approved>(check(buy(qty = 5), pending))
+    }
+
+    @Test
+    fun protectiveOrderMustSell() {
+        assertRejected(RejectReason.INVALID_ORDER, check(buy().copy(kind = OrderKind.PROTECTIVE)))
+    }
+
+    @Test
+    fun tradingDayRollsAtEightKstSoTheUsSessionStaysInOneDay() {
+        // 서울 23:30 (미국 개장 직후)와 다음 날 05:00 (미국 장중)은 같은 매매일. 08:00에 바뀐다.
+        assertEquals(LocalDate.of(2026, 11, 19), TradingDay.of(Instant.parse("2026-11-19T14:30:00Z")))
+        assertEquals(LocalDate.of(2026, 11, 19), TradingDay.of(Instant.parse("2026-11-19T20:00:00Z")))
+        assertEquals(LocalDate.of(2026, 11, 20), TradingDay.of(Instant.parse("2026-11-19T23:00:00Z")))
+        assertEquals(LocalDate.of(2026, 11, 19), TradingDay.of(Instant.parse("2026-11-19T22:59:59Z")))
+    }
+
+    @Test
+    fun ruleSetValidationFindsInconsistentRules() {
+        val ok = RuleSet(version = "v1", primaryModel = "jev")
+        assertTrue(RuleSetValidator.problems(ok, TradingLimits()).isEmpty())
+        val bad = ok.copy(pricing = PricingOptions(sellOffsetPct = BigDecimal("3")))
+        assertTrue(RuleSetValidator.problems(bad, TradingLimits()).any { it.contains("sellOffsetPct") })
     }
 }

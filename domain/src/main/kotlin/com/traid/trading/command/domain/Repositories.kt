@@ -15,14 +15,6 @@ interface OrderRepository {
     fun findCreatedSince(from: Instant): List<Order>
 }
 
-interface FillRepository {
-    fun save(fill: Fill)
-
-    fun findByOrder(orderId: OrderId): Fill?
-
-    fun findSince(from: Instant): List<Fill>
-}
-
 interface PositionRepository {
     fun findAll(): List<Position>
 

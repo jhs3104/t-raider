@@ -1,4 +1,4 @@
-package com.traid.trading.query
+package com.traid.trading.infra
 
 import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResult
@@ -40,6 +40,8 @@ class TradingQueryServiceTest {
         },
         rig.store.status,
         backtests,
+        rig.store.trades,
+        rig.portfolios,
         rig.clock,
     )
 
@@ -52,7 +54,7 @@ class TradingQueryServiceTest {
         assertEquals("005930", p.symbol)
         assertEquals(2830, p.quantity)
         assertEquals(0, bd("5.00").compareTo(p.returnPct))
-        assertEquals(0, bd("100").compareTo(p.protectiveStopPrice))
+        assertEquals(0, bd("100").compareTo(p.protectiveOrderPrice))
     }
 
     @Test
@@ -86,13 +88,14 @@ class TradingQueryServiceTest {
     @Test
     fun engineStatusShowsModeKillSwitchAndLastCycle() {
         val rig = Rig()
-        assertNull(service(rig).engineStatus().lastCycleAt)
+        assertNull(service(rig).status().lastCycleAt)
         rig.killed = true
         rig.cycle.run()
-        val s = service(rig).engineStatus()
+        val s = service(rig).status()
         assertEquals("PAPER", s.mode)
         assertTrue(s.killSwitchStopped)
         assertEquals("drill", s.killSwitchReason)
+        assertEquals("HALT", s.killLevel)
         assertEquals(rig.clock.now, s.lastCycleAt)
     }
 

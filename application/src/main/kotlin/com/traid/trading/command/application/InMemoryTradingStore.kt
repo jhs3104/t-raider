@@ -5,8 +5,6 @@ import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
-import com.traid.trading.command.domain.Fill
-import com.traid.trading.command.domain.FillRepository
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderRepository
@@ -19,7 +17,6 @@ import java.time.LocalDate
 /** 백테스트와 테스트가 쓰는 메모리 저장소. 운영 저장소는 infra가 DB로 구현한다. */
 class InMemoryTradingStore {
     val orders = InMemoryOrders()
-    val fills = InMemoryFills()
     val positions = InMemoryPositions()
     val ledgers = InMemoryLedgers()
     val trades = InMemoryTrades()
@@ -40,18 +37,6 @@ class InMemoryOrders : OrderRepository {
     override fun findCreatedSince(from: Instant): List<Order> = map.values.filter { !it.createdAt.isBefore(from) }
 
     fun all(): List<Order> = map.values.toList()
-}
-
-class InMemoryFills : FillRepository {
-    private val list = mutableListOf<Fill>()
-
-    override fun save(fill: Fill) {
-        list += fill
-    }
-
-    override fun findByOrder(orderId: OrderId): Fill? = list.firstOrNull { it.orderId == orderId }
-
-    override fun findSince(from: Instant): List<Fill> = list.filter { !it.at.isBefore(from) }
 }
 
 class InMemoryPositions : PositionRepository {

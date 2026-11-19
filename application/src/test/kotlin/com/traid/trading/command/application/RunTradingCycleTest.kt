@@ -3,7 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Market
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.RuleEvaluator
@@ -38,7 +38,7 @@ class RunTradingCycleTest {
         assertEquals(1, second.fillsApplied)
         val position = assertNotNull(rig.store.positions.find(SAMSUNG))
         assertEquals(2830, position.quantity)
-        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE_STOP }
+        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(entry.id, stop.protects)
         assertEquals(position.quantity, stop.quantity)
         assertEquals(Side.SELL, stop.side)
@@ -52,7 +52,7 @@ class RunTradingCycleTest {
         rig.enter()
         rig.cycle.run()
         rig.cycle.run()
-        assertEquals(1, rig.orders().count { it.kind == OrderKind.PROTECTIVE_STOP })
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.PROTECTIVE })
     }
 
     @Test
@@ -80,14 +80,15 @@ class RunTradingCycleTest {
         assertTrue(rig.live().isEmpty(), "no live orders left: ${rig.live()}")
         assertEquals(
             1,
-            rig.store.fills
-                .findSince(Instant.EPOCH)
+            rig
+                .orders()
+                .mapNotNull { it.fill }
                 .count { it.side == Side.SELL },
         )
         val exit = rig.orders().single { it.kind == OrderKind.EXIT }
         assertEquals(OrderStatus.CANCELLED, exit.status)
         assertEquals(
-            RuleEvaluator.PROTECTIVE_STOP,
+            RuleEvaluator.PROTECTIVE,
             rig.store.trades
                 .findAll()
                 .single()
@@ -103,9 +104,15 @@ class RunTradingCycleTest {
         rig.cycle.run()
         rig.cycle.run()
         assertNull(rig.store.positions.find(SAMSUNG))
-        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE_STOP }
+        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(OrderStatus.CANCELLED, stop.status)
-        assertEquals(BrokerOrderStatus.CANCELLED, rig.paper.find(stop.id)?.status)
+        assertEquals(
+            BrokerOrderStatus.CANCELLED,
+            rig.paper
+                .find(stop.id)
+                .state()
+                ?.status,
+        )
         assertTrue(rig.live().isEmpty())
         assertEquals(
             "exit.take_profit",
@@ -156,9 +163,9 @@ class RunTradingCycleTest {
         assertTrue(rig.broker.cancels.contains(pending.id))
         assertNotNull(rig.store.positions.find(SAMSUNG)) // 자동 매도 없음
         assertTrue(rig.orders().none { it.kind == OrderKind.EXIT })
-        // 보호 주문은 취소하지 않는다.
-        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE_STOP }
-        assertEquals(OrderStatus.SUBMITTED, stop.status)
+        // 전체 정지(HALT)는 보호 주문까지 취소한다.
+        val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
+        assertEquals(OrderStatus.CANCELLED, stop.status)
         assertTrue(
             rig.store.status
                 .find()!!
@@ -194,21 +201,46 @@ class RunTradingCycleTest {
 
     @Test
     fun futureJudgmentLeakedByTheSourceIsIgnored() {
-        val leaky = LeakySignals()
-        val rig = Rig(signals = leaky)
+        val leaky = LeakyJudgments()
+        val rig = Rig(judgmentSource = leaky)
         rig.price("106")
         leaky.all +=
-            JudgmentSignal("future", SAMSUNG, Market.KR, JudgmentDirection.POSITIVE, bd("0.95"), "jev", rig.clock.now.plusSeconds(60))
+            JudgmentInput(
+                "future",
+                SAMSUNG,
+                Market.KR,
+                JudgmentDirection.POSITIVE,
+                bd("0.95"),
+                "jev",
+                rig.clock.now.plusSeconds(60),
+                false,
+                false,
+                false,
+                true,
+            )
         rig.cycle.run()
         assertTrue(rig.orders().isEmpty())
     }
 
     @Test
     fun oldAndNonActionableJudgmentsLeakedByTheSourceAreIgnored() {
-        val leaky = LeakySignals()
-        val rig = Rig(signals = leaky)
+        val leaky = LeakyJudgments()
+        val rig = Rig(judgmentSource = leaky)
         rig.price("106")
-        val base = JudgmentSignal("x", SAMSUNG, Market.KR, JudgmentDirection.POSITIVE, bd("0.95"), "jev", rig.clock.now.minusSeconds(60))
+        val base =
+            JudgmentInput(
+                "x",
+                SAMSUNG,
+                Market.KR,
+                JudgmentDirection.POSITIVE,
+                bd("0.95"),
+                "jev",
+                rig.clock.now.minusSeconds(60),
+                false,
+                false,
+                false,
+                true,
+            )
         leaky.all +=
             listOf(
                 base.copy(id = "a", withheld = true),
@@ -272,7 +304,7 @@ class RunTradingCycleTest {
     }
 
     @Test
-    fun unknownOrderUnseenByBrokerStaysUnresolvedAndBlocksTheSymbol() {
+    fun unknownOrderTheBrokerNeverSawIsResolvedAsNeverArrived() {
         val rig = Rig()
         rig.price("106")
         rig.judge()
@@ -280,6 +312,23 @@ class RunTradingCycleTest {
         rig.cycle.run()
         val id = rig.orders().single().id
         rig.broker.mode = SpyMode.NORMAL
+        val report = rig.cycle.run()
+        assertTrue(report.unresolved.isEmpty())
+        val order = rig.store.orders.find(id)!!
+        assertEquals(OrderStatus.CANCELLED, order.status)
+        assertTrue(order.reason!!.contains("never arrived"))
+    }
+
+    @Test
+    fun unknownOrderStaysUnknownWhenTheLookupFailsAndRaisesAnAlert() {
+        val rig = Rig()
+        rig.price("106")
+        rig.judge()
+        rig.broker.mode = SpyMode.TIMEOUT_LOST
+        rig.cycle.run()
+        val id = rig.orders().single().id
+        rig.broker.mode = SpyMode.NORMAL
+        rig.broker.findFails = true
         rig.judge("j2")
         val report = rig.cycle.run()
         assertEquals(listOf(id), report.unresolved)
@@ -289,6 +338,7 @@ class RunTradingCycleTest {
                 .find(id)
                 ?.status,
         )
+        assertTrue(report.alerts.any { it.contains("UNKNOWN") && it.contains(id.value) })
         assertEquals(1, rig.broker.submits.size) // 같은 종목에 새 주문도, 재전송도 없다
     }
 
@@ -364,5 +414,97 @@ class RunTradingCycleTest {
             assertEquals(rig.limits.maxOrdersPerDay, it.limitsState.maxOrdersPerDay)
         }
         assertTrue(RuleSet("v", "jev").exit.stopLossPct.signum() < 0)
+    }
+
+    @Test
+    fun pauseEntriesCancelsEntriesButKeepsProtectionAndExits() {
+        val rig = Rig()
+        rig.enter()
+        rig.killed = true
+        rig.pauseOnly = true
+        rig.price("100.5") // 손절 이하: 청산은 계속 돈다
+        rig.judge("j9", at = rig.clock.now.minusSeconds(10))
+        val report = rig.cycle.run()
+        assertEquals(KillLevel.PAUSE_ENTRIES, report.killLevel)
+        assertEquals(OrderStatus.SUBMITTED, rig.orders().single { it.kind == OrderKind.PROTECTIVE }.status)
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT })
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.ENTRY }) // 새 진입 없음
+    }
+
+    @Test
+    fun haltDoesNotLetTheSimulatedProtectiveOrderFireAndResumeReplacesIt() {
+        val rig = Rig()
+        rig.enter()
+        rig.killed = true
+        rig.price("90") // 보호 주문 발동 가격 아래
+        rig.cycle.run()
+        assertNotNull(rig.store.positions.find(SAMSUNG)) // 정지 중에는 발동하지 않는다
+        assertEquals(OrderStatus.CANCELLED, rig.orders().single { it.kind == OrderKind.PROTECTIVE }.status)
+        rig.killed = false
+        rig.cycle.run()
+        // 풀린 뒤 첫 순환이 빠진 보호 주문부터 다시 건다.
+        assertEquals(2, rig.orders().count { it.kind == OrderKind.PROTECTIVE })
+    }
+
+    @Test
+    fun aFailingStepDoesNotStopExitsOrProtection() {
+        val rig = Rig()
+        rig.enter()
+        rig.price("100.5")
+        val failing =
+            RunTradingCycle(
+                rig.rules,
+                rig.broker,
+                rig.gateway,
+                rig.fills,
+                { KillSwitchState(false) },
+                rig.quotes,
+                object : JudgmentSource {
+                    override fun judgments(
+                        notBefore: java.time.Instant,
+                        asOf: java.time.Instant,
+                    ): List<com.traid.trading.command.domain.JudgmentInput> = error("db down")
+
+                    override fun nasdaqChangePct(asOf: java.time.Instant) = error("db down")
+                },
+                { error("watchlist down") },
+                rig.calendar,
+                rig.store.orders,
+                rig.store.positions,
+                rig.portfolios,
+                rig.store.status,
+                rig.clock,
+            )
+        val report = failing.run()
+        assertTrue(report.failures.isNotEmpty())
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT }) // 손절 청산은 판정 없이도 나간다
+    }
+
+    @Test
+    fun haltCancelsBeforePollingFillsSoAnEntryCannotFillAfterTheStop() {
+        val rig = Rig()
+        rig.price("106")
+        rig.judge()
+        rig.cycle.run() // 진입 주문 제출(체결 전)
+        rig.killed = true
+        rig.cycle.run()
+        assertTrue(rig.orders().single().status == OrderStatus.CANCELLED)
+        assertNull(rig.store.positions.find(SAMSUNG))
+    }
+
+    @Test
+    fun repeatedlyRejectedExitIsBackedOffAndAlerted() {
+        val rig = Rig()
+        rig.enter()
+        rig.price("100.5")
+        rig.broker.mode = SpyMode.REJECT
+        repeat(5) { rig.cycle.run() }
+        assertTrue(rig.orders().count { it.kind == OrderKind.EXIT } <= 3)
+        assertTrue(
+            rig.store.status
+                .find()!!
+                .alerts
+                .any { it.contains("not retried") },
+        )
     }
 }

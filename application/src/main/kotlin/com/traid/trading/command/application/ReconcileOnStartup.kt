@@ -73,7 +73,11 @@ class ReconcileOnStartup(
         for (id in remoteOpen.keys.filter { it !in storedOpen }.sortedBy { it.value }) found += Mismatch.OrderOnlyAtBroker(id)
         for (order in storedOpen.values.sortedBy { it.id.value }) {
             if (order.status == OrderStatus.UNKNOWN) found += Mismatch.UnknownOrder(order.id)
-            if (order.id !in remoteOpen && broker.find(order.id) == null) found += Mismatch.OrderMissingAtBroker(order.id, order.status)
+            if (order.id !in remoteOpen &&
+                broker.find(order.id) == BrokerLookup.NotFound
+            ) {
+                found += Mismatch.OrderMissingAtBroker(order.id, order.status)
+            }
         }
         return ReconciliationReport(found)
     }

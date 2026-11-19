@@ -24,7 +24,19 @@ data class TradingLimits(
     }
 }
 
-/** 하루 장부. 날짜는 서울 기준이다. */
+/**
+ * 매매일. 서울 시각 08:00에 바뀐다(서울 날짜 of (시각 - 8시간)). 국내 정규장(09:00~15:30)과 미국 정규장(서울 22:30~06:00,
+ * 서머타임 23:30~06:30)이 모두 한 매매일 안에 들어가서, 하루 손실 한도와 주문 횟수가 장 도중에 초기화되지 않는다.
+ * 장부, 한도, 조회 모두 이 정의를 쓴다.
+ */
+object TradingDay {
+    private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
+    private val ROLLOVER: java.time.Duration = java.time.Duration.ofHours(8)
+
+    fun of(at: Instant): LocalDate = at.minus(ROLLOVER).atZone(SEOUL).toLocalDate()
+}
+
+/** 하루 장부. 날짜는 [TradingDay] 기준이다. */
 data class DailyLedger(
     val date: LocalDate,
     /** 확정한 순손익(원). 비용을 뺀 값. */
@@ -32,6 +44,10 @@ data class DailyLedger(
     val ordersSubmitted: Int = 0,
     val feesKrw: BigDecimal = BigDecimal.ZERO,
 ) {
+    /** 하루 손실이나 주문 횟수 한도에 닿아 오늘 신규 매수를 멈춘 상태인가. */
+    fun buysHalted(limits: TradingLimits): Boolean =
+        realizedPnlKrw <= limits.dailyLossKrw.negate() || ordersSubmitted >= limits.maxOrdersPerDay
+
     fun withOrderSubmitted(): DailyLedger = copy(ordersSubmitted = ordersSubmitted + 1)
 
     fun withFill(
@@ -40,9 +56,7 @@ data class DailyLedger(
     ): DailyLedger = copy(realizedPnlKrw = realizedPnlKrw.add(realizedKrw), feesKrw = feesKrw.add(feeKrw))
 
     companion object {
-        private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
-
-        fun dateOf(at: Instant): LocalDate = at.atZone(SEOUL).toLocalDate()
+        fun dateOf(at: Instant): LocalDate = TradingDay.of(at)
     }
 }
 
@@ -60,6 +74,9 @@ data class LimitsState(
     val perSymbolMaxKrw: BigDecimal,
     /** 한도에 닿아 오늘 신규 매수를 멈춘 상태. */
     val buysHalted: Boolean,
+    /** 주문 순간의 시세가 기준보다 오래됐거나 없었다(청산·보호 주문만 이 상태로 나간다). */
+    val quoteStale: Boolean = false,
+    val quoteAgeSeconds: Long? = null,
 )
 
 enum class RejectReason {
@@ -71,6 +88,7 @@ enum class RejectReason {
     MAX_HOLDINGS,
     SYMBOL_MAX_AMOUNT,
     SELL_EXCEEDS_POSITION,
+    QUOTE_STALE,
 }
 
 sealed interface LimitDecision {
@@ -99,8 +117,11 @@ object LimitCheck {
         portfolio: Portfolio,
         ledger: DailyLedger,
         limits: TradingLimits,
+        /** 원화 환율(국내 1). 호출하는 쪽이 주문 순간에 새로 구한 값이다. 금액은 여기서 직접 계산한다. */
+        fx: BigDecimal,
     ): LimitDecision {
-        val state = stateOf(intent, portfolio, ledger, limits)
+        val state = stateOf(intent, portfolio, ledger, limits, fx)
+        val notionalKrw = intent.limitPrice.multiply(BigDecimal(intent.quantity)).multiply(fx)
 
         fun reject(
             reason: RejectReason,
@@ -110,8 +131,11 @@ object LimitCheck {
         if (intent.quantity < 1 || intent.limitPrice.signum() <= 0 || intent.lastPrice.signum() <= 0) {
             return reject(RejectReason.INVALID_ORDER, "quantity and limit price must be positive (limit orders only)")
         }
-        // 보호 주문의 발동 가격은 일부러 현재가에서 멀다. 지정가 주문만 가격 범위를 본다.
-        if (intent.kind != OrderKind.PROTECTIVE_STOP) {
+        if (intent.kind == OrderKind.PROTECTIVE && intent.side != Side.SELL) {
+            return reject(RejectReason.INVALID_ORDER, "protective order must sell")
+        }
+        // 가격 범위는 모든 주문에 적용한다. 보호 주문만 예외다: 발동 가격은 일부러 현재가에서 멀다.
+        if (intent.kind != OrderKind.PROTECTIVE) {
             val deviation =
                 intent.limitPrice
                     .subtract(intent.lastPrice)
@@ -142,34 +166,32 @@ object LimitCheck {
         if (isNewHolding && state.holdings >= limits.maxHoldings) {
             return reject(RejectReason.MAX_HOLDINGS, "${state.holdings} holdings")
         }
-        if (state.symbolExposureKrw.add(intent.notionalKrw) > limits.perSymbolMaxKrw) {
+        if (state.symbolExposureKrw.add(notionalKrw) > limits.perSymbolMaxKrw) {
             return reject(
                 RejectReason.SYMBOL_MAX_AMOUNT,
-                "exposure ${state.symbolExposureKrw} + ${intent.notionalKrw} > ${limits.perSymbolMaxKrw}",
+                "exposure ${state.symbolExposureKrw} + $notionalKrw > ${limits.perSymbolMaxKrw}",
             )
         }
         return LimitDecision.Approved(state)
     }
+
+    /** 보유 종목 수. 보유 중인 종목과 진입 주문이 살아 있는 종목을 합친다. 화면과 주문 기록이 같은 숫자를 쓴다. */
+    fun holdingsCount(portfolio: Portfolio): Int = (portfolio.positions.map { it.symbol }.toSet() + portfolio.openBuySymbols).size
 
     fun stateOf(
         intent: OrderIntent,
         portfolio: Portfolio,
         ledger: DailyLedger,
         limits: TradingLimits,
+        fx: BigDecimal,
     ): LimitsState {
         val existing = portfolio.position(intent.symbol)
-        val fx =
-            if (intent.quantity > 0 && intent.limitPrice.signum() > 0) {
-                intent.notionalKrw.divide(intent.limitPrice.multiply(BigDecimal(intent.quantity)), MathContext.DECIMAL64)
-            } else {
-                BigDecimal.ONE
-            }
-        val exposure = existing?.let { it.avgCost.multiply(BigDecimal(it.quantity)).multiply(fx) } ?: BigDecimal.ZERO
-        val heldSymbols = portfolio.positions.map { it.symbol }.toSet()
-        val holdings = (heldSymbols + portfolio.openBuySymbols).size
-        val halted =
-            ledger.realizedPnlKrw <= limits.dailyLossKrw.negate() ||
-                ledger.ordersSubmitted >= limits.maxOrdersPerDay
+        // 투입 금액 = 보유분 + 아직 체결되지 않은 같은 종목 매수 주문.
+        val held = existing?.let { it.avgCost.multiply(BigDecimal(it.quantity)) } ?: BigDecimal.ZERO
+        val pending = portfolio.pendingBuyNative[intent.symbol] ?: BigDecimal.ZERO
+        val exposure = held.add(pending).multiply(fx)
+        val holdings = holdingsCount(portfolio)
+        val halted = ledger.buysHalted(limits)
         return LimitsState(
             date = ledger.date,
             ordersToday = ledger.ordersSubmitted,

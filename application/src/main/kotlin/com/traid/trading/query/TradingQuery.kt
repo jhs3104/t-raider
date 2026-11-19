@@ -17,7 +17,7 @@ data class PositionView(
     val openedAt: Instant,
     val entryRuleId: String,
     /** 짝 보호 주문의 발동 가격. 살아 있는 보호 주문이 없으면 null. */
-    val protectiveStopPrice: BigDecimal?,
+    val protectiveOrderPrice: BigDecimal?,
 )
 
 data class LimitsUsageView(
@@ -56,12 +56,46 @@ data class OrderView(
     val optimisticFill: Boolean?,
 )
 
-data class EngineStatusView(
+/** 화면용 엔진 상태. killLevel은 NONE, PAUSE_ENTRIES, HALT. source는 db, file, unreadable. */
+data class TradingStatusView(
     val mode: String,
+    val heartbeatAt: Instant?,
+    val heartbeatAgeSeconds: Long?,
+    /** 심장박동이 90초 안에 있었다. */
+    val engineAlive: Boolean,
+    val killLevel: String,
     val killSwitchStopped: Boolean,
+    val killSwitchSource: String?,
     val killSwitchReason: String?,
+    val rulesVersion: String?,
+    val rulesHash: String?,
+    /** 입력 이름별로 기준 시간보다 오래됐는가. */
+    val staleInputs: Map<String, Boolean>,
+    val tossConfigured: Boolean?,
+    val entriesDisabledReason: String?,
     val lastCycleAt: Instant?,
     val lastCycleSummary: String?,
+    /** 풀리지 않은 UNKNOWN 주문, 반복 거절된 청산, 순환 단계 실패. 비어 있지 않으면 사람이 봐야 한다. */
+    val alerts: List<String>,
+)
+
+data class ClosedTradeView(
+    val symbol: String,
+    val market: Market,
+    val quantity: Int,
+    val entryPrice: BigDecimal,
+    val exitPrice: BigDecimal,
+    val entryAt: Instant,
+    val exitAt: Instant,
+    val entryRuleId: String,
+    val exitRuleId: String,
+    /** 비용을 뺀 순손익(원). */
+    val netPnlKrw: BigDecimal,
+)
+
+data class EquityPointView(
+    val at: Instant,
+    val pnlKrw: BigDecimal,
 )
 
 data class RuleStatView(
@@ -84,6 +118,13 @@ data class BacktestSummaryView(
     val byExitRule: List<RuleStatView>,
     /** 항상 true. 모의 체결은 실제보다 낙관적이다. */
     val optimistic: Boolean,
+    /** true면 판정 조건 없이 가격만 쓴 백테스트다. 판정에 기댄 규칙의 성적이 아니다. */
+    val priceOnly: Boolean,
+    val note: String,
+    val ordersSubmitted: Int,
+    val refusals: Map<String, Int>,
+    val trades: List<ClosedTradeView>,
+    val equityCurve: List<EquityPointView>,
 )
 
 /** 화면용 조회. 쓰기는 없다. */
@@ -95,7 +136,9 @@ interface TradingQuery {
 
     fun limitsToday(): LimitsUsageView
 
-    fun engineStatus(): EngineStatusView
+    fun status(): TradingStatusView
+
+    fun closedTrades(): List<ClosedTradeView>
 
     fun latestBacktest(): BacktestSummaryView?
 }

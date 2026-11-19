@@ -45,7 +45,7 @@ class RuleEvaluatorTest {
         late: Boolean = false,
         backfill: Boolean = false,
         actionable: Boolean = true,
-    ) = JudgmentSignal(id, sym, Market.KR, direction, bd(p), model, at, withheld, late, backfill, actionable)
+    ) = JudgmentInput(id, sym, Market.KR, direction, bd(p), model, at, withheld, late, backfill, actionable)
 
     private fun position(
         avg: String = "100",
@@ -55,10 +55,10 @@ class RuleEvaluatorTest {
 
     private fun eval(
         snap: MarketSnapshot = snapshot(),
-        signals: Signals = Signals(listOf(judgment())),
+        inputs: RuleInputs = RuleInputs(listOf(judgment())),
         portfolio: Portfolio = Portfolio(),
         r: RuleSet = rules,
-    ) = RuleEvaluator.evaluate(r, snap, signals, portfolio, now)
+    ) = RuleEvaluator.evaluate(r, snap, inputs, portfolio, now)
 
     // 진입
 
@@ -94,8 +94,8 @@ class RuleEvaluatorTest {
 
     @Test
     fun noEntryBelowProbabilityThreshold() {
-        assertTrue(eval(signals = Signals(listOf(judgment(p = "0.79")))).isEmpty())
-        assertEquals(1, eval(signals = Signals(listOf(judgment(p = "0.80")))).size)
+        assertTrue(eval(inputs = RuleInputs(listOf(judgment(p = "0.79")))).isEmpty())
+        assertEquals(1, eval(inputs = RuleInputs(listOf(judgment(p = "0.80")))).size)
     }
 
     @Test
@@ -112,13 +112,13 @@ class RuleEvaluatorTest {
 
     @Test
     fun onlyPrimaryModelCounts() {
-        assertTrue(eval(signals = Signals(listOf(judgment(model = "kev")))).isEmpty())
+        assertTrue(eval(inputs = RuleInputs(listOf(judgment(model = "kev")))).isEmpty())
     }
 
     @Test
     fun negativeAndNeutralJudgmentsDoNotEnter() {
-        assertTrue(eval(signals = Signals(listOf(judgment(direction = JudgmentDirection.NEGATIVE)))).isEmpty())
-        assertTrue(eval(signals = Signals(listOf(judgment(direction = JudgmentDirection.NEUTRAL)))).isEmpty())
+        assertTrue(eval(inputs = RuleInputs(listOf(judgment(direction = JudgmentDirection.NEGATIVE)))).isEmpty())
+        assertTrue(eval(inputs = RuleInputs(listOf(judgment(direction = JudgmentDirection.NEUTRAL)))).isEmpty())
     }
 
     // 시점 기준 입력
@@ -130,27 +130,27 @@ class RuleEvaluatorTest {
             judgment(late = true),
             judgment(backfill = true),
             judgment(actionable = false),
-        ).forEach { assertTrue(eval(signals = Signals(listOf(it))).isEmpty(), "$it") }
+        ).forEach { assertTrue(eval(inputs = RuleInputs(listOf(it))).isEmpty(), "$it") }
     }
 
     @Test
     fun rejectsJudgmentFromTheFuture() {
-        assertTrue(eval(signals = Signals(listOf(judgment(at = now.plusSeconds(1))))).isEmpty())
+        assertTrue(eval(inputs = RuleInputs(listOf(judgment(at = now.plusSeconds(1))))).isEmpty())
     }
 
     @Test
     fun staleJudgmentDoesNotFireEntry() {
         val old = judgment(at = now.minus(Duration.ofMinutes(31)))
-        assertTrue(eval(signals = Signals(listOf(old))).isEmpty())
+        assertTrue(eval(inputs = RuleInputs(listOf(old))).isEmpty())
         val edge = judgment(at = now.minus(Duration.ofMinutes(30)))
-        assertEquals(1, eval(signals = Signals(listOf(edge))).size)
+        assertEquals(1, eval(inputs = RuleInputs(listOf(edge))).size)
     }
 
     @Test
     fun stalenessIsConfigurable() {
         val r = rules.copy(staleness = Duration.ofHours(2))
         val old = judgment(at = now.minus(Duration.ofHours(1)))
-        assertEquals(1, eval(signals = Signals(listOf(old)), r = r).size)
+        assertEquals(1, eval(inputs = RuleInputs(listOf(old)), r = r).size)
     }
 
     @Test
@@ -174,8 +174,8 @@ class RuleEvaluatorTest {
 
     @Test
     fun picksHighestProbabilityJudgmentPerSymbol() {
-        val signals = Signals(listOf(judgment("a", p = "0.82"), judgment("b", p = "0.95"), judgment("c", p = "0.9")))
-        val i = eval(signals = signals).single()
+        val inputs = RuleInputs(listOf(judgment("a", p = "0.82"), judgment("b", p = "0.95"), judgment("c", p = "0.9")))
+        val i = eval(inputs = inputs).single()
         assertEquals(listOf("b"), i.snapshot.judgmentIds)
     }
 
@@ -183,15 +183,15 @@ class RuleEvaluatorTest {
 
     @Test
     fun nasdaqHalvingIsOffByDefault() {
-        val signals = Signals(listOf(judgment()), IndicatorReading(bd("-2"), now.minus(Duration.ofHours(8))))
-        assertEquals(30, eval(snapshot(last = "10000"), signals).single().quantity)
+        val inputs = RuleInputs(listOf(judgment()), IndicatorReading(bd("-2"), now.minus(Duration.ofHours(8))))
+        assertEquals(30, eval(snapshot(last = "10000"), inputs).single().quantity)
     }
 
     @Test
     fun nasdaqHalvingHalvesKrEntryWhenEnabled() {
         val r = rules.copy(sizing = SizingOptions(nasdaqHalving = NasdaqHalving(enabled = true)))
-        val signals = Signals(listOf(judgment()), IndicatorReading(bd("-1.5"), now.minus(Duration.ofHours(8))))
-        val i = eval(snapshot(last = "10000"), signals, r = r).single()
+        val inputs = RuleInputs(listOf(judgment()), IndicatorReading(bd("-1.5"), now.minus(Duration.ofHours(8))))
+        val i = eval(snapshot(last = "10000"), inputs, r = r).single()
         assertEquals(15, i.quantity)
         assertEquals("0.5", i.snapshot.values["sizingFactor"])
     }
@@ -199,9 +199,9 @@ class RuleEvaluatorTest {
     @Test
     fun nasdaqHalvingNeedsDropBeyondThresholdAndFreshReading() {
         val r = rules.copy(sizing = SizingOptions(nasdaqHalving = NasdaqHalving(enabled = true)))
-        val mild = Signals(listOf(judgment()), IndicatorReading(bd("-1"), now.minus(Duration.ofHours(8))))
+        val mild = RuleInputs(listOf(judgment()), IndicatorReading(bd("-1"), now.minus(Duration.ofHours(8))))
         assertEquals(30, eval(snapshot(last = "10000"), mild, r = r).single().quantity)
-        val stale = Signals(listOf(judgment()), IndicatorReading(bd("-3"), now.minus(Duration.ofHours(19))))
+        val stale = RuleInputs(listOf(judgment()), IndicatorReading(bd("-3"), now.minus(Duration.ofHours(19))))
         assertEquals(30, eval(snapshot(last = "10000"), stale, r = r).single().quantity)
     }
 
@@ -215,9 +215,9 @@ class RuleEvaluatorTest {
     private fun exitFor(
         last: String,
         pos: Position = position(),
-        signals: Signals = Signals(emptyList()),
+        inputs: RuleInputs = RuleInputs(emptyList()),
         r: RuleSet = rules,
-    ) = eval(snapshot(last = last), signals, Portfolio(positions = listOf(pos)), r).filter { it.kind == OrderKind.EXIT }
+    ) = eval(snapshot(last = last), inputs, Portfolio(positions = listOf(pos)), r).filter { it.kind == OrderKind.EXIT }
 
     @Test
     fun stopLossAtMinusFivePercent() {
@@ -243,7 +243,7 @@ class RuleEvaluatorTest {
     @Test
     fun negativeJudgmentExitsHeldSymbol() {
         val neg = judgment("n1", JudgmentDirection.NEGATIVE, "0.9", at = now.minusSeconds(60))
-        val i = exitFor("100", signals = Signals(listOf(neg))).single()
+        val i = exitFor("100", inputs = RuleInputs(listOf(neg))).single()
         assertEquals(RuleEvaluator.NEGATIVE_JUDGMENT, i.ruleId)
         assertEquals(listOf("n1"), i.snapshot.judgmentIds)
         assertEquals("0.9", i.snapshot.values["negativeProbability"])
@@ -252,12 +252,12 @@ class RuleEvaluatorTest {
     @Test
     fun negativeJudgmentBelowThresholdOrBeforeEntryOrWithheldDoesNothing() {
         val weak = judgment("n1", JudgmentDirection.NEGATIVE, "0.7", at = now.minusSeconds(60))
-        assertTrue(exitFor("100", signals = Signals(listOf(weak))).isEmpty())
+        assertTrue(exitFor("100", inputs = RuleInputs(listOf(weak))).isEmpty())
         val beforeEntry = judgment("n2", JudgmentDirection.NEGATIVE, "0.9", at = Instant.parse("2026-11-17T00:00:00Z"))
         val r = rules.copy(staleness = Duration.ofDays(5))
-        assertTrue(exitFor("100", signals = Signals(listOf(beforeEntry)), r = r).isEmpty())
+        assertTrue(exitFor("100", inputs = RuleInputs(listOf(beforeEntry)), r = r).isEmpty())
         val withheld = judgment("n3", JudgmentDirection.NEGATIVE, "0.9", at = now.minusSeconds(60), withheld = true)
-        assertTrue(exitFor("100", signals = Signals(listOf(withheld))).isEmpty())
+        assertTrue(exitFor("100", inputs = RuleInputs(listOf(withheld))).isEmpty())
     }
 
     @Test
@@ -273,21 +273,21 @@ class RuleEvaluatorTest {
     @Test
     fun staleInputsStillAllowStopLossAndTakeProfit() {
         val stale = snapshot(last = "94", lastAt = now.minus(Duration.ofHours(3)))
-        val signals = Signals(listOf(judgment(at = now.minus(Duration.ofHours(5)))))
-        val out = eval(stale, signals, Portfolio(positions = listOf(position())))
+        val inputs = RuleInputs(listOf(judgment(at = now.minus(Duration.ofHours(5)))))
+        val out = eval(stale, inputs, Portfolio(positions = listOf(position())))
         assertEquals(listOf(RuleEvaluator.STOP_LOSS), out.map { it.ruleId })
     }
 
     @Test
     fun staleNegativeJudgmentDoesNotExit() {
         val neg = judgment("n1", JudgmentDirection.NEGATIVE, "0.95", at = now.minus(Duration.ofHours(2)))
-        assertTrue(exitFor("100", signals = Signals(listOf(neg))).isEmpty())
+        assertTrue(exitFor("100", inputs = RuleInputs(listOf(neg))).isEmpty())
     }
 
     @Test
     fun stopLossWinsPriorityAndRecordsOthers() {
         val neg = judgment("n1", JudgmentDirection.NEGATIVE, "0.9", at = now.minusSeconds(60))
-        val i = exitFor("94", signals = Signals(listOf(neg))).single()
+        val i = exitFor("94", inputs = RuleInputs(listOf(neg))).single()
         assertEquals(RuleEvaluator.STOP_LOSS, i.ruleId)
         assertEquals(RuleEvaluator.NEGATIVE_JUDGMENT, i.snapshot.values["alsoTriggered"])
     }
@@ -300,7 +300,8 @@ class RuleEvaluatorTest {
 
     @Test
     fun noSecondExitWhileSellOrderIsOpen() {
-        val out = eval(snapshot(last = "90"), Signals(emptyList()), Portfolio(positions = listOf(position()), openSellSymbols = setOf(sym)))
+        val out =
+            eval(snapshot(last = "90"), RuleInputs(emptyList()), Portfolio(positions = listOf(position()), openSellSymbols = setOf(sym)))
         assertTrue(out.isEmpty())
     }
 
@@ -314,8 +315,21 @@ class RuleEvaluatorTest {
                     watchlist = it.watchlist + other,
                 )
             }
-        val j = JudgmentSignal("j9", other, Market.KR, JudgmentDirection.POSITIVE, bd("0.9"), "jev", now.minusSeconds(5))
-        val out = eval(snap, Signals(listOf(j)), Portfolio(positions = listOf(position(avg = "120"))))
+        val j =
+            JudgmentInput(
+                "j9",
+                other,
+                Market.KR,
+                JudgmentDirection.POSITIVE,
+                bd("0.9"),
+                "jev",
+                now.minusSeconds(5),
+                false,
+                false,
+                false,
+                true,
+            )
+        val out = eval(snap, RuleInputs(listOf(j)), Portfolio(positions = listOf(position(avg = "120"))))
         assertEquals(listOf(OrderKind.EXIT, OrderKind.ENTRY), out.map { it.kind })
     }
 
@@ -331,7 +345,7 @@ class RuleEvaluatorTest {
     }
 
     @Test
-    fun protectiveStopPriceFollowsStopLoss() {
-        assertEquals(0, bd("95").compareTo(RuleEvaluator.protectiveStopPrice(rules, position())))
+    fun protectiveOrderPriceFollowsStopLoss() {
+        assertEquals(0, bd("95").compareTo(RuleEvaluator.protectiveOrderPrice(rules, position())))
     }
 }

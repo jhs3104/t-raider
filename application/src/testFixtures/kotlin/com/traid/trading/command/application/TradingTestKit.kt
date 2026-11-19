@@ -7,7 +7,7 @@ import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.InputSnapshot
 import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
@@ -19,6 +19,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 fun bd(s: String) = BigDecimal(s)
+
+fun BrokerLookup.state(): BrokerOrderState? = (this as? BrokerLookup.Found)?.state
 
 val SAMSUNG = Symbol("005930")
 
@@ -44,25 +46,25 @@ class FakeQuotes : QuoteSource {
 }
 
 /** 시점 필터를 일부러 하지 않는 신호원. 미래 판정이 새어 들어와도 규칙이 막는지 본다. */
-class LeakySignals(
-    val all: MutableList<JudgmentSignal> = mutableListOf(),
+class LeakyJudgments(
+    val all: MutableList<JudgmentInput> = mutableListOf(),
     var nasdaq: IndicatorReading? = null,
-) : SignalSource {
+) : JudgmentSource {
     override fun judgments(
         notBefore: Instant,
         asOf: Instant,
-    ): List<JudgmentSignal> = all.toList()
+    ): List<JudgmentInput> = all.toList()
 
     override fun nasdaqChangePct(asOf: Instant): IndicatorReading? = nasdaq
 }
 
-class PointInTimeSignals(
-    val all: MutableList<JudgmentSignal> = mutableListOf(),
-) : SignalSource {
+class PointInTimeJudgments(
+    val all: MutableList<JudgmentInput> = mutableListOf(),
+) : JudgmentSource {
     override fun judgments(
         notBefore: Instant,
         asOf: Instant,
-    ): List<JudgmentSignal> = all.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
+    ): List<JudgmentInput> = all.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
 
     override fun nasdaqChangePct(asOf: Instant): IndicatorReading? = null
 }
@@ -76,6 +78,11 @@ class SpyBroker(
     val submits = mutableListOf<BrokerOrderRequest>()
     val cancels = mutableListOf<OrderId>()
     var mode = SpyMode.NORMAL
+
+    /** true면 조회가 실패한다(Error). */
+    var findFails = false
+
+    override fun find(orderId: OrderId): BrokerLookup = if (findFails) BrokerLookup.Error else delegate.find(orderId)
 
     override fun submit(request: BrokerOrderRequest): BrokerSubmitResult {
         submits += request
@@ -102,7 +109,7 @@ class Rig(
     val rules: RuleSet = RuleSet(version = "v1", primaryModel = "jev"),
     val limits: TradingLimits = TradingLimits(),
     start: Instant = Instant.parse("2026-11-19T01:00:00Z"),
-    val signals: SignalSource = PointInTimeSignals(),
+    val judgmentSource: JudgmentSource = PointInTimeJudgments(),
 ) {
     val clock = SteppingClock(start)
     val quotes = FakeQuotes().also { it.clock = clock }
@@ -110,6 +117,9 @@ class Rig(
     val paper = PaperBroker(quotes, rules.costs, clock)
     val broker = SpyBroker(paper)
     var killed = false
+
+    /** killed가 true일 때 true면 신규 매수 중지(PAUSE_ENTRIES), false면 전체 정지(HALT). */
+    var pauseOnly = false
     var killSwitchBroken = false
     val watch = mutableListOf(Instrument(SAMSUNG, Market.KR, "삼성전자"))
     private var seq = 0
@@ -117,11 +127,20 @@ class Rig(
     private val killSwitch =
         KillSwitch {
             if (killSwitchBroken) error("db down")
-            KillSwitchState(killed, if (killed) "test" else null)
+            KillSwitchState(
+                if (!killed) {
+                    KillLevel.NONE
+                } else if (pauseOnly) {
+                    KillLevel.PAUSE_ENTRIES
+                } else {
+                    KillLevel.HALT
+                },
+                if (killed) "test" else null,
+            )
         }
     val gateway =
-        OrderGateway(broker, killSwitch, store.orders, store.ledgers, portfolios, limits, { OrderId("o-${++seq}") }, clock)
-    val fills = FillProcessor(broker, store.orders, store.fills, store.positions, store.ledgers, store.trades, quotes, clock)
+        OrderGateway(broker, killSwitch, store.orders, store.ledgers, portfolios, limits, quotes, { OrderId("o-${++seq}") }, clock)
+    val fills = FillProcessor(broker, store.orders, store.positions, store.ledgers, store.trades, quotes, clock)
     val calendar = TradingCalendar { _, date -> date.dayOfWeek.value in 1..5 }
     val cycle =
         RunTradingCycle(
@@ -131,7 +150,7 @@ class Rig(
             fills,
             killSwitch,
             quotes,
-            signals,
+            judgmentSource,
             { watch.toList() },
             calendar,
             store.orders,
@@ -154,7 +173,8 @@ class Rig(
         symbol: Symbol = SAMSUNG,
         model: String = "jev",
     ) {
-        (signals as PointInTimeSignals).all += JudgmentSignal(id, symbol, Market.KR, direction, bd(p), model, at)
+        (judgmentSource as PointInTimeJudgments).all +=
+            JudgmentInput(id, symbol, Market.KR, direction, bd(p), model, at, false, false, false, true)
     }
 
     fun price(
@@ -179,6 +199,18 @@ class Rig(
         limit: String = "10000",
         last: String = "10000",
         symbol: Symbol = SAMSUNG,
+    ): OrderIntent {
+        quotes.prices[symbol] = bd(last)
+        return buildIntent(kind, symbol, side, qty, limit, last)
+    }
+
+    private fun buildIntent(
+        kind: OrderKind,
+        symbol: Symbol,
+        side: Side,
+        qty: Int,
+        limit: String,
+        last: String,
     ) = OrderIntent(
         "entry.judgment_sma",
         kind,

@@ -4,7 +4,7 @@ import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.Fill
-import com.traid.trading.command.domain.FillRepository
+import com.traid.trading.command.domain.Fx
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
@@ -22,12 +22,12 @@ import java.time.Clock
 class FillProcessor(
     private val broker: Broker,
     private val orders: OrderRepository,
-    private val fills: FillRepository,
     private val positions: PositionRepository,
     private val ledgers: DailyLedgerRepository,
     private val trades: ClosedTradeRepository,
     private val quotes: QuoteSource,
     private val clock: Clock,
+    private val tx: TransactionRunner = TransactionRunner.PassThrough,
 ) {
     private val log = LoggerFactory.getLogger(FillProcessor::class.java)
 
@@ -38,31 +38,33 @@ class FillProcessor(
             log.warn("fill {} for unknown order {} ignored", brokerFill.fillId, brokerFill.orderId)
             return false
         }
+        // 같은 체결 ID는 한 번만 반영한다(멱등). 이미 FILLED면 어떤 체결로 채워졌든 다시 반영하지 않는다.
         if (order.status == OrderStatus.FILLED) return false
         if (order.status.terminal) {
             log.warn("fill {} for {} order {} ignored", brokerFill.fillId, order.status, order.id)
             return false
         }
         val fill = brokerFill.toDomain()
+        // 저장하기 전에 환율과 보유 종목 변화를 먼저 계산한다. 계산이 실패하면 아무것도 바뀌지 않는다.
+        val fx = Fx.rate(fill.market) { quotes.usdKrw() }
         val filled =
             if (order.status == OrderStatus.UNKNOWN) {
                 order.resolve(Resolution.Filled(fill), clock.instant())
             } else {
                 order.fill(fill)
             }
-        orders.save(filled)
-        fills.save(fill)
-
-        val fx = if (fill.market == com.traid.common.Market.US) quotes.usdKrw() else java.math.BigDecimal.ONE
         val change = PositionBook.apply(positions.find(fill.symbol), filled, fill, fx)
         val next = change.position
-        if (next != null) positions.save(next) else positions.delete(fill.symbol)
-        change.closedTrade?.let(trades::save)
-
         val ledger = ledgers.get(DailyLedger.dateOf(fill.at))
-        ledgers.save(ledger.withFill(change.realizedNative.multiply(fx), fill.fee.multiply(fx)))
-
-        if (fill.side == Side.SELL && next == null) cancelOtherSells(filled)
+        val nextLedger = ledger.withFill(change.realizedNative.multiply(fx), fill.fee.multiply(fx))
+        // 주문, 보유 종목, 하루 장부, 거래 기록은 한 번의 DB 트랜잭션으로 함께 바꾼다(ADR-0018). 중간에 죽으면 모두 되돌아간다.
+        tx.inTransaction {
+            orders.save(filled)
+            if (next != null) positions.save(next) else positions.delete(fill.symbol)
+            change.closedTrade?.let(trades::save)
+            ledgers.save(nextLedger)
+            if (fill.side == Side.SELL && next == null) cancelOtherSells(filled)
+        }
         return true
     }
 

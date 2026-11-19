@@ -3,7 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentSignal
+import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.TradingLimits
 import org.junit.jupiter.api.Test
@@ -81,13 +81,13 @@ class BacktesterTest {
         sym: Symbol,
         id: String,
         decidedAt: Instant,
-    ) = JudgmentSignal(id, sym, Market.KR, JudgmentDirection.POSITIVE, bd("0.9"), "jev", decidedAt)
+    ) = JudgmentInput(id, sym, Market.KR, JudgmentDirection.POSITIVE, bd("0.9"), "jev", decidedAt, false, false, false, true)
 
     private fun input(
         series: List<BacktestSeries>,
-        signals: List<JudgmentSignal>,
+        judgments: List<JudgmentInput>,
         watch: Set<Symbol> = series.map { it.symbol }.toSet(),
-    ) = BacktestInput(rules, TradingLimits(), series, signals, emptyList(), watch)
+    ) = BacktestInput(rules, TradingLimits(), series, judgments, emptyList(), watch)
 
     @Test
     fun runsTheSameRulesAndComputesNetPnlAfterCosts() {
@@ -116,8 +116,8 @@ class BacktesterTest {
 
     @Test
     fun perRuleBreakdownAndWinRate() {
-        val signals = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
-        val r = Backtester().run(input(listOf(seriesA(), seriesB()), signals))
+        val judgments = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
+        val r = Backtester().run(input(listOf(seriesA(), seriesB()), judgments))
         assertEquals(2, r.tradeCount)
         assertEquals(bd("0.5000"), r.winRate)
         assertEquals(listOf("exit.take_profit", "protective.stop_loss"), r.byExitRule.map { it.ruleId })
@@ -133,15 +133,15 @@ class BacktesterTest {
 
     @Test
     fun sameInputGivesIdenticalResult() {
-        val signals = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
-        val first = Backtester().run(input(listOf(seriesA(), seriesB()), signals))
-        val second = Backtester().run(input(listOf(seriesA(), seriesB()), signals))
+        val judgments = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
+        val first = Backtester().run(input(listOf(seriesA(), seriesB()), judgments))
+        val second = Backtester().run(input(listOf(seriesA(), seriesB()), judgments))
         assertEquals(first, second)
         assertNotEquals(0, first.equityCurve.size)
     }
 
     @Test
-    fun signalAfterTheBarIsNotUsedThatDay() {
+    fun judgmentAfterTheBarIsNotUsedThatDay() {
         // D 종가 직전 틱은 15:29. 15:45에 끝난 판정은 D의 어느 틱에도 쓸 수 없고, 다음날엔 이미 낡았다.
         val late = judgment(a, "j-late", at(d, "15:45"))
         val r = Backtester().run(input(listOf(seriesA()), listOf(late)))
@@ -150,12 +150,12 @@ class BacktesterTest {
     }
 
     @Test
-    fun noTradeEverEntersBeforeItsSignalExisted() {
-        val signal = judgment(a, "j1", at(d1, "10:00")) // D+1 오전에 나온 판정
-        val r = Backtester().run(input(listOf(seriesA()), listOf(signal)))
-        assertTrue(r.trades.isEmpty() || r.trades.all { it.entryAt.isAfter(signal.decidedAt) })
+    fun noTradeEverEntersBeforeItsJudgmentExisted() {
+        val fresh = judgment(a, "j1", at(d1, "10:00")) // D+1 오전에 나온 판정
+        val r = Backtester().run(input(listOf(seriesA()), listOf(fresh)))
+        assertTrue(r.trades.isEmpty() || r.trades.all { it.entryAt.isAfter(fresh.decidedAt) })
         // D+1 종가 틱(15:29)에 처음 쓸 수 있으므로 진입 체결은 D+2 시가 이후다.
-        assertTrue(r.openPositions.all { it.openedAt.isAfter(signal.decidedAt) })
+        assertTrue(r.openPositions.all { it.openedAt.isAfter(fresh.decidedAt) })
         assertTrue(r.ordersSubmitted > 0)
     }
 
@@ -166,7 +166,7 @@ class BacktesterTest {
     }
 
     @Test
-    fun withoutSignalsNothingTrades() {
+    fun withoutJudgmentsNothingTrades() {
         val r = Backtester().run(input(listOf(seriesA()), emptyList()))
         assertEquals(0, r.ordersSubmitted)
         assertEquals(null, r.winRate)
@@ -177,8 +177,15 @@ class BacktesterTest {
     fun limitRefusalsAreCounted() {
         val tight = TradingLimits(maxOrdersPerDay = 1)
         // 같은 날 두 종목 진입: 하나는 주문 수 한도에 막힌다.
-        val signals = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
-        val r = Backtester().run(input(listOf(seriesA(), seriesB()), signals).copy(limits = tight))
+        val judgments = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
+        val r = Backtester().run(input(listOf(seriesA(), seriesB()), judgments).copy(limits = tight))
         assertEquals(1, r.refusals["ORDER_COUNT"])
+    }
+
+    @Test
+    fun priceOnlyVariantEntersWithoutAnyJudgment() {
+        val r = Backtester().run(input(listOf(seriesA()), emptyList()).copy(rules = rules.copy(priceOnly = true)))
+        assertTrue(r.tradeCount >= 1, "price-only entries need no judgment")
+        assertTrue(r.trades.all { it.entryRuleId == "entry.judgment_sma" })
     }
 }

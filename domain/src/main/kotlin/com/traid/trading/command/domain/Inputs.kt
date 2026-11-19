@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 enum class Side { BUY, SELL }
 
-enum class OrderKind { ENTRY, EXIT, PROTECTIVE_STOP }
+enum class OrderKind { ENTRY, EXIT, PROTECTIVE }
 
 /** 실거래 모드는 없다. ADR-0016 통과 전에는 PAPER 하나뿐이다. */
 enum class TradingMode { PAPER, }
@@ -43,17 +43,31 @@ data class SymbolSnapshot(
     val closes: List<DailyClose>,
 )
 
+/** 현지 통화를 원화로 바꾸는 환율. 환산 규칙은 이 한 곳에만 둔다. 국내는 1, 미국은 원/달러. */
+object Fx {
+    fun rate(
+        market: Market,
+        usdKrw: BigDecimal,
+    ): BigDecimal = if (market == Market.US) usdKrw else BigDecimal.ONE
+
+    /** 미국이 아니면 환율을 묻지 않는다(환율 조회가 막혀도 국내 종목은 처리한다). */
+    fun rate(
+        market: Market,
+        usdKrw: () -> BigDecimal,
+    ): BigDecimal = if (market == Market.US) usdKrw() else BigDecimal.ONE
+}
+
 data class MarketSnapshot(
     val at: Instant,
     val symbols: Map<Symbol, SymbolSnapshot>,
     val watchlist: Set<Symbol>,
     val usdKrw: BigDecimal,
 ) {
-    fun fx(market: Market): BigDecimal = if (market == Market.US) usdKrw else BigDecimal.ONE
+    fun fx(market: Market): BigDecimal = Fx.rate(market, usdKrw)
 }
 
 /** 판정 1건의 매매용 사본. 모든 플래그는 판정 쪽에서 계산해서 넘긴다. */
-data class JudgmentSignal(
+data class JudgmentInput(
     val id: String,
     val symbol: Symbol,
     val market: Market,
@@ -62,11 +76,11 @@ data class JudgmentSignal(
     val modelId: String,
     /** 판정이 끝난 시각. */
     val decidedAt: Instant,
-    val withheld: Boolean = false,
-    val late: Boolean = false,
-    val backfill: Boolean = false,
+    val withheld: Boolean,
+    val late: Boolean,
+    val backfill: Boolean,
     /** 매매 가능 판정(용어집): 기준 가격 시각보다 먼저 끝났다. */
-    val actionable: Boolean = true,
+    val actionable: Boolean,
     val articleIds: List<String> = emptyList(),
 )
 
@@ -75,8 +89,8 @@ data class IndicatorReading(
     val observedAt: Instant,
 )
 
-data class Signals(
-    val judgments: List<JudgmentSignal>,
+data class RuleInputs(
+    val judgments: List<JudgmentInput>,
     /** 어젯밤 나스닥 등락(%). */
     val nasdaqChangePct: IndicatorReading? = null,
 )
@@ -108,6 +122,8 @@ data class Portfolio(
     val usedJudgmentIds: Set<String> = emptySet(),
     /** UNKNOWN 주문이 있는 종목. 대사가 끝날 때까지 건드리지 않는다. */
     val unresolvedSymbols: Set<Symbol> = emptySet(),
+    /** 아직 체결되지 않은 매수 주문의 종목별 금액(현지 통화) = 지정가 x 수량. 종목당 한도에 더한다. */
+    val pendingBuyNative: Map<Symbol, BigDecimal> = emptyMap(),
 ) {
     fun position(symbol: Symbol): Position? = positions.firstOrNull { it.symbol == symbol }
 }

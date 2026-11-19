@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PaperBrokerTest {
@@ -110,13 +109,13 @@ class PaperBrokerTest {
         assertIs<BrokerSubmitResult.Rejected>(broker.submit(req("s1", Side.SELL, "100")))
         assertIs<BrokerSubmitResult.Rejected>(broker.submit(req("b0", Side.BUY, "100", qty = 0)))
         assertIs<BrokerSubmitResult.Rejected>(broker.submit(req("b1", Side.BUY, "0")))
-        assertIs<BrokerSubmitResult.Rejected>(broker.submit(req("p1", Side.BUY, "90", kind = OrderKind.PROTECTIVE_STOP)))
+        assertIs<BrokerSubmitResult.Rejected>(broker.submit(req("p1", Side.BUY, "90", kind = OrderKind.PROTECTIVE)))
     }
 
     @Test
     fun protectiveStopTriggersWhenLastFallsToStop() {
         hold()
-        broker.submit(req("p1", Side.SELL, "95", kind = OrderKind.PROTECTIVE_STOP))
+        broker.submit(req("p1", Side.SELL, "95", kind = OrderKind.PROTECTIVE))
         quotes.prices[SAMSUNG] = bd("95.5")
         assertTrue(broker.pollFills().isEmpty())
         quotes.prices[SAMSUNG] = bd("94")
@@ -128,12 +127,12 @@ class PaperBrokerTest {
     @Test
     fun secondSellAfterPositionClosedIsCancelledNotDoubleSold() {
         hold()
-        broker.submit(req("p1", Side.SELL, "95", kind = OrderKind.PROTECTIVE_STOP))
+        broker.submit(req("p1", Side.SELL, "95", kind = OrderKind.PROTECTIVE))
         broker.submit(req("x1", Side.SELL, "93"))
         quotes.prices[SAMSUNG] = bd("94")
         val fills = broker.pollFills()
         assertEquals(listOf(OrderId("p1")), fills.map { it.orderId })
-        assertEquals(BrokerOrderStatus.CANCELLED, broker.find(OrderId("x1"))?.status)
+        assertEquals(BrokerOrderStatus.CANCELLED, broker.find(OrderId("x1")).state()?.status)
         assertTrue(broker.positions().isEmpty())
     }
 
@@ -165,8 +164,8 @@ class PaperBrokerTest {
         quotes.prices[SAMSUNG] = bd("100")
         broker.submit(req("b1", Side.BUY, "100"))
         broker.pollFills()
-        assertEquals(BrokerOrderStatus.FILLED, broker.find(OrderId("b1"))?.status)
-        assertNull(broker.find(OrderId("zzz")))
+        assertEquals(BrokerOrderStatus.FILLED, broker.find(OrderId("b1")).state()?.status)
+        assertEquals(BrokerLookup.NotFound, broker.find(OrderId("zzz")))
     }
 
     @Test

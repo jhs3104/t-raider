@@ -1,26 +1,40 @@
-package com.traid.trading.query
+package com.traid.trading.infra
 
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.EngineStatusStore
+import com.traid.trading.command.application.KillLevel
 import com.traid.trading.command.application.KillSwitch
+import com.traid.trading.command.application.PortfolioAssembler
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.RuleStat
-import com.traid.trading.command.domain.DailyLedger
+import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.LimitCheck
 import com.traid.trading.command.domain.LimitsState
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.TradingDay
 import com.traid.trading.command.domain.TradingLimits
-import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.query.BacktestSummaryView
+import com.traid.trading.query.ClosedTradeView
+import com.traid.trading.query.EquityPointView
+import com.traid.trading.query.LimitsUsageView
+import com.traid.trading.query.OrderView
+import com.traid.trading.query.PositionView
+import com.traid.trading.query.RuleStatView
+import com.traid.trading.query.TradingQuery
+import com.traid.trading.query.TradingStatusView
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
+/** 화면용 조회 구현. 도메인과 저장소 타입을 알기 때문에 infra에 둔다. 화면에는 query 패키지의 View만 나간다. */
 class TradingQueryService(
     private val positions: PositionRepository,
     private val orders: OrderRepository,
@@ -30,13 +44,15 @@ class TradingQueryService(
     private val killSwitch: KillSwitch,
     private val status: EngineStatusStore,
     private val backtests: BacktestResultStore,
+    private val trades: ClosedTradeRepository,
+    private val portfolios: PortfolioAssembler,
     private val clock: Clock,
 ) : TradingQuery {
     override fun positions(): List<PositionView> {
         val protective =
             orders
                 .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
-                .filter { it.kind == OrderKind.PROTECTIVE_STOP }
+                .filter { it.kind == OrderKind.PROTECTIVE }
                 .associateBy { it.symbol }
         return positions.findAll().sortedBy { it.symbol.value }.map { p ->
             val last = quotes.lastPrice(p.symbol, p.market)?.price
@@ -54,7 +70,7 @@ class TradingQueryService(
                         ?.setScale(2, RoundingMode.HALF_UP),
                 openedAt = p.openedAt,
                 entryRuleId = p.entryRuleId,
-                protectiveStopPrice = protective[p.symbol]?.limitPrice,
+                protectiveOrderPrice = protective[p.symbol]?.limitPrice,
             )
         }
     }
@@ -67,9 +83,10 @@ class TradingQueryService(
             .map(::toView)
 
     override fun limitsToday(): LimitsUsageView {
-        val ledger = ledgers.get(DailyLedger.dateOf(clock.instant()))
-        val held = positions.findAll().size
-        val halted = ledger.realizedPnlKrw <= limits.dailyLossKrw.negate() || ledger.ordersSubmitted >= limits.maxOrdersPerDay
+        val now = clock.instant()
+        val ledger = ledgers.get(TradingDay.of(now))
+        // 주문 기록과 같은 계산(보유 + 살아 있는 매수 주문)을 쓴다.
+        val held = LimitCheck.holdingsCount(portfolios.load(now))
         return LimitsUsageView(
             ledger.date,
             ledger.ordersSubmitted,
@@ -79,21 +96,54 @@ class TradingQueryService(
             held,
             limits.maxHoldings,
             limits.perSymbolMaxKrw,
-            halted,
+            ledger.buysHalted(limits),
         )
     }
 
-    override fun engineStatus(): EngineStatusView {
+    override fun status(): TradingStatusView {
         val ks = runCatching { killSwitch.state() }.getOrNull()
         val saved = status.find()
-        return EngineStatusView(
-            mode = TradingMode.PAPER.name,
-            killSwitchStopped = ks?.stopped ?: true,
+        val now = clock.instant()
+        val age = saved?.heartbeatAt?.let { Duration.between(it, now).seconds }
+        val level = ks?.level ?: KillLevel.HALT
+        return TradingStatusView(
+            mode = saved?.mode?.name ?: "UNKNOWN",
+            heartbeatAt = saved?.heartbeatAt,
+            heartbeatAgeSeconds = age,
+            engineAlive = age != null && age <= ALIVE_SECONDS,
+            killLevel = level.name,
+            killSwitchStopped = level != KillLevel.NONE,
+            killSwitchSource = if (ks == null) "unreadable" else ks.source,
             killSwitchReason = ks?.reason ?: if (ks == null) "kill switch unreadable" else null,
+            rulesVersion = saved?.rulesVersion,
+            rulesHash = saved?.rulesHash,
+            staleInputs = saved?.staleInputs ?: emptyMap(),
+            tossConfigured = saved?.tossConfigured,
+            entriesDisabledReason = saved?.entriesDisabledReason,
             lastCycleAt = saved?.lastCycleAt,
             lastCycleSummary = saved?.lastCycleSummary,
+            alerts = saved?.alerts ?: emptyList(),
         )
     }
+
+    override fun closedTrades(): List<ClosedTradeView> =
+        trades
+            .findAll()
+            .sortedByDescending { it.exitAt }
+            .map {
+                ClosedTradeView(
+                    it.symbol.value,
+                    it.market,
+                    it.quantity,
+                    it.entryPrice,
+                    it.exitPrice,
+                    it.entryAt,
+                    it.exitAt,
+                    it.entryRuleId,
+                    it.exitRuleId,
+                    it.netPnlKrw,
+                )
+            }
 
     override fun latestBacktest(): BacktestSummaryView? =
         backtests.latest()?.let { r ->
@@ -109,8 +159,34 @@ class TradingQueryService(
                 r.result.byEntryRule.map(::stat),
                 r.result.byExitRule.map(::stat),
                 r.result.optimistic,
+                r.priceOnly,
+                if (r.priceOnly) PRICE_ONLY_NOTE else "Judgment-based rule set replayed over stored judgments.",
+                r.result.ordersSubmitted,
+                r.result.refusals,
+                r.result.trades.map { t ->
+                    ClosedTradeView(
+                        t.symbol.value,
+                        t.market,
+                        t.quantity,
+                        t.entryPrice,
+                        t.exitPrice,
+                        t.entryAt,
+                        t.exitAt,
+                        t.entryRuleId,
+                        t.exitRuleId,
+                        t.netPnlKrw,
+                    )
+                },
+                r.result.equityCurve.map { EquityPointView(it.at, it.pnlKrw) },
             )
         }
+
+    private companion object {
+        const val ALIVE_SECONDS = 90L
+        const val PRICE_ONLY_NOTE =
+            "PRICE-ONLY backtest: entries ignore AI judgments (close above the SMA only). " +
+                "This is not evidence for the judgment-based rule."
+    }
 
     private fun stat(s: RuleStat) = RuleStatView(s.ruleId, s.trades, s.wins, s.netPnlKrw)
 

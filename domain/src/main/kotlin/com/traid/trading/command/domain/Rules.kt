@@ -5,7 +5,7 @@ import java.math.BigDecimal
 import java.time.Duration
 
 /** 매매 대상 범위. 처음에는 관심 종목만 쓴다 (ADR-0018). */
-enum class UniverseMode { WATCHLIST, }
+enum class TradingScope { WATCHLIST, }
 
 /**
  * 규칙 묶음. 평범한 값이라서 YAML과 1:1로 대응한다. 퍼센트 값은 퍼센트 단위다 (-5 = -5%).
@@ -15,7 +15,7 @@ data class RuleSet(
     val version: String,
     /** 주 판정자의 모델 ID. 이 모델의 판정만 매매 입력으로 쓴다. */
     val primaryModel: String,
-    val universe: UniverseMode = UniverseMode.WATCHLIST,
+    val scope: TradingScope = TradingScope.WATCHLIST,
     /** 판정과 시세가 이보다 오래되면 그것에 기대는 규칙은 발동하지 않는다. 진입 주문 유효 시간도 이 값이다. */
     val staleness: Duration = Duration.ofMinutes(30),
     /** 지표(나스닥 등락)용 기준 시간. 밤새 쌓인 값을 아침에 쓰므로 판정보다 길다. */
@@ -25,6 +25,11 @@ data class RuleSet(
     val sizing: SizingOptions = SizingOptions(),
     val pricing: PricingOptions = PricingOptions(),
     val costs: CostAssumptions = CostAssumptions(),
+    /**
+     * 가격만 쓰는 변형. 판정 조건을 보지 않고 관심 종목 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
+     * 과거 일봉만으로 백테스트할 때 쓴다. 운영 엔진은 이 값을 켜지 않는다.
+     */
+    val priceOnly: Boolean = false,
 ) {
     init {
         require(version.isNotBlank()) { "version" }
@@ -96,4 +101,28 @@ data class CostAssumptions(
         }
 
     fun perSidePct(market: Market): BigDecimal = roundTripPct(market).divide(BigDecimal(2))
+}
+
+/** 규칙 묶음과 한도를 함께 보고 앞뒤가 맞지 않는 곳을 찾는다. 하나라도 있으면 엔진은 시작하지 않는다(fail closed). */
+object RuleSetValidator {
+    fun problems(
+        rules: RuleSet,
+        limits: TradingLimits,
+    ): List<String> {
+        val out = mutableListOf<String>()
+        if (rules.exit.stopLossPct.signum() >= 0) out += "exit.stopLossPct must be negative"
+        rules.exit.takeProfitPct?.let { if (it.signum() <= 0) out += "exit.takeProfitPct must be positive" }
+        if (rules.pricing.sellOffsetPct.signum() < 0) out += "pricing.sellOffsetPct must not be negative"
+        if (rules.pricing.buyOffsetPct.signum() < 0) out += "pricing.buyOffsetPct must not be negative"
+        if (rules.pricing.sellOffsetPct > limits.priceBandPct) out += "pricing.sellOffsetPct exceeds limits.priceBandPct"
+        if (rules.pricing.buyOffsetPct > limits.priceBandPct) out += "pricing.buyOffsetPct exceeds limits.priceBandPct"
+        if (rules.sizing.targetAmountKrw > limits.perSymbolMaxKrw) out += "sizing.targetAmountKrw exceeds limits.perSymbolMaxKrw"
+        val halving = rules.sizing.nasdaqHalving
+        if (halving.factor.signum() <= 0 || halving.factor > BigDecimal.ONE) out += "sizing.nasdaqHalving.factor must be in (0, 1]"
+        if (rules.costs.roundTripKrPct.signum() < 0 || rules.costs.roundTripUsPct.signum() < 0) out += "costs must not be negative"
+        rules.exit.negativeJudgmentMinProbability?.let {
+            if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.negativeJudgmentMinProbability must be in (0, 1]"
+        }
+        return out
+    }
 }

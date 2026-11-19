@@ -34,7 +34,7 @@ class OrderGatewayTest {
         listOf(
             rig.intent(Side.BUY),
             rig.intent(Side.SELL),
-            rig.intent(Side.SELL, OrderKind.PROTECTIVE_STOP, limit = "9500"),
+            rig.intent(Side.SELL, OrderKind.PROTECTIVE, limit = "9500"),
         ).forEach { refused(rig.gateway.submit(it)) }
         assertTrue(rig.broker.submits.isEmpty())
     }
@@ -142,5 +142,57 @@ class OrderGatewayTest {
                 ?.status,
         )
         assertEquals("insufficient funds", o.order.reason)
+    }
+
+    @Test
+    fun entryWithoutAFreshQuoteIsRefused() {
+        val rig = Rig()
+        val intent = rig.intent()
+        rig.quotes.prices.clear() // 시세가 없다
+        val o = refused(rig.gateway.submit(intent))
+        assertEquals(RejectReason.QUOTE_STALE, o.reason)
+        assertTrue(rig.broker.submits.isEmpty())
+    }
+
+    @Test
+    fun exitProceedsOnTheLastKnownPriceAndRecordsTheStaleness() {
+        val rig = Rig()
+        rig.enter()
+        rig.quotes.prices.clear()
+        val exit =
+            rig.intent(Side.SELL, OrderKind.EXIT, qty = 10, limit = "99.5", last = "100").let {
+                rig.quotes.prices.clear()
+                it
+            }
+        val sent =
+            assertIs<SubmitOutcome.Sent>(
+                rig.gateway.submit(exit.copy(symbol = com.traid.trading.command.application.SAMSUNG, quantity = 10)),
+            )
+        assertTrue(sent.order.limitsState.quoteStale)
+    }
+
+    @Test
+    fun pauseEntriesRefusesBuysButAllowsSells() {
+        val rig = Rig()
+        rig.enter()
+        rig.killed = true
+        rig.pauseOnly = true
+        assertEquals(RejectReason.KILL_SWITCH, refused(rig.gateway.submit(rig.intent(Side.BUY))).reason)
+        assertIs<SubmitOutcome.Sent>(
+            rig.gateway.submit(
+                rig
+                    .intent(
+                        Side.SELL,
+                        OrderKind.EXIT,
+                        qty = 5,
+                        limit = "9950",
+                        last = "10000",
+                    ).copy(quantity = 5, limitPrice = bd("105"), lastPrice = bd("105"))
+                    .also {
+                        rig.quotes.prices[SAMSUNG] =
+                            bd("105")
+                    },
+            ),
+        )
     }
 }

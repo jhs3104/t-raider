@@ -28,6 +28,13 @@ class PortfolioAssembler(
                     .filter { it.kind == OrderKind.ENTRY }
                     .flatMap { it.inputSnapshot.judgmentIds }
                     .toSet(),
+            pendingBuyNative =
+                open
+                    .filter { it.side == Side.BUY }
+                    .groupBy { it.symbol }
+                    .mapValues { (_, list) ->
+                        list.fold(java.math.BigDecimal.ZERO) { acc, o -> acc.add(o.limitPrice.multiply(java.math.BigDecimal(o.quantity))) }
+                    },
             unresolvedSymbols = open.filter { it.status == OrderStatus.UNKNOWN }.map { it.symbol }.toSet(),
         )
     }

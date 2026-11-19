@@ -28,7 +28,14 @@ class OrderTest {
             BigDecimal("50000"),
             InputSnapshot(t0, mapOf("probability" to "0.9"), listOf("j1")),
         )
-    private val state = LimitCheck.stateOf(intent, Portfolio(), DailyLedger(LocalDate.of(2026, 11, 19)), TradingLimits())
+    private val state =
+        LimitCheck.stateOf(
+            intent,
+            Portfolio(),
+            DailyLedger(LocalDate.of(2026, 11, 19)),
+            TradingLimits(),
+            java.math.BigDecimal.ONE,
+        )
 
     private fun created() = Order.create(intent, OrderId("o1"), state, t0)
 
