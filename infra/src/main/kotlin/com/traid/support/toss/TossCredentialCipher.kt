@@ -30,6 +30,8 @@ class TossCredentialCipher(
     private val keyFile: Path,
     /** 임시 파일을 제자리에 하드 링크로 놓는 단계. 테스트에서 실패시켜 대비책을 시험할 수 있다. */
     private val link: (Path, Path) -> Unit = { target, source -> Files.createLink(target, source) },
+    /** 대비책이 "파일이 없다"고 확인한 직후에 부르는 지점. 테스트가 그 사이에 파일을 만들어 경쟁을 재현한다. */
+    private val afterExistsCheck: () -> Unit = {},
 ) {
     private val random = SecureRandom()
 
@@ -121,6 +123,7 @@ class TossCredentialCipher(
     private fun placeWithoutLink(tmp: Path) {
         val bytes = Files.readAllBytes(tmp)
         if (Files.exists(keyFile)) return
+        afterExistsCheck()
         try {
             val out =
                 try {

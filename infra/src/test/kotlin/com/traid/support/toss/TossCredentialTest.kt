@@ -147,10 +147,11 @@ class TossCredentialTest {
         // 대비책이 돌기 직전에 다른 프로세스가 파일을 만든 경우: 그 내용을 그대로 쓰고 덮어쓰지 않는다.
         val existing = dir.resolve("raced.key")
         val racing =
-            TossCredentialCipher(existing) { target, _ ->
-                Files.write(target, ByteArray(32) { 7 })
-                throw java.io.IOException("links unsupported")
-            }
+            TossCredentialCipher(
+                existing,
+                link = { _, _ -> throw java.io.IOException("links unsupported") },
+                afterExistsCheck = { Files.write(existing, ByteArray(32) { 7 }) }, // 존재 확인 뒤, 만들기 전에 다른 프로세스가 만든다
+            )
         racing.encrypt("w")
         assertEquals(ByteArray(32) { 7 }.toList(), Files.readAllBytes(existing).toList())
         assertEquals(0, Files.list(dir).use { it.filter { f -> f.fileName.toString().endsWith(".tmp") }.count() }.toInt())

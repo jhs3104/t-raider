@@ -99,9 +99,25 @@ class TossCredentialControllerTest {
             "/api/settings%2ftoss-credential",
             "/api//settings/toss-credential",
             "/api/%2e%2e/api/settings/toss-credential",
+            "/api/settings%5ctoss-credential",
+            "/api/settings%5Ctoss-credential",
         )) {
             raw(p).andExpect { status { isForbidden() } }
         }
+    }
+
+    @Test
+    fun rawBackslashInThePathGets403FromLoopback() {
+        mvc
+            .get("/api/settings/toss-credential") {
+                with {
+                    it.apply {
+                        requestURI = "/api/settings\\toss-credential"
+                        remoteAddr = "127.0.0.1"
+                        addHeader("Host", "localhost")
+                    }
+                }
+            }.andExpect { status { isForbidden() } }
     }
 
     @Test
@@ -128,6 +144,8 @@ class TossCredentialControllerTest {
             org.springframework.mock.web
                 .MockHttpServletRequest("GET", "/error")
         req.dispatcherType = DispatcherType.ERROR
+        req.setAttribute("jakarta.servlet.error.request_uri", "/api/settings/toss-credential")
+        req.setAttribute("jakarta.servlet.error.status_code", 500)
         req.remoteAddr = "10.0.0.5"
         req.addHeader("Host", "localhost")
         val res =
