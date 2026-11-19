@@ -6,6 +6,7 @@ import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.trading.command.application.JudgmentSource
+import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.StoredJudgmentHistory
 import com.traid.trading.command.application.WatchlistSource
 import com.traid.trading.command.domain.IndicatorReading
@@ -178,4 +179,25 @@ class ViewWatchlistSource(
         jdbc.query("select symbol, market, name from trading_watchlist_v order by symbol") { rs, _ ->
             Instrument(Symbol(rs.getString("symbol")), Market.valueOf(rs.getString("market")), rs.getString("name"))
         }
+}
+
+/** 지표 이력. 읽는 곳은 DB 계약 뷰 `trading_indicator_v` 하나다. */
+class ViewIndicatorSource(
+    private val jdbc: JdbcTemplate,
+) {
+    /** 그 지표의 가장 최근 값과 그 값의 시각. 시각을 그대로 담아서 낡았는지 읽는 쪽이 판단한다. */
+    fun latest(indicatorId: String): Quote? =
+        jdbc
+            .query(
+                "select observed_value, observed_at from trading_indicator_v where indicator_id = ? order by observed_at desc limit 1",
+                { rs, _ -> Quote(rs.getBigDecimal(1), rs.getTimestamp(2).toInstant()) },
+                indicatorId,
+            ).firstOrNull()
+
+    /** 원/달러 환율의 마지막 기록. 토스 환율을 못 받을 때의 대비책이다. */
+    fun usdKrw(): Quote? = latest(USD_KRW_INDICATOR)
+
+    companion object {
+        const val USD_KRW_INDICATOR = "global:USD_KRW"
+    }
 }

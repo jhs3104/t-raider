@@ -230,4 +230,12 @@ class TradingViewsTest : DbTest() {
             ViewJudgmentSource.earliestReferenceTime(Market.KR, Instant.parse("2026-11-19T08:00:00Z")),
         )
     }
+
+    @Test
+    fun theWithholdThresholdOfTheModelDecidesWhenThereIsNoOutcome() {
+        judgment(id(), probability = "0.9") // 결과 없음
+        assertEquals(1, ViewJudgmentSource(jdbc, "jev", BigDecimal("0.6")).judgments(from, asOf).size)
+        // 모델별 기준값이 0.95이면 0.9는 판단 보류다. 전역 기본값 0.6으로는 놓친다.
+        assertTrue(ViewJudgmentSource(jdbc, "jev", BigDecimal("0.95")).judgments(from, asOf).isEmpty())
+    }
 }

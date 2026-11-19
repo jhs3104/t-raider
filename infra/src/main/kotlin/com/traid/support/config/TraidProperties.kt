@@ -136,7 +136,14 @@ data class TraidProperties(
         val primaryModel: String = "jev",
         val models: Map<String, ModelProps> = emptyMap(),
         val lookback: Duration = Duration.ofDays(7),
-    )
+    ) {
+        /**
+         * 모델의 판단 보류 기준값. 모델 키(jev)나 "키:세부"(ollama:qwen3:30b)에 맞는 설정의 threshold, 없으면 기본값이다.
+         * app의 판정기와 engine이 같은 설정 키로 같은 값을 얻는다.
+         */
+        fun thresholdFor(modelId: String): BigDecimal =
+            (models[modelId] ?: models.entries.firstOrNull { modelId.startsWith("${it.key}:") }?.value)?.threshold ?: threshold
+    }
 
     /** type은 "systemone" 또는 "ollama". baseUrl이 비면 그 모델은 꺼진 상태다. */
     data class ModelProps(

@@ -1,8 +1,8 @@
 package com.traid.trading.infra
 
-import com.traid.trading.command.application.KillLevel
-import com.traid.trading.command.application.KillSwitchState
 import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -18,7 +18,7 @@ class KillSwitchTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-19T01:00:00Z"), ZoneOffset.UTC)
 
     private class MemStore(
-        var state: KillSwitchState? = null,
+        var state: KillSwitchState? = KillSwitchState(KillLevel.NONE),
         var broken: Boolean = false,
     ) : KillSwitchStore {
         override fun read(): KillSwitchState? = if (broken) error("db down") else state
@@ -42,6 +42,15 @@ class KillSwitchTest {
         val (ks, _) = switch()
         assertEquals(KillLevel.NONE, ks.state().level)
         assertEquals(false, ks.state().stopped)
+    }
+
+    @Test
+    fun aMissingDatabaseRowCountsAsHalt() {
+        val (ks, _) = switch(MemStore(state = null))
+        val s = ks.state()
+        assertEquals(KillLevel.HALT, s.level)
+        assertEquals("unreadable", s.source)
+        assertTrue(s.reason!!.contains("missing"))
     }
 
     @Test

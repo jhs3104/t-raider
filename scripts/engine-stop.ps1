@@ -1,8 +1,9 @@
 # 비상 정지 파일을 만든다. 파일이 있으면 매매 엔진은 전체 정지(HALT)다: 보호 주문까지 모두 취소하고 아무 주문도 내지 않는다.
 # app이나 DB가 죽어 있어도 쓸 수 있다. 자동으로 팔지 않는다. 풀려면 scripts/engine-resume.ps1.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'stop-file.ps1')
 
-if ($env:TRADING_STOP_FILE) { $StopFile = $env:TRADING_STOP_FILE } else { $StopFile = Join-Path $HOME '.t-raider/STOP' }
+$StopFile = Resolve-StopFile
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StopFile) | Out-Null
 New-Item -ItemType File -Force -Path $StopFile | Out-Null
 Write-Host "STOPPED (HALT): $StopFile"

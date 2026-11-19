@@ -459,6 +459,8 @@ export interface TradingPosition {
   openedAt: string;
   entryRuleId: string;
   protectiveOrderPrice: number | null;
+  /** 종목 이름. 못 찾으면 null. */
+  name?: string | null;
 }
 
 export interface TradingLimits {
@@ -491,6 +493,7 @@ export interface TradingOrder {
   limits: TradingLimits;
   fillPrice: number | null;
   optimisticFill: boolean | null;
+  name?: string | null;
 }
 
 export interface ClosedTrade {

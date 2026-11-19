@@ -12,8 +12,6 @@ import com.traid.trading.command.application.BrokerSubmitResult
 import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.EquityPoint
 import com.traid.trading.command.application.FillProcessor
-import com.traid.trading.command.application.KillLevel
-import com.traid.trading.command.application.KillSwitchState
 import com.traid.trading.command.application.PaperBroker
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.QuoteSource
@@ -25,6 +23,8 @@ import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.InputSnapshot
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.LimitsState
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
@@ -317,7 +317,7 @@ class TradingStoresTest : DbTest() {
             count: Int,
         ): List<DailyClose> = emptyList()
 
-        override fun usdKrw(): BigDecimal = BigDecimal.ONE
+        override fun usdKrwQuote() = Quote(BigDecimal.ONE, Instant.parse("2026-11-19T01:00:00Z"))
     }
 
     private fun broker(
@@ -398,5 +398,34 @@ class TradingStoresTest : DbTest() {
     @Test
     fun passThroughRunnerExistsForInMemoryPaths() {
         assertEquals(3, TransactionRunner.PassThrough.inTransaction { 3 })
+    }
+
+    private class FailingPositionsStore(
+        private val delegate: JdbcPaperBrokerStore,
+    ) : com.traid.trading.command.application.PaperBrokerStore by delegate {
+        override fun savePositions(
+            positions: List<com.traid.trading.command.application.BrokerPosition>,
+            fillSeq: Int,
+        ): Unit = error("injected failure while saving positions")
+    }
+
+    @Test
+    fun aFillIsSavedAtomicallyOrderAndPositionsTogether() {
+        val quotes = FixedQuotes(bd("200")) // 아직 체결되지 않는다
+        val tx = SpringTransactionRunner(txManager)
+        val real = JdbcPaperBrokerStore(jdbc)
+        val failing = PaperBroker(quotes, CostAssumptions(), Clock.fixed(t0, ZoneOffset.UTC), FailingPositionsStore(real), tx)
+        failing.submit(BrokerOrderRequest(OrderId("a1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
+        quotes.price = bd("100")
+        assertFailsWith<IllegalStateException> { failing.pollFills() }
+        // 주문 저장도 되돌아갔다: DB에는 아직 OPEN이고 보유 종목은 없다.
+        val row = jdbc.queryForMap("select status, fill_id from trading_paper_order where order_id = 'a1'")
+        assertEquals("OPEN", row["status"])
+        assertNull(row["fill_id"])
+        assertEquals(0, jdbc.queryForObject("select count(*) from trading_paper_position", Int::class.java))
+        // 재시작하면 DB의 상태(OPEN)에서 다시 시작하고 체결을 한 번만 낸다.
+        val restarted = broker(quotes, real)
+        assertEquals(1, restarted.pollFills().size)
+        assertEquals(1, jdbc.queryForObject("select count(*) from trading_paper_position", Int::class.java))
     }
 }

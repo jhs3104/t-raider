@@ -151,4 +151,15 @@ data class OrderIntent(
     val notionalKrw: BigDecimal,
     val snapshot: InputSnapshot,
     val protects: OrderId? = null,
-)
+) {
+    /**
+     * 종류와 방향이 맞지 않으면 이유를 돌려준다: 진입(ENTRY)은 매수, 청산(EXIT)과 보호 주문(PROTECTIVE)은 매도다.
+     * 비상 정지의 신규 매수 중지와 시세 신선도 검사는 이 검사를 통과한 종류를 믿고 쓴다.
+     */
+    fun kindSideProblem(): String? =
+        when {
+            kind == OrderKind.ENTRY && side != Side.BUY -> "entry order must buy"
+            (kind == OrderKind.EXIT || kind == OrderKind.PROTECTIVE) && side != Side.SELL -> "${kind.name.lowercase()} order must sell"
+            else -> null
+        }
+}

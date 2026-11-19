@@ -18,6 +18,8 @@ data class PositionView(
     val entryRuleId: String,
     /** 짝 보호 주문의 발동 가격. 살아 있는 보호 주문이 없으면 null. */
     val protectiveOrderPrice: BigDecimal?,
+    /** 종목 이름. 조회 계층이 아니라 화면 API가 채운다(계좌, 상장 종목, 토스 순). 못 찾으면 null. */
+    val name: String? = null,
 )
 
 data class LimitsUsageView(
@@ -54,6 +56,7 @@ data class OrderView(
     val fillPrice: BigDecimal?,
     /** 모의 체결이면 true. 실제보다 낙관적이다. */
     val optimisticFill: Boolean?,
+    val name: String? = null,
 )
 
 /** 화면용 엔진 상태. killLevel은 NONE, PAUSE_ENTRIES, HALT. source는 db, file, unreadable. */

@@ -26,7 +26,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
-import java.nio.file.Path
 import java.time.Clock
 
 /**
@@ -38,7 +37,7 @@ class TradingAppConfig {
     @Bean
     fun tradingStopFile(
         @Value("\${traid.trading.stop-file:}") path: String,
-    ) = StopFile(if (path.isBlank()) StopFile.defaultPath() else Path.of(path.trim()))
+    ) = StopFile(StopFile.resolve(path))
 
     /** app이 읽는 비상 정지 상태. 엔진과 같은 두 경로(DB, 정지 파일)를 같은 규칙으로 읽는다. */
     @Bean
@@ -53,7 +52,17 @@ class TradingAppConfig {
         toss: ObjectProvider<TossClient>,
         clock: Clock,
         positions: PositionRepository,
-    ) = TossQuoteSource(toss.ifAvailable, clock, universe = { positions.findAll().map { it.symbol } })
+        jdbc: JdbcTemplate,
+    ) = TossQuoteSource(
+        toss.ifAvailable,
+        clock,
+        trackedSymbols = { positions.findAll().map { it.symbol } },
+        fallbackFx = {
+            com.traid.trading.infra.views
+                .ViewIndicatorSource(jdbc)
+                .usdKrw()
+        },
+    )
 
     @Bean
     fun tradingPortfolios(
@@ -105,7 +114,7 @@ class TradingAppConfig {
             loaded.limits,
             ViewWatchlistSource(jdbc),
             TossBacktestBars(toss.ifAvailable),
-            ViewJudgmentSource(jdbc, loaded.rules.primaryModel, props.judgment.threshold),
+            ViewJudgmentSource(jdbc, loaded.rules.primaryModel, props.judgment.thresholdFor(loaded.rules.primaryModel)),
             backtests,
             { quotes.usdKrw() },
             clock,

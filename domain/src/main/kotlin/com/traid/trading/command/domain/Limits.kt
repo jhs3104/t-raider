@@ -131,9 +131,7 @@ object LimitCheck {
         if (intent.quantity < 1 || intent.limitPrice.signum() <= 0 || intent.lastPrice.signum() <= 0) {
             return reject(RejectReason.INVALID_ORDER, "quantity and limit price must be positive (limit orders only)")
         }
-        if (intent.kind == OrderKind.PROTECTIVE && intent.side != Side.SELL) {
-            return reject(RejectReason.INVALID_ORDER, "protective order must sell")
-        }
+        intent.kindSideProblem()?.let { return reject(RejectReason.INVALID_ORDER, it) }
         // 가격 범위는 모든 주문에 적용한다. 보호 주문만 예외다: 발동 가격은 일부러 현재가에서 멀다.
         if (intent.kind != OrderKind.PROTECTIVE) {
             val deviation =

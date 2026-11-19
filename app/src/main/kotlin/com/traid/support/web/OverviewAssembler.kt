@@ -91,6 +91,10 @@ class OverviewAssembler(
         return if (missing.isEmpty()) names else names + nameLookup.lookup(missing)
     }
 
+    /** 종목 여럿의 이름. 계좌, 종목 마스터, 토스 순. 못 찾은 종목은 빠진다. */
+    fun namesOf(symbols: Collection<Symbol>): Map<Symbol, String> =
+        if (symbols.isEmpty()) emptyMap() else withExternalNames(instrumentNames(), symbols)
+
     /** 한 종목의 이름. 계좌, 종목 마스터, 토스 순. 없으면 null. */
     fun nameOf(symbol: Symbol): String? = withExternalNames(instrumentNames(), listOf(symbol))[symbol]
 

@@ -4,6 +4,8 @@ import com.traid.common.Market
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.RuleEvaluator
@@ -506,5 +508,29 @@ class RunTradingCycleTest {
                 .alerts
                 .any { it.contains("not retried") },
         )
+    }
+
+    @Test
+    fun aProtectiveSellDoesNotDependOnTheExchangeRate() {
+        val rig = Rig()
+        val aapl = com.traid.common.Symbol("AAPL")
+        val entry =
+            rig
+                .intent(
+                    Side.BUY,
+                    OrderKind.ENTRY,
+                    qty = 1,
+                    limit = "100",
+                    last = "100",
+                    symbol = aapl,
+                ).copy(market = com.traid.common.Market.US)
+        assertTrue(rig.gateway.submit(entry) is SubmitOutcome.Sent)
+        rig.paper.pollFills().forEach { rig.fills.apply(it) }
+        assertNotNull(rig.store.positions.find(aapl))
+        rig.quotes.fxFails = true // 환율이 죽었다
+        rig.cycle.run()
+        val protective = rig.orders().single { it.kind == OrderKind.PROTECTIVE && it.symbol == aapl }
+        assertEquals(OrderStatus.SUBMITTED, protective.status)
+        assertTrue(protective.limitsState.quoteStale)
     }
 }

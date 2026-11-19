@@ -84,3 +84,21 @@
 **DB 계약 뷰와 매매 가능 판정.** `outcome.actionable`은 기준일 일봉이 확정된 뒤에야 채워지므로(옛 행은 null) 방금 난 판정에는 값이 없다. 뷰는 outcome 값을 그대로 내고, 값이 없으면 읽는 쪽이 기준 가격 시각의 가장 이른 후보(발행 뒤 첫 시가 또는 종가)와 비교해 보수적으로 판단한다. 판단 보류도 outcome에 없으면 확률과 기준값으로 계산한다.
 
 **app의 API.** `/api/trading/*`(status, positions, orders, limits, closed-trades, backtests, kill-switch, go-live-gate)는 trading.query와 application 서비스만 쓴다. 비상 정지 해제는 `confirm: true`가 있어야 한다. 정지 파일은 app이 지우지 않는다(스크립트가 지운다). 백테스트는 요청 스레드 밖에서 한 번에 하나, 90초 제한, 120일·30종목 상한으로 돈다. 일봉은 저장하지 않고 토스에서 받으므로 토스 키가 없으면 503이다. 통과 기준(`go-live-gate`)은 읽기 전용이고 사람이 확인하는 항목은 늘 `met=false`다.
+
+## 보강 2 (2026-11-20, 재검토 반영)
+
+**환율 신선도.** 포트(`QuoteSource`)가 환율을 시각과 함께 돌려준다(`usdKrwQuote`). 토스에서 받으면 지금 시각이고, 못 받으면 마지막으로 받은 값을 그 시각 그대로, 그것도 없으면 지표 이력의 원/달러를 그 기록 시각으로 돌려준다. 주문 게이트는 환율이 60초(`traid.trading.max-fx-age`)보다 오래되면 미국 진입을 거절한다(`QUOTE_STALE`). 국내 종목은 환율이 필요 없다. 청산과 보호 주문은 낡은 환율로도 나가고 `quoteStale`을 주문에 남긴다. 보호 주문 의도를 만들 때는 환율 조회가 실패해도 막히지 않는다.
+
+**종류와 방향.** 진입(ENTRY)은 매수, 청산(EXIT)과 보호 주문(PROTECTIVE)은 매도여야 한다. 맞지 않으면 게이트가 비상 정지와 시세 검사에 들어가기 전에 거절한다(`INVALID_ORDER`). 신규 매수 중지와 시세 신선도 검사는 검증된 종류(ENTRY)를 기준으로 한다.
+
+**판단 보류의 출처.** 판단 보류는 판정에 저장하지 않고 읽을 때 모델별 기준값으로 정한다. 그래서 engine도 app과 같은 설정 키(`traid.judgment.threshold`, `traid.judgment.models.<모델>.threshold`)로 같은 계산을 한다(`TraidProperties.Judgment.thresholdFor`). 채점 결과(`outcome.withheld`)가 있으면 그 값을 쓴다. 규칙 파일의 `entry.minProbability`가 주 판정자의 기준값보다 낮으면 판단 보류인 판정으로 사게 되므로 엔진은 시작하지 않는다.
+
+**정지 파일 경로.** app, engine, 스크립트가 같은 방식으로 정한다: `TRADING_STOP_FILE`을 `~/.t-raider/.env`, 저장소 `.env` 순서로 찾고(스크립트), 엔진과 app은 같은 이름의 설정으로 받으며, 비면 `${user.home}/.t-raider/STOP`이다. 앞의 `~`는 모두 홈으로 바꾼다. 스크립트는 정한 경로를 출력한다.
+
+**모의 증권사 저장은 원자적이다.** 체결 하나가 바꾸는 주문과 보유 종목은 한 트랜잭션으로 저장한다. 도중에 실패하면 DB는 체결 전 상태(OPEN)로 남고, 재시작하면 거기서 이어서 체결한다.
+
+**시작할 때 대사 차이는 전체 정지로 시작한다.** 차이가 있으면 경고를 올리고 DB 비상 정지를 이유와 함께 HALT로 쓴다(`changed_by = engine`). 사용자가 확인한 뒤 `confirm`과 함께 해제해야 풀린다.
+
+**비상 정지 줄이 없으면 전체 정지다.** V19가 `trading_kill_switch`의 한 줄을 NONE으로 채운다(V17은 고치지 않았다). 줄이 없거나 읽을 수 없으면 HALT다. 두 경로를 합치는 규칙은 도메인(`KillSwitchPolicy`)에 있고 infra는 읽기만 한다.
+
+**통과 기준의 판단은 도메인에 있다.** `GoLiveGate`(기준 숫자와 "채웠다"의 정의)는 trading 도메인의 순수 함수이고, infra는 숫자만 모은다. 평균과 신뢰구간은 평가 도메인의 `SampleStats`가 계산한다. 평가 컨텍스트는 판정 표를 직접 읽지 않고 판정 컨텍스트의 공개 조회로 종목을 붙인다.

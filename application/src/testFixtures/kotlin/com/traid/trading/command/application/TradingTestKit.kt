@@ -8,6 +8,8 @@ import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.InputSnapshot
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
@@ -42,7 +44,16 @@ class FakeQuotes : QuoteSource {
         count: Int,
     ): List<DailyClose> = (closes[symbol] ?: emptyList()).filter { it.date.isBefore(before) }.takeLast(count)
 
-    override fun usdKrw(): BigDecimal = fx
+    /** 환율을 받은 시각. 기본은 시계의 지금이고, 낡은 환율을 흉내 내려면 바꾼다. */
+    var fxAt: Instant? = null
+
+    /** true면 환율 조회가 실패한다. */
+    var fxFails = false
+
+    override fun usdKrwQuote(): Quote {
+        check(!fxFails) { "fx down" }
+        return Quote(fx, fxAt ?: clock?.instant() ?: Instant.EPOCH)
+    }
 }
 
 /** 시점 필터를 일부러 하지 않는 신호원. 미래 판정이 새어 들어와도 규칙이 막는지 본다. */

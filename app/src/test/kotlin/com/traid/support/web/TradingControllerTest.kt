@@ -41,6 +41,8 @@ class TradingTestBeans {
     @Bean fun backtestService(): BacktestService = mockk()
 
     @Bean fun goLiveGate(): GoLiveGateQuery = mockk()
+
+    @Bean fun overviewAssembler(): OverviewAssembler = mockk()
 }
 
 @WebMvcTest(controllers = [TradingController::class])
@@ -55,6 +57,8 @@ class TradingControllerTest {
     @Autowired lateinit var backtests: BacktestService
 
     @Autowired lateinit var gate: GoLiveGateQuery
+
+    @Autowired lateinit var names: OverviewAssembler
 
     private val at = Instant.parse("2026-11-19T01:00:00Z")
 
@@ -82,6 +86,7 @@ class TradingControllerTest {
     fun reset() {
         clearAllMocks()
         every { query.status() } returns status()
+        every { names.namesOf(any()) } returns emptyMap()
     }
 
     private fun summary() =
@@ -210,15 +215,32 @@ class TradingControllerTest {
     }
 
     @Test
-    fun latestBacktestIsNoContentUntilOneHasRun() {
+    fun latestBacktestIsOkWithJsonNullUntilOneHasRun() {
         every { query.latestBacktest() } returns null
-        mvc.get("/api/trading/backtests/latest").andExpect { status { isNoContent() } }
+        mvc.get("/api/trading/backtests/latest").andExpect {
+            status { isOk() }
+            content { string("null") }
+        }
         every { query.latestBacktest() } returns summary()
         mvc.get("/api/trading/backtests/latest").andExpect {
             status { isOk() }
             jsonPath("$.ruleSetVersion") { value("v1") }
             jsonPath("$.trades") { isArray() }
             jsonPath("$.equityCurve") { isArray() }
+        }
+    }
+
+    @Test
+    fun positionsAndOrdersCarryTheResolvedName() {
+        val pos =
+            com.traid.trading.query
+                .PositionView("005930", Market.KR, 1, BigDecimal("100"), null, null, at, "entry.judgment_sma", null)
+        every { query.positions() } returns listOf(pos)
+        every { query.orders(50) } returns emptyList()
+        every { names.namesOf(any()) } returns mapOf(com.traid.common.Symbol("005930") to "삼성전자")
+        mvc.get("/api/trading/positions").andExpect {
+            status { isOk() }
+            jsonPath("$[0].name") { value("삼성전자") }
         }
     }
 

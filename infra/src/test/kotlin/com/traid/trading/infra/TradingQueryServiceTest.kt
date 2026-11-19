@@ -35,7 +35,7 @@ class TradingQueryServiceTest {
         rig.limits,
         rig.quotes,
         {
-            com.traid.trading.command.application
+            com.traid.trading.command.domain
                 .KillSwitchState(rig.killed, if (rig.killed) "drill" else null)
         },
         rig.store.status,

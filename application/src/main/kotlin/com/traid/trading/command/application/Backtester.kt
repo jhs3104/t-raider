@@ -8,6 +8,7 @@ import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.Position
@@ -312,7 +313,7 @@ class Backtester {
                 .takeLast(count)
                 .map { DailyClose(it.date, it.close) }
 
-        override fun usdKrw(): BigDecimal = input.usdKrw
+        override fun usdKrwQuote(): Quote = Quote(input.usdKrw, clock.instant())
     }
 
     /** 저장된 판정. 일부러 시점 필터를 걸어서, 규칙 쪽의 시점 검사가 따로 막는지 시험할 수 있다. */

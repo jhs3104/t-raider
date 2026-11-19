@@ -1,8 +1,9 @@
 package com.traid.trading.command.application
 
+import com.traid.common.Market
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
-import com.traid.trading.command.domain.Fx
+import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.LimitCheck
 import com.traid.trading.command.domain.LimitDecision
 import com.traid.trading.command.domain.Order
@@ -10,7 +11,6 @@ import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.RejectReason
-import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingMode
 import org.slf4j.LoggerFactory
@@ -62,6 +62,8 @@ class OrderGateway(
     val mode: TradingMode = TradingMode.PAPER,
     private val tx: TransactionRunner = TransactionRunner.PassThrough,
     private val maxQuoteAge: Duration = Duration.ofSeconds(60),
+    /** 환율이 이보다 오래되면 미국 진입은 거절한다. 청산과 보호 주문은 낡은 환율로 나가되 기록한다. */
+    private val maxFxAge: Duration = Duration.ofSeconds(60),
 ) {
     private val log = LoggerFactory.getLogger(OrderGateway::class.java)
 
@@ -74,24 +76,29 @@ class OrderGateway(
         val quote = runCatching { quotes.lastPrice(intent.symbol, intent.market) }.getOrNull()
         val ageSeconds = quote?.let { Duration.between(it.at, now).seconds }
         val quoteFresh = quote != null && Duration.between(quote.at, now) <= maxQuoteAge
-        val freshFx = runCatching { Fx.rate(intent.market) { quotes.usdKrw() } }.getOrNull()
-        val fx = freshFx ?: impliedFx(intent)
+        // 국내 종목은 환율이 필요 없다(1). 미국 종목은 환율과 그 시각을 받아서 신선도를 본다.
+        val fxQuote = if (intent.market == Market.US) runCatching { quotes.usdKrwQuote() }.getOrNull() else null
+        val fxFresh = intent.market != Market.US || (fxQuote != null && Duration.between(fxQuote.at, now) <= maxFxAge)
+        val fx = if (intent.market == Market.US) fxQuote?.price ?: impliedFx(intent) else BigDecimal.ONE
         val checked = intent.copy(lastPrice = quote?.price ?: intent.lastPrice)
 
-        val stale = !quoteFresh || freshFx == null
+        val stale = !quoteFresh || !fxFresh
         val state = LimitCheck.stateOf(checked, portfolio, ledger, limits, fx).copy(quoteStale = stale, quoteAgeSeconds = ageSeconds)
         val id = ids.next()
         val created = Order.create(intent, id, state, now, mode)
 
+        // 종류와 방향이 맞지 않는 의도는 정지와 시세 검사에 들어가기 전에 거절한다(아래 검사는 검증된 종류를 믿는다).
+        intent.kindSideProblem()?.let { return refuse(created, RejectReason.INVALID_ORDER, it) }
+
         // 정지 상태를 읽지 못하면 전체 정지로 본다.
         val level = runCatching { killSwitch.state().level }.getOrDefault(KillLevel.HALT)
         if (level == KillLevel.HALT) return refuse(created, RejectReason.KILL_SWITCH, "kill switch HALT")
-        if (level == KillLevel.PAUSE_ENTRIES && intent.side == Side.BUY) {
+        if (level == KillLevel.PAUSE_ENTRIES && intent.kind == OrderKind.ENTRY) {
             return refuse(created, RejectReason.KILL_SWITCH, "kill switch PAUSE_ENTRIES: no new buys")
         }
         // 진입은 신선한 시세와 환율이 있어야 한다. 청산과 보호 주문은 마지막으로 안 값으로 나갈 수 있다.
         if (intent.kind == OrderKind.ENTRY && stale) {
-            return refuse(created, RejectReason.QUOTE_STALE, "no fresh quote or fx (age=${ageSeconds}s)")
+            return refuse(created, RejectReason.QUOTE_STALE, "no fresh quote or fx (quote age=${ageSeconds}s, fx fresh=$fxFresh)")
         }
 
         val decision = LimitCheck.check(checked, portfolio, ledger, limits, fx)

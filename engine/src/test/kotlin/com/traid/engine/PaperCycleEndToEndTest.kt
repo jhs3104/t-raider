@@ -7,7 +7,6 @@ import com.traid.trading.command.application.Broker
 import com.traid.trading.command.application.FakeQuotes
 import com.traid.trading.command.application.FillProcessor
 import com.traid.trading.command.application.JudgmentSource
-import com.traid.trading.command.application.KillSwitchState
 import com.traid.trading.command.application.OrderGateway
 import com.traid.trading.command.application.PaperBroker
 import com.traid.trading.command.application.PointInTimeJudgments
@@ -21,6 +20,7 @@ import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderStatus
@@ -68,7 +68,13 @@ class PaperCycleEndToEndTest {
         ctx =
             SpringApplicationBuilder(EngineApplication::class.java)
                 .profiles("fake")
-                .run("--traid.trading.autostart=false", "--traid.trading.stop-file=build/no-such-stop-file")
+                .run(
+                    "--traid.trading.autostart=false",
+                    "--traid.trading.stop-file=build/no-such-stop-file",
+                    // 실제 외부 서비스를 부르지 않는다: 환경변수에 토스 키가 있어도 비운다.
+                    "--traid.toss.client-id=",
+                    "--traid.toss.client-secret=",
+                )
         jdbc = ctx.getBean(JdbcTemplate::class.java)
         listOf(
             "trading_order",
@@ -76,7 +82,6 @@ class PaperCycleEndToEndTest {
             "trading_daily_ledger",
             "trading_closed_trade",
             "trading_engine_status",
-            "trading_kill_switch",
             "trading_paper_order",
             "trading_paper_position",
             "trading_paper_meta",

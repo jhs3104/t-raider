@@ -6,6 +6,8 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.Side
@@ -130,8 +132,11 @@ interface QuoteSource {
         count: Int,
     ): List<DailyClose>
 
-    /** 원/달러 환율. */
-    fun usdKrw(): BigDecimal
+    /** 원/달러 환율과 그 값을 받은 시각. 낡은 값은 낡았다고 드러나게 시각을 그대로 둔다. */
+    fun usdKrwQuote(): Quote
+
+    /** 원/달러 환율. 신선도가 필요 없는 곳(평가, 표시)용이다. */
+    fun usdKrw(): BigDecimal = usdKrwQuote().price
 }
 
 /** 시점 기준 입력. 구현은 [asOf] 이후에 생긴 값을 돌려주면 안 된다. */
@@ -149,30 +154,9 @@ fun interface WatchlistSource {
     fun watchlist(): List<Instrument>
 }
 
-/**
- * 비상 정지 단계 (ADR-0018).
- * PAUSE_ENTRIES(신규 매수 중지): 새 매수를 막고 살아 있는 진입 주문을 취소한다. 청산과 보호 주문은 계속 돈다.
- * HALT(전체 정지): 보호 주문을 포함해 살아 있는 주문을 모두 취소하고 아무 주문도 내지 않는다. 보유 종목은 그대로 둔다.
- */
-enum class KillLevel { NONE, PAUSE_ENTRIES, HALT }
-
-data class KillSwitchState(
-    val level: KillLevel = KillLevel.NONE,
-    val reason: String? = null,
-    val since: Instant? = null,
-    /** 정지를 낸 경로: "db", "file", "unreadable". 정지가 아니면 null. */
-    val source: String? = null,
-) {
-    /** 호환용: true면 전체 정지(HALT). */
-    constructor(stopped: Boolean, reason: String? = null, since: Instant? = null, source: String? = null) :
-        this(if (stopped) KillLevel.HALT else KillLevel.NONE, reason, since, source)
-
-    val stopped: Boolean get() = level != KillLevel.NONE
-}
-
 /** 비상 정지 DB 상태. 화면(app API)이 쓰고 engine이 읽는다. */
 interface KillSwitchStore {
-    /** 한 번도 쓴 적이 없으면 null(정지 아님). 읽지 못하면 예외. */
+    /** 줄이 없으면 null(읽는 쪽이 정지로 본다). 읽지 못하면 예외. */
     fun read(): KillSwitchState?
 
     fun write(

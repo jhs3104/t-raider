@@ -8,6 +8,7 @@ import com.traid.support.toss.TossClient
 import com.traid.support.toss.TossExchangeRate
 import com.traid.support.toss.TossPrice
 import com.traid.testsupport.MutableClock
+import com.traid.trading.command.application.Quote
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -50,7 +51,7 @@ class TossQuoteSourceTest {
         val t = toss()
         every { t.prices(any()) } returns
             listOf(TossPrice("005930", null, BigDecimal("100"), "KRW"), TossPrice("000660", null, BigDecimal("200"), "KRW"))
-        val q = TossQuoteSource(t, clock, universe = { listOf(samsung, hynix) })
+        val q = TossQuoteSource(t, clock, trackedSymbols = { listOf(samsung, hynix) })
         assertEquals(BigDecimal("100"), q.lastPrice(samsung, Market.KR)!!.price)
         assertEquals(BigDecimal("200"), q.lastPrice(hynix, Market.KR)!!.price)
         verify(exactly = 1) { t.prices(any()) } // 한 번에 받았다
@@ -103,17 +104,19 @@ class TossQuoteSourceTest {
     }
 
     @Test
-    fun exchangeRateFallsBackToTheLastValueThenToTheIndicatorHistoryThenFails() {
+    fun exchangeRateCarriesItsTimestampAndFallsBackToTheLastValueThenTheIndicatorHistoryThenFails() {
         val t = toss()
         every { t.exchangeRate(any()) } returns TossExchangeRate(BigDecimal("1400"), null, null)
-        val q = TossQuoteSource(t, clock, fallbackFx = { BigDecimal("1390") })
-        assertEquals(BigDecimal("1400"), q.usdKrw())
+        val history = Quote(BigDecimal("1390"), start.minusSeconds(600))
+        val q = TossQuoteSource(t, clock, fallbackFx = { history })
+        assertEquals(Quote(BigDecimal("1400"), start), q.usdKrwQuote())
         every { t.exchangeRate(any()) } throws IllegalStateException("down")
         clock.now = clock.now.plus(Duration.ofMinutes(5))
-        assertEquals(BigDecimal("1400"), q.usdKrw()) // 마지막 값
-        val fresh = TossQuoteSource(t, clock, fallbackFx = { BigDecimal("1390") })
-        assertEquals(BigDecimal("1390"), fresh.usdKrw()) // 지표 이력
-        assertFailsWith<IllegalStateException> { TossQuoteSource(t, clock).usdKrw() }
+        // 마지막 값은 받은 시각 그대로라서 5분 묵었다고 드러난다.
+        assertEquals(Quote(BigDecimal("1400"), start), q.usdKrwQuote())
+        val fresh = TossQuoteSource(t, clock, fallbackFx = { history })
+        assertEquals(history, fresh.usdKrwQuote()) // 지표 이력은 그 기록의 시각을 그대로 담는다
+        assertFailsWith<IllegalStateException> { TossQuoteSource(t, clock).usdKrwQuote() }
     }
 
     @Test

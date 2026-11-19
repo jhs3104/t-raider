@@ -34,8 +34,9 @@ import java.time.Clock
  */
 class TradingRulesHolder(
     externalPath: String?,
+    thresholdFor: (String) -> java.math.BigDecimal? = { null },
 ) {
-    private val result: Result<LoadedRules> = runCatching { TradingRulesLoader.load(externalPath) }
+    private val result: Result<LoadedRules> = runCatching { TradingRulesLoader.load(externalPath, thresholdFor) }
 
     fun require(): LoadedRules = result.getOrThrow()
 
@@ -54,7 +55,8 @@ class TradingPersistenceConfig {
     @Bean
     fun tradingRules(
         @Value("\${TRADING_RULES_FILE:}") path: String,
-    ) = TradingRulesHolder(path)
+        props: com.traid.support.config.TraidProperties,
+    ) = TradingRulesHolder(path) { props.judgment.thresholdFor(it) }
 
     @Bean
     fun tradingOrders(

@@ -6,6 +6,8 @@ import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.Fx
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.MarketSnapshot
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
@@ -280,7 +282,8 @@ class RunTradingCycle(
             if (position.symbol in live) continue
             r.guarded("protect ${position.symbol.value}", Unit) {
                 val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
-                val fx = Fx.rate(position.market) { quotes.usdKrw() }
+                // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 1로 두고, 주문 게이트가 주문 순간에 마지막으로 안 환율을 다시 쓴다.
+                val fx = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrDefault(BigDecimal.ONE)
                 val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
                 val outcome = submit(r, intent, now)
                 if (outcome.outcome == "SENT") {

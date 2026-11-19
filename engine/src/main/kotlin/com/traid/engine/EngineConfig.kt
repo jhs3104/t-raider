@@ -33,6 +33,7 @@ import com.traid.trading.infra.TossTradingCalendar
 import com.traid.trading.infra.TradingRulesHolder
 import com.traid.trading.infra.persistence.JdbcEngineStatusStore
 import com.traid.trading.infra.rules.LoadedRules
+import com.traid.trading.infra.views.ViewIndicatorSource
 import com.traid.trading.infra.views.ViewJudgmentSource
 import com.traid.trading.infra.views.ViewWatchlistSource
 import org.springframework.beans.factory.ObjectProvider
@@ -40,7 +41,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
-import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
@@ -76,7 +76,7 @@ class EngineConfig {
     @Bean
     fun stopFile(
         @Value("\${traid.trading.stop-file:}") path: String,
-    ) = StopFile(if (path.isBlank()) StopFile.defaultPath() else Path.of(path.trim()))
+    ) = StopFile(StopFile.resolve(path))
 
     @Bean
     fun killSwitch(
@@ -90,7 +90,7 @@ class EngineConfig {
         jdbc: JdbcTemplate,
         rules: LoadedRules,
         props: TraidProperties,
-    ) = ViewJudgmentSource(jdbc, rules.rules.primaryModel, props.judgment.threshold)
+    ) = ViewJudgmentSource(jdbc, rules.rules.primaryModel, props.judgment.thresholdFor(rules.rules.primaryModel))
 
     @Bean
     fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
@@ -105,14 +105,8 @@ class EngineConfig {
     ) = TossQuoteSource(
         toss.ifAvailable,
         clock,
-        universe = { (watchlist.watchlist().map { it.symbol } + positions.findAll().map { it.symbol }).distinct() },
-        fallbackFx = {
-            jdbc
-                .query(
-                    "select observed_value from trading_indicator_v where indicator_id = 'global:USD_KRW' order by observed_at desc limit 1",
-                    { rs, _ -> rs.getBigDecimal(1) },
-                ).firstOrNull()
-        },
+        trackedSymbols = { (watchlist.watchlist().map { it.symbol } + positions.findAll().map { it.symbol }).distinct() },
+        fallbackFx = { ViewIndicatorSource(jdbc).usdKrw() },
     )
 
     @Bean
@@ -129,8 +123,9 @@ class EngineConfig {
         clock: Clock,
         store: PaperBrokerStore,
         calendar: TradingCalendar,
+        tx: TransactionRunner,
     ): Broker =
-        PaperBroker(quotes, rules.rules.costs, clock, store) { market: Market, at ->
+        PaperBroker(quotes, rules.rules.costs, clock, store, tx) { market: Market, at ->
             MarketSessions.status(market, at) { calendar.isTradingDay(market, it) } == SessionStatus.OPEN
         }
 
@@ -156,7 +151,9 @@ class EngineConfig {
         clock: Clock,
         mode: TradingMode,
         tx: TransactionRunner,
-    ) = OrderGateway(broker, killSwitch, orders, ledgers, portfolios, rules.limits, quotes, ids, clock, mode, tx)
+        @Value("\${traid.trading.max-quote-age:PT60S}") maxQuoteAge: Duration,
+        @Value("\${traid.trading.max-fx-age:PT60S}") maxFxAge: Duration,
+    ) = OrderGateway(broker, killSwitch, orders, ledgers, portfolios, rules.limits, quotes, ids, clock, mode, tx, maxQuoteAge, maxFxAge)
 
     @Bean
     fun fillProcessor(
@@ -215,6 +212,7 @@ class EngineConfig {
         cycle: RunTradingCycle,
         reconcile: ReconcileOnStartup,
         status: JdbcEngineStatusStore,
+        killSwitchStore: KillSwitchStore,
         quotes: TossQuoteSource,
         judgments: ViewJudgmentSource,
         rules: LoadedRules,
@@ -222,5 +220,5 @@ class EngineConfig {
         clock: Clock,
         @Value("\${traid.trading.cycle-delay:PT10S}") delay: Duration,
         @Value("\${traid.trading.autostart:true}") autostart: Boolean,
-    ) = EngineRunner(cycle, reconcile, status, quotes, judgments, rules, mode, clock, delay, autostart)
+    ) = EngineRunner(cycle, reconcile, status, killSwitchStore, quotes, judgments, rules, mode, clock, delay, autostart)
 }

@@ -1,8 +1,9 @@
-# 비상 정지 파일을 지운다. DB의 정지 상태(화면에서 건 것)는 따로 풀어야 한다.
+# 비상 정지 파일을 지운다. DB의 정지 상태(화면에서 건 것, 시작할 때 대사 차이로 건 것)는 따로 풀어야 한다.
 # 전체 정지(HALT)에서 풀리면 엔진은 첫 순환에서 빠진 보호 주문부터 다시 건다.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'stop-file.ps1')
 
-if ($env:TRADING_STOP_FILE) { $StopFile = $env:TRADING_STOP_FILE } else { $StopFile = Join-Path $HOME '.t-raider/STOP' }
+$StopFile = Resolve-StopFile
 if (Test-Path $StopFile) {
     Remove-Item -Force $StopFile
     Write-Host "RESUMED: stop file removed ($StopFile)"

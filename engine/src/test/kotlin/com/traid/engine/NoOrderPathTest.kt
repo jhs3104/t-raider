@@ -51,18 +51,105 @@ class NoOrderPathTest {
                 methodConstants.any { it in text } || (httpTypes.any { it in text } && clientCalls.any { it in text })
             }
         assertEquals(emptyList(), hits.map { root.relativize(it).toString() })
-        // 토스를 부르는 trading 코드는 TossClient의 읽기 메서드만 쓴다.
-        val tossCalls =
-            sources()
+    }
+
+    /** support.toss 안의 HTTP 호출 형태를 직접 훑는다. 허용 목록 밖의 메서드가 생기면 실패한다. */
+    @Test
+    fun theTossClientPackageUsesOnlyGetAndTheTokenIssuingPost() {
+        val tossDir = root.resolve("infra/src/main/kotlin/com/traid/support/toss")
+        val files = Files.list(tossDir).use { s -> s.filter { it.toString().endsWith(".kt") }.toList() }
+        val builders = Regex("""\bhttp\s*\.(get|post|put|delete|patch|head|options|method)\(""")
+        val found =
+            files
                 .flatMap { f ->
-                    Regex("""toss\??\.(\w+)\(""").findAll(Files.readString(f)).map { it.groupValues[1] }.toList()
+                    builders.findAll(Files.readString(f)).map { f.fileName.toString() to it.groupValues[1] }.toList()
                 }.toSet()
-        assertTrue(
-            tossCalls.all {
-                it in setOf("prices", "candles", "exchangeRate", "krCalendar", "usCalendar", "enabled")
-            },
-            "unexpected toss calls: $tossCalls",
-        )
+        assertEquals(setOf("TossClient.kt" to "get", "TossTokenCache.kt" to "post"), found)
+    }
+
+    /** TossClient의 공개 메서드는 읽기 전용이다. */
+    @Test
+    fun theTossClientPublicSurfaceIsReadOnly() {
+        val allowed =
+            setOf(
+                "prices",
+                "candles",
+                "stocks",
+                "indicatorPrices",
+                "indicatorCandles",
+                "accounts",
+                "holdings",
+                "exchangeRate",
+                "usCalendar",
+                "krCalendar",
+                "getEnabled",
+            )
+        val publicMethods =
+            com.traid.support.toss.TossClient::class.java.declaredMethods
+                .filter {
+                    java.lang.reflect.Modifier
+                        .isPublic(it.modifiers) &&
+                        !it.isSynthetic
+                }.map { it.name.substringBefore('-') } // 값 클래스 인자가 있는 메서드는 이름 뒤에 표시가 붙는다
+                // internal 메서드는 이름에 모듈 표시가 붙는다(get$infra). 공개 읽기 메서드 이름 앞부분으로 본다.
+                .filter { name -> allowed.none { name == it || name.startsWith("$it\$") } && !name.startsWith("get\$") }
+        assertEquals(emptyList(), publicMethods, "unexpected public TossClient methods")
+    }
+
+    /** trading과 engine 코드에서 TossClient 타입 변수(이름이 무엇이든)에 호출하는 메서드는 읽기 메서드뿐이다. */
+    @Test
+    fun anyReceiverTypedAsTossClientIsOnlyUsedForReadCalls() {
+        val reads =
+            setOf(
+                "prices",
+                "candles",
+                "stocks",
+                "indicatorPrices",
+                "indicatorCandles",
+                "accounts",
+                "holdings",
+                "exchangeRate",
+                "usCalendar",
+                "krCalendar",
+                "enabled",
+            )
+        val tossTypes = Regex("""(\w+)\s*:\s*TossClient\??""")
+        val violations = mutableListOf<String>()
+        for (f in sources()) {
+            val text = Files.readString(f)
+            val receivers = tossTypes.findAll(text).map { it.groupValues[1] }.toMutableSet()
+            // 이름을 바꿔 받는 경우(람다 인자, takeIf 결과, ifAvailable 결과)도 TossClient를 쓰는 파일에서는 모두 본다.
+            if ("TossClient" in text) receivers += listOf("toss", "client", "c", "it")
+            for (r in receivers) {
+                Regex("""\b$r\??(?:!!)?\.(\w+)\(""").findAll(text).forEach { m ->
+                    val name = m.groupValues[1]
+                    if (name !in reads &&
+                        name !in
+                        setOf(
+                            "let",
+                            "takeIf",
+                            "also",
+                            "run",
+                            "ifAvailable",
+                            "map",
+                            "filter",
+                            "forEach",
+                            "toList",
+                            "value",
+                            "symbol",
+                            "price",
+                            "at",
+                            "copy",
+                            "get",
+                            "getOrNull",
+                        )
+                    ) {
+                        violations += "${f.fileName}: $r.$name("
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList(), violations.distinct())
     }
 
     @Test

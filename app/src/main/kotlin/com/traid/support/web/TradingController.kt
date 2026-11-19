@@ -1,5 +1,6 @@
 package com.traid.support.web
 
+import com.traid.common.Symbol
 import com.traid.trading.command.application.BacktestBusy
 import com.traid.trading.command.application.BacktestRequestInvalid
 import com.traid.trading.command.application.BacktestService
@@ -15,6 +16,7 @@ import com.traid.trading.query.PositionView
 import com.traid.trading.query.TradingQuery
 import com.traid.trading.query.TradingStatusView
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -46,19 +48,27 @@ class TradingController(
     private val killSwitch: KillSwitchService,
     private val backtests: BacktestService,
     private val gate: GoLiveGateQuery,
+    private val names: OverviewAssembler,
+    private val json: tools.jackson.databind.json.JsonMapper,
 ) {
     @GetMapping("/api/trading/status")
     fun status(): TradingStatusView = query.status()
 
     @GetMapping("/api/trading/positions")
-    fun positions(): List<PositionView> = query.positions()
+    fun positions(): List<PositionView> {
+        val list = query.positions()
+        val byName = names.namesOf(list.map { Symbol(it.symbol) }.distinct())
+        return list.map { it.copy(name = byName[Symbol(it.symbol)]) }
+    }
 
     @GetMapping("/api/trading/orders")
     fun orders(
         @RequestParam(defaultValue = "50") limit: Int,
     ): List<OrderView> {
         if (limit !in 1..MAX_ORDERS) throw BadRequestException("limit은 1에서 $MAX_ORDERS 사이여야 합니다")
-        return query.orders(limit)
+        val list = query.orders(limit)
+        val byName = names.namesOf(list.map { Symbol(it.symbol) }.distinct())
+        return list.map { it.copy(name = byName[Symbol(it.symbol)]) }
     }
 
     @GetMapping("/api/trading/limits")
@@ -68,8 +78,12 @@ class TradingController(
     fun closedTrades(): List<ClosedTradeView> = query.closedTrades()
 
     @GetMapping("/api/trading/backtests/latest")
-    fun latestBacktest(): ResponseEntity<BacktestSummaryView> =
-        query.latestBacktest()?.let { ResponseEntity.ok(it) } ?: ResponseEntity.noContent().build()
+    fun latestBacktest(): ResponseEntity<String> {
+        val latest = query.latestBacktest()
+        // 돌린 백테스트가 없으면 200과 JSON null이다(204가 아니다).
+        val body = if (latest == null) "null" else json.writeValueAsString(latest)
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
+    }
 
     @GetMapping("/api/trading/go-live-gate")
     fun goLiveGate(): GoLiveGateView = gate.gate()

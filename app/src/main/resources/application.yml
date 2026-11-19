@@ -80,3 +80,6 @@ traid:
         type: ollama
         base-url: ${OLLAMA_BASE_URL:}
         monthly-call-limit: 50000
+  trading:
+    # 비상 정지 파일 경로. 엔진과 같은 환경변수를 읽는다. 비어 있으면 ${user.home}/.t-raider/STOP
+    stop-file: ${TRADING_STOP_FILE:}

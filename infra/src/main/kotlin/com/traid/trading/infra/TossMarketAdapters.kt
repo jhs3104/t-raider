@@ -21,7 +21,7 @@ import java.time.LocalDate
 
 /**
  * 토스 시세. 기존 [TossClient]의 읽기 전용 GET만 쓴다(`prices`, `candles`, `exchangeRate`).
- * - 현재가: 한 번에 묶어서(최대 200개) 받고 [priceTtl] 동안 둔다. 호출은 [universe]의 종목을 함께 받아서 종목마다 따로 부르지 않는다.
+ * - 현재가: 한 번에 묶어서(최대 200개) 받고 [priceTtl] 동안 둔다. 호출은 [trackedSymbols]의 종목을 함께 받아서 종목마다 따로 부르지 않는다.
  *   [Quote.at]은 우리가 값을 받은 시각이다(거래 시각이 아니다). 받는 데 실패하면 마지막으로 받은 값을 그 시각 그대로 돌려줘서 낡은 값은 낡았다고 드러난다.
  * - 일봉 종가: 종목·기준일마다 [closesTtl] 동안 둔다.
  * - 환율: [fxTtl] 동안 둔다. 못 받으면 마지막 값, 그것도 없으면 [fallbackFx](지표 이력의 원/달러), 그것도 없으면 예외다.
@@ -30,8 +30,9 @@ import java.time.LocalDate
 class TossQuoteSource(
     private val toss: TossClient?,
     private val clock: Clock,
-    private val universe: () -> Collection<Symbol> = { emptyList() },
-    private val fallbackFx: () -> BigDecimal? = { null },
+    private val trackedSymbols: () -> Collection<Symbol> = { emptyList() },
+    /** 환율을 못 받을 때 쓰는 마지막 기록(지표 이력의 원/달러). 시각을 그대로 담아서 낡았는지 드러난다. */
+    private val fallbackFx: () -> Quote? = { null },
     private val priceTtl: Duration = Duration.ofSeconds(5),
     private val closesTtl: Duration = Duration.ofHours(1),
     private val fxTtl: Duration = Duration.ofSeconds(60),
@@ -72,7 +73,7 @@ class TossQuoteSource(
         wanted: Symbol,
         now: Instant,
     ) {
-        val symbols = (universe() + wanted).distinct()
+        val symbols = (trackedSymbols() + wanted).distinct()
         try {
             for (chunk in symbols.chunked(MAX_SYMBOLS)) {
                 for (p in toss!!.prices(chunk)) prices[Symbol(p.symbol)] = Cached(p.lastPrice, now)
@@ -109,20 +110,24 @@ class TossQuoteSource(
         return result
     }
 
+    /**
+     * 환율과 그 값을 받은 시각. 새로 받으면 지금 시각이고, 받지 못하면 마지막으로 받은 값을 그 시각 그대로 돌려준다.
+     * 그것도 없으면 [fallbackFx](기록의 시각 포함), 그것도 없으면 예외다. 낡은 값은 시각으로 드러나고, 주문 게이트가 신선도를 판단한다.
+     */
     @Synchronized
-    override fun usdKrw(): BigDecimal {
+    override fun usdKrwQuote(): Quote {
         val now = clock.instant()
-        fx?.let { if (Duration.between(it.at, now) < fxTtl) return it.value }
+        fx?.let { if (Duration.between(it.at, now) < fxTtl) return Quote(it.value, it.at) }
         if (enabled) {
             try {
                 val rate = toss!!.exchangeRate().rate
                 fx = Cached(rate, now)
-                return rate
+                return Quote(rate, now)
             } catch (e: Exception) {
                 log.warn("toss exchange rate failed: {}", e.javaClass.simpleName)
             }
         }
-        fx?.let { return it.value }
+        fx?.let { return Quote(it.value, it.at) }
         return fallbackFx() ?: error("usd/krw exchange rate unavailable")
     }
 

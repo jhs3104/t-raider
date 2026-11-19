@@ -1,8 +1,12 @@
 package com.traid.engine
 
+import com.traid.trading.command.application.EngineStatus
+import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.ReconcileOnStartup
 import com.traid.trading.command.application.ReconciliationReport
 import com.traid.trading.command.application.RunTradingCycle
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.TradingMode
 import com.traid.trading.infra.TossQuoteSource
 import com.traid.trading.infra.persistence.EngineRuntime
@@ -27,6 +31,7 @@ class EngineRunner(
     private val cycle: RunTradingCycle,
     private val reconcile: ReconcileOnStartup,
     private val status: JdbcEngineStatusStore,
+    private val killSwitchStore: KillSwitchStore,
     private val quotes: TossQuoteSource,
     private val judgments: ViewJudgmentSource,
     private val rules: LoadedRules,
@@ -52,13 +57,36 @@ class EngineRunner(
         }
     }
 
-    /** 대사 보고를 남기고 첫 심장박동을 쓴다. */
+    /**
+     * 대사 보고를 남기고 첫 심장박동을 쓴다. 차이가 있으면 경고를 올리고 전체 정지(HALT)로 시작한다:
+     * DB 비상 정지 상태에 이유와 함께 써 두므로, 사용자가 확인한 뒤 확인(confirm)과 함께 해제해야 풀린다.
+     */
     fun startup(): ReconciliationReport {
         val report = reconcile.run()
         if (report.clean) {
             log.info("startup reconcile: clean")
         } else {
-            log.warn("startup reconcile: {} mismatch(es): {}", report.mismatches.size, report.mismatches.joinToString("; "))
+            val detail = report.mismatches.joinToString("; ")
+            log.warn("startup reconcile: {} mismatch(es): {}", report.mismatches.size, detail)
+            val now = clock.instant()
+            val shown = detail.take(MAX_REASON_DETAIL)
+            val count = report.mismatches.size
+            val reason = "startup reconcile found $count mismatch(es); check them, then RESUME with confirm: $shown"
+            val halt = KillSwitchState(KillLevel.HALT, reason.take(500), now, "db")
+            runCatching {
+                killSwitchStore.write(halt, "engine", now)
+            }.onFailure { log.error("could not write the HALT state: {}", it.javaClass.simpleName) }
+            runCatching {
+                status.save(
+                    EngineStatus(
+                        mode,
+                        halt,
+                        now,
+                        "startup reconcile mismatch: HALT",
+                        alerts = listOf("startup reconcile mismatch: $detail"),
+                    ),
+                )
+            }
         }
         heartbeat()
         return report
@@ -104,5 +132,9 @@ class EngineRunner(
 
     override fun destroy() {
         scheduler.shutdown()
+    }
+
+    private companion object {
+        const val MAX_REASON_DETAIL = 300
     }
 }

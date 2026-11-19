@@ -213,4 +213,11 @@ class LimitCheckTest {
         val bad = ok.copy(pricing = PricingOptions(sellOffsetPct = BigDecimal("3")))
         assertTrue(RuleSetValidator.problems(bad, TradingLimits()).any { it.contains("sellOffsetPct") })
     }
+
+    @Test
+    fun kindAndSideMismatchesAreRejected() {
+        assertRejected(RejectReason.INVALID_ORDER, check(buy().copy(kind = OrderKind.EXIT)))
+        assertRejected(RejectReason.INVALID_ORDER, check(buy().copy(kind = OrderKind.PROTECTIVE)))
+        assertRejected(RejectReason.INVALID_ORDER, check(sell().copy(kind = OrderKind.ENTRY)))
+    }
 }

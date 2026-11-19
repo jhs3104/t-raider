@@ -3,7 +3,9 @@
 # app이나 DB가 죽어 있어도 쓸 수 있다. 자동으로 팔지 않는다. 풀려면 scripts/engine-resume.sh.
 set -euo pipefail
 
-STOP_FILE="${TRADING_STOP_FILE:-$HOME/.t-raider/STOP}"
+# shellcheck source=scripts/stop-file.sh
+source "$(dirname "${BASH_SOURCE[0]}")/stop-file.sh"
+STOP_FILE="$(resolve_stop_file)"
 mkdir -p "$(dirname "$STOP_FILE")"
 touch "$STOP_FILE"
 echo "STOPPED (HALT): $STOP_FILE"

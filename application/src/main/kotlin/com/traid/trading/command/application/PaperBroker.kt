@@ -25,6 +25,8 @@ class PaperBroker(
     private val clock: Clock,
     /** 있으면 바뀔 때마다 저장하고 시작할 때 읽어 온다. 재시작해도 미체결 주문과 보유 종목이 남는다. */
     private val store: PaperBrokerStore? = null,
+    /** 체결 하나가 바꾸는 주문과 보유 종목 저장을 한 트랜잭션으로 묶는다. 메모리 구현은 필요 없다. */
+    private val tx: TransactionRunner = TransactionRunner.PassThrough,
     /** 장이 열려 있을 때만 체결한다. 기본은 늘 열림(테스트용). */
     private val sessionOpen: (Market, Instant) -> Boolean = { _, _ -> true },
 ) : Broker {
@@ -137,8 +139,10 @@ class PaperBroker(
             e.status = BrokerOrderStatus.FILLED
             e.fill = fill
             applyToPosition(fill)
-            persist(e)
-            persistPositions()
+            tx.inTransaction {
+                persist(e)
+                persistPositions()
+            }
             out += fill
         }
         return out

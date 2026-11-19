@@ -43,7 +43,13 @@ data class LoadedRules(
 object TradingRulesLoader {
     const val DEFAULT_RESOURCE = "trading-rules.yml"
 
-    fun load(externalPath: String?): LoadedRules {
+    /**
+     * [thresholdFor]는 모델의 판단 보류 기준값이다. 진입 확률 기준이 주 판정자의 기준값보다 낮으면 판단 보류인 판정으로 사게 되므로 거절한다.
+     */
+    fun load(
+        externalPath: String?,
+        thresholdFor: (String) -> BigDecimal? = { null },
+    ): LoadedRules {
         val (text, source) = readText(externalPath)
         val parsed =
             try {
@@ -54,7 +60,13 @@ object TradingRulesLoader {
         val root = parsed as? Map<*, *> ?: throw TradingRulesException("trading rules file must be a mapping ($source)")
         try {
             val (rules, limits) = parse(Section("root", root))
-            val problems = RuleSetValidator.problems(rules, limits)
+            val problems = RuleSetValidator.problems(rules, limits).toMutableList()
+            thresholdFor(rules.primaryModel)?.let {
+                if (rules.entry.minProbability < it) {
+                    problems +=
+                        "entry.minProbability ${rules.entry.minProbability.toPlainString()} is below the withhold threshold ${it.toPlainString()} of ${rules.primaryModel}"
+                }
+            }
             if (problems.isNotEmpty()) {
                 throw TradingRulesException(
                     "trading rules are inconsistent ($source): ${problems.joinToString("; ")}",

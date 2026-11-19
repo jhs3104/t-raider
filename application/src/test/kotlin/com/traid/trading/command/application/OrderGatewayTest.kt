@@ -195,4 +195,59 @@ class OrderGatewayTest {
             ),
         )
     }
+
+    private val aapl = com.traid.common.Symbol("AAPL")
+
+    private fun usIntent(
+        rig: Rig,
+        side: Side,
+        kind: OrderKind,
+    ) = rig.intent(side, kind, qty = 1, limit = "100", last = "100", symbol = aapl).copy(market = com.traid.common.Market.US)
+
+    @Test
+    fun aStaleFxRefusesUsEntriesButAFreshOneAllowsThem() {
+        val rig = Rig()
+        rig.quotes.fxAt = rig.clock.now.minusSeconds(120)
+        val refused = refused(rig.gateway.submit(usIntent(rig, Side.BUY, OrderKind.ENTRY)))
+        assertEquals(RejectReason.QUOTE_STALE, refused.reason)
+        assertTrue(refused.order.limitsState.quoteStale)
+        assertTrue(rig.broker.submits.isEmpty())
+        rig.quotes.fxAt = rig.clock.now.minusSeconds(30)
+        assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.BUY, OrderKind.ENTRY)))
+    }
+
+    @Test
+    fun anUnavailableFxRefusesUsEntriesAndKrEntriesNeverNeedIt() {
+        val rig = Rig()
+        rig.quotes.fxFails = true
+        assertEquals(RejectReason.QUOTE_STALE, refused(rig.gateway.submit(usIntent(rig, Side.BUY, OrderKind.ENTRY))).reason)
+        assertIs<SubmitOutcome.Sent>(rig.gateway.submit(rig.intent())) // 국내 종목은 환율이 필요 없다
+    }
+
+    @Test
+    fun exitsAndProtectiveSellsProceedOnAStaleFxAndRecordIt() {
+        val rig = Rig()
+        assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.BUY, OrderKind.ENTRY)))
+        rig.paper.pollFills().forEach { rig.fills.apply(it) }
+        rig.quotes.fxAt = rig.clock.now.minusSeconds(3600)
+        val exit = assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.SELL, OrderKind.EXIT).copy(limitPrice = bd("99.5"))))
+        assertTrue(exit.order.limitsState.quoteStale)
+        rig.quotes.fxFails = true
+        val protective =
+            assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.SELL, OrderKind.PROTECTIVE).copy(limitPrice = bd("95"))))
+        assertTrue(protective.order.limitsState.quoteStale)
+    }
+
+    @Test
+    fun kindAndSideMustMatchBeforeAnyOtherCheck() {
+        val rig = Rig()
+        rig.killed = true
+        rig.pauseOnly = true // 신규 매수 중지: 종류를 믿고 거르므로, 매수인데 청산이라고 속인 의도도 막아야 한다
+        val sneaky = rig.intent(Side.BUY).copy(kind = OrderKind.EXIT)
+        assertEquals(RejectReason.INVALID_ORDER, refused(rig.gateway.submit(sneaky)).reason)
+        rig.killed = false
+        assertEquals(RejectReason.INVALID_ORDER, refused(rig.gateway.submit(rig.intent(Side.BUY).copy(kind = OrderKind.PROTECTIVE))).reason)
+        assertEquals(RejectReason.INVALID_ORDER, refused(rig.gateway.submit(rig.intent(Side.SELL).copy(kind = OrderKind.ENTRY))).reason)
+        assertTrue(rig.broker.submits.isEmpty())
+    }
 }

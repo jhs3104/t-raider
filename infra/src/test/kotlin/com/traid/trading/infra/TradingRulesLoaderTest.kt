@@ -81,4 +81,20 @@ class TradingRulesLoaderTest {
         assertTrue(e.message!!.contains("sellOffsetPct"))
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "sizing:\n  targetAmountKrw: 900000\n")) }
     }
+
+    @Test
+    fun theEntryProbabilityMustNotBeBelowThePrimaryModelsWithholdThreshold() {
+        val threshold = { model: String -> if (model == "jev") "0.85".toBigDecimal() else null }
+        val e = assertFailsWith<TradingRulesException> { TradingRulesLoader.load(null, threshold) } // 기본 0.8 < 0.85
+        assertTrue(e.message!!.contains("withhold threshold"))
+        assertEquals(
+            1,
+            TradingRulesLoader
+                .load(file(minimal + "entry:\n  minProbability: 0.9\n"), threshold)
+                .rules.entry.smaDays
+                .coerceAtMost(1),
+        )
+        // 기준값이 낮으면 통과
+        TradingRulesLoader.load(null) { "0.6".toBigDecimal() }
+    }
 }

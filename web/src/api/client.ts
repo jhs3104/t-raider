@@ -186,8 +186,8 @@ export const api = {
   tradingOrders: (limit = 50) => request<TradingOrder[]>(`/api/trading/orders${query({ limit })}`),
   tradingLimits: () => request<TradingLimits>("/api/trading/limits"),
   tradingClosedTrades: () => request<ClosedTrade[]>("/api/trading/closed-trades"),
-  /** 돌린 백테스트가 없으면 서버가 204를 주므로 undefined. */
-  latestBacktest: () => request<BacktestSummary | undefined>("/api/trading/backtests/latest"),
+  /** 돌린 백테스트가 없으면 서버가 200과 JSON null을 준다. */
+  latestBacktest: () => request<BacktestSummary | null | undefined>("/api/trading/backtests/latest"),
   goLiveGate: () => request<GoLiveGate>("/api/trading/go-live-gate"),
   setKillSwitch: (action: KillAction, confirm = false) =>
     request<TradingStatus>("/api/trading/kill-switch", {

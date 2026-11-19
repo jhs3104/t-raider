@@ -44,6 +44,27 @@ class TradingApiDbTest : DbTest() {
             "trading_order",
             "trading_closed_trade",
         ).forEach { jdbc.update("delete from $it") }
+        // 마이그레이션이 채우는 줄을 되돌려 놓는다(줄이 없으면 전체 정지다).
+        jdbc.update(
+            "insert into trading_kill_switch (id, level, reason, changed_at, changed_by) values (1, 'NONE', 'test', current_timestamp, 'test')",
+        )
+    }
+
+    @Test
+    fun aMissingKillSwitchRowReadsAsHalt() {
+        jdbc.update("delete from trading_kill_switch")
+        val s = query.status()
+        assertEquals("HALT", s.killLevel)
+        assertEquals("unreadable", s.killSwitchSource)
+        assertTrue(s.killSwitchReason!!.contains("missing"))
+    }
+
+    @Test
+    fun theMigrationSeedsTheKillSwitchRow() {
+        assertEquals(
+            1,
+            jdbc.queryForObject("select count(*) from flyway_schema_history where version = '19' and success = true", Int::class.java),
+        )
     }
 
     @Test
@@ -128,7 +149,7 @@ class TradingApiDbTest : DbTest() {
         scoredJudgment("0.050", late = true)
         scoredJudgment("0.050", actionable = false)
         scoredJudgment("0.050", actionable = null)
-        scoredJudgment("0.050", backfill = true)
+        scoredJudgment("0.050", backfill = true) // 판정 쪽이 소급이라고 말하면 뺀다
         val s = samples.primaryModelSample("jev", BigDecimal("0.8"), BigDecimal("0.3"), BigDecimal("0.5"))
         assertEquals(2, s.scored)
         assertEquals(2, s.distinctSymbols)
