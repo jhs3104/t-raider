@@ -179,4 +179,21 @@ class TossTokenSharingTest {
         assertEquals(1, posts.get())
         assertEquals("tok-1", store.read(key)!!.accessToken)
     }
+
+    @Test
+    fun floorHoldsEvenWhenTheTokenCannotBePersisted() {
+        dispatch({ false })
+        val cannotPersist =
+            object : TossTokenStore {
+                override fun read(clientKey: String): StoredToken? = null
+
+                override fun locked(
+                    clientKey: String,
+                    action: (StoredToken?) -> StoredToken,
+                ) = action(null) // 마스터 키가 없을 때처럼 저장하지 않는다
+            }
+        val e = assertFailsWith<IllegalStateException> { client(cannotPersist).accounts() }
+        assertEquals(1, posts.get(), "저장하지 못해도 방금 받은 토큰의 401로 다시 발급하지 않는다")
+        assertTrue(e.message!!.contains("발급 직후"))
+    }
 }

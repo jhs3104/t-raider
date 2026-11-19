@@ -75,6 +75,44 @@ class TossCredentialControllerTest {
         api(headers = mapOf("Sec-Fetch-Site" to "cross-site")).andExpect { status { isForbidden() } }
     }
 
+    private fun raw(path: String) =
+        mvc.get(java.net.URI.create(path)) {
+            with {
+                it.apply {
+                    remoteAddr = "10.0.0.5" // 로컬이 아닌 호출자가 경로 모양만 바꿔 검사를 피하려는 경우
+                }
+            }
+        }
+
+    @Test
+    fun pathFormTricksDoNotSkipTheFilter() {
+        for (p in listOf(
+            "/api;x/settings/toss-credential",
+            "/%61pi/settings/toss-credential",
+            "/api/settings;a=b/toss-credential",
+            "/api/settings%2ftoss-credential",
+            "/api//settings/toss-credential",
+            "/api/%2e%2e/api/settings/toss-credential",
+        )) {
+            raw(p).andExpect { status { isForbidden() } }
+        }
+    }
+
+    @Test
+    fun filterAlsoCoversNonApiPathsAndLetsLocalAssetsThrough() {
+        raw("/assets/index-abc123.js").andExpect { status { isForbidden() } }
+        raw("/actuator/health").andExpect { status { isForbidden() } }
+        mvc.get("/assets/index-abc123.js").andExpect { status { isNotFound() } } // 로컬이면 필터를 지나 404(파일이 없을 뿐)
+    }
+
+    @Test
+    fun originMustMatchAnAllowedOriginExactlyIncludingPort() {
+        api(headers = mapOf("Origin" to "http://localhost:8080")).andExpect { status { isOk() } }
+        api(headers = mapOf("Origin" to "http://127.0.0.1:5173")).andExpect { status { isOk() } }
+        api(headers = mapOf("Origin" to "http://localhost:9999")).andExpect { status { isForbidden() } }
+        api(headers = mapOf("Origin" to "https://localhost:5173")).andExpect { status { isForbidden() } }
+    }
+
     @Test
     fun forwardedHeadersGet403() {
         api(headers = mapOf("X-Forwarded-For" to "203.0.113.9")).andExpect { status { isForbidden() } }

@@ -6,6 +6,7 @@ import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -33,7 +34,7 @@ class TossTokenCache(
     fun token(): String {
         val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
         fresh(cred)?.let { return it }
-        return lock.withLock { fresh(cred) ?: obtain(cred, rejected = null) }
+        return lock.withLock { fresh(cred) ?: obtain(cred, null, null) }
     }
 
     /**
@@ -43,8 +44,10 @@ class TossTokenCache(
     fun replace(rejected: String): String {
         val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
         return lock.withLock {
-            if (token?.accessToken == rejected) token = null
-            fresh(cred)?.takeIf { it != rejected } ?: obtain(cred, rejected)
+            // 저장소에 못 남기는 토큰도 발급 시각을 기억해서 재발급 하한을 지킨다.
+            val memoryIssuedAt = token?.takeIf { it.accessToken == rejected }?.issuedAt
+            if (memoryIssuedAt != null) token = null
+            fresh(cred)?.takeIf { it != rejected } ?: obtain(cred, rejected, memoryIssuedAt)
         }
     }
 
@@ -62,6 +65,7 @@ class TossTokenCache(
     private fun obtain(
         cred: TossCredential,
         rejected: String?,
+        memoryIssuedAt: Instant?,
     ): String {
         val clientKey = TossClientKey.of(cred.clientId)
         val stored = store.read(clientKey)
@@ -71,7 +75,7 @@ class TossTokenCache(
                 when {
                     current != null && usable(current, rejected) -> current
                     // 방금 받은 토큰이 바로 거절됐다면 같은 키를 다른 곳에서도 쓰는 것이다. 다시 발급하면 서로 무효로 만든다.
-                    current != null && rejected != null && current.accessToken == rejected && tooFresh(current) ->
+                    rejected != null && tooFresh((if (current?.accessToken == rejected) current.issuedAt else memoryIssuedAt)) ->
                         throw IllegalStateException("토스 토큰이 발급 직후 거절됐다. 같은 키를 다른 곳에서 쓰는지 확인하라(재발급하지 않는다)")
                     else -> issuer.issue(cred.clientId, cred.clientSecret)
                 }
@@ -79,7 +83,7 @@ class TossTokenCache(
         return remember(clientKey, result)
     }
 
-    private fun tooFresh(t: StoredToken) = clock.instant().isBefore(t.issuedAt.plus(REISSUE_FLOOR))
+    private fun tooFresh(issuedAt: Instant?) = issuedAt != null && clock.instant().isBefore(issuedAt.plus(REISSUE_FLOOR))
 
     private fun remember(
         clientKey: String,

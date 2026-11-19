@@ -75,10 +75,10 @@ com.traid
 - 토스 키(`TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`)는 DB(`toss_credential`)에 암호화해서 둔다(ADR-0017). 찾는 순서는 DB, 환경변수, 없음이고 환경변수는 대비책이다. 화면(상태 페이지)이나 `/api/settings/toss-credential`로 바꾼다. 환경변수는 DB에 줄이 없을 때만 쓰고, 줄이 있는데 풀 수 없으면 토스는 꺼진다.
 - 나머지 키와 비밀값은 환경변수로만 읽는다. 코드에 하드코딩하지 않고, 로그에 남기지 않는다.
 - 토스 키의 마스터 키 파일(기본 `~/.t-raider/master.key`, `traid.secrets.master-key-file`)은 읽지 않고 커밋하지 않는다. 잃으면 키를 다시 등록한다.
-- `/api/**`는 이 기계의 요청만 받는다(`LocalOnlyApiFilter`, 서버는 `SERVER_ADDRESS` 기본 127.0.0.1에만 바인딩). 프록시나 다른 호스트 이름으로 부르면 403이다.
+- 모든 요청은 이 기계의 것만 받는다(`LocalOnlyApiFilter`, 경로 변형도 거절). 서버는 `SERVER_ADDRESS` 기본 127.0.0.1에만 바인딩하고, 루프백이 아니거나 빈 값이면 `TRAID_ALLOW_NON_LOOPBACK=true` 없이는 기동하지 않는다. 프록시나 다른 호스트 이름·포트의 Origin은 403이다(`traid.web.allowed-origins`).
 - 저장소에는 빈 자리만 둔다: `.env.example`, `app/src/main/resources/application-local.example.yml`.
 - `.env`, `*.pem`, `secrets/`, `application-local.yml`은 읽지 말 것. 훅이 막는다.
-- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`, `SERVER_ADDRESS`.
+- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`, `SERVER_ADDRESS`(보통 적지 않는다), `TRAID_ALLOW_NON_LOOPBACK`.
 - 키가 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 정상 기동한다.
 
 ## AI 판정 규칙

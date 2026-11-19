@@ -98,16 +98,31 @@ class TossCredentialCipher(
             Files.write(tmp, ByteArray(KEY_BYTES).also { random.nextBytes(it) })
             try {
                 Files.createLink(keyFile, tmp)
+            } catch (e: FileAlreadyExistsException) {
+                return
+            } catch (e: java.io.IOException) {
+                placeWithoutLink(tmp)
             } catch (e: UnsupportedOperationException) {
-                Files.move(tmp, keyFile, StandardCopyOption.ATOMIC_MOVE)
-            } catch (e: java.nio.file.FileSystemException) {
-                if (e is FileAlreadyExistsException) return
-                Files.move(tmp, keyFile)
+                placeWithoutLink(tmp)
             }
         } catch (e: FileAlreadyExistsException) {
             // 다른 프로세스가 먼저 만들었다.
         } finally {
             Files.deleteIfExists(tmp)
+        }
+    }
+
+    /**
+     * 하드 링크를 못 쓰는 파일 시스템에서의 대비책. 이미 파일이 있으면 절대 옮겨 쓰지 않고 그 파일을 쓴다.
+     * 없을 때만 ATOMIC_MOVE로 놓고, 그 사이 다른 프로세스가 먼저 놓았을 수 있으니 다시 읽어 내용을 확인한다.
+     * 내용이 다르면(다른 프로세스의 키가 이겼다면) 있는 파일의 내용을 쓴다. 호출한 쪽이 파일을 다시 읽는다.
+     */
+    private fun placeWithoutLink(tmp: Path) {
+        if (Files.exists(keyFile)) return
+        try {
+            Files.move(tmp, keyFile, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: java.io.IOException) {
+            if (!Files.exists(keyFile)) throw e
         }
     }
 
