@@ -1,0 +1,738 @@
+package com.traid.trading.infra.persistence
+
+import com.traid.common.Market
+import com.traid.common.Symbol
+import com.traid.trading.command.application.BacktestRecord
+import com.traid.trading.command.application.BacktestResult
+import com.traid.trading.command.application.BacktestResultStore
+import com.traid.trading.command.application.BrokerFill
+import com.traid.trading.command.application.BrokerOrderRequest
+import com.traid.trading.command.application.BrokerOrderStatus
+import com.traid.trading.command.application.BrokerPosition
+import com.traid.trading.command.application.EngineStatus
+import com.traid.trading.command.application.EngineStatusStore
+import com.traid.trading.command.application.EquityPoint
+import com.traid.trading.command.application.KillLevel
+import com.traid.trading.command.application.KillSwitchState
+import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.PaperBrokerSnapshot
+import com.traid.trading.command.application.PaperBrokerStore
+import com.traid.trading.command.application.PaperEntrySnapshot
+import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.TransactionRunner
+import com.traid.trading.command.domain.ClosedTrade
+import com.traid.trading.command.domain.ClosedTradeRepository
+import com.traid.trading.command.domain.DailyLedger
+import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.Fill
+import com.traid.trading.command.domain.InputSnapshot
+import com.traid.trading.command.domain.LimitsState
+import com.traid.trading.command.domain.Order
+import com.traid.trading.command.domain.OrderId
+import com.traid.trading.command.domain.OrderKind
+import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.Position
+import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.TradingMode
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
+import java.sql.Timestamp
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** 주문마다 남기는 규칙 버전과 내용 해시. 규칙 파일을 읽을 때 정해진다. */
+data class RulesFingerprint(
+    val version: String,
+    val hash: String,
+)
+
+internal object TradingJson {
+    val mapper: JsonMapper = JsonMapper.builder().build()
+
+    fun write(value: Any?): String = mapper.writeValueAsString(value)
+
+    fun read(text: String?): JsonNode = if (text.isNullOrBlank()) mapper.createObjectNode() else mapper.readTree(text)
+}
+
+private fun ts(at: Instant) = Timestamp.from(at)
+
+private fun JsonNode.str(name: String): String? = path(name).takeIf { !it.isNull && !it.isMissingNode }?.asString()
+
+private fun JsonNode.dec(name: String): BigDecimal = BigDecimal(str(name) ?: error("missing $name"))
+
+/** 서비스 메서드를 Spring 트랜잭션으로 묶는다. 여러 애그리거트를 함께 바꾸는 쓰기에만 쓴다 (ADR-0018). */
+class SpringTransactionRunner(
+    txManager: PlatformTransactionManager,
+) : TransactionRunner {
+    private val template = TransactionTemplate(txManager)
+
+    override fun <T> inTransaction(block: () -> T): T = template.execute { block() } as T
+}
+
+/** trading_order. 체결은 주문 행의 일부로 함께 저장한다. 같은 주문 ID의 save는 갱신이다(멱등). */
+class JdbcOrderRepository(
+    private val jdbc: JdbcTemplate,
+    private val fingerprint: () -> RulesFingerprint,
+) : OrderRepository {
+    override fun save(order: Order) {
+        val f = order.fill
+        val updated =
+            jdbc.update(
+                """update trading_order set status = ?, reason = ?, updated_at = ?, limits_state = ?,
+                   fill_id = ?, fill_quantity = ?, fill_price = ?, fill_fee = ?, filled_at = ?, fill_optimistic = ? where id = ?""",
+                order.status.name,
+                order.reason,
+                ts(order.updatedAt),
+                limitsJson(order.limitsState),
+                f?.fillId,
+                f?.quantity,
+                f?.price,
+                f?.fee,
+                f?.at?.let(::ts),
+                f?.optimistic,
+                order.id.value,
+            )
+        if (updated > 0) return
+        val fp = fingerprint()
+        jdbc.update(
+            """insert into trading_order (id, mode, kind, rule_id, symbol, market, side, quantity, limit_price, last_price_at_decision,
+               protects, input_snapshot, limits_state, status, reason, created_at, updated_at, rules_version, rules_hash,
+               fill_id, fill_quantity, fill_price, fill_fee, filled_at, fill_optimistic)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            order.id.value,
+            order.mode.name,
+            order.kind.name,
+            order.ruleId,
+            order.symbol.value,
+            order.market.name,
+            order.side.name,
+            order.quantity,
+            order.limitPrice,
+            order.lastPriceAtDecision,
+            order.protects?.value,
+            snapshotJson(order.inputSnapshot),
+            limitsJson(order.limitsState),
+            order.status.name,
+            order.reason,
+            ts(order.createdAt),
+            ts(order.updatedAt),
+            fp.version,
+            fp.hash,
+            f?.fillId,
+            f?.quantity,
+            f?.price,
+            f?.fee,
+            f?.at?.let(::ts),
+            f?.optimistic,
+        )
+    }
+
+    override fun find(id: OrderId): Order? = jdbc.query("select * from trading_order where id = ?", ROW, id.value).firstOrNull()
+
+    override fun findByStatus(statuses: Set<OrderStatus>): List<Order> {
+        if (statuses.isEmpty()) return emptyList()
+        val marks = statuses.joinToString(",") { "?" }
+        return jdbc.query(
+            "select * from trading_order where status in ($marks) order by created_at, id",
+            ROW,
+            *statuses.map { it.name }.toTypedArray(),
+        )
+    }
+
+    override fun findCreatedSince(from: Instant): List<Order> =
+        jdbc.query("select * from trading_order where created_at >= ? order by created_at, id", ROW, ts(from))
+
+    /** 규칙 버전·해시와 함께 읽는 감사용 조회. */
+    fun fingerprintOf(id: OrderId): RulesFingerprint? =
+        jdbc
+            .query(
+                "select rules_version, rules_hash from trading_order where id = ?",
+                { rs, _ -> RulesFingerprint(rs.getString(1), rs.getString(2)) },
+                id.value,
+            ).firstOrNull()
+
+    private fun snapshotJson(s: InputSnapshot) =
+        TradingJson.write(mapOf("at" to s.at.toString(), "values" to s.values, "judgmentIds" to s.judgmentIds))
+
+    private fun limitsJson(s: LimitsState) =
+        TradingJson.write(
+            mapOf(
+                "date" to s.date.toString(),
+                "ordersToday" to s.ordersToday,
+                "maxOrdersPerDay" to s.maxOrdersPerDay,
+                "realizedPnlKrw" to s.realizedPnlKrw.toPlainString(),
+                "dailyLossKrw" to s.dailyLossKrw.toPlainString(),
+                "holdings" to s.holdings,
+                "maxHoldings" to s.maxHoldings,
+                "symbolExposureKrw" to s.symbolExposureKrw.toPlainString(),
+                "perSymbolMaxKrw" to s.perSymbolMaxKrw.toPlainString(),
+                "buysHalted" to s.buysHalted,
+                "quoteStale" to s.quoteStale,
+                "quoteAgeSeconds" to s.quoteAgeSeconds,
+            ),
+        )
+
+    private companion object {
+        val ROW =
+            RowMapper<Order> { rs, _ ->
+                val snap = TradingJson.read(rs.getString("input_snapshot"))
+                val lim = TradingJson.read(rs.getString("limits_state"))
+                val symbol = Symbol(rs.getString("symbol"))
+                val market = Market.valueOf(rs.getString("market"))
+                val side = Side.valueOf(rs.getString("side"))
+                val id = OrderId(rs.getString("id"))
+                val fillId = rs.getString("fill_id")
+                val fill =
+                    fillId?.let {
+                        Fill(
+                            it,
+                            id,
+                            symbol,
+                            market,
+                            side,
+                            rs.getInt("fill_quantity"),
+                            rs.getBigDecimal("fill_price"),
+                            rs.getBigDecimal("fill_fee"),
+                            rs.getTimestamp("filled_at").toInstant(),
+                            rs.getBoolean("fill_optimistic"),
+                        )
+                    }
+                Order(
+                    id = id,
+                    mode = TradingMode.valueOf(rs.getString("mode")),
+                    kind = OrderKind.valueOf(rs.getString("kind")),
+                    ruleId = rs.getString("rule_id"),
+                    symbol = symbol,
+                    market = market,
+                    side = side,
+                    quantity = rs.getInt("quantity"),
+                    limitPrice = rs.getBigDecimal("limit_price"),
+                    lastPriceAtDecision = rs.getBigDecimal("last_price_at_decision"),
+                    protects = rs.getString("protects")?.let(::OrderId),
+                    inputSnapshot =
+                        InputSnapshot(
+                            Instant.parse(snap.str("at")),
+                            snap.path("values").properties().associate { it.key to it.value.asString() },
+                            snap.path("judgmentIds").values().map { it.asString() },
+                        ),
+                    limitsState =
+                        LimitsState(
+                            LocalDate.parse(lim.str("date")),
+                            lim.path("ordersToday").asInt(),
+                            lim.path("maxOrdersPerDay").asInt(),
+                            lim.dec("realizedPnlKrw"),
+                            lim.dec("dailyLossKrw"),
+                            lim.path("holdings").asInt(),
+                            lim.path("maxHoldings").asInt(),
+                            lim.dec("symbolExposureKrw"),
+                            lim.dec("perSymbolMaxKrw"),
+                            lim.path("buysHalted").asBoolean(),
+                            lim.path("quoteStale").asBoolean(false),
+                            lim.path("quoteAgeSeconds").takeIf { !it.isNull && !it.isMissingNode }?.asLong(),
+                        ),
+                    status = OrderStatus.valueOf(rs.getString("status")),
+                    createdAt = rs.getTimestamp("created_at").toInstant(),
+                    updatedAt = rs.getTimestamp("updated_at").toInstant(),
+                    reason = rs.getString("reason"),
+                    fill = fill,
+                )
+            }
+    }
+}
+
+class JdbcPositionRepository(
+    private val jdbc: JdbcTemplate,
+) : PositionRepository {
+    override fun findAll(): List<Position> = jdbc.query("select * from trading_position order by symbol", ROW)
+
+    override fun find(symbol: Symbol): Position? =
+        jdbc.query("select * from trading_position where symbol = ?", ROW, symbol.value).firstOrNull()
+
+    override fun save(position: Position) {
+        val updated =
+            jdbc.update(
+                """update trading_position set market = ?, quantity = ?, avg_cost = ?, entry_fee = ?, opened_at = ?, entry_rule_id = ?,
+                   entry_order_id = ?, initial_quantity = ?, realized_native = ? where symbol = ?""",
+                position.market.name,
+                position.quantity,
+                position.avgCost,
+                position.entryFee,
+                ts(position.openedAt),
+                position.entryRuleId,
+                position.entryOrderId.value,
+                position.initialQuantity,
+                position.realizedNative,
+                position.symbol.value,
+            )
+        if (updated > 0) return
+        jdbc.update(
+            """insert into trading_position (symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
+               initial_quantity, realized_native) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            position.symbol.value,
+            position.market.name,
+            position.quantity,
+            position.avgCost,
+            position.entryFee,
+            ts(position.openedAt),
+            position.entryRuleId,
+            position.entryOrderId.value,
+            position.initialQuantity,
+            position.realizedNative,
+        )
+    }
+
+    override fun delete(symbol: Symbol) {
+        jdbc.update("delete from trading_position where symbol = ?", symbol.value)
+    }
+
+    private companion object {
+        val ROW =
+            RowMapper<Position> { rs, _ ->
+                Position(
+                    Symbol(rs.getString("symbol")),
+                    Market.valueOf(rs.getString("market")),
+                    rs.getInt("quantity"),
+                    rs.getBigDecimal("avg_cost"),
+                    rs.getBigDecimal("entry_fee"),
+                    rs.getTimestamp("opened_at").toInstant(),
+                    rs.getString("entry_rule_id"),
+                    OrderId(rs.getString("entry_order_id")),
+                    rs.getInt("initial_quantity"),
+                    rs.getBigDecimal("realized_native"),
+                )
+            }
+    }
+}
+
+class JdbcDailyLedgerRepository(
+    private val jdbc: JdbcTemplate,
+) : DailyLedgerRepository {
+    override fun get(date: LocalDate): DailyLedger =
+        jdbc
+            .query(
+                "select * from trading_daily_ledger where ledger_date = ?",
+                { rs, _ ->
+                    DailyLedger(date, rs.getBigDecimal("realized_pnl_krw"), rs.getInt("orders_submitted"), rs.getBigDecimal("fees_krw"))
+                },
+                java.sql.Date.valueOf(date),
+            ).firstOrNull() ?: DailyLedger(date)
+
+    override fun save(ledger: DailyLedger) {
+        val updated =
+            jdbc.update(
+                "update trading_daily_ledger set realized_pnl_krw = ?, orders_submitted = ?, fees_krw = ? where ledger_date = ?",
+                ledger.realizedPnlKrw,
+                ledger.ordersSubmitted,
+                ledger.feesKrw,
+                java.sql.Date.valueOf(ledger.date),
+            )
+        if (updated > 0) return
+        jdbc.update(
+            "insert into trading_daily_ledger (ledger_date, realized_pnl_krw, orders_submitted, fees_krw) values (?, ?, ?, ?)",
+            java.sql.Date.valueOf(ledger.date),
+            ledger.realizedPnlKrw,
+            ledger.ordersSubmitted,
+            ledger.feesKrw,
+        )
+    }
+}
+
+class JdbcClosedTradeRepository(
+    private val jdbc: JdbcTemplate,
+) : ClosedTradeRepository {
+    override fun save(trade: ClosedTrade) {
+        jdbc.update(
+            """insert into trading_closed_trade (id, symbol, market, quantity, entry_price, exit_price, entry_at, exit_at,
+               entry_rule_id, exit_rule_id, net_pnl_krw) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            UUID.randomUUID().toString(),
+            trade.symbol.value,
+            trade.market.name,
+            trade.quantity,
+            trade.entryPrice,
+            trade.exitPrice,
+            ts(trade.entryAt),
+            ts(trade.exitAt),
+            trade.entryRuleId,
+            trade.exitRuleId,
+            trade.netPnlKrw,
+        )
+    }
+
+    override fun findAll(): List<ClosedTrade> =
+        jdbc.query(
+            "select * from trading_closed_trade order by exit_at, id",
+            { rs, _ ->
+                ClosedTrade(
+                    Symbol(rs.getString("symbol")),
+                    Market.valueOf(rs.getString("market")),
+                    rs.getInt("quantity"),
+                    rs.getBigDecimal("entry_price"),
+                    rs.getBigDecimal("exit_price"),
+                    rs.getTimestamp("entry_at").toInstant(),
+                    rs.getTimestamp("exit_at").toInstant(),
+                    rs.getString("entry_rule_id"),
+                    rs.getString("exit_rule_id"),
+                    rs.getBigDecimal("net_pnl_krw"),
+                )
+            },
+        )
+}
+
+/** 엔진 프로세스가 심장박동과 함께 남기는 실행 정보. */
+data class EngineRuntime(
+    val rulesVersion: String,
+    val rulesHash: String,
+    val tossConfigured: Boolean,
+    val entriesDisabledReason: String?,
+    val staleInputs: Map<String, Boolean>,
+)
+
+/** trading_engine_status(한 줄). 순환 요약([save])과 심장박동([heartbeat])은 서로 다른 열을 갱신한다. */
+class JdbcEngineStatusStore(
+    private val jdbc: JdbcTemplate,
+) : EngineStatusStore {
+    override fun save(status: EngineStatus) {
+        ensureRow(status.mode.name)
+        jdbc.update(
+            """update trading_engine_status set mode = ?, kill_level = ?, kill_source = ?, kill_reason = ?, last_cycle_at = ?,
+               last_cycle_summary = ?, alerts = ? where id = 1""",
+            status.mode.name,
+            status.killSwitch.level.name,
+            status.killSwitch.source,
+            status.killSwitch.reason,
+            status.lastCycleAt?.let(::ts),
+            status.lastCycleSummary?.take(2000),
+            TradingJson.write(status.alerts),
+        )
+    }
+
+    fun heartbeat(
+        mode: TradingMode,
+        at: Instant,
+        runtime: EngineRuntime,
+    ) {
+        ensureRow(mode.name)
+        jdbc.update(
+            """update trading_engine_status set heartbeat_at = ?, rules_version = ?, rules_hash = ?, toss_configured = ?,
+               entries_disabled_reason = ?, stale_inputs = ? where id = 1""",
+            ts(at),
+            runtime.rulesVersion,
+            runtime.rulesHash,
+            runtime.tossConfigured,
+            runtime.entriesDisabledReason,
+            TradingJson.write(runtime.staleInputs),
+        )
+    }
+
+    override fun find(): EngineStatus? =
+        jdbc
+            .query(
+                "select * from trading_engine_status where id = 1",
+                { rs, _ ->
+                    val stale = TradingJson.read(rs.getString("stale_inputs"))
+                    val alerts = TradingJson.read(rs.getString("alerts"))
+                    EngineStatus(
+                        mode = TradingMode.valueOf(rs.getString("mode")),
+                        killSwitch =
+                            KillSwitchState(
+                                KillLevel.valueOf(rs.getString("kill_level")),
+                                rs.getString("kill_reason"),
+                                null,
+                                rs.getString("kill_source"),
+                            ),
+                        lastCycleAt = rs.getTimestamp("last_cycle_at")?.toInstant(),
+                        lastCycleSummary = rs.getString("last_cycle_summary"),
+                        heartbeatAt = rs.getTimestamp("heartbeat_at")?.toInstant(),
+                        rulesVersion = rs.getString("rules_version"),
+                        rulesHash = rs.getString("rules_hash"),
+                        tossConfigured = rs.getObject("toss_configured")?.let { rs.getBoolean("toss_configured") },
+                        entriesDisabledReason = rs.getString("entries_disabled_reason"),
+                        staleInputs = stale.properties().associate { it.key to it.value.asBoolean() },
+                        alerts = alerts.values().map { it.asString() },
+                    )
+                },
+            ).firstOrNull()
+
+    private fun ensureRow(mode: String) {
+        val n = jdbc.queryForObject("select count(*) from trading_engine_status where id = 1", Int::class.java) ?: 0
+        if (n == 0) {
+            jdbc.update("insert into trading_engine_status (id, mode, kill_level) values (1, ?, 'NONE')", mode)
+        }
+    }
+}
+
+/** trading_kill_switch(한 줄). 읽지 못하면 예외가 나고, 읽는 쪽이 정지로 본다. */
+class JdbcKillSwitchStore(
+    private val jdbc: JdbcTemplate,
+) : KillSwitchStore {
+    override fun read(): KillSwitchState? =
+        jdbc
+            .query(
+                "select level, reason, changed_at from trading_kill_switch where id = 1",
+                { rs, _ ->
+                    KillSwitchState(
+                        KillLevel.valueOf(rs.getString("level")),
+                        rs.getString("reason"),
+                        rs.getTimestamp("changed_at").toInstant(),
+                        if (rs.getString("level") == KillLevel.NONE.name) null else "db",
+                    )
+                },
+            ).firstOrNull()
+
+    override fun write(
+        state: KillSwitchState,
+        by: String,
+        at: Instant,
+    ) {
+        val updated =
+            jdbc.update(
+                "update trading_kill_switch set level = ?, reason = ?, changed_at = ?, changed_by = ? where id = 1",
+                state.level.name,
+                state.reason?.take(500),
+                ts(at),
+                by,
+            )
+        if (updated == 0) {
+            jdbc.update(
+                "insert into trading_kill_switch (id, level, reason, changed_at, changed_by) values (1, ?, ?, ?, ?)",
+                state.level.name,
+                state.reason?.take(500),
+                ts(at),
+                by,
+            )
+        }
+    }
+}
+
+/** 백테스트 결과. 결과 본문은 JSON 한 칸에 둔다(거래 목록과 자산 곡선 포함). 열린 포지션은 저장하지 않는다. */
+class JdbcBacktestResultStore(
+    private val jdbc: JdbcTemplate,
+) : BacktestResultStore {
+    override fun save(record: BacktestRecord) {
+        jdbc.update(
+            """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json)
+               values (?, ?, ?, ?, ?, ?, ?)""",
+            UUID.randomUUID().toString(),
+            ts(record.ranAt),
+            record.ruleSetVersion,
+            record.from?.let { java.sql.Date.valueOf(it) },
+            record.to?.let { java.sql.Date.valueOf(it) },
+            record.priceOnly,
+            resultJson(record.result),
+        )
+    }
+
+    override fun latest(): BacktestRecord? =
+        jdbc
+            .query(
+                "select * from trading_backtest_result order by ran_at desc, id desc limit 1",
+                { rs, _ ->
+                    BacktestRecord(
+                        rs.getTimestamp("ran_at").toInstant(),
+                        rs.getString("rules_version"),
+                        rs.getDate("from_date")?.toLocalDate(),
+                        rs.getDate("to_date")?.toLocalDate(),
+                        readResult(rs.getString("result_json")),
+                        rs.getBoolean("price_only"),
+                    )
+                },
+            ).firstOrNull()
+
+    private fun resultJson(r: BacktestResult): String =
+        TradingJson.write(
+            mapOf(
+                "netPnlKrw" to r.netPnlKrw.toPlainString(),
+                "maxDrawdownKrw" to r.maxDrawdownKrw.toPlainString(),
+                "winRate" to r.winRate?.toPlainString(),
+                "tradeCount" to r.tradeCount,
+                "ordersSubmitted" to r.ordersSubmitted,
+                "optimistic" to r.optimistic,
+                "refusals" to r.refusals,
+                "byEntryRule" to r.byEntryRule.map(::statMap),
+                "byExitRule" to r.byExitRule.map(::statMap),
+                "equityCurve" to r.equityCurve.map { mapOf("at" to it.at.toString(), "pnlKrw" to it.pnlKrw.toPlainString()) },
+                "trades" to
+                    r.trades.map {
+                        mapOf(
+                            "symbol" to it.symbol.value,
+                            "market" to it.market.name,
+                            "quantity" to it.quantity,
+                            "entryPrice" to it.entryPrice.toPlainString(),
+                            "exitPrice" to it.exitPrice.toPlainString(),
+                            "entryAt" to it.entryAt.toString(),
+                            "exitAt" to it.exitAt.toString(),
+                            "entryRuleId" to it.entryRuleId,
+                            "exitRuleId" to it.exitRuleId,
+                            "netPnlKrw" to it.netPnlKrw.toPlainString(),
+                        )
+                    },
+            ),
+        )
+
+    private fun statMap(s: RuleStat) =
+        mapOf(
+            "ruleId" to s.ruleId,
+            "trades" to s.trades,
+            "wins" to s.wins,
+            "netPnlKrw" to s.netPnlKrw.toPlainString(),
+        )
+
+    private fun readResult(text: String): BacktestResult {
+        val n = TradingJson.read(text)
+
+        fun stats(name: String) =
+            n.path(name).values().map {
+                RuleStat(it.str("ruleId")!!, it.path("trades").asInt(), it.path("wins").asInt(), it.dec("netPnlKrw"))
+            }
+        return BacktestResult(
+            trades =
+                n.path("trades").values().map {
+                    ClosedTrade(
+                        Symbol(it.str("symbol")!!),
+                        Market.valueOf(it.str("market")!!),
+                        it.path("quantity").asInt(),
+                        it.dec("entryPrice"),
+                        it.dec("exitPrice"),
+                        Instant.parse(it.str("entryAt")),
+                        Instant.parse(it.str("exitAt")),
+                        it.str("entryRuleId")!!,
+                        it.str("exitRuleId")!!,
+                        it.dec("netPnlKrw"),
+                    )
+                },
+            netPnlKrw = n.dec("netPnlKrw"),
+            maxDrawdownKrw = n.dec("maxDrawdownKrw"),
+            winRate = n.str("winRate")?.let(::BigDecimal),
+            tradeCount = n.path("tradeCount").asInt(),
+            byEntryRule = stats("byEntryRule"),
+            byExitRule = stats("byExitRule"),
+            refusals = n.path("refusals").properties().associate { it.key to it.value.asInt() },
+            ordersSubmitted = n.path("ordersSubmitted").asInt(),
+            openPositions = emptyList(),
+            equityCurve = n.path("equityCurve").values().map { EquityPoint(Instant.parse(it.str("at")), it.dec("pnlKrw")) },
+            optimistic = n.path("optimistic").asBoolean(true),
+        )
+    }
+}
+
+/** 모의 증권사 상태 저장소. 미체결 주문, 보호 주문, 보유 종목, 체결 번호를 남긴다. */
+class JdbcPaperBrokerStore(
+    private val jdbc: JdbcTemplate,
+) : PaperBrokerStore {
+    override fun load(): PaperBrokerSnapshot? {
+        val entries =
+            jdbc.query(
+                "select * from trading_paper_order order by order_id",
+            ) { rs, _ ->
+                val id = OrderId(rs.getString("order_id"))
+                val symbol = Symbol(rs.getString("symbol"))
+                val market = Market.valueOf(rs.getString("market"))
+                val side = Side.valueOf(rs.getString("side"))
+                val qty = rs.getInt("quantity")
+                val fill =
+                    rs.getString("fill_id")?.let {
+                        BrokerFill(
+                            it,
+                            id,
+                            symbol,
+                            market,
+                            side,
+                            qty,
+                            rs.getBigDecimal("fill_price"),
+                            rs.getBigDecimal("fill_fee"),
+                            rs.getTimestamp("fill_at").toInstant(),
+                            rs.getBoolean("fill_optimistic"),
+                        )
+                    }
+                PaperEntrySnapshot(
+                    BrokerOrderRequest(
+                        id,
+                        symbol,
+                        market,
+                        side,
+                        qty,
+                        rs.getBigDecimal("limit_price"),
+                        OrderKind.valueOf(rs.getString("kind")),
+                    ),
+                    BrokerOrderStatus.valueOf(rs.getString("status")),
+                    fill,
+                    rs.getString("reason"),
+                )
+            }
+        val positions =
+            jdbc.query("select * from trading_paper_position order by symbol") { rs, _ ->
+                BrokerPosition(
+                    Symbol(rs.getString("symbol")),
+                    Market.valueOf(rs.getString("market")),
+                    rs.getInt("quantity"),
+                    rs.getBigDecimal("avg_price"),
+                )
+            }
+        val seq = jdbc.query("select fill_seq from trading_paper_meta where id = 1", { rs, _ -> rs.getInt(1) }).firstOrNull() ?: 0
+        if (entries.isEmpty() && positions.isEmpty() && seq == 0) return null
+        return PaperBrokerSnapshot(entries, positions, seq)
+    }
+
+    override fun saveEntry(entry: PaperEntrySnapshot) {
+        val r = entry.request
+        val f = entry.fill
+        val updated =
+            jdbc.update(
+                """update trading_paper_order set status = ?, reason = ?, fill_id = ?, fill_price = ?, fill_fee = ?, fill_at = ?,
+                   fill_optimistic = ? where order_id = ?""",
+                entry.status.name,
+                entry.reason,
+                f?.fillId,
+                f?.price,
+                f?.fee,
+                f?.at?.let(::ts),
+                f?.optimistic,
+                r.orderId.value,
+            )
+        if (updated > 0) return
+        jdbc.update(
+            """insert into trading_paper_order (order_id, symbol, market, side, kind, quantity, limit_price, status, reason,
+               fill_id, fill_price, fill_fee, fill_at, fill_optimistic) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            r.orderId.value,
+            r.symbol.value,
+            r.market.name,
+            r.side.name,
+            r.kind.name,
+            r.quantity,
+            r.limitPrice,
+            entry.status.name,
+            entry.reason,
+            f?.fillId,
+            f?.price,
+            f?.fee,
+            f?.at?.let(::ts),
+            f?.optimistic,
+        )
+    }
+
+    override fun savePositions(
+        positions: List<BrokerPosition>,
+        fillSeq: Int,
+    ) {
+        jdbc.update("delete from trading_paper_position")
+        for (p in positions.filter { it.quantity > 0 }) {
+            jdbc.update(
+                "insert into trading_paper_position (symbol, market, quantity, avg_price) values (?, ?, ?, ?)",
+                p.symbol.value,
+                p.market.name,
+                p.quantity,
+                p.avgPrice,
+            )
+        }
+        val updated = jdbc.update("update trading_paper_meta set fill_seq = ? where id = 1", fillSeq)
+        if (updated == 0) jdbc.update("insert into trading_paper_meta (id, fill_seq) values (1, ?)", fillSeq)
+    }
+}

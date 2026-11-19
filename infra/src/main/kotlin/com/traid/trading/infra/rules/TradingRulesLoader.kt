@@ -1,0 +1,242 @@
+package com.traid.trading.infra.rules
+
+import com.traid.trading.command.domain.CostAssumptions
+import com.traid.trading.command.domain.EntryRule
+import com.traid.trading.command.domain.ExitRules
+import com.traid.trading.command.domain.NasdaqHalving
+import com.traid.trading.command.domain.PricingOptions
+import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.RuleSetValidator
+import com.traid.trading.command.domain.SizingOptions
+import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.command.domain.TradingScope
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import java.math.BigDecimal
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.time.Duration
+
+/** 규칙 파일이 없거나 잘못됐다. 엔진은 시작하지 않는다(fail closed). */
+class TradingRulesException(
+    message: String,
+) : RuntimeException(message)
+
+/** 읽고 검증을 마친 규칙. [hash]는 파일 내용의 SHA-256이고 주문마다 [version]과 함께 남는다. */
+data class LoadedRules(
+    val rules: RuleSet,
+    val limits: TradingLimits,
+    val hash: String,
+    val source: String,
+) {
+    val version: String get() = rules.version
+}
+
+/**
+ * 규칙 파일(YAML)을 읽는다. 기본값은 클래스패스의 `trading-rules.yml`(ADR-0018)이고,
+ * 경로를 주면(`TRADING_RULES_FILE`) 그 파일이 대신한다. 경로를 줬는데 파일이 없으면 기본값으로 넘어가지 않고 실패한다.
+ * 모르는 키, 잘못된 값, 앞뒤가 맞지 않는 규칙은 모두 실패다. engine과 백테스트가 같은 파일을 읽는다.
+ */
+object TradingRulesLoader {
+    const val DEFAULT_RESOURCE = "trading-rules.yml"
+
+    fun load(externalPath: String?): LoadedRules {
+        val (text, source) = readText(externalPath)
+        val parsed =
+            try {
+                Yaml(SafeConstructor(LoaderOptions())).load<Any?>(text)
+            } catch (e: Exception) {
+                throw TradingRulesException("trading rules file is not valid YAML ($source): ${e.javaClass.simpleName}")
+            }
+        val root = parsed as? Map<*, *> ?: throw TradingRulesException("trading rules file must be a mapping ($source)")
+        try {
+            val (rules, limits) = parse(Section("root", root))
+            val problems = RuleSetValidator.problems(rules, limits)
+            if (problems.isNotEmpty()) {
+                throw TradingRulesException(
+                    "trading rules are inconsistent ($source): ${problems.joinToString("; ")}",
+                )
+            }
+            return LoadedRules(rules, limits, sha256(text), source)
+        } catch (e: TradingRulesException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            throw TradingRulesException("trading rules are invalid ($source): ${e.message}")
+        }
+    }
+
+    private fun readText(externalPath: String?): Pair<String, String> {
+        if (!externalPath.isNullOrBlank()) {
+            val path = Path.of(externalPath.trim())
+            if (!Files.isRegularFile(path)) throw TradingRulesException("TRADING_RULES_FILE does not point to a readable file: $path")
+            return Files.readString(path, StandardCharsets.UTF_8) to "file:$path"
+        }
+        val stream =
+            TradingRulesLoader::class.java.classLoader.getResourceAsStream(DEFAULT_RESOURCE)
+                ?: throw TradingRulesException("default rules resource $DEFAULT_RESOURCE is missing")
+        return stream.use { String(it.readAllBytes(), StandardCharsets.UTF_8) } to "classpath:$DEFAULT_RESOURCE"
+    }
+
+    private fun parse(root: Section): Pair<RuleSet, TradingLimits> {
+        root.only(
+            "version",
+            "primaryModel",
+            "scope",
+            "staleness",
+            "indicatorStaleness",
+            "entry",
+            "exit",
+            "sizing",
+            "pricing",
+            "costs",
+            "limits",
+        )
+        val defaults = RuleSet(version = "x", primaryModel = "x")
+        val entry = root.section("entry")
+        entry?.only("id", "minProbability", "smaDays")
+        val exit = root.section("exit")
+        exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays")
+        val sizing = root.section("sizing")
+        sizing?.only("targetAmountKrw", "nasdaqHalving")
+        val halving = sizing?.section("nasdaqHalving")
+        halving?.only("enabled", "thresholdPct", "factor")
+        val pricing = root.section("pricing")
+        pricing?.only("buyOffsetPct", "sellOffsetPct")
+        val costs = root.section("costs")
+        costs?.only("roundTripKrPct", "roundTripUsPct")
+        val limits = root.section("limits")
+        limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
+
+        val scope = root.text("scope") ?: "WATCHLIST"
+        val rules =
+            RuleSet(
+                version = root.required("version"),
+                primaryModel = root.required("primaryModel"),
+                scope =
+                    runCatching {
+                        TradingScope.valueOf(
+                            scope,
+                        )
+                    }.getOrElse { throw TradingRulesException("scope '$scope' is not supported") },
+                staleness = root.duration("staleness") ?: defaults.staleness,
+                indicatorStaleness = root.duration("indicatorStaleness") ?: defaults.indicatorStaleness,
+                entry =
+                    EntryRule(
+                        id = entry?.text("id") ?: defaults.entry.id,
+                        minProbability = entry?.decimal("minProbability") ?: defaults.entry.minProbability,
+                        smaDays = entry?.int("smaDays") ?: defaults.entry.smaDays,
+                    ),
+                exit =
+                    ExitRules(
+                        stopLossPct = exit?.decimal("stopLossPct") ?: defaults.exit.stopLossPct,
+                        takeProfitPct = if (exit.has("takeProfitPct")) exit?.decimal("takeProfitPct") else defaults.exit.takeProfitPct,
+                        negativeJudgmentMinProbability =
+                            if (exit.has("negativeJudgmentMinProbability")) {
+                                exit?.decimal("negativeJudgmentMinProbability")
+                            } else {
+                                defaults.exit.negativeJudgmentMinProbability
+                            },
+                        maxHoldingTradingDays =
+                            if (exit.has(
+                                    "maxHoldingTradingDays",
+                                )
+                            ) {
+                                exit?.int("maxHoldingTradingDays")
+                            } else {
+                                defaults.exit.maxHoldingTradingDays
+                            },
+                    ),
+                sizing =
+                    SizingOptions(
+                        targetAmountKrw = sizing?.decimal("targetAmountKrw") ?: defaults.sizing.targetAmountKrw,
+                        nasdaqHalving =
+                            NasdaqHalving(
+                                enabled = halving?.bool("enabled") ?: false,
+                                thresholdPct = halving?.decimal("thresholdPct") ?: defaults.sizing.nasdaqHalving.thresholdPct,
+                                factor = halving?.decimal("factor") ?: defaults.sizing.nasdaqHalving.factor,
+                            ),
+                    ),
+                pricing =
+                    PricingOptions(
+                        buyOffsetPct = pricing?.decimal("buyOffsetPct") ?: defaults.pricing.buyOffsetPct,
+                        sellOffsetPct = pricing?.decimal("sellOffsetPct") ?: defaults.pricing.sellOffsetPct,
+                    ),
+                costs =
+                    CostAssumptions(
+                        roundTripKrPct = costs?.decimal("roundTripKrPct") ?: defaults.costs.roundTripKrPct,
+                        roundTripUsPct = costs?.decimal("roundTripUsPct") ?: defaults.costs.roundTripUsPct,
+                    ),
+            )
+        val d = TradingLimits()
+        val lim =
+            TradingLimits(
+                dailyLossKrw = limits?.decimal("dailyLossKrw") ?: d.dailyLossKrw,
+                perSymbolMaxKrw = limits?.decimal("perSymbolMaxKrw") ?: d.perSymbolMaxKrw,
+                maxOrdersPerDay = limits?.int("maxOrdersPerDay") ?: d.maxOrdersPerDay,
+                maxHoldings = limits?.int("maxHoldings") ?: d.maxHoldings,
+                priceBandPct = limits?.decimal("priceBandPct") ?: d.priceBandPct,
+            )
+        return rules to lim
+    }
+
+    private fun Section?.has(key: String) = this != null && key in map
+
+    private fun sha256(text: String): String {
+        val normalized = text.replace("\r\n", "\n").trim()
+        return MessageDigest
+            .getInstance("SHA-256")
+            .digest(normalized.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private class Section(
+        val name: String,
+        val map: Map<*, *>,
+    ) {
+        fun only(vararg keys: String) {
+            val unknown = map.keys.map { it.toString() }.filter { it !in keys }
+            if (unknown.isNotEmpty()) throw TradingRulesException("unknown key(s) in '$name': ${unknown.joinToString()}")
+        }
+
+        fun section(key: String): Section? =
+            when (val v = map[key]) {
+                null -> null
+                is Map<*, *> -> Section(key, v)
+                else -> throw TradingRulesException("'$key' must be a mapping")
+            }
+
+        fun text(key: String): String? = map[key]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+        fun required(key: String): String = text(key) ?: throw TradingRulesException("'$key' is required")
+
+        fun decimal(key: String): BigDecimal? =
+            map[key]?.let {
+                if (it is Boolean || it is Map<*, *> || it is List<*>) throw TradingRulesException("'$key' must be a number")
+                try {
+                    BigDecimal(it.toString().trim())
+                } catch (e: NumberFormatException) {
+                    throw TradingRulesException("'$key' must be a number")
+                }
+            }
+
+        fun int(key: String): Int? =
+            map[key]?.let {
+                (it as? Number)?.toInt()?.takeIf { n -> n.toDouble() == it.toDouble() }
+                    ?: throw TradingRulesException("'$key' must be an integer")
+            }
+
+        fun bool(key: String): Boolean? = map[key]?.let { it as? Boolean ?: throw TradingRulesException("'$key' must be true or false") }
+
+        fun duration(key: String): Duration? =
+            text(key)?.let {
+                try {
+                    Duration.parse(it)
+                } catch (e: Exception) {
+                    throw TradingRulesException("'$key' must be an ISO-8601 duration like PT30M")
+                }
+            }
+    }
+}

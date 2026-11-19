@@ -13,6 +13,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation("org.yaml:snakeyaml")
     runtimeOnly("org.postgresql:postgresql")
     // fake 프로필: PostgreSQL 없이 화면을 볼 때 쓰는 메모리 DB
     runtimeOnly("com.h2database:h2")

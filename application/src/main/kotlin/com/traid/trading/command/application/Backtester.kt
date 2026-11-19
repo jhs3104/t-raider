@@ -43,6 +43,9 @@ data class BacktestInput(
     val nasdaqReadings: List<IndicatorReading> = emptyList(),
     val watchlist: Set<Symbol>,
     val usdKrw: BigDecimal = BigDecimal("1400"),
+    /** 있으면 이 기간의 시각만 돈다. 앞쪽 일봉은 이동평균 계산용으로 쓴다. */
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
 )
 
 data class RuleStat(
@@ -159,7 +162,10 @@ class Backtester {
             )
 
         val equity = mutableListOf<EquityPoint>()
-        for (tick in ticks(tradingDays)) {
+        for (tick in ticks(tradingDays).filter {
+            (input.from == null || !it.date.isBefore(input.from)) &&
+                (input.to == null || !it.date.isAfter(input.to))
+        }) {
             clock.now = tick.at
             quotes.setTick(tick.market, tick.date, tick.phase)
             cycle.run()

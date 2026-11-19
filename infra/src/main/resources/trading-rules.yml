@@ -1,0 +1,56 @@
+# 매매 규칙 기본값 (ADR-0018). TRADING_RULES_FILE로 다른 파일을 지정하면 그 파일이 대신한다.
+# engine과 백테스트가 같은 파일을 읽는다. 퍼센트 값은 퍼센트 단위다(-5 = -5%).
+# 규칙을 바꾸면 version을 새로 쓰고, 이유와 바꾸기 전 성적을 남긴다. 기록에 남은 version의 내용은 바꾸지 않는다.
+# 모르는 키나 잘못된 값이 있으면 engine은 시작하지 않는다.
+version: "2026-11-19.1"
+
+# 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
+primaryModel: jev
+
+# 매매 대상 범위. 지금은 관심 종목만 쓴다.
+scope: WATCHLIST
+
+# 판정과 시세가 이보다 오래되면 그것에 기대는 규칙은 발동하지 않는다. 진입 주문 유효 시간도 이 값이다.
+staleness: PT30M
+# 지표(나스닥 등락)용. 밤새 쌓인 값을 아침에 쓰므로 길다.
+indicatorStaleness: PT18H
+
+# 진입: 주 판정자가 호재, 확률 minProbability 이상, 마지막 종가가 smaDays일 이동평균 위.
+entry:
+  id: entry.judgment_sma
+  minProbability: 0.8
+  smaDays: 20
+
+# 청산: 손절은 필수다(음수). 나머지는 null로 끌 수 있다.
+exit:
+  stopLossPct: -5
+  takeProfitPct: 10
+  negativeJudgmentMinProbability: 0.8
+  maxHoldingTradingDays: 5
+
+sizing:
+  # 진입 1건의 목표 금액(원)
+  targetAmountKrw: 300000
+  # 선택(기본 꺼짐): 어젯밤 나스닥이 thresholdPct보다 내렸으면 국내 신규 매수 크기를 factor배로
+  nasdaqHalving:
+    enabled: false
+    thresholdPct: -1
+    factor: 0.5
+
+# 지정가를 마지막 가격에서 얼마나 벗어나게 낼지. 매도는 아래로 내서 체결을 쉽게 한다. limits.priceBandPct를 넘으면 안 된다.
+pricing:
+  buyOffsetPct: 0
+  sellOffsetPct: 0.5
+
+# 비용 가정(ADR-0016). 왕복 퍼센트이며 체결마다 절반씩 반영한다.
+costs:
+  roundTripKrPct: 0.3
+  roundTripUsPct: 0.5
+
+# 한도. 주문마다 engine 안에서 강제한다. 금액은 원화다.
+limits:
+  dailyLossKrw: 30000
+  perSymbolMaxKrw: 500000
+  maxOrdersPerDay: 10
+  maxHoldings: 5
+  priceBandPct: 2
