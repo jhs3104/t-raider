@@ -4,7 +4,7 @@
 
 - 설계: `docs/superpowers/specs/2026-11-07-t-raid-design.md`. 외부 API 사실: `docs/reference/external-apis.md`.
 - 설계 결정과 트레이드오프를 `docs/adr/`에 남긴다. 핵심은 "AI를 썼다"가 아니라 "AI 판단이 맞았는지 측정했다"이다.
-- 현재는 1단계(정보)다. 주문 기능은 없다.
+- 1단계(정보)는 운영 중이고, 2단계(자동매매)는 모의 모드로만 만들고 있다. 실제 주문을 보내는 코드는 아직 없고, 실거래는 ADR-0016의 통과 기준을 넘기 전에는 켜지 않는다.
 
 **이 파일의 작업 방식이 설치된 플러그인의 워크플로보다 우선한다.**
 
@@ -19,7 +19,7 @@
 
 ## 구조
 
-Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다 (ADR-0010). 의존 방향은 `app → infra → application → domain`이고 거꾸로는 컴파일되지 않는다.
+Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다 (ADR-0010). 2단계에 engine 모듈이 더해진다. 의존 방향은 `app → infra → application → domain`이고 거꾸로는 컴파일되지 않는다.
 
 ```
 domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
@@ -28,6 +28,7 @@ infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis
                Flyway 마이그레이션(db/migration), universe CSV, themes.yml, market-keywords.yml
 app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
                bootRun·bootJar는 여기에만 있다
+engine/        매매 엔진 진입점(2단계, 모의 모드). 별도 프로그램이고 app과는 DB로만 주고받는다 (ADR-0002, 0018)
 ```
 
 패키지 루트는 `com.traid`이고 업무 영역(바운디드 컨텍스트)별로 나눈다 (ADR-0007). 영역은 모듈이 아니라 각 모듈 안의 패키지다.
@@ -41,6 +42,7 @@ com.traid
 ├─ insight/      국제 정세, 테마
 ├─ evaluation/   적중률
 ├─ account/      보유 종목, 관심 종목
+├─ trading/      매매 엔진: 규칙, 한도, 주문, 비상 정지 (2단계, 계층은 같고 진입점은 engine)
 └─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정). web/만 app 모듈, 나머지는 infra 모듈
 
 각 영역 안:              모듈
