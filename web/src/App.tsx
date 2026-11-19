@@ -8,6 +8,7 @@ import { useApi } from "./lib/useApi";
 import { Accuracy } from "./pages/Accuracy";
 import { GlobalIndicators } from "./pages/GlobalIndicators";
 import { Insight } from "./pages/Insight";
+import { ModelCheck } from "./pages/ModelCheck";
 import { News } from "./pages/News";
 import { Overview } from "./pages/Overview";
 import { Status } from "./pages/Status";
@@ -22,6 +23,7 @@ const TITLES: Record<Route["page"], string> = {
   news: "뉴스 · 호재/악재",
   insight: "정세 · 테마",
   accuracy: "적중률",
+  modelCheck: "모델 확인",
   status: "상태",
 };
 
@@ -56,6 +58,7 @@ export function App() {
         {route.page === "news" ? <News /> : null}
         {route.page === "insight" ? <Insight /> : null}
         {route.page === "accuracy" ? <Accuracy /> : null}
+        {route.page === "modelCheck" ? <ModelCheck /> : null}
         {route.page === "status" ? <Status /> : null}
       </main>
     </div>

@@ -9,6 +9,7 @@ export type Route =
   | { page: "news" }
   | { page: "insight" }
   | { page: "accuracy" }
+  | { page: "modelCheck" }
   | { page: "status" };
 
 function parseRoute(hash: string): Route {
@@ -25,6 +26,8 @@ function parseRoute(hash: string): Route {
       return { page: "insight" };
     case "accuracy":
       return { page: "accuracy" };
+    case "model-check":
+      return { page: "modelCheck" };
     case "status":
       return { page: "status" };
     default:
@@ -39,6 +42,7 @@ export const href = {
   news: "#/news",
   insight: "#/insight",
   accuracy: "#/accuracy",
+  modelCheck: "#/model-check",
   status: "#/status",
 };
 

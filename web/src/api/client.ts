@@ -9,6 +9,7 @@ import type {
   Drawing,
   DrawingInput,
   GlobalIndicators,
+  MarketCode,
   Heatmap,
   HeatmapIndexId,
   Horizon,
@@ -24,6 +25,7 @@ import type {
   WatchlistItem,
   WatchlistRequest,
 } from "./types";
+import type { LabelEntry, LabelQueueItem, LabelRequest, LabelValue, ModelCheckReport, ModelCheckStatus } from "./types.modelcheck";
 
 /** 서버가 답한 오류(400, 404 등). 메시지는 서버가 보낸 한국어 그대로. */
 export class ApiError extends Error {
@@ -146,6 +148,22 @@ export const api = {
       body: JSON.stringify(body),
     }),
   removeFromWatchlist: (symbol: string) => request<void>(`/api/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
+  modelCheckQueue: (market: MarketCode | undefined, limit: number) => request<LabelQueueItem[]>(`/api/model-check/queue${query({ market, limit })}`),
+  modelCheckLabels: (limit: number) => request<LabelEntry[]>(`/api/model-check/labels${query({ limit })}`),
+  putLabel: (target: LabelRequest, label: LabelValue, note?: string) =>
+    request<LabelEntry>("/api/model-check/labels", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...target, label, note }),
+    }),
+  deleteLabel: (target: LabelRequest) =>
+    request<void>("/api/model-check/labels", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(target),
+    }),
+  modelCheckReport: () => request<ModelCheckReport>("/api/model-check/report"),
+  modelCheckStatus: () => request<ModelCheckStatus>("/api/model-check/status"),
   status: () => request<Status>("/api/status"),
   tossCredential: () => request<TossCredentialStatus>("/api/settings/toss-credential"),
   saveTossCredential: (clientId: string, clientSecret: string, replaceUnreadable = false) =>

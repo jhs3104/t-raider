@@ -25,6 +25,7 @@ import type {
   ThemeRow,
   WatchlistItem,
 } from "./types";
+import type { LabelEntry, LabelQueueItem, ModelCheckReport, ModelCheckStatus, ModelScore } from "./types.modelcheck";
 
 const MIN = 60_000;
 const ago = (now: Date, minutes: number) => new Date(now.getTime() - minutes * MIN).toISOString();
@@ -443,4 +444,109 @@ export function sampleHeatmap(index: HeatmapIndexId, now = new Date()): Heatmap 
     sessionLabel: SESSION_LABEL.CLOSED,
     sectors: s.sectors.map(([name, items]) => ({ name, items: items.map(([symbol, itemName, weight, changeRate]) => ({ symbol, name: itemName, weight, changeRate })) })),
   };
+}
+
+// ---- 판정 모델 확인 관문: 대기열에는 모델의 답이 없다 ----
+
+export function sampleModelCheckQueue(market?: "KR" | "US", now = new Date()): LabelQueueItem[] {
+  const all: LabelQueueItem[] = [
+    {
+      articleId: "sample-mc-1",
+      target: { symbol: "000660", name: "SK하이닉스", market: "KR" },
+      title: "SK하이닉스, HBM4 공급 확대 협의 중",
+      summary: "주요 고객사와 내년 물량을 두고 협의 중이라고 알려졌다.",
+      publisher: "연합뉴스",
+      publishedAt: ago(now, 95),
+      url: "https://example.com/sample-1",
+    },
+    {
+      articleId: "sample-mc-2",
+      target: { symbol: "NVDA", name: "엔비디아", market: "US" },
+      title: "Nvidia flags tighter supply of data center GPUs through next quarter",
+      summary: "The company said demand continues to exceed supply for its newest accelerators.",
+      publisher: "Reuters",
+      publishedAt: ago(now, 140),
+      url: "https://example.com/sample-2",
+    },
+    {
+      articleId: "sample-mc-3",
+      target: { symbol: null, name: "국내 시장 전체", market: "KR" },
+      title: "한국은행 기준금리 동결, 연내 인하 시점은 열어 둬",
+      summary: "금통위는 물가 둔화 속도를 더 지켜보겠다고 밝혔다.",
+      publisher: "연합뉴스",
+      publishedAt: ago(now, 300),
+      url: "https://example.com/sample-3",
+    },
+    {
+      articleId: "sample-mc-4",
+      target: { symbol: "TSLA", name: "테슬라", market: "US" },
+      title: "Tesla recalls vehicles over software fault",
+      summary: "A over-the-air update is expected to resolve the issue, the filing says.",
+      publisher: "SEC EDGAR",
+      publishedAt: ago(now, 420),
+      url: "https://example.com/sample-4",
+    },
+  ];
+  return market ? all.filter((i) => i.target.market === market) : all;
+}
+
+export function sampleModelCheckLabels(now = new Date()): LabelEntry[] {
+  return [
+    {
+      articleId: "sample-mc-0",
+      target: { symbol: "005930", name: "삼성전자", market: "KR" },
+      label: "POSITIVE",
+      labeledAt: ago(now, 12),
+      note: null,
+      revision: 1,
+      title: "삼성전자, 파운드리 대형 수주 소식",
+      url: "https://example.com/sample-0",
+    },
+  ];
+}
+
+export function sampleModelCheckStatus(): ModelCheckStatus {
+  return { labeledKr: 37, labeledUs: 12, targetPerMarket: 100, done: false };
+}
+
+function sampleScore(modelId: string, accuracy: number, withheld: number): ModelScore {
+  const judged = 49;
+  const scored = judged - withheld;
+  const correct = Math.round(scored * accuracy);
+  return {
+    modelId,
+    promptVersion: "v1",
+    nLabeled: 49,
+    nJudged: judged,
+    nWithheld: withheld,
+    withheldRate: withheld / judged,
+    nScored: scored,
+    correct,
+    accuracy: correct / scored,
+    confusion: [
+      [14, 3, 2],
+      [4, 11, 1],
+      [3, 2, 4],
+    ],
+    classes: [
+      { label: "POSITIVE", precision: 0.67, recall: 0.74, support: 19 },
+      { label: "NEGATIVE", precision: 0.69, recall: 0.69, support: 16 },
+      { label: "NEUTRAL", precision: 0.57, recall: 0.44, support: 9 },
+    ],
+    calibration: [
+      { key: "0.5-0.6", n: 5, correct: 2, accuracy: 0.4 },
+      { key: "0.6-0.7", n: 11, correct: 6, accuracy: 0.545 },
+      { key: "0.7-0.8", n: 14, correct: 9, accuracy: 0.643 },
+      { key: "0.8-0.9", n: 12, correct: 9, accuracy: 0.75 },
+      { key: "0.9-1.0", n: 7, correct: 6, accuracy: 0.857 },
+    ],
+    byMarket: [
+      { market: "KR", nLabeled: 37, nJudged: 37, nWithheld: withheld - 1, nScored: 37 - withheld + 1, accuracy: accuracy + 0.03 },
+      { market: "US", nLabeled: 12, nJudged: 12, nWithheld: 1, nScored: 11, accuracy: accuracy - 0.1 },
+    ],
+  };
+}
+
+export function sampleModelCheckReport(): ModelCheckReport {
+  return { nLabeled: 49, labels: ["POSITIVE", "NEGATIVE", "NEUTRAL"], models: [sampleScore("jev", 0.68, 4), sampleScore("ollama:qwen2.5-14b", 0.58, 7)] };
 }
