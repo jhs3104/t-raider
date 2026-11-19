@@ -28,10 +28,14 @@ class TradingViewsTest : DbTest() {
     private val asOf = Instant.parse("2026-11-19T01:00:00Z")
     private val from = asOf.minusSeconds(3600)
 
+    @org.junit.jupiter.api.AfterEach
+    fun after() = clean()
+
     @BeforeEach
     fun clean() {
         jdbc.update("delete from outcome")
         jdbc.update("delete from judgment")
+        jdbc.update("delete from article_symbol")
         jdbc.update("delete from article")
         jdbc.update("delete from indicator_observation")
         jdbc.update("delete from watchlist_item")
