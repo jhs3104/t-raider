@@ -148,6 +148,7 @@
 
 - 국내 종합 시황·공시(제목): `GET /uapi/domestic-stock/v1/quotations/news-title`, `tr_id=FHKST01011800`. 파라미터 `FID_NEWS_OFER_ENTP_CODE`, `FID_COND_MRKT_CLS_CODE`, `FID_INPUT_ISCD`(종목, 비우면 전체로 추정), `FID_TITL_CNTT`, `FID_INPUT_DATE_1`(YYYYMMDD), `FID_INPUT_HOUR_1`(HHMMSS), `FID_RANK_SORT_CLS_CODE`, `FID_INPUT_SRNO`. 예제 값: `'2'`, `'00'`, `'005930'`, `''`, `'20231010'`, `'090000'`, `'01'`, `'1'`. 응답 `output` 배열: `cntt_usiq_srno`(내용 조회용 일련번호), `news_ofer_entp_code`, `data_dt`(작성일자), `data_tm`(작성시간), `hts_pbnt_titl_cntt`(제목), `news_lrdv_code`(대분류), `dorg`(자료원), `iscd1`~`iscd5`(관련 종목코드). 연속 조회는 응답 헤더 `tr_cont`(`M`이면 다음 있음)를 따른다. 원문 웹 링크는 없다.
 - 해외뉴스 종합(제목): `GET /uapi/overseas-price/v1/quotations/news-title`, `tr_id=HHPSTH60100C1`. 파라미터 `INFO_GB`, `CLASS_CD`, `NATION_CD`(공백 전체, `US` 미국), `EXCHANGE_CD`, `SYMB`, `DATA_DT`, `DATA_TM`, `CTS`(다음 키). 예제는 모두 빈 값으로 부른다. 응답 행: `news_key`, `data_dt`, `data_tm`, `class_cd`, `class_name`, `source`(자료원), `nation_cd`, `exchange_cd`, `symb`, `symb_name`, `title`. 원문 웹 링크는 없다.
+  - 미확인(실키로 호출한 적 없음, 코드 주석과 같다): 응답 행 배열의 이름(문서에 없어 `outblock1`·`output` 순으로 찾는다), 제목 언어(한국어로 본다), 다음 쪽 요청 방식(직전 쪽의 가장 오래된 작성 시각을 date·hour로 넘기고 continuation=true). 정규장 분봉의 시각은 거래소 현지 시각으로 추정한다.
 - 해외 속보(제목): `GET /uapi/overseas-price/v1/quotations/brknews-title`, `tr_id=FHKST01011801`, 응답 필드는 국내 시황·공시와 같은 모양(`iscd1`~`iscd10`).
 - 작성 시각의 시간대는 KST로 추정한다(실키로 확인).
 

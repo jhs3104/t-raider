@@ -31,3 +31,7 @@
 - 2단계 engine은 `domain`(필요하면 `application`)만 의존하는 모듈로 붙일 수 있다.
 - 빌드 설정이 모듈 수만큼 늘어난다. 공통 설정은 루트 `build.gradle.kts`의 `subprojects {}` 한 곳에 둔다.
 - 실행 방법은 그대로 `./gradlew :app:bootRun`이다.
+
+## 변경
+
+- 2026-11-20: `engine` 모듈이 다섯째로 생겼다(ADR-0018). 위 "domain(필요하면 application)만 의존"과 달리 `infra`에 의존한다(JPA 저장소, 토스 시세 어댑터, 마이그레이션을 쓰기 위해서다). engine은 app을 모르고 app도 engine을 모른다. 둘은 DB로만 주고받는다. 의존 방향은 `app`·`engine` → `infra` → `application` → `domain`이다.

@@ -19,7 +19,7 @@
 
 ## 구조
 
-Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다 (ADR-0010). 2단계에 engine 모듈이 더해진다. 의존 방향은 `app → infra → application → domain`이고 거꾸로는 컴파일되지 않는다.
+Kotlin + Spring Boot 앱을 계층별 Gradle 모듈 넷(`domain`, `application`, `infra`, `app`)으로 나누고(ADR-0010), 2단계의 매매 엔진 진입점 `engine`이 다섯째 모듈이다(ADR-0018). 의존 방향은 `app`·`engine` → `infra` → `application` → `domain`이고 거꾸로는 컴파일되지 않는다.
 
 ```
 domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
@@ -78,7 +78,7 @@ com.traid
 - 모든 요청은 이 기계의 것만 받는다(`LocalOnlyApiFilter`, 경로 변형도 거절). 서버는 `SERVER_ADDRESS` 기본 127.0.0.1에만 바인딩하고, 루프백이 아니거나 빈 값이면 `TRAID_ALLOW_NON_LOOPBACK=true` 없이는 기동하지 않는다. 프록시나 다른 호스트 이름·포트의 Origin은 403이다(`traid.web.allowed-origins`).
 - 저장소에는 빈 자리만 둔다: `.env.example`, `app/src/main/resources/application-local.example.yml`.
 - `.env`, `*.pem`, `secrets/`, `application-local.yml`은 읽지 말 것. 훅이 막는다.
-- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`, `SERVER_ADDRESS`(보통 적지 않는다), `TRAID_ALLOW_NON_LOOPBACK`, `TRADING_RULES_FILE`, `TRADING_MODE`, `ENGINE_CYCLE_DELAY`, `TRADING_STOP_FILE`.
+- 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`, `TRADING_RULES_FILE`, `TRADING_MODE`(paper만 받는다), `ENGINE_CYCLE_DELAY`, `TRADING_STOP_FILE`, `SERVER_ADDRESS`(보통 적지 않는다), `TRAID_ALLOW_NON_LOOPBACK`, `TRADING_RULES_FILE`, `TRADING_MODE`, `ENGINE_CYCLE_DELAY`, `TRADING_STOP_FILE`.
 - 키가 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 정상 기동한다.
 
 ## AI 판정 규칙

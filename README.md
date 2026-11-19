@@ -4,14 +4,15 @@
 
 ## 구조
 
-Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다. 의존 방향은 `app → infra → application → domain`이다.
+Kotlin + Spring Boot 앱을 계층별 Gradle 모듈 넷으로 나누고, 매매 엔진(2단계) 진입점 `engine`이 다섯째다. 의존 방향은 `app`·`engine` → `infra` → `application` → `domain`이다.
 
 - `domain/`: 순수 Kotlin. 공유 커널 `common`과 각 영역의 `command/domain`. Spring·JPA 의존성이 없다.
 - `application/`: 각 영역의 `command/application`(유스케이스, 포트)과 `query`(공개 조회 인터페이스).
 - `infra/`: 각 영역의 `infra`(JPA, 외부 API 어댑터, 스케줄러), 토스·KIS·HTTP 같은 기술 코드, Flyway 마이그레이션.
 - `app/`: Spring Boot 진입점, REST API, `application*.yml`. `bootRun`은 여기서 띄운다.
+- `engine/`: 매매 엔진 진입점(2단계, 모의 모드). app과는 DB로만 주고받는 별도 프로그램이다(ADR-0002, 0018).
 
-각 모듈 안은 DDD 방식의 업무 영역별 패키지(`com.traid.market`, `news`, `judgment`, `insight`, `evaluation`, `account`, 공유 커널 `common`)로 나눈다. 자세한 규칙은 `CLAUDE.md`, `docs/adr/0007-ddd-package-structure.md`, `docs/adr/0010-layered-gradle-modules.md`에 있다.
+각 모듈 안은 DDD 방식의 업무 영역별 패키지(`com.traid.market`, `news`, `judgment`, `insight`, `evaluation`, `account`, `trading`, 공유 커널 `common`)로 나눈다. 자세한 규칙은 `CLAUDE.md`, `docs/adr/0007-ddd-package-structure.md`, `docs/adr/0010-layered-gradle-modules.md`에 있다.
 
 - `docs/superpowers/specs/`: 설계
 - `docs/superpowers/plans/`: 구현 계획
@@ -22,7 +23,7 @@ Kotlin + Spring Boot 앱 하나를 계층별 Gradle 모듈 네 개로 나눈다.
 
 ## 상태
 
-1단계(정보) 구현 완료, 사용자 확인 대기. 주문 기능은 없다. 진행 내용은 `docs/superpowers/plans/2026-11-07-phase1-morning-report.md`에 있다.
+1단계(정보)는 운영 중이다. 2단계(자동매매)는 모의 모드로만 만들었다: 엔진은 실제 주문을 보내지 않고, 토스 주문 경로는 어떤 코드에서도 부르지 않는다. 실거래는 ADR-0016의 통과 기준(판정 모델 확인 관문 포함)을 넘기 전에는 켜지 않는다. 설계는 `docs/superpowers/specs/2026-11-07-t-raid-design.md`다.
 
 ## 실행 방법
 
@@ -53,8 +54,8 @@ cd web && npm install && npm run dev
 ### macOS
 
 ```bash
-brew install openjdk@21 node@22 postgresql@16 ollama
-brew services start postgresql@16
+brew install openjdk@21 node@22 postgresql@17 ollama
+brew services start postgresql@17
 createdb traid
 brew services start ollama      # 또는 ollama serve
 ollama pull <모델 이름>
@@ -81,7 +82,7 @@ ollama pull <모델 이름>
 
 ### Ollama 모델
 
-`ollama pull <모델 이름>`으로 받고 `ollama list`에 나온 이름을 `.env`의 `OLLAMA_MODEL`에 넣는다. 4비트 양자화한 14B급 모델(약 9GB)이 12GB VRAM에 들어간다. 다만 Kev(약 6.4GB)와 12GB에서 동시에 올리면 모자란다. 둘을 번갈아 돌리거나 Ollama 모델을 7~8B급으로 낮춘다. 맥미니(24GB)로 옮기면 둘 다 올라간다.
+`ollama pull <모델 이름>`으로 받고 `ollama list`에 나온 이름을 `.env`의 `OLLAMA_MODEL`에 넣는다. 맥미니(32GB)에서는 `qwen3:30b`(30B-A3B)를 쓴다. 예비 기계인 Windows(12GB VRAM)에서는 4비트 양자화한 14B급(약 9GB)까지 들어가고, Kev(약 6.4GB)와 동시에 올리면 모자란다. 그때는 7~8B급으로 낮춘다.
 
 ### Kev / Laya (선택)
 
@@ -143,6 +144,20 @@ PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPol
 COLLECTION_INTERVAL=PT30M
 ```
 
+### 매매 엔진 (모의 모드)
+
+엔진은 app과 별도 프로그램이다. app이 꺼져 있어도 돌지만 DB는 필요하다. 실제 주문은 보내지 않는다(`TRADING_MODE`는 `paper`만 받는다).
+
+```bash
+./scripts/run-engine.sh        # macOS. 저장소 .env 를 읽어 local 프로필로 엔진을 띄운다. Windows는 scripts\run-engine.ps1
+./scripts/engine-stop.sh       # 비상 정지 파일(기본 ~/.t-raider/STOP)을 만든다 = 전체 정지(HALT). app이 죽어 있어도 된다
+./scripts/engine-resume.sh     # 정지 파일을 지운다. 화면에서 건 DB 정지는 화면(#/trading)에서 확인 후 푼다
+```
+
+- 규칙은 `infra/src/main/resources/trading-rules.yml`이고, 다른 파일은 `TRADING_RULES_FILE`로 지정한다. 순환 간격은 `ENGINE_CYCLE_DELAY`(기본 PT10S), 정지 파일 경로는 `TRADING_STOP_FILE`이다.
+- 비상 정지는 두 단계다. `PAUSE_ENTRIES`는 신규 매수만 막고 청산·보호 주문은 계속 돈다. `HALT`는 보호 주문까지 모두 취소한다. 어느 쪽도 보유 종목을 자동으로 팔지 않는다. 시작할 때 보유·미체결 대사에 차이가 있으면 `HALT`로 시작한다.
+- 화면은 `#/trading`(자동매매 모의)이다. 상시 실행은 아래 "상시 실행"이 app과 같이 서비스로 돌린다.
+
 ### 검증
 
 ```bash
@@ -172,7 +187,7 @@ scripts/macos/uninstall-services.sh   # 내리고 plist 삭제 (로그는 남김
 - 업데이트: `git pull` → `scripts/macos/deploy.sh`. 빌드한 뒤 jar를 바꿔 넣고 깔려 있는 서비스를 다시 띄운다. 키를 바꿨으면 `--env`를 붙인다. `scripts/run-app.sh`는 저장소에서 직접 한 번 돌려 볼 때 쓴다(서비스를 내린 뒤).
 - 화면만 고칠 때는 서비스를 그대로 두고 `cd web && npm run dev`(5173, `/api`는 8080으로 프록시). dev 서버는 하나만 띄운다.
 
-Windows(예비 기계)는 `scripts\windows\install-services.ps1`이 작업 스케줄러에 "로그온할 때" 시작하고 실패하면 1분 뒤 재시도하는 작업을 등록한다(`-Uninstall`로 제거). 지금은 `run-local.ps1`(bootRun, 화면은 따로)만 부르고, `scripts\run-engine.ps1`이 없으면 engine은 건너뛴다. **Windows에서는 시험하지 못한 스크립트**라 처음에는 작업 스케줄러에서 직접 확인한다.
+Windows(예비 기계)는 `scripts\windows\install-services.ps1`이 작업 스케줄러에 "로그온할 때" 시작하고 실패하면 1분 뒤 재시도하는 작업을 등록한다(`-Uninstall`로 제거). app은 `run-local.ps1`(bootRun, 화면은 따로), engine은 `scripts\run-engine.ps1`을 부른다. **Windows에서는 시험하지 못한 스크립트**라 처음에는 작업 스케줄러에서 직접 확인한다.
 
 ### 주의: Windows 자동 재시작
 

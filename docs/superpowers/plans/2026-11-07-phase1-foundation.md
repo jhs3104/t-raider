@@ -1,5 +1,7 @@
 # t-raid 1단계 (정보) Implementation Plan
 
+> 상태 (2026-11-20): 완료. 1단계는 구현되어 운영 중이다. 체크박스는 갱신하지 않았다. 이후 변경은 설계 문서(2026-11-19, 2026-11-20 개정)와 ADR을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 집 기계에서 도는 개인용 주식 정보 프로그램의 1단계를 만든다. 뉴스·공시를 모으고, 판정 모델(Jev/Kev/로컬 LLM)로 호재/악재를 판정하고, 적중률을 재고, 시장 개요·뉴스·글로벌 지표·정세·테마·적중률 화면을 보여 준다. 주문 기능은 없다.

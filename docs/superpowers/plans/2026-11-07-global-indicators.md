@@ -1,5 +1,7 @@
 # 글로벌 지표 직접 그리기 Implementation Plan
 
+> 상태 (2026-11-20): 완료. 글로벌 지표 화면은 구현되어 있다. 히트맵은 이 계획 뒤에 ADR-0015로 다시 넣었다. 체크박스는 갱신하지 않았다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 트레이딩뷰 위젯을 걷어 내고, 글로벌 지표 14개를 토스·FRED·업비트에서 직접 받아 빨강 상승·파랑 하락 카드로 그린다.

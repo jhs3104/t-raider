@@ -1,5 +1,7 @@
 # 코스피200 야간선물 (한투) Implementation Plan
 
+> 상태 (2026-11-20): 구현됨(한투 웹소켓 어댑터). 실키로 필드·단위를 확인하기 전이다. 체크박스는 갱신하지 않았다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 메인 지수판의 "코스피200 야간선물"을 한국투자증권 웹소켓 실시간 체결로 채우고, 글로벌 지표에 EWY(미국 상장 한국 ETF) 카드를 더한다.
