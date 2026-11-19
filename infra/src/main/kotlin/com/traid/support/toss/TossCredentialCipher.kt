@@ -3,7 +3,7 @@ package com.traid.support.toss
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.AclEntry
 import java.nio.file.attribute.AclEntryPermission
 import java.nio.file.attribute.AclEntryType
@@ -28,6 +28,8 @@ class CredentialCryptoException(
  */
 class TossCredentialCipher(
     private val keyFile: Path,
+    /** 임시 파일을 제자리에 하드 링크로 놓는 단계. 테스트에서 실패시켜 대비책을 시험할 수 있다. */
+    private val link: (Path, Path) -> Unit = { target, source -> Files.createLink(target, source) },
 ) {
     private val random = SecureRandom()
 
@@ -97,7 +99,7 @@ class TossCredentialCipher(
         try {
             Files.write(tmp, ByteArray(KEY_BYTES).also { random.nextBytes(it) })
             try {
-                Files.createLink(keyFile, tmp)
+                link(keyFile, tmp)
             } catch (e: FileAlreadyExistsException) {
                 return
             } catch (e: java.io.IOException) {
@@ -113,16 +115,30 @@ class TossCredentialCipher(
     }
 
     /**
-     * 하드 링크를 못 쓰는 파일 시스템에서의 대비책. 이미 파일이 있으면 절대 옮겨 쓰지 않고 그 파일을 쓴다.
-     * 없을 때만 ATOMIC_MOVE로 놓고, 그 사이 다른 프로세스가 먼저 놓았을 수 있으니 다시 읽어 내용을 확인한다.
-     * 내용이 다르면(다른 프로세스의 키가 이겼다면) 있는 파일의 내용을 쓴다. 호출한 쪽이 파일을 다시 읽는다.
+     * 하드 링크를 못 쓰는 파일 시스템에서의 대비책. 최종 파일을 CREATE_NEW로 직접 만들어(이미 있으면 실패) 그 사이에 나타난
+     * 파일을 덮어쓰지 않는다. 이미 있으면 그 파일을 쓴다. 호출한 쪽이 파일을 다시 읽는다.
      */
     private fun placeWithoutLink(tmp: Path) {
+        val bytes = Files.readAllBytes(tmp)
         if (Files.exists(keyFile)) return
         try {
-            Files.move(tmp, keyFile, StandardCopyOption.ATOMIC_MOVE)
-        } catch (e: java.io.IOException) {
-            if (!Files.exists(keyFile)) throw e
+            val out =
+                try {
+                    Files.newByteChannel(
+                        keyFile,
+                        setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+                    )
+                } catch (e: UnsupportedOperationException) {
+                    Files
+                        .newByteChannel(
+                            keyFile,
+                            setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                        ).also { restrictToOwner(keyFile) }
+                }
+            out.use { it.write(java.nio.ByteBuffer.wrap(bytes)) }
+        } catch (e: FileAlreadyExistsException) {
+            // 그 사이 다른 프로세스가 만들었다. 그 파일을 쓴다.
         }
     }
 

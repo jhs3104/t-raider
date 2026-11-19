@@ -4,6 +4,7 @@ import com.traid.support.toss.TossCredentialProvider
 import com.traid.support.toss.TossCredentialService
 import io.mockk.every
 import io.mockk.mockk
+import jakarta.servlet.DispatcherType
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -11,10 +12,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.mock.web.MockFilterChain
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.put
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
@@ -79,7 +84,8 @@ class TossCredentialControllerTest {
         mvc.get(java.net.URI.create(path)) {
             with {
                 it.apply {
-                    remoteAddr = "10.0.0.5" // 로컬이 아닌 호출자가 경로 모양만 바꿔 검사를 피하려는 경우
+                    remoteAddr = "127.0.0.1" // 주소와 Host는 정상. 경로 모양만으로 거절돼야 한다
+                    addHeader("Host", "localhost")
                 }
             }
         }
@@ -100,8 +106,9 @@ class TossCredentialControllerTest {
 
     @Test
     fun filterAlsoCoversNonApiPathsAndLetsLocalAssetsThrough() {
-        raw("/assets/index-abc123.js").andExpect { status { isForbidden() } }
-        raw("/actuator/health").andExpect { status { isForbidden() } }
+        api(remote = "10.0.0.5").andExpect { status { isForbidden() } }
+        mvc.get("/assets/index-abc123.js") { with { it.apply { remoteAddr = "10.0.0.5" } } }.andExpect { status { isForbidden() } }
+        mvc.get("/actuator/health") { with { it.apply { remoteAddr = "10.0.0.5" } } }.andExpect { status { isForbidden() } }
         mvc.get("/assets/index-abc123.js").andExpect { status { isNotFound() } } // 로컬이면 필터를 지나 404(파일이 없을 뿐)
     }
 
@@ -111,6 +118,28 @@ class TossCredentialControllerTest {
         api(headers = mapOf("Origin" to "http://127.0.0.1:5173")).andExpect { status { isOk() } }
         api(headers = mapOf("Origin" to "http://localhost:9999")).andExpect { status { isForbidden() } }
         api(headers = mapOf("Origin" to "https://localhost:5173")).andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun errorDispatchesAreFilteredToo() {
+        val filter = LocalOnlyApiFilter(emptyList(), 8080)
+        assertFalse(filter.shouldNotFilterErrorDispatch())
+        val req =
+            org.springframework.mock.web
+                .MockHttpServletRequest("GET", "/error")
+        req.dispatcherType = DispatcherType.ERROR
+        req.remoteAddr = "10.0.0.5"
+        req.addHeader("Host", "localhost")
+        val res =
+            org.springframework.mock.web
+                .MockHttpServletResponse()
+        filter.doFilter(
+            req,
+            res,
+            org.springframework.mock.web
+                .MockFilterChain(),
+        )
+        assertEquals(403, res.status)
     }
 
     @Test

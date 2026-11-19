@@ -196,4 +196,22 @@ class TossTokenSharingTest {
         assertEquals(1, posts.get(), "저장하지 못해도 방금 받은 토큰의 401로 다시 발급하지 않는다")
         assertTrue(e.message!!.contains("발급 직후"))
     }
+
+    @Test
+    fun twoConsecutiveCallsIssueOnlyOnceEvenWhenNothingCanBePersisted() {
+        dispatch({ false })
+        val cannotPersist =
+            object : TossTokenStore {
+                override fun read(clientKey: String): StoredToken? = null
+
+                override fun locked(
+                    clientKey: String,
+                    action: (StoredToken?) -> StoredToken,
+                ) = action(null)
+            }
+        val c = client(cannotPersist)
+        assertFailsWith<IllegalStateException> { c.accounts() }
+        assertFailsWith<IllegalStateException> { c.accounts() }
+        assertEquals(1, posts.get())
+    }
 }

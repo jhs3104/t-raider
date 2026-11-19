@@ -31,6 +31,9 @@ class TossTokenCache(
     @Volatile
     private var memoryKey: String? = null
 
+    /** 키마다 마지막으로 발급한 시각. 던진 뒤에도 남아 재발급 하한을 지킨다. */
+    private val lastIssuedAt = java.util.concurrent.ConcurrentHashMap<String, Instant>()
+
     fun token(): String {
         val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
         fresh(cred)?.let { return it }
@@ -77,7 +80,10 @@ class TossTokenCache(
                     // 방금 받은 토큰이 바로 거절됐다면 같은 키를 다른 곳에서도 쓰는 것이다. 다시 발급하면 서로 무효로 만든다.
                     rejected != null && tooFresh((if (current?.accessToken == rejected) current.issuedAt else memoryIssuedAt)) ->
                         throw IllegalStateException("토스 토큰이 발급 직후 거절됐다. 같은 키를 다른 곳에서 쓰는지 확인하라(재발급하지 않는다)")
-                    else -> issuer.issue(cred.clientId, cred.clientSecret)
+                    // 이 캐시가 방금 발급했다면(저장하지 못해 잠금 안에서 current가 비어도, 401 없이 token()으로 다시 와도) 또 발급하지 않는다.
+                    tooFresh(lastIssuedAt[clientKey]) ->
+                        throw IllegalStateException("토스 토큰을 방금 발급했다. 잠시 뒤 다시 시도하라(같은 키를 다른 곳에서 쓰는지 확인하라)")
+                    else -> issuer.issue(cred.clientId, cred.clientSecret).also { lastIssuedAt[clientKey] = it.issuedAt }
                 }
             }
         return remember(clientKey, result)

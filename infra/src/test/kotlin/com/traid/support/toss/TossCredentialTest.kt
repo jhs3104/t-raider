@@ -138,6 +138,25 @@ class TossCredentialTest {
     }
 
     @Test
+    fun fallbackWithoutHardLinkCreatesTheFileOnceAndNeverReplacesAnExistingOne() {
+        val noLink = { _: Path, _: Path -> throw java.io.IOException("links unsupported") }
+        val c = TossCredentialCipher(dir.resolve("nolink.key"), noLink)
+        val enc = c.encrypt("v")
+        assertEquals("v", TossCredentialCipher(dir.resolve("nolink.key")).decrypt(enc))
+
+        // 대비책이 돌기 직전에 다른 프로세스가 파일을 만든 경우: 그 내용을 그대로 쓰고 덮어쓰지 않는다.
+        val existing = dir.resolve("raced.key")
+        val racing =
+            TossCredentialCipher(existing) { target, _ ->
+                Files.write(target, ByteArray(32) { 7 })
+                throw java.io.IOException("links unsupported")
+            }
+        racing.encrypt("w")
+        assertEquals(ByteArray(32) { 7 }.toList(), Files.readAllBytes(existing).toList())
+        assertEquals(0, Files.list(dir).use { it.filter { f -> f.fileName.toString().endsWith(".tmp") }.count() }.toInt())
+    }
+
+    @Test
     fun concurrentFirstCreationEndsWithOneSharedKey() {
         val start = java.util.concurrent.CountDownLatch(1)
         val results = java.util.concurrent.ConcurrentHashMap<Int, String>()

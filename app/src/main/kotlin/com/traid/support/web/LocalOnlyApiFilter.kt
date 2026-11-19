@@ -31,6 +31,9 @@ class LocalOnlyApiFilter(
     /** 어떤 경로도 건너뛰지 않는다. 정적 파일과 actuator도 이 기계의 요청만 받는다. */
     override fun shouldNotFilter(request: HttpServletRequest) = false
 
+    /** 오류 디스패치(/error)도 같은 검사를 거친다. */
+    public override fun shouldNotFilterErrorDispatch() = false
+
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,
