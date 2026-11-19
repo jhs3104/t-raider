@@ -103,6 +103,7 @@ class OverviewControllerTest {
         judgedAt = t0.plusSeconds(60),
         late = false,
         backfill = false,
+        promptVersion = "v1",
     )
 
     @BeforeEach

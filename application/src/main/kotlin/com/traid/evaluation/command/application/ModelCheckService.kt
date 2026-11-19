@@ -11,6 +11,7 @@ import com.traid.evaluation.command.domain.LabeledCase
 import com.traid.evaluation.command.domain.ModelAnswer
 import com.traid.evaluation.command.domain.ModelScore
 import com.traid.evaluation.command.domain.ModelScoring
+import com.traid.evaluation.command.domain.ModelVerdict
 import com.traid.evaluation.query.CalibrationBucketView
 import com.traid.evaluation.query.ClassScoreView
 import com.traid.evaluation.query.LabelEntryView
@@ -221,7 +222,7 @@ private fun LabelValueView.toDomain() = LabelValue.valueOf(name)
 
 private fun LabelValue.toView() = LabelValueView.valueOf(name)
 
-private fun VerdictView.toDomain() = LabelValue.valueOf(name)
+private fun VerdictView.toDomain() = ModelVerdict.valueOf(name)
 
 private fun ModelScore.toView() =
     ModelScoreView(

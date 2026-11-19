@@ -46,6 +46,7 @@ class ThemeBoardServiceTest {
         NOW,
         false,
         false,
+        "v1",
     )
 
     @Test

@@ -14,7 +14,7 @@ class ModelScoringTest {
     private val t2 = Instant.parse("2026-11-10T06:00:00Z")
 
     private fun ans(
-        v: LabelValue,
+        v: ModelVerdict,
         p: Double,
         withheld: Boolean = false,
         at: Instant = t1,
@@ -27,16 +27,16 @@ class ModelScoringTest {
             LabeledCase(
                 LabelValue.POSITIVE,
                 Market.KR,
-                listOf(ans(LabelValue.POSITIVE, 0.9), ans(LabelValue.POSITIVE, 0.7, model = "kev")),
+                listOf(ans(ModelVerdict.POSITIVE, 0.9), ans(ModelVerdict.POSITIVE, 0.7, model = "kev")),
             ),
-            LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(LabelValue.NEGATIVE, 0.7))),
-            LabeledCase(LabelValue.NEGATIVE, Market.US, listOf(ans(LabelValue.NEGATIVE, 0.65))),
-            LabeledCase(LabelValue.NEUTRAL, Market.KR, listOf(ans(LabelValue.POSITIVE, 0.55, withheld = true))),
+            LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(ModelVerdict.NEGATIVE, 0.7))),
+            LabeledCase(LabelValue.NEGATIVE, Market.US, listOf(ans(ModelVerdict.NEGATIVE, 0.65))),
+            LabeledCase(LabelValue.NEUTRAL, Market.KR, listOf(ans(ModelVerdict.POSITIVE, 0.55, withheld = true))),
             // 같은 모델이 두 번 답했다: 이른 것(NEGATIVE)만 쓴다.
             LabeledCase(
                 LabelValue.NEGATIVE,
                 Market.US,
-                listOf(ans(LabelValue.POSITIVE, 0.9, at = t2), ans(LabelValue.NEGATIVE, 0.8, at = t1)),
+                listOf(ans(ModelVerdict.POSITIVE, 0.9, at = t2), ans(ModelVerdict.NEGATIVE, 0.8, at = t1)),
             ),
         )
 
@@ -84,7 +84,7 @@ class ModelScoringTest {
 
     @Test
     fun probabilityOfExactlyOneFallsInTopBucket() {
-        val s = ModelScoring.score(listOf(LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(LabelValue.POSITIVE, 1.0))))).single()
+        val s = ModelScoring.score(listOf(LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(ModelVerdict.POSITIVE, 1.0))))).single()
         assertEquals(1, s.calibration.single { it.key == "0.9-1.0" }.n)
     }
 
@@ -93,7 +93,7 @@ class ModelScoringTest {
         val s =
             ModelScoring
                 .score(
-                    listOf(LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(LabelValue.POSITIVE, 0.4, withheld = true)))),
+                    listOf(LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(ModelVerdict.POSITIVE, 0.4, withheld = true)))),
                 ).single()
         assertEquals("0.0-0.5", s.calibration.first().key)
         assertEquals(1, s.calibration.first().n)
@@ -119,7 +119,7 @@ class ModelScoringTest {
                 LabeledCase(
                     LabelValue.POSITIVE,
                     Market.KR,
-                    listOf(ans(LabelValue.POSITIVE, 0.9, prompt = "v1"), ans(LabelValue.NEGATIVE, 0.9, prompt = "v2")),
+                    listOf(ans(ModelVerdict.POSITIVE, 0.9, prompt = "v1"), ans(ModelVerdict.NEGATIVE, 0.9, prompt = "v2")),
                 ),
             )
         val scores = ModelScoring.score(cases)

@@ -30,7 +30,7 @@ data class JudgmentView(
     val judgedAt: Instant,
     val late: Boolean,
     val backfill: Boolean,
-    val promptVersion: String = "",
+    val promptVersion: String,
 )
 
 /** 판정 모델 한 개의 이번 달 사용량. limit이 null이면 한도가 없다. */

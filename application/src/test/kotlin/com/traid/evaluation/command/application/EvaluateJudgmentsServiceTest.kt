@@ -56,6 +56,7 @@ class EvaluateJudgmentsServiceTest {
         judgedAt = judgedAt,
         late = late,
         backfill = backfill,
+        promptVersion = "v1",
     )
 
     private fun bar(

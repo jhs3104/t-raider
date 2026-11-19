@@ -3,11 +3,18 @@ package com.traid.evaluation.command.domain
 import com.traid.common.Market
 import java.time.Instant
 
+/** 모델이 낸 판정 방향. 사람의 정답(LabelValue)과는 다른 타입이고, 비교는 [matches]로만 한다. */
+enum class ModelVerdict { POSITIVE, NEGATIVE, NEUTRAL }
+
+private fun LabelValue.matches(v: ModelVerdict) = name == v.name
+
+private fun ModelVerdict.sameAs(l: LabelValue) = name == l.name
+
 /** 한 모델이 한 (기사, 대상)에 낸 소급이 아닌 판정. 확률은 그 판정 방향의 확률(0~1). */
 data class ModelAnswer(
     val modelId: String,
     val promptVersion: String,
-    val verdict: LabelValue,
+    val verdict: ModelVerdict,
     val probability: Double,
     val withheld: Boolean,
     val judgedAt: Instant,
@@ -104,9 +111,9 @@ object ModelScoring {
         val labels = LabelValue.entries
         val confusion =
             labels.map { actual ->
-                labels.map { pred -> scored.count { it.first.label == actual && it.second.verdict == pred } }
+                labels.map { pred -> scored.count { it.first.label == actual && it.second.verdict.sameAs(pred) } }
             }
-        val correct = scored.count { it.first.label == it.second.verdict }
+        val correct = scored.count { it.first.label.matches(it.second.verdict) }
         val classes =
             labels.mapIndexed { i, l ->
                 val predicted = confusion.sumOf { it[i] }
@@ -131,7 +138,7 @@ object ModelScoring {
                 Market.entries.map { m ->
                     val j = judged.filter { it.first.market == m }
                     val s = j.filter { !it.second.withheld }
-                    val c = s.count { it.first.label == it.second.verdict }
+                    val c = s.count { it.first.label.matches(it.second.verdict) }
                     MarketScore(m, allCases.count { it.market == m }, j.size, j.size - s.size, s.size, ratio(c, s.size))
                 },
         )
@@ -143,7 +150,7 @@ object ModelScoring {
             inside: (Double) -> Boolean,
         ): CalibrationBucket {
             val rows = judged.filter { inside(it.second.probability) }
-            val ok = rows.count { it.first.label == it.second.verdict }
+            val ok = rows.count { it.first.label.matches(it.second.verdict) }
             return CalibrationBucket(key, rows.size, ok, ratio(ok, rows.size))
         }
         val low = bucket("0.0-0.5") { it < 0.5 }
