@@ -15,15 +15,16 @@ import java.time.format.DateTimeFormatter
  * 토스증권 읽기 전용 클라이언트. GET과 토큰 발급만 한다. 모든 요청은 TossOrderPathGuard를 먼저 통과한다.
  * 키가 비어 있으면(enabled=false) 호출은 요청을 보내지 않고 IllegalStateException을 던진다.
  * 예외 메시지에는 경로와 상태 코드만 담고 토큰·비밀값·원본 예외는 담지 않는다.
- * 401을 받으면 캐시한 토큰을 버리고 새 토큰으로 딱 한 번 다시 보낸다. 또 401이면 그대로 실패한다.
+ * 토큰은 저장소(DB)를 통해 다른 프로세스와 공유한다(TossTokenCache). 401을 받으면 캐시한 토큰을 버리고 저장소의 더 새 토큰이나 새로 발급한 토큰으로 딱 한 번 다시 보낸다. 또 401이면 그대로 실패한다.
  */
 class TossClient(
     private val props: TraidProperties.Toss,
     private val http: RestClient,
     clock: Clock = Clock.systemUTC(),
     private val limits: TossRateLimits = TossRateLimits(),
+    tokenStore: TossTokenStore = InMemoryTossTokenStore(),
 ) {
-    private val tokens = TossTokenCache(props, http, clock)
+    private val tokens = TossTokenCache(props, http, clock, tokenStore)
 
     val enabled: Boolean get() = props.enabled
 
@@ -120,9 +121,9 @@ class TossClient(
                 } catch (e: RestClientResponseException) {
                     if (e.statusCode.value() == TOO_MANY_REQUESTS) gate?.rateLimited()
                     if (e.statusCode.value() != UNAUTHORIZED) throw e
-                    tokens.invalidate(token)
+                    val replacement = tokens.replace(token)
                     gate?.acquire()
-                    send(path, query, accountSeq, tokens.token())
+                    send(path, query, accountSeq, replacement)
                 }
             }
         gate?.succeeded()

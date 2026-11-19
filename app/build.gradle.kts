@@ -17,6 +17,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-validation-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("io.mockk:mockk:1.14.5")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.4.1")
     testImplementation("io.zonky.test:embedded-postgres:2.1.1")
     testImplementation(platform("io.zonky.test.postgres:embedded-postgres-binaries-bom:17.5.0"))
