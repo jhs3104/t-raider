@@ -22,13 +22,20 @@ class TossCredentialService(
 ) {
     private val issuer = TossTokenIssuer(http, clock)
 
+    /**
+     * 새 키로 토큰을 발급하고 키를 저장하는 일을 그 키의 토큰 행 잠금 안에서 한다. 동시에 일어나는 401 재발급이
+     * 죽은 토큰으로 덮어쓰지 못한다. 발급이 실패하면 아무것도 저장하지 않는다.
+     */
     fun replace(
         clientId: String,
         clientSecret: String,
+        replaceUnreadable: Boolean = false,
     ) {
-        val token = issuer.issue(clientId, clientSecret)
-        credentials.save(clientId, clientSecret)
-        tokens.locked(TossClientKey.of(clientId)) { token }
+        tokens.locked(TossClientKey.of(clientId)) {
+            val token = issuer.issue(clientId, clientSecret)
+            credentials.save(clientId, clientSecret, replaceUnreadable)
+            token
+        }
     }
 
     fun remove() = credentials.delete()
@@ -38,16 +45,15 @@ class TossCredentialService(
 class TossCredentialConfig {
     /** DB에 줄이 있으면 DB 키, 없으면 환경변수. DataSource가 없으면 환경변수뿐이다. */
     @Bean
+    fun tossCredentialCipher(props: TraidProperties) = TossCredentialCipher(Path.of(props.secrets.masterKeyFile))
+
+    @Bean
     fun tossCredentialProvider(
         props: TraidProperties,
         jdbc: ObjectProvider<JdbcTemplate>,
+        cipher: TossCredentialCipher,
         clock: Clock,
-    ) = TossCredentialProvider(
-        props.toss,
-        jdbc.ifAvailable?.let { JdbcTossCredentialStore(it) },
-        TossCredentialCipher(Path.of(props.secrets.masterKeyFile)),
-        clock,
-    )
+    ) = TossCredentialProvider(props.toss, jdbc.ifAvailable?.let { JdbcTossCredentialStore(it) }, cipher, clock)
 
     /** 기동 뒤(마이그레이션이 끝난 뒤) DB가 비어 있고 환경변수에 키가 있으면 한 번 가져온다. */
     @Bean

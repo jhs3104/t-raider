@@ -10,7 +10,8 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-enum class CredentialSource { DB, ENV, NONE }
+/** DB_UNREADABLE: DB에 줄은 있는데 마스터 키가 없거나 맞지 않아 풀 수 없다. 이때 토스는 꺼진 상태이고 환경변수로 돌아가지 않는다. */
+enum class CredentialSource { DB, ENV, NONE, DB_UNREADABLE }
 
 /** 토스 키 한 쌍. toString은 값을 드러내지 않는다. */
 data class TossCredential(
@@ -112,8 +113,13 @@ class TossCredentialProvider(
 ) {
     private val log = LoggerFactory.getLogger(TossCredentialProvider::class.java)
 
+    private class Resolved(
+        val credential: TossCredential?,
+        val source: CredentialSource,
+    )
+
     private class Cached(
-        val value: TossCredential?,
+        val value: Resolved,
         val at: Instant,
     )
 
@@ -122,16 +128,18 @@ class TossCredentialProvider(
     @Volatile private var warned = false
 
     /** 지금 쓸 키. 없으면 null이고 토스 어댑터는 꺼진 상태다. */
-    fun current(): TossCredential? {
+    fun current(): TossCredential? = resolved().credential
+
+    val enabled: Boolean get() = current() != null
+
+    fun source(): CredentialSource = resolved().source
+
+    private fun resolved(): Resolved {
         val c = cached
         val now = clock.instant()
         if (c != null && Duration.between(c.at, now) < ttl) return c.value
         return resolve().also { cached = Cached(it, now) }
     }
-
-    val enabled: Boolean get() = current() != null
-
-    fun source(): CredentialSource = current()?.source ?: CredentialSource.NONE
 
     fun invalidate() {
         cached = null
@@ -149,15 +157,25 @@ class TossCredentialProvider(
         }
     }
 
+    /**
+     * 키를 암호화해서 저장한다. 마스터 키 파일은 DB에 줄이 없을 때만 새로 만든다. 줄이 있는데 풀 수 없으면
+     * replaceUnreadable=true로 명시해야 바꾼다(그때 이미 있는 마스터 키 파일은 덮어쓰지 않고 그대로 쓴다).
+     */
     fun save(
         clientId: String,
         clientSecret: String,
+        replaceUnreadable: Boolean = false,
     ) {
         val s = checkNotNull(store) { "토스 키 저장소 없음" }
+        val existing = s.load()
+        if (existing != null && !readable(existing) && !replaceUnreadable) {
+            throw IllegalStateException("저장된 토스 키를 풀 수 없다. 마스터 키를 되돌리거나 키를 다시 등록하라")
+        }
+        val createKey = existing == null || replaceUnreadable
         s.save(
             EncryptedCredential(
-                cipher.encrypt(clientId),
-                cipher.encrypt(clientSecret),
+                cipher.encrypt(clientId, createKey),
+                cipher.encrypt(clientSecret, createKey),
                 clientId.takeLast(TossCredential.HINT_LENGTH),
                 clock.instant(),
             ),
@@ -165,32 +183,56 @@ class TossCredentialProvider(
         invalidate()
     }
 
+    private fun readable(row: EncryptedCredential) =
+        try {
+            cipher.decrypt(row.clientIdEnc)
+            cipher.decrypt(row.clientSecretEnc)
+            true
+        } catch (e: CredentialCryptoException) {
+            false
+        }
+
     fun delete() {
         store?.delete()
         invalidate()
     }
 
-    private fun resolve(): TossCredential? = fromDb() ?: fromEnv()
-
-    private fun fromDb(): TossCredential? {
-        val row = loadRow() ?: return null
-        return try {
-            TossCredential(cipher.decrypt(row.clientIdEnc), cipher.decrypt(row.clientSecretEnc), CredentialSource.DB, row.updatedAt)
-        } catch (e: CredentialCryptoException) {
-            warnOnce("토스 키를 풀 수 없다(마스터 키 확인). DB 키는 없는 것으로 본다")
+    /** 줄이 있으면 DB만 본다(풀 수 없으면 꺼진 상태). 환경변수는 줄이 아예 없을 때만 쓴다. */
+    private fun resolve(): Resolved {
+        val row = loadRow()
+        if (row ==
             null
+        ) {
+            return if (env.enabled &&
+                !loadFailed
+            ) {
+                Resolved(TossCredential(env.clientId, env.clientSecret, CredentialSource.ENV), CredentialSource.ENV)
+            } else {
+                Resolved(null, CredentialSource.NONE)
+            }
+        }
+        return try {
+            Resolved(
+                TossCredential(cipher.decrypt(row.clientIdEnc), cipher.decrypt(row.clientSecretEnc), CredentialSource.DB, row.updatedAt),
+                CredentialSource.DB,
+            )
+        } catch (e: CredentialCryptoException) {
+            warnOnce("저장된 토스 키를 풀 수 없다(마스터 키 확인). 토스는 꺼진 상태다")
+            Resolved(null, CredentialSource.DB_UNREADABLE)
         }
     }
 
+    @Volatile private var loadFailed = false
+
     private fun loadRow(): EncryptedCredential? =
         try {
+            loadFailed = false
             store?.load()
         } catch (e: DataAccessException) {
+            loadFailed = true
             warnOnce("토스 키 DB 읽기 실패")
             null
         }
-
-    private fun fromEnv() = if (env.enabled) TossCredential(env.clientId, env.clientSecret, CredentialSource.ENV) else null
 
     private fun warnOnce(message: String) {
         if (!warned) {

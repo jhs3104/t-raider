@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
@@ -30,11 +31,16 @@ class JdbcTossTokenStoreTest : DbTest() {
     private val posts = AtomicInteger()
     private val key = TossClientKey.of("my-id")
     private lateinit var store: JdbcTossTokenStore
+    private lateinit var cipher: TossCredentialCipher
+
+    @TempDir lateinit var dir: java.nio.file.Path
 
     @BeforeEach
     fun up() {
         jdbc.update("delete from toss_token")
-        store = JdbcTossTokenStore(jdbc, txManager)
+        cipher = TossCredentialCipher(dir.resolve("master.key"))
+        cipher.encrypt("seed") // 마스터 키 파일을 만든다
+        store = JdbcTossTokenStore(jdbc, txManager, cipher)
         server = MockWebServer().also { it.start() }
     }
 
@@ -68,7 +74,9 @@ class JdbcTossTokenStoreTest : DbTest() {
         return TossClient(props, HttpClients.restClient(props.baseUrl), Clock.systemUTC(), tokenStore = store)
     }
 
-    private fun storedToken() = jdbc.queryForObject("select access_token from toss_token where client_key = ?", String::class.java, key)
+    private fun rawToken() = jdbc.queryForObject("select access_token from toss_token where client_key = ?", String::class.java, key)
+
+    private fun storedToken() = cipher.decrypt(rawToken()!!)
 
     @Test
     fun twoClientsSharingTheDatabaseIssueOneToken() {
@@ -125,5 +133,22 @@ class JdbcTossTokenStoreTest : DbTest() {
         val all = jdbc.queryForList("select * from toss_token").toString()
         assertFalse(all.contains("my-id"))
         assertFalse(all.contains("my-secret"))
+    }
+
+    @Test
+    fun tokenIsEncryptedAtRest() {
+        dispatch()
+        client().accounts()
+        assertFalse(rawToken()!!.contains("tok-1"))
+        assertEquals("tok-1", storedToken())
+    }
+
+    @Test
+    fun withoutMasterKeyTheStoreIsEmptyAndSavesNothing() {
+        val bare = JdbcTossTokenStore(jdbc, txManager, TossCredentialCipher(dir.resolve("absent.key")))
+        val saved = bare.locked(key) { StoredToken("plain-token", Instant.now().plusSeconds(3600), Instant.now()) }
+        assertEquals("plain-token", saved.accessToken)
+        assertEquals(null, bare.read(key))
+        assertEquals("", rawToken())
     }
 }

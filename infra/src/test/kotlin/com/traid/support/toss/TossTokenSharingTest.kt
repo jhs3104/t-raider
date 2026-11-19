@@ -160,4 +160,23 @@ class TossTokenSharingTest {
             root.detachAppender(appender)
         }
     }
+
+    @Test
+    fun tokenRejectedRightAfterIssueIsNotReissued() {
+        dispatch({ false }) // 항상 401
+        val e = assertFailsWith<IllegalStateException> { client().accounts() }
+        assertEquals(1, posts.get(), "발급은 한 번뿐이고 401 뒤 재발급은 거절한다")
+        assertTrue(e.message!!.contains("발급 직후"))
+        assertFalse(e.message!!.contains("tok-"))
+    }
+
+    @Test
+    fun tokenRejectedAfterTheFloorIsReissuedOnce() {
+        dispatch({ it == "tok-1" }) // 서버가 처음 발급하는 토큰만 통과
+        store.locked(key) { StoredToken("tok-old", clock.instant().plusSeconds(3600), clock.instant()) }
+        clock.now = clock.now.plusSeconds(61)
+        client().accounts() // tok-old는 401이고 발급한 지 60초가 지났으니 재발급한다
+        assertEquals(1, posts.get())
+        assertEquals("tok-1", store.read(key)!!.accessToken)
+    }
 }

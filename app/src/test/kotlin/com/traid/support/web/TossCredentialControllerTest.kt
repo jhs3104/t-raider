@@ -34,18 +34,66 @@ class TossCredentialControllerTest {
 
     private val body = """{"clientId":"id-777","clientSecret":"super-secret"}"""
 
+    private fun api(
+        host: String = "localhost",
+        remote: String = "127.0.0.1",
+        headers: Map<String, String> = emptyMap(),
+    ) = mvc.get("/api/settings/toss-credential") {
+        with {
+            it.apply {
+                remoteAddr = remote
+                addHeader("Host", host)
+                headers.forEach { (k, v) -> addHeader(k, v) }
+            }
+        }
+    }
+
+    @Test
+    fun normalLocalRequestsPassIncludingTheViteDevProxy() {
+        api().andExpect { status { isOk() } }
+        api(host = "localhost:5173", headers = mapOf("Origin" to "http://localhost:5173")).andExpect { status { isOk() } }
+        api(host = "127.0.0.1:8080", remote = "0:0:0:0:0:0:0:1").andExpect { status { isOk() } }
+        api(host = "[::1]:8080", headers = mapOf("Sec-Fetch-Site" to "same-origin")).andExpect { status { isOk() } }
+    }
+
     @Test
     fun nonLoopbackCallersGet403() {
-        for (r in listOf("10.0.0.5", "192.168.0.7", "2001:db8::1")) {
-            mvc.get("/api/settings/toss-credential") { with { it.apply { remoteAddr = r } } }.andExpect { status { isForbidden() } }
+        for (r in listOf("10.0.0.5", "192.168.0.7", "2001:db8::1")) api(remote = r).andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun rebindingHostGets403() {
+        api(host = "evil.example").andExpect { status { isForbidden() } }
+        api(host = "evil.example:8080").andExpect { status { isForbidden() } }
+        api(host = "localhost.evil.example").andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun foreignOriginAndCrossSiteGet403() {
+        api(headers = mapOf("Origin" to "https://evil.example")).andExpect { status { isForbidden() } }
+        api(headers = mapOf("Origin" to "null")).andExpect { status { isForbidden() } }
+        api(headers = mapOf("Sec-Fetch-Site" to "cross-site")).andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun forwardedHeadersGet403() {
+        api(headers = mapOf("X-Forwarded-For" to "203.0.113.9")).andExpect { status { isForbidden() } }
+        api(headers = mapOf("Forwarded" to "for=203.0.113.9")).andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun rejectionIsGenericAndWritesAreCoveredToo() {
+        val res =
             mvc
                 .put("/api/settings/toss-credential") {
                     contentType = MediaType.APPLICATION_JSON
                     content = body
-                    with { it.apply { remoteAddr = r } }
+                    with { it.apply { addHeader("Host", "evil.example") } }
                 }.andExpect { status { isForbidden() } }
-            mvc.delete("/api/settings/toss-credential") { with { it.apply { remoteAddr = r } } }.andExpect { status { isForbidden() } }
-        }
+                .andReturn()
+                .response.contentAsString
+        assertFalse(res.contains("super-secret"))
+        assertFalse(res.contains("Host"))
     }
 
     @Test

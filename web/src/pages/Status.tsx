@@ -136,7 +136,7 @@ export function Status() {
   );
 }
 
-const SOURCE_LABEL = { DB: "DB", ENV: "환경변수", NONE: "" } as const;
+const SOURCE_LABEL = { DB: "DB", ENV: "환경변수", NONE: "", DB_UNREADABLE: "DB" } as const;
 
 /** 토스 키 등록. 저장한 값은 다시 보여주지 않고, 끝 4자리만 알려준다. */
 function TossKeyPanel() {
@@ -147,6 +147,7 @@ function TossKeyPanel() {
   const [clientSecret, setClientSecret] = useState("");
   const [confirming, setConfirming] = useState(false);
   const d = cred.data;
+  const unreadable = d?.source === "DB_UNREADABLE";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -154,7 +155,7 @@ function TossKeyPanel() {
     const secret = clientSecret;
     setClientId("");
     setClientSecret("");
-    if (await save.run(() => api.saveTossCredential(id, secret))) cred.reload();
+    if (await save.run(() => api.saveTossCredential(id, secret, unreadable))) cred.reload();
   }
 
   async function removeKey() {
@@ -164,8 +165,10 @@ function TossKeyPanel() {
 
   return (
     <Panel title="토스 키" meta="이 기계에서만 바꿀 수 있습니다">
-      <p className="state" role="status">
-        {d?.configured
+      <p className={unreadable ? "flag" : "state"} role={unreadable ? "alert" : "status"}>
+        {unreadable
+          ? "저장된 키를 풀 수 없습니다. 키를 다시 등록하세요"
+          : d?.configured
           ? `등록됨 · 출처 ${SOURCE_LABEL[d.source]}${d.clientIdHint ? ` · 끝 4자리 ${d.clientIdHint}` : ""}${d.updatedAt ? ` · 변경 ${formatShortDateTime(d.updatedAt)}` : ""}`
           : "등록된 키가 없습니다. 토스 시세와 보유 종목은 꺼진 상태입니다."}
       </p>
@@ -181,7 +184,7 @@ function TossKeyPanel() {
         <button type="submit" className="btn btn--primary" disabled={save.busy || !clientId.trim() || !clientSecret.trim()}>
           {save.busy ? "확인하는 중" : "저장"}
         </button>
-        {d?.source === "DB" ? (
+        {d?.source === "DB" || unreadable ? (
           confirming ? (
             <>
               <span>DB의 키를 지울까요? 환경변수 키가 있으면 그것으로 돌아갑니다.</span>

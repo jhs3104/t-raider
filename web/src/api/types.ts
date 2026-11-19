@@ -205,7 +205,7 @@ export interface DrawingInput {
 
 export interface TossCredentialStatus {
   configured: boolean;
-  source: "DB" | "ENV" | "NONE";
+  source: "DB" | "ENV" | "NONE" | "DB_UNREADABLE";
   /** client_id의 끝 4자리. 비밀은 어디에도 내려오지 않는다. */
   clientIdHint: string | null;
   updatedAt: string | null;

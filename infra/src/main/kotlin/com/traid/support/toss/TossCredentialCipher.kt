@@ -1,10 +1,17 @@
 package com.traid.support.toss
 
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.EnumSet
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -24,8 +31,11 @@ class TossCredentialCipher(
 ) {
     private val random = SecureRandom()
 
-    fun encrypt(plain: String): String {
-        val key = loadKey(create = true)
+    fun encrypt(
+        plain: String,
+        createKey: Boolean = true,
+    ): String {
+        val key = loadKey(create = createKey)
         val nonce = ByteArray(NONCE_BYTES).also { random.nextBytes(it) }
         val c = Cipher.getInstance(ALGORITHM)
         c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
@@ -46,23 +56,77 @@ class TossCredentialCipher(
         }
     }
 
+    /** 마스터 키 파일이 있고 길이가 맞는가. 만들지 않는다. */
+    fun keyAvailable(): Boolean =
+        Files.isRegularFile(keyFile) && runCatching { Files.size(keyFile) == KEY_BYTES.toLong() }.getOrDefault(false)
+
     @Synchronized
     private fun loadKey(create: Boolean): ByteArray {
-        if (Files.exists(keyFile)) {
-            val bytes = Files.readAllBytes(keyFile)
-            if (bytes.size != KEY_BYTES) throw CredentialCryptoException("마스터 키 형식이 맞지 않다")
-            return bytes
-        }
+        if (Files.exists(keyFile)) return readKey()
         if (!create) throw CredentialCryptoException("마스터 키 없음")
-        val bytes = ByteArray(KEY_BYTES).also { random.nextBytes(it) }
-        keyFile.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-        try {
-            Files.createFile(keyFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-        } catch (e: UnsupportedOperationException) {
-            Files.createFile(keyFile) // POSIX 권한이 없는 파일 시스템(Windows)
+        createKeyFile()
+        return readKey()
+    }
+
+    private fun readKey(): ByteArray {
+        val bytes = Files.readAllBytes(keyFile)
+        if (bytes.size != KEY_BYTES) {
+            throw CredentialCryptoException("마스터 키 파일이 비었거나 길이가 맞지 않다. 파일을 직접 확인하라(자동으로 덮어쓰지 않는다)")
         }
-        Files.write(keyFile, bytes)
         return bytes
+    }
+
+    /**
+     * 같은 디렉터리에 소유자만 읽는 임시 파일을 쓰고, 이미 있는 파일을 덮어쓰지 않는 방식(하드 링크, 안 되면 이동)으로 제자리에 놓는다.
+     * 다른 프로세스가 먼저 만들었으면 그 파일을 그대로 쓴다.
+     */
+    private fun createKeyFile() {
+        val dir = keyFile.toAbsolutePath().parent
+        Files.createDirectories(dir)
+        val tmp =
+            try {
+                Files.createTempFile(
+                    dir,
+                    "master",
+                    ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+                )
+            } catch (e: UnsupportedOperationException) {
+                Files.createTempFile(dir, "master", ".tmp").also { restrictToOwner(it) }
+            }
+        try {
+            Files.write(tmp, ByteArray(KEY_BYTES).also { random.nextBytes(it) })
+            try {
+                Files.createLink(keyFile, tmp)
+            } catch (e: UnsupportedOperationException) {
+                Files.move(tmp, keyFile, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: java.nio.file.FileSystemException) {
+                if (e is FileAlreadyExistsException) return
+                Files.move(tmp, keyFile)
+            }
+        } catch (e: FileAlreadyExistsException) {
+            // 다른 프로세스가 먼저 만들었다.
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+    }
+
+    /** POSIX 권한이 없는 파일 시스템(Windows)에서는 ACL을 소유자 전용으로 줄인다. 안 되면 넘어간다. */
+    private fun restrictToOwner(path: Path) {
+        try {
+            val view = Files.getFileAttributeView(path, AclFileAttributeView::class.java) ?: return
+            val owner = view.owner
+            val entry =
+                AclEntry
+                    .newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission::class.java))
+                    .build()
+            view.acl = listOf(entry)
+        } catch (e: Exception) {
+            // 최선을 다한다.
+        }
     }
 
     private companion object {

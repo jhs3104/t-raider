@@ -18,10 +18,11 @@ class TossConfig {
     fun tossTokenStore(
         jdbc: ObjectProvider<JdbcTemplate>,
         txManager: ObjectProvider<PlatformTransactionManager>,
+        cipher: TossCredentialCipher,
     ): TossTokenStore {
         val j = jdbc.ifAvailable
         val t = txManager.ifAvailable
-        return if (j != null && t != null) JdbcTossTokenStore(j, t) else InMemoryTossTokenStore()
+        return if (j != null && t != null) JdbcTossTokenStore(j, t, cipher) else InMemoryTossTokenStore()
     }
 
     @Bean

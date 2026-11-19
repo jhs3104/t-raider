@@ -78,6 +78,7 @@ class InMemoryTossTokenStore : TossTokenStore {
 class JdbcTossTokenStore(
     private val jdbc: JdbcTemplate,
     txManager: PlatformTransactionManager,
+    private val cipher: TossCredentialCipher,
 ) : TossTokenStore {
     private val tx = TransactionTemplate(txManager)
 
@@ -86,7 +87,7 @@ class JdbcTossTokenStore(
             jdbc
                 .query("select access_token, expires_at, issued_at from toss_token where client_key = ?", ROW, clientKey)
                 .firstOrNull()
-                ?.takeIf { it.accessToken.isNotBlank() }
+                ?.let(::open)
         }
 
     override fun locked(
@@ -104,12 +105,13 @@ class JdbcTossTokenStore(
                                 ROW,
                                 clientKey,
                             ).firstOrNull()
-                    val current = row?.takeIf { it.accessToken.isNotBlank() }
+                    val current = row?.let(::open)
                     val result = action(current)
-                    if (result != current) {
+                    val sealed = if (result != current) seal(result) else null
+                    if (sealed != null) {
                         jdbc.update(
                             "update toss_token set access_token = ?, expires_at = ?, issued_at = ? where client_key = ?",
-                            result.accessToken,
+                            sealed,
                             Timestamp.from(result.expiresAt),
                             Timestamp.from(result.issuedAt),
                             clientKey,
@@ -119,6 +121,24 @@ class JdbcTossTokenStore(
                 },
             )
         }
+
+    /** 토큰은 평문으로 두지 않는다. 마스터 키가 없으면 저장하지 않고(null) 저장소는 빈 것처럼 동작한다. */
+    private fun seal(t: StoredToken): String? =
+        try {
+            cipher.encrypt(t.accessToken, createKey = false)
+        } catch (e: CredentialCryptoException) {
+            null
+        }
+
+    /** 빈 자리표시자이거나 풀 수 없으면 없는 것으로 본다. */
+    private fun open(row: StoredToken): StoredToken? {
+        if (row.accessToken.isBlank()) return null
+        return try {
+            row.copy(accessToken = cipher.decrypt(row.accessToken))
+        } catch (e: CredentialCryptoException) {
+            null
+        }
+    }
 
     /** 줄이 없으면 자리표시자를 넣는다. 다른 프로세스가 먼저 넣었으면 중복 오류를 무시한다(자기 트랜잭션이라 잠금 트랜잭션을 깨지 않는다). */
     private fun ensureRow(clientKey: String) {

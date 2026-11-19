@@ -209,7 +209,10 @@ class TossClientTest {
                     }
                     apiCalls.incrementAndGet()
                     val bearer = request.getHeader("Authorization")?.removePrefix("Bearer ")
-                    return if (bearer in accept) jsonResponse(fixture("toss/accounts.json")) else unauthorized
+                    if (bearer in accept) return jsonResponse(fixture("toss/accounts.json"))
+                    // 발급 직후 거절은 재발급하지 않는 규칙(60초)을 넘기도록 시계를 민다.
+                    clock.now = clock.now.plusSeconds(61)
+                    return unauthorized
                 }
             }
         return issued to apiCalls

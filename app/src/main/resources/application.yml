@@ -1,5 +1,8 @@
 # 모든 비밀값은 환경변수로만 읽는다. 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 기동한다.
 # 프로필: local(PostgreSQL, application-local.yml로 덮어쓰기), fake(H2 메모리 DB + 가짜 어댑터)
+server:
+  # 이 기계에서만 받는다. 다른 기계에서 쓰려면 SERVER_ADDRESS를 바꾸되 /api는 LocalOnlyApiFilter가 계속 로컬 요청만 통과시킨다.
+  address: ${SERVER_ADDRESS:127.0.0.1}
 spring:
   application:
     name: t-raider

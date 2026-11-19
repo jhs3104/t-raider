@@ -35,7 +35,10 @@ data class TraidProperties(
 
     /** 암호화한 값(토스 키)을 푸는 마스터 키 파일. 파일 내용은 무작위 32바이트이고 저장소에 올리지 않는다. */
     data class Secrets(
-        val masterKeyFile: String = "./secrets/master.key",
+        val masterKeyFile: String =
+            java.nio.file.Path
+                .of(System.getProperty("user.home"), ".t-raider", "master.key")
+                .toString(),
     )
 
     /** 연합뉴스 경제·마켓 RSS. 키가 필요 없어 기본으로 켜져 있고 테스트에서는 끈다. */

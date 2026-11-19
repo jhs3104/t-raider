@@ -68,16 +68,18 @@ class TossTokenCache(
         if (stored != null && usable(stored, rejected)) return remember(clientKey, stored)
         val result =
             store.locked(clientKey) { current ->
-                if (current != null &&
-                    usable(current, rejected)
-                ) {
-                    current
-                } else {
-                    issuer.issue(cred.clientId, cred.clientSecret)
+                when {
+                    current != null && usable(current, rejected) -> current
+                    // 방금 받은 토큰이 바로 거절됐다면 같은 키를 다른 곳에서도 쓰는 것이다. 다시 발급하면 서로 무효로 만든다.
+                    current != null && rejected != null && current.accessToken == rejected && tooFresh(current) ->
+                        throw IllegalStateException("토스 토큰이 발급 직후 거절됐다. 같은 키를 다른 곳에서 쓰는지 확인하라(재발급하지 않는다)")
+                    else -> issuer.issue(cred.clientId, cred.clientSecret)
                 }
             }
         return remember(clientKey, result)
     }
+
+    private fun tooFresh(t: StoredToken) = clock.instant().isBefore(t.issuedAt.plus(REISSUE_FLOOR))
 
     private fun remember(
         clientKey: String,
@@ -90,6 +92,9 @@ class TossTokenCache(
 
     private companion object {
         val REFRESH_MARGIN: Duration = Duration.ofSeconds(60)
+
+        /** 발급한 지 이 시간이 안 된 토큰이 401을 받아도 다시 발급하지 않는다. */
+        val REISSUE_FLOOR: Duration = Duration.ofSeconds(60)
     }
 }
 

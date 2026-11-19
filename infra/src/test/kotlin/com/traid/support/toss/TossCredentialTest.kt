@@ -76,19 +76,129 @@ class TossCredentialTest {
     }
 
     @Test
-    fun wrongOrMissingMasterKeyMeansNotConfiguredWithOneWarn() {
+    fun unreadableRowMeansNotConfiguredAndNeverFallsBackToEnv() {
         val store = InMemoryTossCredentialStore()
         provider(store = store).save("db-id-9999", "db-secret")
-        val other = provider(store = store, cipher = cipher("other.key").also { it.encrypt("seed") })
+        val other = provider(env, store, cipher("other.key").also { it.encrypt("seed") })
         assertNull(other.current())
+        assertEquals(CredentialSource.DB_UNREADABLE, other.source())
         other.invalidate()
         assertNull(other.current())
-        val missing = provider(store = store, cipher = cipher("absent.key"))
+        val missing = provider(env, store, cipher("absent.key"))
         assertNull(missing.current())
-        assertFailsWith<CredentialCryptoException> { cipher("absent2.key").decrypt("AAAA") }
+        assertEquals(CredentialSource.DB_UNREADABLE, missing.source())
         assertFalse(Files.exists(dir.resolve("absent.key")), "복호화만 할 때는 키 파일을 만들지 않는다")
-        assertEquals(2, logs.list.count { it.level == ch.qos.logback.classic.Level.WARN })
+        assertEquals(
+            2,
+            logs.list.count {
+                it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("풀 수 없다")
+            },
+            "인스턴스(other, missing)마다 한 번",
+        )
         assertFalse(logText().contains("db-secret"))
+    }
+
+    @Test
+    fun envIsUsedOnlyWhenThereIsNoRow() {
+        val store = InMemoryTossCredentialStore()
+        val p = provider(env, store)
+        assertEquals(CredentialSource.ENV, p.source())
+        p.save("db-id-9999", "s")
+        assertEquals(CredentialSource.DB, p.source())
+    }
+
+    @Test
+    fun saveNeverCreatesAMasterKeyWhenARowExistsUnlessReplacing() {
+        val store = InMemoryTossCredentialStore()
+        provider(store = store).save("db-id-9999", "db-secret")
+        val lost = provider(store = store, cipher = cipher("lost.key"))
+        val e = assertFailsWith<IllegalStateException> { lost.save("new-id-1111", "new-secret") }
+        assertFalse(e.message!!.contains("new-secret"))
+        assertFalse(Files.exists(dir.resolve("lost.key")))
+        lost.save("new-id-1111", "new-secret", replaceUnreadable = true)
+        assertTrue(Files.exists(dir.resolve("lost.key")))
+        assertEquals("new-id-1111", lost.current()!!.clientId)
+    }
+
+    @Test
+    fun firstSaveWithNoRowCreatesTheMasterKey() {
+        provider(store = InMemoryTossCredentialStore(), cipher = cipher("fresh.key")).save("id-1", "s")
+        assertTrue(Files.exists(dir.resolve("fresh.key")))
+    }
+
+    @Test
+    fun emptyOrWrongLengthMasterKeyIsAnErrorAndNotOverwritten() {
+        Files.write(dir.resolve("empty.key"), ByteArray(0))
+        val e = assertFailsWith<CredentialCryptoException> { cipher("empty.key").encrypt("x") }
+        assertTrue(e.message!!.contains("길이"))
+        assertEquals(0, Files.size(dir.resolve("empty.key")))
+        Files.write(dir.resolve("short.key"), ByteArray(5))
+        assertFailsWith<CredentialCryptoException> { cipher("short.key").decrypt("AAAA") }
+        assertEquals(5, Files.size(dir.resolve("short.key")))
+    }
+
+    @Test
+    fun concurrentFirstCreationEndsWithOneSharedKey() {
+        val start = java.util.concurrent.CountDownLatch(1)
+        val results = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        val threads =
+            (1..6).map { n ->
+                Thread {
+                    start.await()
+                    results[n] = cipher("race.key").encrypt("v$n")
+                }.also { it.start() }
+            }
+        start.countDown()
+        threads.forEach { it.join() }
+        val reader = cipher("race.key")
+        results.forEach { (n, enc) -> assertEquals("v$n", reader.decrypt(enc)) }
+        assertEquals(1, Files.list(dir).use { it.filter { f -> f.fileName.toString().endsWith(".key") }.count() }.toInt())
+        assertEquals(0, Files.list(dir).use { it.filter { f -> f.fileName.toString().endsWith(".tmp") }.count() }.toInt())
+    }
+
+    @Test
+    fun serviceIssuesAndSavesInsideTheTokenRowLock() {
+        val server = MockWebServer().also { it.start() }
+        try {
+            val creds = provider(noEnv)
+            val inner = InMemoryTossTokenStore()
+            val inLock =
+                java.util.concurrent.atomic
+                    .AtomicBoolean(false)
+            val seenInLock =
+                java.util.concurrent.atomic
+                    .AtomicBoolean(false)
+            val tokens =
+                object : TossTokenStore by inner {
+                    override fun locked(
+                        clientKey: String,
+                        action: (StoredToken?) -> StoredToken,
+                    ) = inner.locked(clientKey) { cur ->
+                        inLock.set(true)
+                        try {
+                            action(cur)
+                        } finally {
+                            inLock.set(false)
+                        }
+                    }
+                }
+            server.dispatcher =
+                object : okhttp3.mockwebserver.Dispatcher() {
+                    override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                        seenInLock.set(inLock.get())
+                        return MockResponse()
+                            .setHeader(
+                                "Content-Type",
+                                "application/json",
+                            ).setBody("""{"access_token":"t","token_type":"Bearer","expires_in":3600}""")
+                    }
+                }
+            TossCredentialService(creds, HttpClients.restClient(server.baseUrl()), clock, tokens).replace("lock-id-1", "s")
+            assertTrue(seenInLock.get(), "발급 요청은 행 잠금 안에서 나간다")
+            assertEquals("lock-id-1", creds.current()!!.clientId)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
