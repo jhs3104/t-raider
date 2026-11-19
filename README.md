@@ -134,9 +134,9 @@ npm run dev     # http://localhost:5173
 
 PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1`로 실행한다.
 
-### 종목 목록 (universe)
+### 지수 구성 종목 (index-members)
 
-코스피200·나스닥100 구성 종목은 `infra/src/main/resources/universe/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목 기준으로만 공시를 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
+코스피200·나스닥100 구성 종목은 `infra/src/main/resources/index-members/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목 기준으로만 공시를 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
 
 뉴스는 시장 전체를 한 번에 받으므로(한투 뉴스, 연합뉴스 RSS) 종목 수가 늘어도 호출 수는 그대로다. 수집 간격은 `.env`의 `COLLECTION_INTERVAL`로 정한다(ISO-8601 기간, 기본 `PT10M`):
 

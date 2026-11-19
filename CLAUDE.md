@@ -25,7 +25,7 @@ Kotlin + Spring Boot 앱을 계층별 Gradle 모듈 넷(`domain`, `application`,
 domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
 application/   각 영역의 command/application과 query. domain과 slf4j-api만 안다. Spring·JPA 없음
 infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis, http, ollama, config 등),
-               Flyway 마이그레이션(db/migration), universe CSV, themes.yml, market-keywords.yml
+               Flyway 마이그레이션(db/migration), index-members CSV, themes.yml, market-keywords.yml
 app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
                bootRun·bootJar는 여기에만 있다
 engine/        매매 엔진 진입점(2단계, 모의 모드). 별도 프로그램이고 app과는 DB로만 주고받는다 (ADR-0002, 0018)
