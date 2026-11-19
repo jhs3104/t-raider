@@ -3,7 +3,7 @@
 create table indicator_observation (
     indicator_id varchar(60) not null,
     observed_at timestamp with time zone not null,
-    value numeric(24, 8) not null,
+    observed_value numeric(24, 8) not null,
     change_rate numeric(20, 8),
     source varchar(100) not null,
     primary key (indicator_id, observed_at)

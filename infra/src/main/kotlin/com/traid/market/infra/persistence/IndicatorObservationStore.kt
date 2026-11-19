@@ -25,7 +25,7 @@ class IndicatorObservationStore(
                     IndicatorObservation(
                         rs.getString("indicator_id"),
                         rs.getTimestamp("observed_at").toInstant(),
-                        rs.getBigDecimal("value"),
+                        rs.getBigDecimal("observed_value"),
                         rs.getBigDecimal("change_rate"),
                         rs.getString("source"),
                     )
@@ -36,7 +36,7 @@ class IndicatorObservationStore(
     override fun save(observation: IndicatorObservation) {
         try {
             jdbc.update(
-                "insert into indicator_observation (indicator_id, observed_at, value, change_rate, source) values (?, ?, ?, ?, ?)",
+                "insert into indicator_observation (indicator_id, observed_at, observed_value, change_rate, source) values (?, ?, ?, ?, ?)",
                 observation.indicatorId,
                 Timestamp.from(observation.observedAt),
                 observation.value,
@@ -74,13 +74,13 @@ class IndicatorObservationStore(
         )
 
     private companion object {
-        const val COLUMNS = "indicator_id, observed_at, value, change_rate, source"
+        const val COLUMNS = "indicator_id, observed_at, observed_value, change_rate, source"
         val VIEW =
             RowMapper { rs, _ ->
                 IndicatorObservationView(
                     rs.getString("indicator_id"),
                     rs.getTimestamp("observed_at").toInstant(),
-                    rs.getBigDecimal("value"),
+                    rs.getBigDecimal("observed_value"),
                     rs.getBigDecimal("change_rate"),
                     rs.getString("source"),
                 )
