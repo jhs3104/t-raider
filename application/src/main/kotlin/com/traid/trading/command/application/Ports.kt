@@ -164,6 +164,17 @@ interface KillSwitchStore {
         by: String,
         at: Instant,
     )
+
+    /**
+     * [expected](방금 읽은 줄)와 같을 때만(단계와 변경 시각이 같다) 쓴다. 읽은 뒤 사용자가 바꿨다면 쓰지 않고 false다.
+     * 줄이 없었으면([expected]가 null) 줄이 아직 없을 때만 넣는다.
+     */
+    fun writeIfUnchanged(
+        expected: KillSwitchState?,
+        state: KillSwitchState,
+        by: String,
+        at: Instant,
+    ): Boolean
 }
 
 /** 비상 정지를 쓰는 쪽. 읽는 쪽은 [KillSwitch]다. */

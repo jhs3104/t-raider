@@ -201,7 +201,9 @@ function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus;
   const level = status.killLevel;
   const stopped = level !== "NONE";
   const source = killSourceLabel(status.killSwitchSource);
-  const fromFile = status.killSwitchSource === "file";
+  const requested = status.requestedKillLevel;
+  // file+db, engine(file)처럼 정지 파일이 섞인 출처도 정지 파일이다.
+  const fromFile = (status.killSwitchSource ?? "").includes("file");
 
   async function send(action: KillAction, confirm: boolean) {
     setBusy(true);
@@ -227,12 +229,15 @@ function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus;
           <strong>{KILL_LEVEL_LABEL[level]}</strong>
           {source ? <span className="muted">출처: {source}</span> : null}
           {status.killSwitchReason ? <span className="muted">사유: {status.killSwitchReason}</span> : null}
+          {status.engineKillLevel && status.engineKillLevel !== requested ? (
+            <span className="muted">엔진이 최근 순환에서 본 단계: {KILL_LEVEL_LABEL[status.engineKillLevel]}</span>
+          ) : null}
         </div>
         <div className="tr-kill__actions">
-          <button type="button" className="btn" disabled={busy || sample || level !== "NONE"} onClick={() => void send("PAUSE_ENTRIES", false)}>
+          <button type="button" className="btn" disabled={busy || sample || requested !== "NONE"} onClick={() => void send("PAUSE_ENTRIES", false)}>
             신규 매수 중지
           </button>
-          <button type="button" className="btn btn--danger" disabled={busy || sample || level === "HALT"} onClick={() => void send("HALT", false)}>
+          <button type="button" className="btn btn--danger" disabled={busy || sample} onClick={() => void send("HALT", false)}>
             전체 정지
           </button>
           <button type="button" className="btn" disabled={busy || sample || !stopped || fromFile} aria-expanded={confirming} aria-controls={confirmId} onClick={() => setConfirming((v) => !v)}>
@@ -245,13 +250,13 @@ function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus;
           <b>신규 매수 중지</b>: 새 진입만 막습니다. 보유 종목의 청산과 보호 주문은 계속 돕니다.
         </li>
         <li>
-          <b>전체 정지</b>: 진입과 청산 모두 멈춥니다. 이미 걸린 보호 주문은 그대로 있습니다.
+          <b>전체 정지</b>: 진입과 청산 모두 멈춥니다. 살아 있는 주문은 보호 주문까지 모두 취소하고, 자동으로 팔지 않습니다. 재개하면 빠진 보호 주문을 다시 겁니다.
         </li>
         <li>
           <b>재개</b>: 정지를 풉니다. 이유를 확인한 뒤 확인 문구를 입력해야 합니다.
         </li>
       </ul>
-      {fromFile || status.killSwitchSource === "unreadable" ? (
+      {fromFile || (status.killSwitchSource ?? "").includes("unreadable") ? (
         <p className="tr-banner__line tr-warn">정지 파일이 있으면 앱은 풀 수 없습니다. <span className="id">scripts/engine-resume.sh</span>로만 풀 수 있습니다.</p>
       ) : null}
       {confirming && !fromFile ? (

@@ -11,6 +11,7 @@ import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.FillProcessor
 import com.traid.trading.command.application.FxSettler
 import com.traid.trading.command.application.HaltMarker
+import com.traid.trading.command.application.InputTimes
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.OrderGateway
@@ -212,21 +213,15 @@ class EngineConfig {
     fun engineInputs(
         quotes: TossQuoteSource,
         judgments: ViewJudgmentSource,
-        rules: LoadedRules,
     ) = object : EngineInputsProbe {
         override fun tossConfigured() = quotes.enabled
 
-        override fun staleInputs(now: Instant): Map<String, Boolean> {
-            fun stale(
-                at: Instant?,
-                limit: Duration,
-            ) = at == null || Duration.between(at, now) > limit
-            return linkedMapOf(
-                "quotes" to stale(quotes.lastPriceFetchAt, rules.rules.staleness),
-                "judgments" to stale(runCatching { judgments.latestJudgedAt(now) }.getOrNull(), rules.rules.staleness),
-                "indicators" to stale(runCatching { judgments.latestNasdaqAt(now) }.getOrNull(), rules.rules.indicatorStaleness),
+        override fun inputTimes(now: Instant) =
+            InputTimes(
+                quotes.lastPriceFetchAt,
+                runCatching { judgments.latestJudgedAt(now) }.getOrNull(),
+                runCatching { judgments.latestNasdaqAt(now) }.getOrNull(),
             )
-        }
     }
 
     @Bean

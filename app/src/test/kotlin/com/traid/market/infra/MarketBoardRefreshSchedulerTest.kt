@@ -65,7 +65,7 @@ class MarketBoardRefreshSchedulerTest {
 
     @Test
     fun writesHistoryForBothBoardsWithoutAnyApiCall() {
-        MarketBoardRefreshScheduler(indexes, globals).run()
+        MarketBoardRefreshScheduler(indexes, globals) { true }.run()
         assertEquals(IndexId.entries.size + GlobalIndicatorId.entries.size, repo.rows.size)
     }
 
@@ -77,14 +77,51 @@ class MarketBoardRefreshSchedulerTest {
 
                 override fun quote(id: IndexId): IndexQuote = error("boom")
             }
-        MarketBoardRefreshScheduler(IndexBoardService(listOf(failingIndex), clock, recorder), globals).run()
+        MarketBoardRefreshScheduler(IndexBoardService(listOf(failingIndex), clock, recorder), globals) { true }.run()
         assertTrue(repo.rows.any { it.indicatorId.startsWith("global:") })
 
         val brokenRecorder = ThrottledIndicatorRecorder(MemoryRepo())
         MarketBoardRefreshScheduler(
             IndexBoardService(emptyList(), clock, brokenRecorder),
             GlobalIndicatorBoardService(emptyList(), clock, recorder = recorder),
-        ).run()
+        ) { true }.run()
+    }
+
+    @Test
+    fun theTossTokenCannotBePersistedSoTheScheduledRefreshIsSkippedWithOneWarning() {
+        var calls = 0
+        val spyIndexes =
+            IndexBoardService(
+                listOf(
+                    object : IndexQuoteProvider {
+                        override fun supports(id: IndexId) = true
+
+                        override fun quote(id: IndexId): IndexQuote {
+                            calls++
+                            return IndexQuote(id, BigDecimal("100"), null, null, now, null, "stub", true)
+                        }
+                    },
+                ),
+                clock,
+                recorder,
+            )
+        val scheduler = MarketBoardRefreshScheduler(spyIndexes, globals) { false }
+        val logger = org.slf4j.LoggerFactory.getLogger(MarketBoardRefreshScheduler::class.java) as ch.qos.logback.classic.Logger
+        val appender =
+            ch.qos.logback.core.read
+                .ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+                .also { it.start() }
+        logger.addAppender(appender)
+        try {
+            scheduler.run()
+            scheduler.run()
+            scheduler.run()
+        } finally {
+            logger.detachAppender(appender)
+        }
+        assertEquals(0, calls)
+        assertTrue(repo.rows.isEmpty())
+        assertEquals(1, appender.list.count { it.level == ch.qos.logback.classic.Level.WARN })
     }
 
     @Test
@@ -99,6 +136,7 @@ class MarketBoardRefreshSchedulerTest {
         ApplicationContextRunner()
             .withBean(IndexBoardService::class.java, { indexes })
             .withBean(GlobalIndicatorBoardService::class.java, { globals })
+            .withBean(TossRefreshGate::class.java, { TossRefreshGate { true } })
             .withUserConfiguration(MarketBoardRefreshScheduler::class.java)
 
     @Test

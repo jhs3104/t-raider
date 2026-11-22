@@ -88,6 +88,16 @@ class StartupReconcileHaltTest {
             check(!failing) { "database write failed" }
             delegate.write(state, by, at)
         }
+
+        override fun writeIfUnchanged(
+            expected: KillSwitchState?,
+            state: KillSwitchState,
+            by: String,
+            at: Instant,
+        ): Boolean {
+            check(!failing) { "database write failed" }
+            return delegate.writeIfUnchanged(expected, state, by, at)
+        }
     }
 
     private fun startupWith(

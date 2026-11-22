@@ -4,6 +4,7 @@ import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.RuleSetValidator
+import com.traid.trading.command.domain.ThresholdSample
 import com.traid.trading.command.domain.TradingMode
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
@@ -25,8 +26,22 @@ sealed interface ThresholdReading {
     ) : ThresholdReading
 }
 
+/** 기준값 출처가 읽은 두 값. 어느 쪽을 따를지는 도메인([ThresholdSample.newest])이 정한다. 읽지 못한 것과 값이 없는 것은 다르다. */
+sealed interface ThresholdRead {
+    data class Samples(
+        /** app이 남긴 값(갱신 시각). */
+        val published: ThresholdSample?,
+        /** 그 모델의 가장 최근 판정에 저장된 값(판정 시각). */
+        val latestJudged: ThresholdSample?,
+    ) : ThresholdRead
+
+    data class Failed(
+        val cause: String,
+    ) : ThresholdRead
+}
+
 fun interface ThresholdSource {
-    fun read(modelId: String): ThresholdReading
+    fun read(modelId: String): ThresholdRead
 }
 
 /** 신규 진입을 막을 이유. null이면 열려 있다. 청산과 보호 주문에는 영향이 없다. */
@@ -65,12 +80,18 @@ interface EngineHeartbeatStore {
     )
 }
 
-/** 시세와 입력의 상태를 엔진 밖에서 알려 주는 포트. */
+/** 입력마다 마지막으로 받은 시각. 없으면 null. 낡았는지는 [EngineStartup]이 규칙의 기준 시간으로 판단한다. */
+data class InputTimes(
+    val quotesAt: Instant?,
+    val judgmentsAt: Instant?,
+    val indicatorsAt: Instant?,
+)
+
+/** 시세와 입력의 상태를 엔진 밖에서 알려 주는 포트. 시각만 돌려주고 판단하지 않는다. */
 interface EngineInputsProbe {
     fun tossConfigured(): Boolean
 
-    /** 입력별로 기준 시간보다 오래되었는가. */
-    fun staleInputs(now: Instant): Map<String, Boolean>
+    fun inputTimes(now: Instant): InputTimes
 }
 
 /** 전체 정지를 어디에도 남기지 못했다. 이 상태로 순환을 돌리면 안 되므로 엔진이 시작하지 않는다. */
@@ -161,27 +182,36 @@ class EngineStartup(
     }
 
     /**
-     * 사용자의 상태를 덮어쓰지 않는다: 지금 DB가 정지 상태이거나 시작 시도 뒤에 바뀌었으면(사용자가 만졌다) 쓰지 않고 포기한다.
-     * 포기해도 정지 파일이 정지를 지킨다.
+     * 사용자의 상태를 덮어쓰지 않는다. 지금 DB가 이미 전체 정지(HALT)이거나 시작 시도 뒤에 바뀌었으면(사용자가 만졌다) 쓰지 않고 포기한다.
+     * 포기해도 정지 파일이 정지를 지킨다. 시작 전부터 있던 신규 매수 중지(PAUSE_ENTRIES)는 HALT로 올린다.
+     * 쓰기는 비교 후 교체다: 읽은 뒤 바뀌었으면 쓰지 않고 다음 순환에 다시 읽는다.
      */
     private fun retryPendingHalt() {
         val halt = pending.state ?: return
         val current = runCatching { killStore.read() }.getOrElse { return } // 아직 DB를 못 읽는다. 계속 시도한다.
         val touched = current?.since?.let { it.isAfter(haltAttemptedAt ?: Instant.MIN) } == true
-        if (current != null && (current.level != KillLevel.NONE || touched)) {
+        if (current != null && (current.level == KillLevel.HALT || touched)) {
             pending.state = null
             log.warn("not rewriting the startup HALT: the database state is {} (changed by someone else)", current.level)
             return
         }
-        runCatching { killStore.write(halt.copy(source = "db"), "engine", clock.instant()) }
-            .onSuccess { pending.state = null }
-            .onFailure { log.error("could not write the HALT state (stop file holds it, retrying): {}", it.javaClass.simpleName) }
+        runCatching { killStore.writeIfUnchanged(current, halt.copy(source = "db"), "engine", clock.instant()) }
+            .onSuccess { written ->
+                if (written) pending.state = null else log.warn("the kill switch changed while retrying; will read it again")
+            }.onFailure { log.error("could not write the HALT state (stop file holds it, retrying): {}", it.javaClass.simpleName) }
     }
 
     private fun refreshThreshold() {
-        val reading =
+        val read =
             runCatching { thresholds.read(rules.primaryModel) }
-                .getOrElse { ThresholdReading.Failed(it.javaClass.simpleName) }
+                .getOrElse { ThresholdRead.Failed(it.javaClass.simpleName) }
+        val reading =
+            when (read) {
+                is ThresholdRead.Failed -> ThresholdReading.Failed(read.cause)
+                is ThresholdRead.Samples ->
+                    ThresholdSample.newest(read.published, read.latestJudged)?.let { ThresholdReading.Known(it.value) }
+                        ?: ThresholdReading.Unknown
+            }
         when (reading) {
             is ThresholdReading.Known -> {
                 thresholdBlock = RuleSetValidator.thresholdProblem(rules, reading.value)?.let { "entries disabled: $it" }
@@ -229,10 +259,25 @@ class EngineStartup(
                     rulesHash = rulesHash,
                     tossConfigured = tossOn,
                     entriesDisabledReason = entriesDisabledReason(tossOn)?.take(MAX_REASON),
-                    staleInputs = inputs.staleInputs(now),
+                    staleInputs = staleFlags(inputs.inputTimes(now), now),
                 ),
             )
         }.onFailure { log.error("heartbeat failed: {}", it.javaClass.simpleName) }
+    }
+
+    private fun staleFlags(
+        times: InputTimes,
+        now: Instant,
+    ): Map<String, Boolean> {
+        fun stale(
+            at: Instant?,
+            limit: java.time.Duration,
+        ) = at == null || java.time.Duration.between(at, now) > limit
+        return linkedMapOf(
+            "quotes" to stale(times.quotesAt, rules.staleness),
+            "judgments" to stale(times.judgmentsAt, rules.staleness),
+            "indicators" to stale(times.indicatorsAt, rules.indicatorStaleness),
+        )
     }
 
     private fun entriesDisabledReason(tossOn: Boolean): String? {

@@ -49,12 +49,20 @@ interface TossTokenStore {
         clientKey: String,
         action: (current: StoredToken?) -> StoredToken,
     ): StoredToken
+
+    /**
+     * 발급한 토큰을 다른 프로세스가 볼 수 있게 남길 수 있는가. 못 남기면 앱과 엔진이 서로의 토큰을 무효로 만든다(발급할 때마다 이전 토큰이 죽는다).
+     */
+    fun canPersist(): Boolean = true
 }
 
 /** DataSource가 없을 때와 테스트에서 쓴다. 한 프로세스 안에서만 공유된다. */
 class InMemoryTossTokenStore : TossTokenStore {
     private val tokens = ConcurrentHashMap<String, StoredToken>()
     private val locks = ConcurrentHashMap<String, ReentrantLock>()
+
+    /** 한 프로세스 안에서만 공유된다. */
+    override fun canPersist(): Boolean = false
 
     override fun read(clientKey: String): StoredToken? = tokens[clientKey]
 
@@ -121,6 +129,9 @@ class JdbcTossTokenStore(
                 },
             )
         }
+
+    /** 마스터 키가 있어서 토큰을 암호화해 남길 수 있는가. */
+    override fun canPersist(): Boolean = seal(StoredToken("probe", Instant.EPOCH, Instant.EPOCH)) != null
 
     /** 토큰은 평문으로 두지 않는다. 마스터 키가 없으면 저장하지 않고(null) 저장소는 빈 것처럼 동작한다. */
     private fun seal(t: StoredToken): String? =

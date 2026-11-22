@@ -569,6 +569,8 @@ export function sampleTradingStatus(now = new Date()): TradingStatus {
     killLevel: "NONE",
     killSwitchStopped: false,
     killSwitchSource: null,
+    requestedKillLevel: "NONE",
+    engineKillLevel: "NONE",
     killSwitchReason: null,
     rulesVersion: "rules-2026-11-15",
     rulesHash: "9f3a1c7be204",

@@ -568,6 +568,37 @@ class JdbcKillSwitchStore(
                 },
             ).firstOrNull()
 
+    /** `update ... where id = 1 and level = ? and changed_at = ?`: 읽은 뒤 바뀌었으면 0줄이라 false다. */
+    override fun writeIfUnchanged(
+        expected: KillSwitchState?,
+        state: KillSwitchState,
+        by: String,
+        at: Instant,
+    ): Boolean {
+        if (expected == null) {
+            return try {
+                jdbc.update(
+                    "insert into trading_kill_switch (id, level, reason, changed_at, changed_by) values (1, ?, ?, ?, ?)",
+                    state.level.name,
+                    state.reason?.take(500),
+                    ts(at),
+                    by,
+                ) == 1
+            } catch (e: org.springframework.dao.DuplicateKeyException) {
+                false
+            }
+        }
+        return jdbc.update(
+            "update trading_kill_switch set level = ?, reason = ?, changed_at = ?, changed_by = ? where id = 1 and level = ? and changed_at = ?",
+            state.level.name,
+            state.reason?.take(500),
+            ts(at),
+            by,
+            expected.level.name,
+            ts(checkNotNull(expected.since) { "the row read from the store has a change time" }),
+        ) == 1
+    }
+
     override fun write(
         state: KillSwitchState,
         by: String,

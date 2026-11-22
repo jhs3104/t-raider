@@ -42,6 +42,13 @@ class TradingQueryServiceTest {
         ) {
             this.state = state.copy(since = at)
         }
+
+        override fun writeIfUnchanged(
+            expected: KillSwitchState?,
+            state: KillSwitchState,
+            by: String,
+            at: Instant,
+        ): Boolean = false
     }
 
     private fun service(

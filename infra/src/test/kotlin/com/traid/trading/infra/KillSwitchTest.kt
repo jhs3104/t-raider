@@ -30,6 +30,13 @@ class KillSwitchTest {
         ) {
             this.state = state
         }
+
+        override fun writeIfUnchanged(
+            expected: KillSwitchState?,
+            state: KillSwitchState,
+            by: String,
+            at: Instant,
+        ): Boolean = false
     }
 
     private fun switch(

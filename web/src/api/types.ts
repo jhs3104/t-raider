@@ -437,6 +437,10 @@ export interface TradingStatus {
   killSwitchStopped: boolean;
   /** db, file, unreadable. */
   killSwitchSource: string | null;
+  /** 앱이 읽은 요청(DB와 정지 파일). 버튼은 실효 단계가 아니라 이 값으로 정한다. */
+  requestedKillLevel: KillLevel;
+  /** 최근 순환에서 엔진이 본 단계. 최근 보고가 없으면 null. */
+  engineKillLevel: KillLevel | null;
   killSwitchReason: string | null;
   rulesVersion: string | null;
   rulesHash: string | null;

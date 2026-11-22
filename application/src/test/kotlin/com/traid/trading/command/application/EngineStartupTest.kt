@@ -6,6 +6,7 @@ import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.Position
+import com.traid.trading.command.domain.ThresholdSample
 import com.traid.trading.command.domain.TradingMode
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -21,7 +22,23 @@ class EngineStartupTest {
         var writeFails = false
         val writes = mutableListOf<Pair<KillSwitchState, String>>()
 
+        var beforeCas: (() -> Unit)? = null
+
         override fun read(): KillSwitchState? = state
+
+        override fun writeIfUnchanged(
+            expected: KillSwitchState?,
+            state: KillSwitchState,
+            by: String,
+            at: Instant,
+        ): Boolean {
+            check(!writeFails) { "db down" }
+            beforeCas?.invoke()
+            val now = this.state
+            if (now?.level != expected?.level || now?.since != expected?.since) return false
+            write(state, by, at)
+            return true
+        }
 
         override fun write(
             state: KillSwitchState,
@@ -80,7 +97,7 @@ class EngineStartupTest {
     private val pending = Pending()
     private val beats = Heartbeats()
     private val status = Status(rig.store.status)
-    private var reading: ThresholdReading = ThresholdReading.Known(bd("0.6"))
+    private var reading: ThresholdRead = known("0.6")
     private val effective = KillSwitch { kill.state ?: KillSwitchState(KillLevel.HALT, "missing", null, "unreadable") }
 
     private fun startup() =
@@ -99,11 +116,13 @@ class EngineStartupTest {
             object : EngineInputsProbe {
                 override fun tossConfigured() = true
 
-                override fun staleInputs(now: Instant) = mapOf("quotes" to false)
+                override fun inputTimes(now: Instant) = InputTimes(now, now.minus(java.time.Duration.ofDays(2)), null)
             },
             TradingMode.PAPER,
             rig.clock,
         )
+
+    private fun known(v: String) = ThresholdRead.Samples(ThresholdSample(bd(v), rig.clock.now), null)
 
     private fun mismatch(count: Int = 1) {
         repeat(count) { i ->
@@ -188,28 +207,28 @@ class EngineStartupTest {
 
     @Test
     fun aRaisedThresholdNeverStopsTheEngineItOnlyDisablesEntriesWithTheReason() {
-        reading = ThresholdReading.Known(bd("0.9"))
+        reading = known("0.9")
         val s = startup()
         s.start() // 예외 없음
         val reason = s.blockedReason()!!
         assertTrue(reason.contains("withhold threshold"))
         assertTrue(beats.last!!.entriesDisabledReason!!.contains("withhold threshold"))
         // 실행 중에 기준값이 내려가면 다시 열린다.
-        reading = ThresholdReading.Known(bd("0.8"))
+        reading = known("0.8")
         s.tick()
         assertNull(s.blockedReason())
-        reading = ThresholdReading.Known(bd("0.95"))
+        reading = known("0.95")
         s.tick()
         assertNotNull(s.blockedReason())
     }
 
     @Test
     fun aThresholdReadErrorIsReportedSeparatelyAndDisablesEntriesButAnUnknownThresholdDoesNot() {
-        reading = ThresholdReading.Failed("db down")
+        reading = ThresholdRead.Failed("db down")
         val s = startup()
         s.start()
         assertTrue(s.blockedReason()!!.contains("could not be read"))
-        reading = ThresholdReading.Unknown
+        reading = ThresholdRead.Samples(null, null)
         s.tick()
         assertNull(s.blockedReason())
         s.heartbeat()
@@ -229,5 +248,41 @@ class EngineStartupTest {
         beats.fails = false
         s.heartbeat()
         assertTrue(beats.last!!.entriesDisabledReason == null || beats.last!!.entriesDisabledReason!!.length <= 500)
+    }
+
+    @Test
+    fun aPreExistingPauseIsRaisedToHaltByTheRetryButAChangeBetweenReadAndWriteIsNotOverwritten() {
+        mismatch()
+        kill.writeFails = true
+        kill.state = KillSwitchState(KillLevel.PAUSE_ENTRIES, "old pause", rig.clock.now.minusSeconds(3600), "db")
+        val s = startup()
+        s.start()
+        kill.writeFails = false
+        // 읽은 뒤 쓰기 전에 사용자가 바꿨다: 쓰지 않는다.
+        kill.beforeCas = { kill.state = KillSwitchState(KillLevel.NONE, null, rig.clock.now.plusSeconds(1), null) }
+        s.tick()
+        assertEquals(KillLevel.NONE, kill.state!!.level)
+        assertNotNull(pending.state) // 다음 순환에 다시 읽는다
+        // 다음 순환: 사용자가 시작 뒤에 바꾼 줄이므로 포기한다.
+        kill.beforeCas = null
+        s.tick()
+        assertNull(pending.state)
+        assertEquals(KillLevel.NONE, kill.state!!.level)
+
+        // 시작 전부터 있던 PAUSE는 HALT로 올린다.
+        val other = startup()
+        kill.state = KillSwitchState(KillLevel.PAUSE_ENTRIES, "old pause", rig.clock.now.minusSeconds(3600), "db")
+        kill.writeFails = true
+        other.start()
+        kill.writeFails = false
+        other.tick()
+        assertEquals(KillLevel.HALT, kill.state!!.level)
+    }
+
+    @Test
+    fun stalenessIsDecidedByTheStartupServiceFromTheProbesTimestamps() {
+        val s = startup()
+        s.start()
+        assertEquals(mapOf("quotes" to false, "judgments" to true, "indicators" to true), beats.last!!.staleInputs)
     }
 }

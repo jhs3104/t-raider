@@ -8,12 +8,13 @@ import com.traid.common.zone
 import com.traid.trading.command.application.JudgmentSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.StoredJudgmentHistory
-import com.traid.trading.command.application.ThresholdReading
+import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.application.ThresholdSource
 import com.traid.trading.command.application.WatchlistSource
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.ThresholdSample
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import java.math.BigDecimal
@@ -84,18 +85,16 @@ class ViewJudgmentSource(
     fun latestNasdaqAt(asOf: Instant): Instant? = nasdaqChangePct(asOf)?.observedAt
 
     /**
-     * 주 판정자의 현재 기준값. app이 남긴 값(`trading_judgment_threshold_v`, 갱신 시각 updated_at)과
-     * 그 모델의 가장 최근 판정에 저장된 값(판정 시각 judged_at) 중 더 새로운 쪽을 따른다.
-     * 발행이 실패한 채로 기준값이 바뀌었어도 새 판정이 쓴 값이 이긴다. 둘 다 없으면 [ThresholdReading.Unknown],
-     * 읽는 데 실패하면 [ThresholdReading.Failed]다(모르는 것과 못 읽은 것은 다르다).
+     * 주 판정자의 기준값 두 가지: app이 남긴 값(`trading_judgment_threshold_v`, 갱신 시각 updated_at)과 그 모델의 가장 최근 판정에
+     * 저장된 값(판정 시각 judged_at). 어느 쪽이 더 새로운지는 도메인이 고른다. 읽는 데 실패하면 [ThresholdRead.Failed]다.
      */
-    override fun read(modelId: String): ThresholdReading =
+    override fun read(modelId: String): ThresholdRead =
         try {
             val published =
                 jdbc
                     .query(
                         "select threshold, updated_at from trading_judgment_threshold_v where model_id = ?",
-                        { rs, _ -> rs.getBigDecimal(1) to rs.getTimestamp(2).toInstant() },
+                        { rs, _ -> ThresholdSample(rs.getBigDecimal(1), rs.getTimestamp(2).toInstant()) },
                         modelId,
                     ).firstOrNull()
             val judged =
@@ -103,12 +102,12 @@ class ViewJudgmentSource(
                     .query(
                         """select threshold, judged_at from trading_judgment_v where model_id = ? and threshold is not null
                            order by judged_at desc limit 1""",
-                        { rs, _ -> rs.getBigDecimal(1) to rs.getTimestamp(2).toInstant() },
+                        { rs, _ -> ThresholdSample(rs.getBigDecimal(1), rs.getTimestamp(2).toInstant()) },
                         modelId,
                     ).firstOrNull()
-            listOfNotNull(published, judged).maxByOrNull { it.second }?.let { ThresholdReading.Known(it.first) } ?: ThresholdReading.Unknown
+            ThresholdRead.Samples(published, judged)
         } catch (e: Exception) {
-            ThresholdReading.Failed(e.javaClass.simpleName)
+            ThresholdRead.Failed(e.javaClass.simpleName)
         }
 
     private fun read(

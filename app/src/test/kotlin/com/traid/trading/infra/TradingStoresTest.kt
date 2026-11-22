@@ -301,6 +301,17 @@ class TradingStoresTest : DbTest() {
         assertEquals(KillLevel.HALT, ks.read()!!.level)
         ks.write(KillSwitchState(KillLevel.NONE, null, t0, null), "app", t0.plusSeconds(1))
         assertEquals(KillLevel.NONE, ks.read()!!.level)
+
+        // 비교 후 교체: 읽은 값과 같을 때만 쓴다.
+        val seen = ks.read()!!
+        assertEquals(true, ks.writeIfUnchanged(seen, KillSwitchState(KillLevel.HALT, "engine", t0, "db"), "engine", t0.plusSeconds(2)))
+        assertEquals(KillLevel.HALT, ks.read()!!.level)
+        assertEquals(
+            false,
+            ks.writeIfUnchanged(seen, KillSwitchState(KillLevel.PAUSE_ENTRIES, "stale", t0, "db"), "engine", t0.plusSeconds(3)),
+        )
+        assertEquals(KillLevel.HALT, ks.read()!!.level)
+        ks.write(KillSwitchState(KillLevel.NONE, null, t0, null), "app", t0.plusSeconds(4))
     }
 
     @Test
