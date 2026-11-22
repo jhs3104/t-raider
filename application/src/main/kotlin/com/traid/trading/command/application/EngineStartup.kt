@@ -286,7 +286,9 @@ class EngineStartup(
         thresholdBlock?.let { reasons += it }
         thresholdNote?.let { reasons += it }
         if (pending.state != null) {
-            reasons += "startup HALT could not be written to the database yet; a stop file holds it (remove the file after RESUME)"
+            reasons +=
+                "startup HALT could not be written to the database yet; a stop file holds it " +
+                "(remove the file, then RESUME if still stopped)"
         }
         return reasons.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
