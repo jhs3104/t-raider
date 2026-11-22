@@ -3,18 +3,22 @@ package com.traid.trading.infra
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
+import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.PortfolioAssembler
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.RuleStat
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.EngineKillReport
 import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchPolicy
 import com.traid.trading.command.domain.LimitCheck
 import com.traid.trading.command.domain.LimitsState
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingDay
 import com.traid.trading.command.domain.TradingLimits
@@ -43,6 +47,8 @@ class TradingQueryService(
     private val limits: TradingLimits,
     private val quotes: QuoteSource,
     private val killSwitch: KillSwitch,
+    private val killStore: KillSwitchStore,
+    private val pendingFx: PendingFxRepository,
     private val status: EngineStatusStore,
     private val backtests: BacktestResultStore,
     private val trades: ClosedTradeRepository,
@@ -97,7 +103,7 @@ class TradingQueryService(
             held,
             limits.maxHoldings,
             limits.perSymbolMaxKrw,
-            ledger.buysHalted(limits),
+            LimitCheck.buysHalted(ledger, limits, pendingFx.unsettled()),
         )
     }
 
@@ -106,26 +112,28 @@ class TradingQueryService(
         val saved = status.find()
         val now = clock.instant()
         val age = saved?.heartbeatAt?.let { Duration.between(it, now).seconds }
-        // 살아 있는 엔진이 이 쪽이 읽은 것보다 센 정지를 말하면(메모리 정지 등) 센 쪽을 보인다. 죽은 엔진의 낡은 보고는 따르지 않는다.
         val engineAlive = age != null && age <= ALIVE_SECONDS
-        val reported = saved?.killSwitch?.takeIf { engineAlive && it.level.ordinal > (ks?.level ?: KillLevel.HALT).ordinal }
-        val level = reported?.level ?: ks?.level ?: KillLevel.HALT
+        // 요청(DB와 정지 파일)과 엔진이 최근 순환에서 본 단계를 따로 구하고, 우선순위는 도메인이 정한다.
+        val changedAt = runCatching { killStore.read()?.since }.getOrNull()
+        val shown =
+            KillSwitchPolicy.displayed(
+                ks,
+                changedAt,
+                saved?.let { EngineKillReport(it.killSwitch, it.lastCycleAt) },
+                now,
+                Duration.ofSeconds(ALIVE_SECONDS),
+            )
         return TradingStatusView(
             mode = saved?.mode?.name ?: "UNKNOWN",
             heartbeatAt = saved?.heartbeatAt,
             heartbeatAgeSeconds = age,
             engineAlive = engineAlive,
-            killLevel = level.name,
-            killSwitchStopped = level != KillLevel.NONE,
-            killSwitchSource =
-                if (reported != null) {
-                    "engine(${reported.source})"
-                } else if (ks == null) {
-                    "unreadable"
-                } else {
-                    ks.source
-                },
-            killSwitchReason = reported?.reason ?: ks?.reason ?: if (ks == null) "kill switch unreadable" else null,
+            killLevel = shown.level.name,
+            killSwitchStopped = shown.level != KillLevel.NONE,
+            killSwitchSource = shown.source,
+            killSwitchReason = shown.reason,
+            requestedKillLevel = shown.requested.name,
+            engineKillLevel = shown.engineObserved?.name,
             rulesVersion = saved?.rulesVersion,
             rulesHash = saved?.rulesHash,
             staleInputs = saved?.staleInputs ?: emptyMap(),
@@ -146,6 +154,7 @@ class TradingQueryService(
             closedTrades = closed.size,
             netPnlKrw = closed.fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) },
             ordersWithoutRecord = all.count { it.ruleId.isBlank() || it.inputSnapshot.values.isEmpty() },
+            pendingFxSettlements = pendingFx.unsettled().count,
         )
     }
 

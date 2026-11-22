@@ -10,6 +10,7 @@ import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.RejectReason
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingMode
@@ -54,6 +55,8 @@ class OrderGateway(
     private val killSwitch: KillSwitch,
     private val orders: OrderRepository,
     private val ledgers: DailyLedgerRepository,
+    /** 환율을 몰라서 원화로 확정하지 못한 체결. 손실이 있으면 매수는 거절한다. */
+    private val pendingFx: PendingFxRepository,
     private val portfolios: PortfolioAssembler,
     private val limits: TradingLimits,
     private val quotes: QuoteSource,
@@ -71,6 +74,7 @@ class OrderGateway(
         val now = clock.instant()
         val portfolio = portfolios.load(now)
         val ledger = ledgers.get(DailyLedger.dateOf(now))
+        val unsettled = pendingFx.unsettled()
 
         // 시세와 환율을 지금 새로 받는다. 받지 못하면 null이다.
         val quote = runCatching { quotes.lastPrice(intent.symbol, intent.market) }.getOrNull()
@@ -84,7 +88,16 @@ class OrderGateway(
         val checked = intent.copy(lastPrice = quote?.price ?: intent.lastPrice)
 
         val stale = !quoteFresh || !fxFresh
-        val state = LimitCheck.stateOf(checked, portfolio, ledger, limits, fx).copy(quoteStale = stale, quoteAgeSeconds = ageSeconds)
+        val state =
+            LimitCheck
+                .stateOf(
+                    checked,
+                    portfolio,
+                    ledger,
+                    limits,
+                    fx,
+                    unsettled,
+                ).copy(quoteStale = stale, quoteAgeSeconds = ageSeconds)
         val id = ids.next()
         val created = Order.create(intent, id, state, now, mode)
 
@@ -102,7 +115,7 @@ class OrderGateway(
             return refuse(created, RejectReason.QUOTE_STALE, "no fresh quote or fx (quote age=${ageSeconds}s, fx fresh=$fxFresh)")
         }
 
-        val decision = LimitCheck.check(checked, portfolio, ledger, limits, fx)
+        val decision = LimitCheck.check(checked, portfolio, ledger, limits, fx, unsettled)
         if (decision is LimitDecision.Rejected) {
             return refuse(
                 created.copy(limitsState = decision.state.copy(quoteStale = stale, quoteAgeSeconds = ageSeconds)),

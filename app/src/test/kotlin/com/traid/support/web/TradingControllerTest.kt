@@ -72,6 +72,8 @@ class TradingControllerTest {
             level != "NONE",
             if (level == "NONE") null else "db",
             null,
+            level,
+            null,
             "v1",
             "abc",
             mapOf("quotes" to false),

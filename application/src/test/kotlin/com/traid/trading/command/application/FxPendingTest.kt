@@ -160,9 +160,9 @@ class FxPendingTest {
         val refused = assertIs<SubmitOutcome.Refused>(rig.gateway.submit(buy))
         assertEquals(RejectReason.DAILY_LOSS, refused.reason)
         assertTrue(
-            rig.store.ledgers
-                .get(DailyLedger.dateOf(rig.clock.instant()))
-                .unsettledFxLoss,
+            rig.store.pendingFx
+                .unsettled()
+                .hasLoss,
         )
 
         rig.cycle.run() // 확정한다. 손실이 작아서 한도에 닿지 않는다.
@@ -172,5 +172,75 @@ class FxPendingTest {
                 .isEmpty(),
         )
         assertIs<SubmitOutcome.Sent>(rig.gateway.submit(buy))
+    }
+
+    /** 읽은 목록을 고정해서 돌려주는 저장소. 두 확정기가 같은 목록을 읽은 상황을 만든다. */
+    private class StaleList(
+        private val delegate: com.traid.trading.command.domain.PendingFxRepository,
+        private val snapshot: List<com.traid.trading.command.domain.PendingFxSettlement>,
+    ) : com.traid.trading.command.domain.PendingFxRepository by delegate {
+        override fun findAll() = snapshot
+    }
+
+    @Test
+    fun twoSettlersBookAPendingFillExactlyOnce() {
+        val rig = usRig()
+        rig.holdAapl()
+        rig.cycle.run()
+        rig.quotes.fxFails = true
+        rig.price("90", aapl)
+        rig.cycle.run()
+        val seen = rig.store.pendingFx.findAll()
+        assertEquals(1, seen.size)
+        rig.quotes.fxFails = false
+        rig.quotes.fx = bd("1400")
+        val a = FxSettler(StaleList(rig.store.pendingFx, seen), rig.quotes, rig.store.ledgers, rig.store.trades, rig.clock)
+        val b = FxSettler(StaleList(rig.store.pendingFx, seen), rig.quotes, rig.store.ledgers, rig.store.trades, rig.clock)
+        assertEquals(1, a.settle())
+        assertEquals(0, b.settle()) // 같은 목록을 읽었지만 줄은 이미 지워졌다
+        assertEquals(
+            1,
+            rig.store.trades
+                .findAll()
+                .size,
+        )
+        val krw =
+            rig.store.trades
+                .findAll()
+                .single()
+                .netPnlKrw
+        assertEquals(
+            0,
+            krw.compareTo(
+                rig.store.ledgers
+                    .get(seen.single().ledgerDate)
+                    .realizedPnlKrw,
+            ),
+        )
+        // 어떤 환율을 언제 받은 값으로 확정했는지 남는다.
+        val record =
+            rig.store.pendingFx.settled
+                .single()
+        assertEquals(0, bd("1400").compareTo(record.rate))
+        assertEquals(rig.clock.instant(), record.rateAt)
+    }
+
+    @Test
+    fun aStaleRateDoesNotSettleAnything() {
+        val rig = usRig()
+        rig.holdAapl()
+        rig.cycle.run()
+        rig.quotes.fxFails = true
+        rig.price("90", aapl)
+        rig.cycle.run()
+        rig.quotes.fxFails = false
+        rig.quotes.fxAt = rig.clock.now.minusSeconds(3600)
+        assertEquals(0, rig.fxSettler.settle())
+        assertEquals(
+            1,
+            rig.store.pendingFx
+                .findAll()
+                .size,
+        )
     }
 }

@@ -41,6 +41,8 @@ data class PaperFacts(
     val closedTrades: Int,
     val netPnlKrw: BigDecimal,
     val ordersWithoutRecord: Int,
+    /** 환율을 몰라서 원화로 확정하지 못한 체결 수. 0보다 크면 순손익을 믿을 수 없다. */
+    val pendingFxSettlements: Int,
 )
 
 /**
@@ -142,8 +144,13 @@ object GoLiveGate {
                 if (paper.closedTrades > 0) paper.netPnlKrw.setScale(0, RoundingMode.HALF_UP) else null,
                 BigDecimal.ZERO,
                 "원",
-                paper.netPnlKrw.signum() > 0,
-                if (paper.closedTrades > 0) "0보다 커야 합니다" else "청산한 거래가 아직 없습니다",
+                paper.netPnlKrw.signum() > 0 && paper.pendingFxSettlements == 0,
+                when {
+                    paper.pendingFxSettlements > 0 ->
+                        "환율을 몰라서 원화로 확정하지 못한 체결이 ${paper.pendingFxSettlements}건 있어 순손익을 확정할 수 없습니다"
+                    paper.closedTrades > 0 -> "0보다 커야 합니다"
+                    else -> "청산한 거래가 아직 없습니다"
+                },
             )
         out +=
             GoLiveCriterion(

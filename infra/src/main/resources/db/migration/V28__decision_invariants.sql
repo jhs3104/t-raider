@@ -1,3 +1,6 @@
+-- 뷰를 가장 먼저 지운다: 옛 엔진이 뷰를 읽는 중에 테이블 잠금과 뷰 잠금이 엇갈려 교착되지 않게 한다.
+drop view trading_judgment_v;
+
 -- 판정의 기준값과 판단 보류 여부는 함께 있거나 함께 없다(옛 행은 둘 다 null). 코드는 늘 둘을 함께 넣었으므로 기존 행은 모두 만족한다.
 alter table judgment
     add constraint judgment_decision_both_or_neither check ((threshold is null) = (withheld is null));
@@ -8,9 +11,7 @@ alter table chart_judgment add column withheld boolean;
 alter table chart_judgment
     add constraint chart_judgment_decision_both_or_neither check ((threshold is null) = (withheld is null));
 
--- 계약 뷰에서 쓰지 않는 outcome_withheld를 뺀다. 판단 보류는 판정 행에 저장한 withheld 하나만 말한다.
-drop view trading_judgment_v;
-
+-- 계약 뷰에서 쓰지 않는 outcome_withheld를 빼고 다시 만든다. 판단 보류는 판정 행에 저장한 withheld 하나만 말한다.
 create view trading_judgment_v as
 select
     j.id as judgment_id,

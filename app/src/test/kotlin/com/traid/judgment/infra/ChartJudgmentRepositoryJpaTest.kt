@@ -57,6 +57,27 @@ class ChartJudgmentRepositoryJpaTest : DbTest() {
         Instant.parse("2026-11-06T08:00:00Z"),
     )
 
+    @Autowired lateinit var jpa: com.traid.judgment.infra.chart.ChartJudgmentJpaRepository
+
+    @Autowired lateinit var txManager: org.springframework.transaction.PlatformTransactionManager
+
+    @Test
+    fun aSavedChartJudgmentIsNeverRewrittenByJpa() {
+        val j = judgment("CJINS1")
+        assertTrue(repository.saveIfAbsent(j))
+        org.springframework.transaction.support
+            .TransactionTemplate(txManager)
+            .execute {
+                val e = jpa.findById(j.id).get()
+                e.direction = "UP"
+                e.probability = BigDecimal("0.1")
+                jpa.flush()
+            }
+        val back = assertNotNull(repository.find(j.symbol, day, "ollama:test", "chart-v1"))
+        assertEquals(ChartDirection.DOWN, back.direction)
+        assertEquals(0, BigDecimal("0.7").compareTo(back.probability))
+    }
+
     @Test
     fun roundTripsAllFields() {
         val j = judgment("CJRT01")

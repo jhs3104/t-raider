@@ -154,6 +154,7 @@ class EngineConfig {
         killSwitch: KillSwitch,
         orders: OrderRepository,
         ledgers: DailyLedgerRepository,
+        pendingFx: PendingFxRepository,
         portfolios: PortfolioAssembler,
         rules: LoadedRules,
         quotes: QuoteSource,
@@ -163,7 +164,22 @@ class EngineConfig {
         tx: TransactionRunner,
         @Value("\${traid.trading.max-quote-age:PT60S}") maxQuoteAge: Duration,
         @Value("\${traid.trading.max-fx-age:PT60S}") maxFxAge: Duration,
-    ) = OrderGateway(broker, killSwitch, orders, ledgers, portfolios, rules.limits, quotes, ids, clock, mode, tx, maxQuoteAge, maxFxAge)
+    ) = OrderGateway(
+        broker,
+        killSwitch,
+        orders,
+        ledgers,
+        pendingFx,
+        portfolios,
+        rules.limits,
+        quotes,
+        ids,
+        clock,
+        mode,
+        tx,
+        maxQuoteAge,
+        maxFxAge,
+    )
 
     @Bean
     fun fillProcessor(
@@ -184,8 +200,10 @@ class EngineConfig {
         quotes: QuoteSource,
         ledgers: DailyLedgerRepository,
         trades: ClosedTradeRepository,
+        clock: Clock,
         tx: TransactionRunner,
-    ) = FxSettler(pendingFx, quotes, ledgers, trades, tx)
+        @Value("\${traid.trading.max-fx-age:PT60S}") maxFxAge: Duration,
+    ) = FxSettler(pendingFx, quotes, ledgers, trades, clock, tx, maxFxAge)
 
     @Bean
     fun haltMarker(stopFile: StopFile) = HaltMarker { stopFile.create() }

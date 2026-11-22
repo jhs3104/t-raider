@@ -80,11 +80,11 @@ class RunTradingCycle(
     private val statusStore: EngineStatusStore,
     private val clock: Clock,
     /** 신규 진입이 막혔는지(기준값 등) 묻는다. 막혀도 청산과 보호 주문은 계속 돈다. 읽지 못하면 막힌 것으로 본다. */
-    private val entryGate: EntryGate = EntryGate.OPEN,
+    private val entryGate: EntryGate,
+    /** 환율을 몰라서 미룬 체결의 원화 금액을 환율이 오면 확정한다. */
+    private val fxSettler: FxSettler,
     /** 순환 밖에서 이어지는 알림(시작할 때의 대사 차이 등). 해결될 때까지 순환마다 상태에 함께 쓴다. */
     private val standingAlerts: () -> List<String> = { emptyList() },
-    /** 환율을 몰라서 미룬 체결의 원화 금액을 환율이 오면 확정한다. 없으면 하지 않는다. */
-    private val fxSettler: FxSettler? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -135,7 +135,7 @@ class RunTradingCycle(
         }
 
         // 환율이 돌아왔으면 미뤄 둔 체결의 원화 금액을 확정한다(장부 정리라서 정지 중에도 한다).
-        r.guarded("settleFx", 0) { fxSettler?.settle() ?: 0 }
+        r.guarded("settleFx", 0) { fxSettler.settle() }
 
         if (ks.level != KillLevel.HALT) {
             // 2. 체결과 대사. 전체 정지 중에는 체결을 가져오지 않는다(모의 보호 주문이 발동하지 않는다).
@@ -208,7 +208,7 @@ class RunTradingCycle(
     private fun collectAlerts(r: Run) {
         orders.findByStatus(setOf(OrderStatus.UNKNOWN)).forEach { r.alerts += "UNKNOWN order ${it.id} (${it.symbol.value}) is unresolved" }
         r.failures.forEach { r.alerts += "cycle step failed: $it" }
-        val waiting = fxSettler?.waiting() ?: 0
+        val waiting = fxSettler.waiting()
         if (waiting > 0) {
             r.alerts += "$waiting fill(s) wait for the exchange rate (KRW amounts pending; new buys are halted while a loss is pending)"
         }
@@ -329,7 +329,7 @@ class RunTradingCycle(
         val held = positions.findAll().map { Instrument(it.symbol, it.market, it.symbol.value) }
         val closesCount = maxOf(rules.entry.smaDays, (rules.exit.maxHoldingTradingDays ?: 0) + 1)
         val targets = (listed + held).filter { it.market in open }.distinctBy { it.symbol }
-        // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 미국 종목만 건너뛴다.
+        // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 보유 중인 미국 종목(청산 평가용)만 남기고 나머지 미국 종목은 건너뛴다.
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
         // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
         val heldSymbols = held.map { it.symbol }.toSet()

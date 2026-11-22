@@ -35,6 +35,7 @@ class OrderTest {
             DailyLedger(LocalDate.of(2026, 11, 19)),
             TradingLimits(),
             java.math.BigDecimal.ONE,
+            UnsettledFx.NONE,
         )
 
     private fun created() = Order.create(intent, OrderId("o1"), state, t0)

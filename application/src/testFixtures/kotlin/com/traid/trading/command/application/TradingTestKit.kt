@@ -150,9 +150,20 @@ class Rig(
             )
         }
     val gateway =
-        OrderGateway(broker, killSwitch, store.orders, store.ledgers, portfolios, limits, quotes, { OrderId("o-${++seq}") }, clock)
+        OrderGateway(
+            broker,
+            killSwitch,
+            store.orders,
+            store.ledgers,
+            store.pendingFx,
+            portfolios,
+            limits,
+            quotes,
+            { OrderId("o-${++seq}") },
+            clock,
+        )
     val fills = FillProcessor(broker, store.orders, store.positions, store.ledgers, store.trades, quotes, clock, store.pendingFx)
-    val fxSettler = FxSettler(store.pendingFx, quotes, store.ledgers, store.trades)
+    val fxSettler = FxSettler(store.pendingFx, quotes, store.ledgers, store.trades, clock)
     val calendar = TradingCalendar { _, date -> date.dayOfWeek.value in 1..5 }
     val cycle =
         RunTradingCycle(
@@ -170,7 +181,8 @@ class Rig(
             portfolios,
             store.status,
             clock,
-            fxSettler = fxSettler,
+            EntryGate.OPEN,
+            fxSettler,
         )
 
     init {

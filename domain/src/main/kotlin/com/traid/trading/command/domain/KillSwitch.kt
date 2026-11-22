@@ -1,5 +1,6 @@
 package com.traid.trading.command.domain
 
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -73,4 +74,43 @@ object KillSwitchPolicy {
             reason = same.mapNotNull { it.reason }.joinToString("; "),
         )
     }
+
+    /**
+     * 화면에 보일 정지 단계. [requested]는 앱이 읽은 요청(DB와 정지 파일을 합친 값, 못 읽으면 null)이다.
+     * 엔진이 보고한 값은 셋을 모두 만족할 때만 따른다: 최근 순환(maxAge 안)이고, 마지막 DB 변경([requestedChangedAt])보다 나중이며,
+     * 요청보다 세다. 그래서 RESUME 뒤에 엔진의 옛 줄이 정지를 되살리지 못하고, 죽은 엔진이나 재시작한 엔진의 옛 줄도 따르지 않는다.
+     */
+    fun displayed(
+        requested: KillSwitchState?,
+        requestedChangedAt: Instant?,
+        engine: EngineKillReport?,
+        now: Instant,
+        maxAge: Duration,
+    ): DisplayedKill {
+        val req = requested ?: KillSwitchState(KillLevel.HALT, "kill switch unreadable", null, "unreadable")
+        val fresh =
+            engine?.takeIf { e ->
+                e.lastCycleAt != null &&
+                    Duration.between(e.lastCycleAt, now) <= maxAge &&
+                    (requestedChangedAt == null || e.lastCycleAt.isAfter(requestedChangedAt))
+            }
+        val follow = fresh?.takeIf { it.state.level.ordinal > req.level.ordinal }
+        val shown = if (follow != null) follow.state.copy(source = "engine(${follow.state.source})") else req
+        return DisplayedKill(shown.level, shown.source, shown.reason, req.level, fresh?.state?.level)
+    }
 }
+
+/** 엔진이 상태 줄에 쓴 정지 단계와 그 순환 시각. */
+data class EngineKillReport(
+    val state: KillSwitchState,
+    val lastCycleAt: Instant?,
+)
+
+/** [level]은 화면에 보이는 실효 단계, [requested]는 앱이 읽은 요청, [engineObserved]는 최근 순환에서 엔진이 본 단계(없으면 null). */
+data class DisplayedKill(
+    val level: KillLevel,
+    val source: String?,
+    val reason: String?,
+    val requested: KillLevel,
+    val engineObserved: KillLevel?,
+)

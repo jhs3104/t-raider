@@ -5,6 +5,7 @@ import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.FxSettled
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderRepository
@@ -21,7 +22,7 @@ class InMemoryTradingStore {
     val orders = InMemoryOrders()
     val positions = InMemoryPositions()
     val pendingFx = InMemoryPendingFx()
-    val ledgers = InMemoryLedgers(pendingFx)
+    val ledgers = InMemoryLedgers()
     val trades = InMemoryTrades()
     val status = InMemoryEngineStatus()
 }
@@ -59,26 +60,27 @@ class InMemoryPositions : PositionRepository {
 }
 
 class InMemoryPendingFx : PendingFxRepository {
-    private val map = LinkedHashMap<String, PendingFxSettlement>()
+    private val map = LinkedHashMap<OrderId, PendingFxSettlement>()
+    val settled = mutableListOf<FxSettled>()
 
     override fun save(pending: PendingFxSettlement) {
-        map[pending.fillId] = pending
+        check(pending.orderId !in map) { "pending settlement for ${pending.orderId} already exists" }
+        map[pending.orderId] = pending
     }
 
     override fun findAll(): List<PendingFxSettlement> = map.values.toList()
 
-    override fun delete(fillId: String) {
-        map.remove(fillId)
+    override fun take(orderId: OrderId): Boolean = map.remove(orderId) != null
+
+    override fun recordSettled(settled: FxSettled) {
+        this.settled += settled
     }
 }
 
-class InMemoryLedgers(
-    private val pendingFx: PendingFxRepository = InMemoryPendingFx(),
-) : DailyLedgerRepository {
+class InMemoryLedgers : DailyLedgerRepository {
     private val map = LinkedHashMap<LocalDate, DailyLedger>()
 
-    override fun get(date: LocalDate): DailyLedger =
-        (map[date] ?: DailyLedger(date)).copy(unsettledFxLoss = pendingFx.findAll().any { it.isLoss })
+    override fun get(date: LocalDate): DailyLedger = map[date] ?: DailyLedger(date)
 
     override fun save(ledger: DailyLedger) {
         map[ledger.date] = ledger

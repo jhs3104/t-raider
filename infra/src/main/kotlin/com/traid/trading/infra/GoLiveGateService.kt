@@ -56,6 +56,7 @@ class GoLiveGateService(
                 closedTrades = stats.closedTrades,
                 netPnlKrw = stats.netPnlKrw,
                 ordersWithoutRecord = stats.ordersWithoutRecord,
+                pendingFxSettlements = stats.pendingFxSettlements,
             )
 
         val criteria = GoLiveGate.evaluate(check, sampleFacts, paper)

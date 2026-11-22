@@ -476,6 +476,8 @@ class RunTradingCycleTest {
                 rig.portfolios,
                 rig.store.status,
                 rig.clock,
+                EntryGate.OPEN,
+                rig.fxSettler,
             )
         val report = failing.run()
         assertTrue(report.failures.isNotEmpty())

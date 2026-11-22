@@ -56,6 +56,8 @@ class JudgmentRepositoryJpa(
 
     /** INSERT만 한다. 이미 있는 id면 실패하고 기존 행은 그대로다(저장한 판정은 고치지 않는다). */
     override fun save(j: Judgment) {
+        // 새로 넣는 판정은 기준값과 판단 보류 여부를 정한 것이어야 한다(옛 행의 null은 읽을 때만 허용한다).
+        require(j.threshold != null && j.withheld != null) { "judgment ${j.id} is not decided; call decidedWith before saving" }
         em.persist(j.toEntity())
         em.flush()
     }

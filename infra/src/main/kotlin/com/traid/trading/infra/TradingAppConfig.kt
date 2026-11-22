@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.CostAssumptions
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.infra.views.ViewJudgmentSource
@@ -78,6 +79,8 @@ class TradingAppConfig {
         rules: TradingRulesHolder,
         quotes: TossQuoteSource,
         killSwitch: KillSwitch,
+        killStore: KillSwitchStore,
+        pendingFx: PendingFxRepository,
         status: EngineStatusStore,
         backtests: BacktestResultStore,
         trades: ClosedTradeRepository,
@@ -91,6 +94,8 @@ class TradingAppConfig {
             rules.loadedOrNull()?.limits ?: TradingLimits(),
             quotes,
             killSwitch,
+            killStore,
+            pendingFx,
             status,
             backtests,
             trades,

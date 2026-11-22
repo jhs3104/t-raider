@@ -1,5 +1,6 @@
 package com.traid.trading.command.application
 
+import com.traid.trading.command.domain.ClosedOutcome
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
@@ -62,25 +63,24 @@ class FillProcessor(
         val change = PositionBook.apply(positions.find(fill.symbol), filled, fill, fx)
         val next = change.position
         val ledger = ledgers.get(DailyLedger.dateOf(fill.at))
-        val nextLedger = fx?.let { ledger.withFill(change.realizedNative.multiply(it), fill.fee.multiply(it)) }
         // 주문, 보유 종목, 하루 장부, 거래 기록은 한 번의 DB 트랜잭션으로 함께 바꾼다(ADR-0018). 중간에 죽으면 모두 되돌아간다.
         tx.inTransaction {
             orders.save(filled)
             if (next != null) positions.save(next) else positions.delete(fill.symbol)
             if (fx != null) {
                 change.closedTrade?.let(trades::save)
-                ledgers.save(checkNotNull(nextLedger))
+                ledgers.save(ledger.withFill(Fx.toKrw(change.realizedNative, fx), Fx.toKrw(fill.fee, fx)))
             } else {
                 log.warn("fill {} booked without an exchange rate; KRW amounts are pending", fill.fillId)
                 pendingFx.save(
                     PendingFxSettlement(
-                        fill.fillId,
+                        filled.id,
                         fill.symbol,
                         fill.market,
                         fill.at,
                         change.realizedNative,
                         fill.fee,
-                        change.closedTrade,
+                        (change.closed as? ClosedOutcome.Pending)?.trade,
                     ),
                 )
             }

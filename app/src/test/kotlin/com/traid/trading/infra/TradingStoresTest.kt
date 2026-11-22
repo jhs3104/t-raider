@@ -37,6 +37,7 @@ import com.traid.trading.command.domain.PendingFxSettlement
 import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.command.domain.UnsettledTrade
 import com.traid.trading.infra.persistence.JdbcBacktestResultStore
 import com.traid.trading.infra.persistence.JdbcClosedTradeRepository
 import com.traid.trading.infra.persistence.JdbcDailyLedgerRepository
@@ -212,26 +213,37 @@ class TradingStoresTest : DbTest() {
     }
 
     @Test
-    fun pendingFxSettlementsRoundTripAndAnUnsettledLossShowsOnTheLedger() {
+    fun pendingFxSettlementsRoundTripAreKeyedByOrderAndTakenExactlyOnce() {
         val pending = JdbcPendingFxRepository(jdbc)
-        val ledgers = JdbcDailyLedgerRepository(jdbc)
         val trade =
-            ClosedTrade(Symbol("AAPL"), Market.US, 2, bd("100"), bd("90"), t0, t0.plusSeconds(60), "e", "protective.stop_loss", bd("-22"))
-        val loss = PendingFxSettlement("f-loss", Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
-        pending.delete("f-loss")
-        assertEquals(false, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
+            UnsettledTrade(
+                Symbol("AAPL"),
+                Market.US,
+                2,
+                bd("100"),
+                bd("90"),
+                t0,
+                t0.plusSeconds(60),
+                "e",
+                "protective.stop_loss",
+                bd("-22"),
+            )
+        val oid = OrderId("fx-order-1")
+        val loss = PendingFxSettlement(oid, Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
+        pending.take(oid)
         pending.save(loss)
-        pending.save(loss) // 같은 체결은 한 줄이다
-        val back = pending.findAll().single { it.fillId == "f-loss" }
+        assertFailsWith<Exception> { pending.save(loss) } // 주문마다 한 줄. 덮어쓰지 않는다
+        val back = pending.findAll().single { it.orderId == oid }
         assertEquals(0, bd("-22").compareTo(back.realizedNative))
-        assertEquals(0, bd("-22").compareTo(back.closedTrade!!.netPnlKrw))
-        assertEquals("protective.stop_loss", back.closedTrade!!.exitRuleId)
-        assertEquals(true, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
-        // 이익은 막지 않는다.
-        pending.delete("f-loss")
-        pending.save(loss.copy(fillId = "f-gain", realizedNative = bd("5"), closedTrade = null))
-        assertEquals(false, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
-        pending.delete("f-gain")
+        assertEquals(0, bd("-22").compareTo(back.trade!!.netPnlNative))
+        assertEquals("protective.stop_loss", back.trade!!.exitRuleId)
+        assertEquals(true, pending.unsettled().hasLoss)
+        // 정확히 한 번만 지워진다.
+        assertEquals(true, pending.take(oid))
+        assertEquals(false, pending.take(oid))
+        pending.save(loss.copy(orderId = OrderId("fx-order-2"), realizedNative = bd("5"), trade = null))
+        assertEquals(false, pending.unsettled().hasLoss) // 이익은 막지 않는다
+        pending.take(OrderId("fx-order-2"))
     }
 
     @Test

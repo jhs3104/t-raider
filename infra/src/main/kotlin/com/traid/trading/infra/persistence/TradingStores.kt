@@ -25,6 +25,7 @@ import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.Fill
+import com.traid.trading.command.domain.FxSettled
 import com.traid.trading.command.domain.InputSnapshot
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
@@ -40,6 +41,7 @@ import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.command.domain.UnsettledTrade
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.transaction.PlatformTransactionManager
@@ -329,12 +331,7 @@ class JdbcDailyLedgerRepository(
                     DailyLedger(date, rs.getBigDecimal("realized_pnl_krw"), rs.getInt("orders_submitted"), rs.getBigDecimal("fees_krw"))
                 },
                 java.sql.Date.valueOf(date),
-            ).firstOrNull()
-            ?.copy(unsettledFxLoss = unsettledLoss()) ?: DailyLedger(date, unsettledFxLoss = unsettledLoss())
-
-    /** 환율을 몰라서 원화로 확정하지 못한 손실이 하나라도 있다(날짜와 상관없이). 확정될 때까지 신규 매수를 막는다. */
-    private fun unsettledLoss(): Boolean =
-        (jdbc.queryForObject("select count(*) from trading_fx_pending where realized_native < 0", Int::class.java) ?: 0) > 0
+            ).firstOrNull() ?: DailyLedger(date)
 
     override fun save(ledger: DailyLedger) {
         val updated =
@@ -356,18 +353,18 @@ class JdbcDailyLedgerRepository(
     }
 }
 
-/** 환율을 몰라서 원화로 확정하지 못한 체결(trading_fx_pending). */
+/** 확정 대기(trading_fx_pending, 주문마다 한 줄)와 확정 기록(trading_fx_settled). */
 class JdbcPendingFxRepository(
     private val jdbc: JdbcTemplate,
 ) : PendingFxRepository {
+    /** 단순 INSERT다. 같은 주문의 줄이 있으면 키 위반으로 실패한다. */
     override fun save(pending: PendingFxSettlement) {
-        val t = pending.closedTrade
-        jdbc.update("delete from trading_fx_pending where fill_id = ?", pending.fillId)
+        val t = pending.trade
         jdbc.update(
-            """insert into trading_fx_pending (fill_id, symbol, market, filled_at, realized_native, fee_native, t_quantity, t_entry_price,
+            """insert into trading_fx_pending (order_id, symbol, market, filled_at, realized_native, fee_native, t_quantity, t_entry_price,
                t_exit_price, t_entry_at, t_exit_at, t_entry_rule_id, t_exit_rule_id, t_net_native)
                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            pending.fillId,
+            pending.orderId.value,
             pending.symbol.value,
             pending.market.name,
             ts(pending.at),
@@ -380,17 +377,17 @@ class JdbcPendingFxRepository(
             t?.exitAt?.let(::ts),
             t?.entryRuleId,
             t?.exitRuleId,
-            t?.netPnlKrw,
+            t?.netPnlNative,
         )
     }
 
     override fun findAll(): List<PendingFxSettlement> =
-        jdbc.query("select * from trading_fx_pending order by filled_at, fill_id") { rs, _ ->
+        jdbc.query("select * from trading_fx_pending order by filled_at, order_id") { rs, _ ->
             val symbol = Symbol(rs.getString("symbol"))
             val market = Market.valueOf(rs.getString("market"))
             val trade =
                 rs.getObject("t_quantity")?.let {
-                    ClosedTrade(
+                    UnsettledTrade(
                         symbol,
                         market,
                         rs.getInt("t_quantity"),
@@ -404,7 +401,7 @@ class JdbcPendingFxRepository(
                     )
                 }
             PendingFxSettlement(
-                rs.getString("fill_id"),
+                OrderId(rs.getString("order_id")),
                 symbol,
                 market,
                 rs.getTimestamp("filled_at").toInstant(),
@@ -414,8 +411,19 @@ class JdbcPendingFxRepository(
             )
         }
 
-    override fun delete(fillId: String) {
-        jdbc.update("delete from trading_fx_pending where fill_id = ?", fillId)
+    /** 먼저 지운다. 정확히 한 줄이 지워졌을 때만 true라서, 동시에 확정하려는 둘 중 하나만 반영한다. */
+    override fun take(orderId: OrderId): Boolean = jdbc.update("delete from trading_fx_pending where order_id = ?", orderId.value) == 1
+
+    override fun recordSettled(settled: FxSettled) {
+        jdbc.update(
+            "insert into trading_fx_settled (order_id, rate, rate_at, settled_at, realized_krw, fee_krw) values (?, ?, ?, ?, ?, ?)",
+            settled.orderId.value,
+            settled.rate,
+            ts(settled.rateAt),
+            ts(settled.settledAt),
+            settled.realizedKrw,
+            settled.feeKrw,
+        )
     }
 }
 

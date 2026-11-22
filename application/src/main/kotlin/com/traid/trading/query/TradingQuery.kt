@@ -70,6 +70,10 @@ data class TradingStatusView(
     val killSwitchStopped: Boolean,
     val killSwitchSource: String?,
     val killSwitchReason: String?,
+    /** 앱이 읽은 요청(DB와 정지 파일). 버튼은 실효 단계가 아니라 이 값으로 정한다. */
+    val requestedKillLevel: String,
+    /** 최근 순환에서 엔진이 본 단계. 최근 보고가 없으면 null. */
+    val engineKillLevel: String?,
     val rulesVersion: String?,
     val rulesHash: String?,
     /** 입력 이름별로 기준 시간보다 오래됐는가. */
@@ -139,6 +143,8 @@ data class PaperStatsView(
     val netPnlKrw: BigDecimal,
     /** 규칙 ID나 입력 스냅샷이 비어 있는 주문 수. 0이어야 한다. */
     val ordersWithoutRecord: Int,
+    /** 환율을 몰라서 원화로 확정하지 못한 체결 수. */
+    val pendingFxSettlements: Int,
 )
 
 /** 통과 기준 한 항목. current와 target은 단위(unit)로 읽는 숫자이고, 숫자로 못 재는 항목은 current가 null이다. */

@@ -12,6 +12,7 @@ import com.traid.judgment.query.ChartJudgmentView
 import com.traid.support.http.HttpClients
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EntityManager
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.springframework.data.domain.PageRequest
@@ -23,34 +24,44 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+/** 차트 판정 행도 넣은 뒤 고치지 않는다. 모든 열이 updatable=false이고 저장은 persist(INSERT)만 한다. */
 @Entity
 @Table(name = "chart_judgment")
 class ChartJudgmentEntity(
     @Id
+    @Column(updatable = false)
     var id: UUID,
+    @Column(updatable = false)
     var symbol: String,
+    @Column(updatable = false)
     var market: String,
+    @Column(updatable = false)
     var exchange: String?,
-    @Column(name = "bar_interval")
+    @Column(updatable = false, name = "bar_interval")
     var barInterval: String,
-    @Column(name = "as_of_bar")
+    @Column(updatable = false, name = "as_of_bar")
     var asOfBar: LocalDate,
-    @Column(name = "model_id")
+    @Column(updatable = false, name = "model_id")
     var modelId: String,
-    @Column(name = "prompt_version")
+    @Column(updatable = false, name = "prompt_version")
     var promptVersion: String,
+    @Column(updatable = false)
     var direction: String,
+    @Column(updatable = false)
     var probability: BigDecimal,
     /** JSON 배열 글자. */
+    @Column(updatable = false)
     var reasons: String,
-    @Column(name = "key_level")
+    @Column(updatable = false, name = "key_level")
     var keyLevel: Double?,
-    @Column(name = "input_snapshot")
+    @Column(updatable = false, name = "input_snapshot")
     var inputSnapshot: String,
-    @Column(name = "judged_at")
+    @Column(updatable = false, name = "judged_at")
     var judgedAt: Instant,
     /** 판정할 때 적용한 기준값과 판단 보류 여부. 옛 행은 null이다. */
+    @Column(updatable = false)
     var threshold: BigDecimal? = null,
+    @Column(updatable = false)
     var withheld: Boolean? = null,
 )
 
@@ -74,6 +85,7 @@ interface ChartJudgmentJpaRepository : JpaRepository<ChartJudgmentEntity, UUID> 
 @Transactional
 class ChartJudgmentRepositoryJpa(
     private val jpa: ChartJudgmentJpaRepository,
+    private val em: EntityManager,
 ) : ChartJudgmentRepository {
     override fun saveIfAbsent(judgment: ChartJudgment): Boolean {
         val exists =
@@ -84,7 +96,8 @@ class ChartJudgmentRepositoryJpa(
                 judgment.promptVersion,
             )
         if (exists != null) return false
-        jpa.saveAndFlush(judgment.toEntity())
+        em.persist(judgment.toEntity())
+        em.flush()
         return true
     }
 

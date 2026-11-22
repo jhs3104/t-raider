@@ -78,6 +78,16 @@ class JudgmentRepositoryJpaTest : DbTest() {
         probability: String = "0.8",
         judgedAt: Instant = t0.plusSeconds(60),
         promptVersion: String = "v1",
+    ) = undecided(articleId, target, modelId, probability, judgedAt, promptVersion)
+        .copy(threshold = BigDecimal("0.6"), withheld = BigDecimal(probability) < BigDecimal("0.6"))
+
+    private fun undecided(
+        articleId: UUID,
+        target: JudgmentTarget,
+        modelId: String = "fake",
+        probability: String = "0.8",
+        judgedAt: Instant = t0.plusSeconds(60),
+        promptVersion: String = "v1",
     ) = Judgment(
         id = UUID.randomUUID(),
         articleId = articleId,
@@ -215,9 +225,17 @@ class JudgmentRepositoryJpaTest : DbTest() {
         assertTrue(view.withheld) // 지금 정책(기본 0.6)이라면 보류가 아니지만 저장된 값을 따른다
         assertEquals(1, query.byIds(listOf(j.id)).size)
         // 옛 행(저장된 값 없음)은 지금 정책으로 계산한다: 평가는 바뀌지 않는다.
-        val old = judgment(newArticle(), stock, probability = "0.65")
-        repo.save(old)
-        assertFalse(query.byIds(listOf(old.id)).single().withheld)
+        val oldArticle = newArticle()
+        val oldId = UUID.randomUUID()
+        jdbc.update(
+            """insert into judgment (id, article_id, target_symbol, target_market, model_id, prompt_version, verdict, probability,
+                   published_at, judged_at, late, backfill) values (?, ?, '005930', 'KR', 'fake', 'v1', 'POSITIVE', 0.65, now(), now(), false, false)""",
+            oldId,
+            oldArticle,
+        )
+        assertFalse(query.byIds(listOf(oldId)).single().withheld)
+        // 새로 저장하는 판정은 결정이 있어야 한다(옛 null 행은 읽기만 된다).
+        assertFailsWith<Exception> { repo.save(undecided(newArticle(), stock, probability = "0.65")) }
     }
 
     @Autowired lateinit var jpa: com.traid.judgment.infra.persistence.JudgmentJpaRepository

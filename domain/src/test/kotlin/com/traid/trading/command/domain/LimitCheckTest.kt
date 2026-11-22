@@ -56,7 +56,8 @@ class LimitCheckTest {
         l: DailyLedger = ledger,
         lim: TradingLimits = limits,
         fx: BigDecimal = BigDecimal.ONE,
-    ) = LimitCheck.check(intent, portfolio, l, lim, fx)
+        unsettled: UnsettledFx = UnsettledFx.NONE,
+    ) = LimitCheck.check(intent, portfolio, l, lim, fx, unsettled)
 
     private fun assertRejected(
         reason: RejectReason,
@@ -219,5 +220,18 @@ class LimitCheckTest {
         assertRejected(RejectReason.INVALID_ORDER, check(buy().copy(kind = OrderKind.EXIT)))
         assertRejected(RejectReason.INVALID_ORDER, check(buy().copy(kind = OrderKind.PROTECTIVE)))
         assertRejected(RejectReason.INVALID_ORDER, check(sell().copy(kind = OrderKind.ENTRY)))
+    }
+
+    @Test
+    fun anUnsettledFxLossFailsTheDailyLossLimitClosedForBuysButNotForSellsOrGains() {
+        val buy = buy(qty = 1)
+        val rejected = check(buy, unsettled = UnsettledFx(count = 1, lossCount = 1))
+        assertEquals(RejectReason.DAILY_LOSS, (rejected as LimitDecision.Rejected).reason)
+        assertTrue(rejected.state.buysHalted)
+        assertTrue(check(buy, unsettled = UnsettledFx(count = 1, lossCount = 0)) is LimitDecision.Approved)
+        // 청산은 계속 허용한다.
+        val exit = check(sell(qty = 5), portfolio = Portfolio(positions = listOf(pos("005930"))), unsettled = UnsettledFx(1, 1))
+        assertTrue(exit is LimitDecision.Approved)
+        assertEquals(false, DailyLedger(today).dailyLossReached(limits)) // 장부는 대기 건을 모른다
     }
 }

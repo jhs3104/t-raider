@@ -43,17 +43,12 @@ data class DailyLedger(
     val realizedPnlKrw: BigDecimal = BigDecimal.ZERO,
     val ordersSubmitted: Int = 0,
     val feesKrw: BigDecimal = BigDecimal.ZERO,
-    /**
-     * 환율을 몰라서 원화로 확정하지 못한 손실이 있다(저장하지 않는다. 저장소가 확정 대기 기록에서 채운다).
-     * 얼마인지 모르므로 하루 손실 한도는 닫힌 쪽으로 실패한다: 확정될 때까지 신규 매수를 막는다.
-     */
-    val unsettledFxLoss: Boolean = false,
 ) {
-    /** 하루 손실이나 주문 횟수 한도에 닿아 오늘 신규 매수를 멈춘 상태인가. */
-    fun buysHalted(limits: TradingLimits): Boolean = dailyLossReached(limits) || ordersSubmitted >= limits.maxOrdersPerDay
+    /** 확정한 손익으로 하루 손실 한도에 닿았는가. 확정하지 못한 손실은 [LimitCheck]가 [UnsettledFx]로 따로 본다. */
+    fun dailyLossReached(limits: TradingLimits): Boolean = realizedPnlKrw <= limits.dailyLossKrw.negate()
 
-    /** 하루 손실 한도에 닿았거나, 원화로 확정하지 못한 손실이 있어 닿았는지 알 수 없다. */
-    fun dailyLossReached(limits: TradingLimits): Boolean = unsettledFxLoss || realizedPnlKrw <= limits.dailyLossKrw.negate()
+    /** 하루 손실이나 주문 횟수 한도에 닿았는가(확정한 손익만 본다). */
+    fun buysHalted(limits: TradingLimits): Boolean = dailyLossReached(limits) || ordersSubmitted >= limits.maxOrdersPerDay
 
     fun withOrderSubmitted(): DailyLedger = copy(ordersSubmitted = ordersSubmitted + 1)
 
@@ -128,8 +123,10 @@ object LimitCheck {
         limits: TradingLimits,
         /** 원화 환율(국내 1). 호출하는 쪽이 주문 순간에 새로 구한 값이다. 금액은 여기서 직접 계산한다. 모르면 null(매수는 거절). */
         fx: BigDecimal?,
+        /** 환율을 몰라서 원화로 확정하지 못한 체결. 손실이 있으면 한도에 닿았는지 알 수 없으므로 매수는 거절한다. */
+        unsettled: UnsettledFx,
     ): LimitDecision {
-        val state = stateOf(intent, portfolio, ledger, limits, fx)
+        val state = stateOf(intent, portfolio, ledger, limits, fx, unsettled)
         val notionalKrw = fx?.let { intent.limitPrice.multiply(BigDecimal(intent.quantity)).multiply(it) }
 
         fun reject(
@@ -166,10 +163,10 @@ object LimitCheck {
         if (notionalKrw == null || state.symbolExposureKrw == null) {
             return reject(RejectReason.INVALID_ORDER, "exchange rate is missing: cannot check the amount of a buy")
         }
-        if (ledger.unsettledFxLoss) {
+        if (unsettled.hasLoss) {
             return reject(RejectReason.DAILY_LOSS, "a loss is not yet converted to KRW (exchange rate was unavailable): buys are halted")
         }
-        if (ledger.realizedPnlKrw <= limits.dailyLossKrw.negate()) {
+        if (ledger.dailyLossReached(limits)) {
             return reject(RejectReason.DAILY_LOSS, "realized ${ledger.realizedPnlKrw} reached -${limits.dailyLossKrw}")
         }
         if (ledger.ordersSubmitted >= limits.maxOrdersPerDay) {
@@ -188,6 +185,13 @@ object LimitCheck {
         return LimitDecision.Approved(state)
     }
 
+    /** 오늘 신규 매수가 막혔는가: 한도(확정한 손익, 주문 횟수)에 닿았거나 확정하지 못한 손실이 있다. */
+    fun buysHalted(
+        ledger: DailyLedger,
+        limits: TradingLimits,
+        unsettled: UnsettledFx,
+    ): Boolean = ledger.buysHalted(limits) || unsettled.hasLoss
+
     /** 보유 종목 수. 보유 중인 종목과 진입 주문이 살아 있는 종목을 합친다. 화면과 주문 기록이 같은 숫자를 쓴다. */
     fun holdingsCount(portfolio: Portfolio): Int = (portfolio.positions.map { it.symbol }.toSet() + portfolio.openBuySymbols).size
 
@@ -197,6 +201,7 @@ object LimitCheck {
         ledger: DailyLedger,
         limits: TradingLimits,
         fx: BigDecimal?,
+        unsettled: UnsettledFx,
     ): LimitsState {
         val existing = portfolio.position(intent.symbol)
         // 투입 금액 = 보유분 + 아직 체결되지 않은 같은 종목 매수 주문.
@@ -204,7 +209,7 @@ object LimitCheck {
         val pending = portfolio.pendingBuyNative[intent.symbol] ?: BigDecimal.ZERO
         val exposure = fx?.let { held.add(pending).multiply(it) }
         val holdings = holdingsCount(portfolio)
-        val halted = ledger.buysHalted(limits)
+        val halted = buysHalted(ledger, limits, unsettled)
         return LimitsState(
             date = ledger.date,
             ordersToday = ledger.ordersSubmitted,

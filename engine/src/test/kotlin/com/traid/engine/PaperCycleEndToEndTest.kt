@@ -4,8 +4,10 @@ import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.application.Broker
+import com.traid.trading.command.application.EntryGate
 import com.traid.trading.command.application.FakeQuotes
 import com.traid.trading.command.application.FillProcessor
+import com.traid.trading.command.application.FxSettler
 import com.traid.trading.command.application.JudgmentSource
 import com.traid.trading.command.application.OrderGateway
 import com.traid.trading.command.application.PaperBroker
@@ -124,6 +126,9 @@ class PaperCycleEndToEndTest {
         val ledgers = JdbcDailyLedgerRepository(jdbc)
         val trades = JdbcClosedTradeRepository(jdbc)
         val tx = SpringTransactionRunner(ctx.getBean(PlatformTransactionManager::class.java))
+        val pendingFx =
+            com.traid.trading.infra.persistence
+                .JdbcPendingFxRepository(jdbc)
         val broker = PaperBroker(quotes, loaded.rules.costs, clock, JdbcPaperBrokerStore(jdbc))
         val portfolios = PortfolioAssembler(positions, orders)
         var seq = jdbc.queryForObject("select count(*) from trading_order", Int::class.java)!!
@@ -134,6 +139,7 @@ class PaperCycleEndToEndTest {
                 killSwitch,
                 orders,
                 ledgers,
+                pendingFx,
                 portfolios,
                 loaded.limits,
                 quotes,
@@ -150,8 +156,7 @@ class PaperCycleEndToEndTest {
                 trades,
                 quotes,
                 clock,
-                com.traid.trading.infra.persistence
-                    .JdbcPendingFxRepository(jdbc),
+                pendingFx,
                 tx,
             )
         val watch = listOf(Instrument(samsung, Market.KR, "삼성전자"))
@@ -172,6 +177,8 @@ class PaperCycleEndToEndTest {
                 portfolios,
                 JdbcEngineStatusStore(jdbc),
                 clock,
+                EntryGate.OPEN,
+                FxSettler(pendingFx, quotes, ledgers, trades, clock, tx),
             )
         return Engine(broker, cycle, ReconcileOnStartup(broker, orders, positions))
     }

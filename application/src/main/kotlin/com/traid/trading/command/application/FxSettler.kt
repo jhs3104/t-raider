@@ -2,38 +2,64 @@ package com.traid.trading.command.application
 
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.Fx
+import com.traid.trading.command.domain.FxSettled
 import com.traid.trading.command.domain.PendingFxRepository
 import org.slf4j.LoggerFactory
+import java.time.Clock
+import java.time.Duration
 
 /**
- * 환율을 몰라서 미뤄 둔 체결([com.traid.trading.command.domain.PendingFxSettlement])의 원화 금액을 환율이 오면 확정한다.
- * 확정 하나(거래 기록, 하루 장부, 대기 기록 삭제)는 한 트랜잭션이라서 멱등이다: 도중에 죽으면 대기 기록이 남아 다시 하고,
- * 끝났으면 대기 기록이 없어서 다시 하지 않는다. 환율은 확정 시점의 값을 쓴다.
+ * 확정 대기([com.traid.trading.command.domain.PendingFxSettlement])의 원화 금액을 환율이 오면 확정한다.
+ * - 신선한 환율로만 확정한다(낡은 환율은 기다린다). 어떤 환율을 언제 받은 값으로 확정했는지 기록한다.
+ * - 확정 하나는 한 트랜잭션이고, 대기 줄을 먼저 지워서 정확히 한 줄이 지워졌을 때만 장부와 거래에 반영한다.
+ *   그래서 두 곳에서 동시에 확정해도 한 번만 반영한다(멱등).
  */
 class FxSettler(
     private val pending: PendingFxRepository,
     private val quotes: QuoteSource,
     private val ledgers: DailyLedgerRepository,
     private val trades: ClosedTradeRepository,
+    private val clock: Clock,
     private val tx: TransactionRunner = TransactionRunner.PassThrough,
+    private val maxFxAge: Duration = Duration.ofSeconds(60),
 ) {
     private val log = LoggerFactory.getLogger(FxSettler::class.java)
 
-    /** 확정한 건수. 대기가 없으면 환율을 묻지도 않는다. 환율을 못 받으면 0이다. */
-    fun settle(): Int {
-        val waiting = pending.findAll()
+    /** 확정한 건수. 대기가 없으면 환율을 묻지도 않는다. 신선한 환율을 못 받으면 0이다. */
+    fun settle(): Int = settle(pending.findAll())
+
+    /** 이미 읽어 둔 대기 목록으로 확정한다(읽은 뒤 다른 곳이 먼저 확정했을 수 있다). */
+    internal fun settle(waiting: List<com.traid.trading.command.domain.PendingFxSettlement>): Int {
         if (waiting.isEmpty()) return 0
-        val fx = runCatching { quotes.usdKrw() }.getOrNull() ?: return 0
+        val quote = runCatching { quotes.usdKrwQuote() }.getOrNull() ?: return 0
+        val now = clock.instant()
+        if (Duration.between(quote.at, now) > maxFxAge) {
+            log.warn("exchange rate is older than {}; settlement waits", maxFxAge)
+            return 0
+        }
         var done = 0
         for (p in waiting) {
-            tx.inTransaction {
-                p.tradeIn(fx)?.let(trades::save)
-                ledgers.save(p.settleInto(ledgers.get(p.ledgerDate), fx))
-                pending.delete(p.fillId)
-            }
-            done++
+            val booked =
+                tx.inTransaction {
+                    if (!pending.take(p.orderId)) return@inTransaction false
+                    p.trade?.settle(quote.price)?.let(trades::save)
+                    ledgers.save(p.settleInto(ledgers.get(p.ledgerDate), quote.price))
+                    pending.recordSettled(
+                        FxSettled(
+                            p.orderId,
+                            quote.price,
+                            quote.at,
+                            now,
+                            Fx.toKrw(p.realizedNative, quote.price),
+                            Fx.toKrw(p.feeNative, quote.price),
+                        ),
+                    )
+                    true
+                }
+            if (booked) done++
         }
-        log.info("settled {} fill(s) that were waiting for the exchange rate", done)
+        if (done > 0) log.info("settled {} fill(s) that were waiting for the exchange rate", done)
         return done
     }
 

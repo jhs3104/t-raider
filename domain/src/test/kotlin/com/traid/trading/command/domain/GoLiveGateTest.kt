@@ -23,7 +23,8 @@ class GoLiveGateTest {
         trades: Int = 0,
         pnl: String = "0",
         unrecorded: Int = 0,
-    ) = PaperFacts(days, first, orders, trades, bd(pnl), unrecorded)
+        pendingFx: Int = 0,
+    ) = PaperFacts(days, first, orders, trades, bd(pnl), unrecorded, pendingFx)
 
     private fun gate(
         sample: JudgmentSampleFacts = sample(),
@@ -111,5 +112,15 @@ class GoLiveGateTest {
         )
         assertTrue(all.all { c -> c.title.any { it in '가'..'힣' } && c.note.any { it in '가'..'힣' } })
         assertTrue(all.all { it.unit in setOf("건", "일", "원", "%", "manual") })
+    }
+
+    @Test
+    fun paperNetPnlIsNotMetWhileFillsWaitForTheExchangeRate() {
+        val waiting = gate(paper = paper(days = 30, first = "2026-10-01", orders = 40, trades = 35, pnl = "50000", pendingFx = 2))
+        val c = waiting.getValue("paper_net_pnl")
+        assertEquals(false, c.met)
+        assertTrue(c.note.contains("환율"))
+        val settled = gate(paper = paper(days = 30, first = "2026-10-01", orders = 40, trades = 35, pnl = "50000"))
+        assertTrue(settled.getValue("paper_net_pnl").met)
     }
 }

@@ -50,6 +50,18 @@ object Fx {
         usdKrw: BigDecimal,
     ): BigDecimal = if (market == Market.US) usdKrw else BigDecimal.ONE
 
+    /** 원화 환산은 이 곳 하나다. */
+    fun toKrw(
+        native: BigDecimal,
+        rate: BigDecimal,
+    ): BigDecimal = native.multiply(rate)
+
+    /** 환율을 모를 수 있을 때. 국내는 늘 1이고 미국은 모르면 null이다(1로 채우지 않는다). */
+    fun rateOrNull(
+        market: Market,
+        usdKrw: BigDecimal?,
+    ): BigDecimal? = if (market == Market.US) usdKrw else BigDecimal.ONE
+
     /** 미국이 아니면 환율을 묻지 않는다(환율 조회가 막혀도 국내 종목은 처리한다). */
     fun rate(
         market: Market,
@@ -64,7 +76,7 @@ data class MarketSnapshot(
     /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
     val usdKrw: BigDecimal?,
 ) {
-    fun fx(market: Market): BigDecimal? = if (market == Market.US) usdKrw else BigDecimal.ONE
+    fun fx(market: Market): BigDecimal? = Fx.rateOrNull(market, usdKrw)
 }
 
 /** 판정 1건의 매매용 사본. 모든 플래그는 판정 쪽에서 계산해서 넘긴다. */

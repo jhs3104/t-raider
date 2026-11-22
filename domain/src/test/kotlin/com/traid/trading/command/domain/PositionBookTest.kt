@@ -34,7 +34,15 @@ class PositionBookTest {
                 bd("1000"),
                 InputSnapshot(t0, emptyMap()),
             )
-        val st = LimitCheck.stateOf(intent, Portfolio(), DailyLedger(LocalDate.of(2026, 11, 19)), TradingLimits(), java.math.BigDecimal.ONE)
+        val st =
+            LimitCheck.stateOf(
+                intent,
+                Portfolio(),
+                DailyLedger(LocalDate.of(2026, 11, 19)),
+                TradingLimits(),
+                java.math.BigDecimal.ONE,
+                UnsettledFx.NONE,
+            )
         return Order.create(intent, OrderId("o-$rule"), st, t0)
     }
 

@@ -135,6 +135,7 @@ class Backtester {
                 { KillSwitchState(false) },
                 store.orders,
                 store.ledgers,
+                store.pendingFx,
                 portfolios,
                 input.limits,
                 quotes,
@@ -160,6 +161,8 @@ class Backtester {
                 portfolios,
                 store.status,
                 clock,
+                EntryGate.OPEN,
+                FxSettler(store.pendingFx, quotes, store.ledgers, store.trades, clock),
             )
 
         val equity = mutableListOf<EquityPoint>()

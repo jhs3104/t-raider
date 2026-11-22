@@ -4,6 +4,7 @@ import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResult
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.EngineStatus
+import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.Rig
 import com.traid.trading.command.application.RuleStat
 import com.traid.trading.command.application.bd
@@ -29,9 +30,24 @@ class TradingQueryServiceTest {
         override fun latest() = record
     }
 
+    private class MemKillStore(
+        var state: KillSwitchState? = null,
+    ) : KillSwitchStore {
+        override fun read() = state
+
+        override fun write(
+            state: KillSwitchState,
+            by: String,
+            at: Instant,
+        ) {
+            this.state = state.copy(since = at)
+        }
+    }
+
     private fun service(
         rig: Rig,
         backtests: BacktestResultStore = MemBacktests(),
+        killStore: KillSwitchStore = MemKillStore(),
     ) = TradingQueryService(
         rig.store.positions,
         rig.store.orders,
@@ -42,6 +58,8 @@ class TradingQueryServiceTest {
             com.traid.trading.command.domain
                 .KillSwitchState(rig.killed, if (rig.killed) "drill" else null)
         },
+        killStore,
+        rig.store.pendingFx,
         rig.store.status,
         backtests,
         rig.store.trades,
@@ -121,8 +139,41 @@ class TradingQueryServiceTest {
     fun aDeadEnginesOldReportDoesNotOverrideTheKillSwitchTheAppReads() {
         val rig = Rig()
         val halt = KillSwitchState(KillLevel.HALT, "old", rig.clock.now, "memory")
-        rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now, "s", heartbeatAt = rig.clock.now.minusSeconds(3600)))
+        rig.store.status.save(
+            EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(3600), "s", heartbeatAt = rig.clock.now.minusSeconds(3600)),
+        )
         assertEquals("NONE", service(rig).status().killLevel)
+    }
+
+    @Test
+    fun resumeAfterAHaltRowIsNotRevivedByTheEnginesOlderStatusRow() {
+        val rig = Rig()
+        val store = MemKillStore()
+        // 엔진이 HALT를 보고했고(순환 10초 전) 사용자가 5초 전에 RESUME했다. 엔진은 아직 다음 순환을 쓰지 않았다.
+        val halt = KillSwitchState(KillLevel.HALT, "stop", rig.clock.now, "db")
+        rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(10), "s", heartbeatAt = rig.clock.now))
+        store.write(KillSwitchState(), "app", rig.clock.now.minusSeconds(5))
+        val s = service(rig, killStore = store).status()
+        assertEquals("NONE", s.killLevel)
+        assertEquals("NONE", s.requestedKillLevel)
+        assertEquals(false, s.killSwitchStopped)
+        // 엔진이 RESUME 뒤에 또 HALT를 보고하면(메모리 정지 등) 그때는 센 쪽을 따른다.
+        rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(1), "s", heartbeatAt = rig.clock.now))
+        assertEquals("HALT", service(rig, killStore = store).status().killLevel)
+        assertEquals("NONE", service(rig, killStore = store).status().requestedKillLevel)
+    }
+
+    @Test
+    fun heartbeatsAloneDoNotKeepAnOldHaltAliveWhenTheStatusSavesFail() {
+        val rig = Rig()
+        // 순환이 상태를 쓰지 못한다(마지막 순환 기록이 오래됨). 심장박동만 계속 온다.
+        val halt = KillSwitchState(KillLevel.HALT, "old", rig.clock.now.minusSeconds(600), "db")
+        rig.store.status.save(
+            EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(600), "s", heartbeatAt = rig.clock.now.minusSeconds(2)),
+        )
+        val s = service(rig).status()
+        assertEquals(true, s.engineAlive)
+        assertEquals("NONE", s.killLevel)
     }
 
     @Test
