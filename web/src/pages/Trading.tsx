@@ -193,7 +193,7 @@ function ModeBanner({ status, sample }: { status: TradingStatus; sample: boolean
 
 function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus; sample: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ level: TradingStatus["killLevel"]; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -210,7 +210,7 @@ function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus;
     setError(null);
     try {
       const next = await api.setKillSwitch(action, confirm);
-      setMessage(`${KILL_LEVEL_LABEL[next.killLevel]} 상태입니다.${next.killLevel !== "NONE" ? "" : " 정지를 풀었습니다."}`);
+      setMessage({ level: next.killLevel, text: `${KILL_LEVEL_LABEL[next.killLevel]} 상태입니다.${next.killLevel !== "NONE" ? "" : " 정지를 풀었습니다."}` });
       setConfirming(false);
       setTyped("");
       onChanged();
@@ -279,7 +279,8 @@ function KillSwitchPanel({ status, sample, onChanged }: { status: TradingStatus;
         </form>
       ) : null}
       <p className="tr-live" role="status" aria-live="polite">
-        {message}
+        {/* 정지 파일이나 엔진이 단계를 바꾸면 지난 요청의 안내는 거짓이 되므로 보이지 않는다. */}
+        {message?.level === level ? message.text : ""}
       </p>
       {error ? (
         <p className="error-box" role="alert">
