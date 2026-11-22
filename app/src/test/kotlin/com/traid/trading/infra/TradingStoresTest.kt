@@ -9,6 +9,7 @@ import com.traid.trading.command.application.BrokerFill
 import com.traid.trading.command.application.BrokerOrderRequest
 import com.traid.trading.command.application.BrokerOrderStatus
 import com.traid.trading.command.application.BrokerSubmitResult
+import com.traid.trading.command.application.EngineRuntime
 import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.EquityPoint
 import com.traid.trading.command.application.FillProcessor
@@ -35,7 +36,6 @@ import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingMode
-import com.traid.trading.infra.persistence.EngineRuntime
 import com.traid.trading.infra.persistence.JdbcBacktestResultStore
 import com.traid.trading.infra.persistence.JdbcClosedTradeRepository
 import com.traid.trading.infra.persistence.JdbcDailyLedgerRepository
@@ -207,6 +207,19 @@ class TradingStoresTest : DbTest() {
             ),
         )
         assertEquals("exit.take_profit", trades.findAll().single().exitRuleId)
+    }
+
+    @Test
+    fun overlongReasonsAndSourcesAreTruncatedByTheStoreInsteadOfFailingTheWrite() {
+        val status = JdbcEngineStatusStore(jdbc)
+        val long = "x".repeat(3000)
+        status.save(EngineStatus(TradingMode.PAPER, KillSwitchState(KillLevel.HALT, long, t0, "s".repeat(60)), t0, long))
+        status.heartbeat(TradingMode.PAPER, t0, EngineRuntime("v1", "h1", true, long, emptyMap()))
+        val s = assertNotNull(status.find())
+        assertEquals(500, s.killSwitch.reason!!.length)
+        assertEquals(20, s.killSwitch.source!!.length)
+        assertEquals(500, s.entriesDisabledReason!!.length)
+        assertEquals(2000, s.lastCycleSummary!!.length)
     }
 
     @Test

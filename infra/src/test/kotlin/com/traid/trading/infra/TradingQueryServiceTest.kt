@@ -3,10 +3,14 @@ package com.traid.trading.infra
 import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResult
 import com.traid.trading.command.application.BacktestResultStore
+import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.Rig
 import com.traid.trading.command.application.RuleStat
 import com.traid.trading.command.application.bd
+import com.traid.trading.command.domain.KillLevel
+import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.OrderKind
+import com.traid.trading.command.domain.TradingMode
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -97,6 +101,28 @@ class TradingQueryServiceTest {
         assertEquals("drill", s.killSwitchReason)
         assertEquals("HALT", s.killLevel)
         assertEquals(rig.clock.now, s.lastCycleAt)
+    }
+
+    @Test
+    fun theScreenShowsTheStrongerLevelTheEngineReportsAndItsSource() {
+        val rig = Rig()
+        val halt = KillSwitchState(KillLevel.HALT, "startup mismatch", rig.clock.now, "memory")
+        rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now, "s", heartbeatAt = rig.clock.now))
+        // 이 쪽(app)이 읽은 DB와 정지 파일은 NONE이지만 살아 있는 엔진이 전체 정지라고 말한다.
+        val s = service(rig).status()
+        assertEquals("HALT", s.killLevel)
+        assertTrue(s.killSwitchStopped)
+        assertTrue(s.killSwitchSource!!.contains("engine"))
+        assertTrue(s.killSwitchSource!!.contains("memory"))
+        assertEquals("startup mismatch", s.killSwitchReason)
+    }
+
+    @Test
+    fun aDeadEnginesOldReportDoesNotOverrideTheKillSwitchTheAppReads() {
+        val rig = Rig()
+        val halt = KillSwitchState(KillLevel.HALT, "old", rig.clock.now, "memory")
+        rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now, "s", heartbeatAt = rig.clock.now.minusSeconds(3600)))
+        assertEquals("NONE", service(rig).status().killLevel)
     }
 
     @Test

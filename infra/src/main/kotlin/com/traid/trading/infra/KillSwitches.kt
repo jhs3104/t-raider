@@ -2,6 +2,7 @@ package com.traid.trading.infra
 
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.PendingHalt
 import com.traid.trading.command.domain.KillSwitchPolicy
 import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.StoredKillState
@@ -60,8 +61,8 @@ class StopFile(
 }
 
 /** DB에 쓰지 못한 전체 정지. 쓰기에 성공하면 비운다. */
-class PendingKillState {
-    @Volatile var state: KillSwitchState? = null
+class PendingKillState : PendingHalt {
+    @Volatile override var state: KillSwitchState? = null
 }
 
 /**

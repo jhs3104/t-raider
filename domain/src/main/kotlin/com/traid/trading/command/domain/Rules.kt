@@ -125,4 +125,20 @@ object RuleSetValidator {
         }
         return out
     }
+
+    /**
+     * 진입 확률 기준이 주 판정자의 판단 보류 기준값보다 낮으면 문제를 돌려준다(판단 보류인 판정으로 사게 된다).
+     * 기준값은 app이 정하므로 규칙 파일을 읽는 시점이 아니라 기준값을 알 때(엔진이 시작할 때와 실행 중) 확인한다.
+     * 이 문제는 엔진을 시작하지 못하게 하지 않는다. 신규 진입만 막고 청산과 보호 주문은 계속 돈다.
+     */
+    fun thresholdProblem(
+        rules: RuleSet,
+        threshold: BigDecimal,
+    ): String? =
+        if (rules.entry.minProbability < threshold) {
+            "entry.minProbability ${rules.entry.minProbability.toPlainString()} is below the withhold threshold " +
+                "${threshold.toPlainString()} of ${rules.primaryModel}"
+        } else {
+            null
+        }
 }

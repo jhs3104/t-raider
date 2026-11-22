@@ -2,6 +2,7 @@ package com.traid.trading.infra
 
 import com.traid.common.Market
 import com.traid.support.DbTest
+import com.traid.trading.command.application.ThresholdReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.infra.views.ViewJudgmentSource
 import com.traid.trading.infra.views.ViewWatchlistSource
@@ -250,15 +251,29 @@ class TradingViewsTest : DbTest() {
         assertEquals(0, BigDecimal("0.7").compareTo(row["threshold"] as BigDecimal))
     }
 
+    private fun known(r: ThresholdReading) = (r as ThresholdReading.Known).value
+
     @Test
-    fun thePrimaryModelThresholdComesFromTheAppsTableThenFromTheLatestJudgment() {
+    fun thePrimaryModelThresholdIsTheNewerOfTheAppsTableAndTheLatestJudgment() {
         jdbc.update("delete from judgment_threshold")
-        assertNull(source.thresholdOf("jev"))
+        assertEquals(ThresholdReading.Unknown, source.read("jev"))
         judgment(id(), threshold = "0.7", judged = "2026-11-19T00:10:00Z")
         judgment(id(), threshold = "0.8", judged = "2026-11-19T00:20:00Z")
-        assertEquals(0, BigDecimal("0.8").compareTo(source.thresholdOf("jev"))) // 가장 최근 판정
+        assertEquals(0, BigDecimal("0.8").compareTo(known(source.read("jev")))) // 가장 최근 판정
+        // app이 나중에 남긴 값이 더 새롭다.
         jdbc.update("insert into judgment_threshold (model_id, threshold, updated_at) values ('jev', 0.75, current_timestamp)")
-        assertEquals(0, BigDecimal("0.75").compareTo(source.thresholdOf("jev"))) // app이 남긴 값이 먼저
+        assertEquals(0, BigDecimal("0.75").compareTo(known(source.read("jev"))))
+        // 표의 값이 오래되었고(발행에 실패했다) 더 새로운 판정이 다른 기준값을 썼다면 판정의 값이 이긴다.
+        jdbc.update("update judgment_threshold set updated_at = '2026-11-19T00:15:00Z'")
+        assertEquals(0, BigDecimal("0.8").compareTo(known(source.read("jev"))))
         jdbc.update("delete from judgment_threshold")
+    }
+
+    @Test
+    fun aReadErrorIsReportedAsFailedNotAsUnknown() {
+        val broken = io.mockk.mockk<org.springframework.jdbc.core.JdbcTemplate>()
+        io.mockk.every { broken.query(any<String>(), any<org.springframework.jdbc.core.RowMapper<Any>>(), *anyVararg()) } throws
+            IllegalStateException("db down")
+        assertTrue(ViewJudgmentSource(broken, "jev").read("jev") is ThresholdReading.Failed)
     }
 }

@@ -106,16 +106,26 @@ class TradingQueryService(
         val saved = status.find()
         val now = clock.instant()
         val age = saved?.heartbeatAt?.let { Duration.between(it, now).seconds }
-        val level = ks?.level ?: KillLevel.HALT
+        // 살아 있는 엔진이 이 쪽이 읽은 것보다 센 정지를 말하면(메모리 정지 등) 센 쪽을 보인다. 죽은 엔진의 낡은 보고는 따르지 않는다.
+        val engineAlive = age != null && age <= ALIVE_SECONDS
+        val reported = saved?.killSwitch?.takeIf { engineAlive && it.level.ordinal > (ks?.level ?: KillLevel.HALT).ordinal }
+        val level = reported?.level ?: ks?.level ?: KillLevel.HALT
         return TradingStatusView(
             mode = saved?.mode?.name ?: "UNKNOWN",
             heartbeatAt = saved?.heartbeatAt,
             heartbeatAgeSeconds = age,
-            engineAlive = age != null && age <= ALIVE_SECONDS,
+            engineAlive = engineAlive,
             killLevel = level.name,
             killSwitchStopped = level != KillLevel.NONE,
-            killSwitchSource = if (ks == null) "unreadable" else ks.source,
-            killSwitchReason = ks?.reason ?: if (ks == null) "kill switch unreadable" else null,
+            killSwitchSource =
+                if (reported != null) {
+                    "engine(${reported.source})"
+                } else if (ks == null) {
+                    "unreadable"
+                } else {
+                    ks.source
+                },
+            killSwitchReason = reported?.reason ?: ks?.reason ?: if (ks == null) "kill switch unreadable" else null,
             rulesVersion = saved?.rulesVersion,
             rulesHash = saved?.rulesHash,
             staleInputs = saved?.staleInputs ?: emptyMap(),

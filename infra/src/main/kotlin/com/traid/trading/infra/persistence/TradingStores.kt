@@ -9,6 +9,8 @@ import com.traid.trading.command.application.BrokerFill
 import com.traid.trading.command.application.BrokerOrderRequest
 import com.traid.trading.command.application.BrokerOrderStatus
 import com.traid.trading.command.application.BrokerPosition
+import com.traid.trading.command.application.EngineHeartbeatStore
+import com.traid.trading.command.application.EngineRuntime
 import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.EquityPoint
@@ -388,19 +390,11 @@ class JdbcClosedTradeRepository(
         )
 }
 
-/** 엔진 프로세스가 심장박동과 함께 남기는 실행 정보. */
-data class EngineRuntime(
-    val rulesVersion: String,
-    val rulesHash: String,
-    val tossConfigured: Boolean,
-    val entriesDisabledReason: String?,
-    val staleInputs: Map<String, Boolean>,
-)
-
 /** trading_engine_status(한 줄). 순환 요약([save])과 심장박동([heartbeat])은 서로 다른 열을 갱신한다. */
 class JdbcEngineStatusStore(
     private val jdbc: JdbcTemplate,
-) : EngineStatusStore {
+) : EngineStatusStore,
+    EngineHeartbeatStore {
     override fun save(status: EngineStatus) {
         ensureRow(status.mode.name)
         jdbc.update(
@@ -408,15 +402,15 @@ class JdbcEngineStatusStore(
                last_cycle_summary = ?, alerts = ? where id = 1""",
             status.mode.name,
             status.killSwitch.level.name,
-            status.killSwitch.source,
-            status.killSwitch.reason,
+            status.killSwitch.source?.take(KILL_SOURCE_MAX),
+            status.killSwitch.reason?.take(REASON_MAX),
             status.lastCycleAt?.let(::ts),
-            status.lastCycleSummary?.take(2000),
+            status.lastCycleSummary?.take(SUMMARY_MAX),
             TradingJson.write(status.alerts),
         )
     }
 
-    fun heartbeat(
+    override fun heartbeat(
         mode: TradingMode,
         at: Instant,
         runtime: EngineRuntime,
@@ -429,7 +423,7 @@ class JdbcEngineStatusStore(
             runtime.rulesVersion,
             runtime.rulesHash,
             runtime.tossConfigured,
-            runtime.entriesDisabledReason,
+            runtime.entriesDisabledReason?.take(REASON_MAX),
             TradingJson.write(runtime.staleInputs),
         )
     }
@@ -462,6 +456,13 @@ class JdbcEngineStatusStore(
                     )
                 },
             ).firstOrNull()
+
+    /** 열 길이(V17)를 넘는 글자는 저장소가 자른다. 길다고 쓰기가 실패하면 안 된다. */
+    private companion object {
+        const val REASON_MAX = 500
+        const val KILL_SOURCE_MAX = 20
+        const val SUMMARY_MAX = 2000
+    }
 
     private fun ensureRow(mode: String) {
         val n = jdbc.queryForObject("select count(*) from trading_engine_status where id = 1", Int::class.java) ?: 0

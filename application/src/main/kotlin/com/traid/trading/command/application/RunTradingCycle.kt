@@ -79,6 +79,10 @@ class RunTradingCycle(
     private val portfolios: PortfolioAssembler,
     private val statusStore: EngineStatusStore,
     private val clock: Clock,
+    /** 신규 진입이 막혔는지(기준값 등) 묻는다. 막혀도 청산과 보호 주문은 계속 돈다. 읽지 못하면 막힌 것으로 본다. */
+    private val entryGate: EntryGate = EntryGate.OPEN,
+    /** 순환 밖에서 이어지는 알림(시작할 때의 대사 차이 등). 해결될 때까지 순환마다 상태에 함께 쓴다. */
+    private val standingAlerts: () -> List<String> = { emptyList() },
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -146,10 +150,14 @@ class RunTradingCycle(
                         )
                     RuleEvaluator.evaluate(rules, snapshot, ruleInputs, portfolios.load(now), now)
                 }
-            val allowed = if (ks.level == KillLevel.PAUSE_ENTRIES) intents.filter { it.kind != OrderKind.ENTRY } else intents
+            val entriesBlocked =
+                ks.level == KillLevel.PAUSE_ENTRIES ||
+                    r.guarded("entryGate", "entry gate unreadable") { entryGate.blockedReason() } != null
+            val allowed = if (entriesBlocked) intents.filter { it.kind != OrderKind.ENTRY } else intents
             for (intent in allowed) r.guarded("submit ${intent.symbol.value}", Unit) { r.results += submit(r, intent, now) }
         }
         r.guarded("alerts", Unit) { collectAlerts(r) }
+        r.guarded("standingAlerts", Unit) { r.alerts += standingAlerts() }
 
         val report =
             CycleReport(

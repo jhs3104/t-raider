@@ -5,8 +5,11 @@ import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.Broker
+import com.traid.trading.command.application.EngineInputsProbe
+import com.traid.trading.command.application.EngineStartup
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.FillProcessor
+import com.traid.trading.command.application.HaltMarker
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.OrderGateway
@@ -43,6 +46,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /** 시작할 때 모드를 확인한다. paper 말고는 받지 않는다. 다른 값이면 엔진은 시작하지 않는다(fail closed). */
@@ -172,6 +176,67 @@ class EngineConfig {
     ) = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, tx)
 
     @Bean
+    fun haltMarker(stopFile: StopFile) = HaltMarker { stopFile.create() }
+
+    @Bean
+    fun engineInputs(
+        quotes: TossQuoteSource,
+        judgments: ViewJudgmentSource,
+        rules: LoadedRules,
+    ) = object : EngineInputsProbe {
+        override fun tossConfigured() = quotes.enabled
+
+        override fun staleInputs(now: Instant): Map<String, Boolean> {
+            fun stale(
+                at: Instant?,
+                limit: Duration,
+            ) = at == null || Duration.between(at, now) > limit
+            return linkedMapOf(
+                "quotes" to stale(quotes.lastPriceFetchAt, rules.rules.staleness),
+                "judgments" to stale(runCatching { judgments.latestJudgedAt(now) }.getOrNull(), rules.rules.staleness),
+                "indicators" to stale(runCatching { judgments.latestNasdaqAt(now) }.getOrNull(), rules.rules.indicatorStaleness),
+            )
+        }
+    }
+
+    @Bean
+    fun reconcileOnStartup(
+        broker: Broker,
+        orders: OrderRepository,
+        positions: PositionRepository,
+    ) = ReconcileOnStartup(broker, orders, positions)
+
+    @Bean
+    fun engineStartup(
+        reconcile: ReconcileOnStartup,
+        killSwitchStore: KillSwitchStore,
+        killSwitch: KillSwitch,
+        haltMarker: HaltMarker,
+        pending: PendingKillState,
+        status: JdbcEngineStatusStore,
+        judgments: ViewJudgmentSource,
+        rules: LoadedRules,
+        inputs: EngineInputsProbe,
+        mode: TradingMode,
+        clock: Clock,
+    ) = EngineStartup(
+        reconcile,
+        killSwitchStore,
+        killSwitch,
+        haltMarker,
+        pending,
+        status,
+        status,
+        judgments,
+        rules.rules,
+        rules.version,
+        rules.hash,
+        inputs,
+        mode,
+        clock,
+    )
+
+    @Bean
     fun runTradingCycle(
         rules: LoadedRules,
         broker: Broker,
@@ -187,6 +252,7 @@ class EngineConfig {
         portfolios: PortfolioAssembler,
         status: EngineStatusStore,
         clock: Clock,
+        startup: EngineStartup,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -202,28 +268,17 @@ class EngineConfig {
         portfolios,
         status,
         clock,
+        entryGate = startup,
+        standingAlerts = startup::alerts,
     )
-
-    @Bean
-    fun reconcileOnStartup(
-        broker: Broker,
-        orders: OrderRepository,
-        positions: PositionRepository,
-    ) = ReconcileOnStartup(broker, orders, positions)
 
     @Bean
     fun engineRunner(
         cycle: RunTradingCycle,
-        reconcile: ReconcileOnStartup,
-        status: JdbcEngineStatusStore,
-        killSwitchStore: KillSwitchStore,
-        pending: PendingKillState,
-        quotes: TossQuoteSource,
-        judgments: ViewJudgmentSource,
+        startup: EngineStartup,
         rules: LoadedRules,
         mode: TradingMode,
-        clock: Clock,
         @Value("\${traid.trading.cycle-delay:PT10S}") delay: Duration,
         @Value("\${traid.trading.autostart:true}") autostart: Boolean,
-    ) = EngineRunner(cycle, reconcile, status, killSwitchStore, pending, quotes, judgments, rules, mode, clock, delay, autostart)
+    ) = EngineRunner(cycle, startup, rules, mode, delay, autostart)
 }

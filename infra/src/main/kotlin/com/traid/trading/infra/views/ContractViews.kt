@@ -8,6 +8,8 @@ import com.traid.common.zone
 import com.traid.trading.command.application.JudgmentSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.StoredJudgmentHistory
+import com.traid.trading.command.application.ThresholdReading
+import com.traid.trading.command.application.ThresholdSource
 import com.traid.trading.command.application.WatchlistSource
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
@@ -33,7 +35,8 @@ class ViewJudgmentSource(
     private val jdbc: JdbcTemplate,
     private val primaryModel: String,
 ) : JudgmentSource,
-    StoredJudgmentHistory {
+    StoredJudgmentHistory,
+    ThresholdSource {
     override fun judgments(
         notBefore: Instant,
         asOf: Instant,
@@ -81,22 +84,32 @@ class ViewJudgmentSource(
     fun latestNasdaqAt(asOf: Instant): Instant? = nasdaqChangePct(asOf)?.observedAt
 
     /**
-     * 주 판정자의 현재 기준값. app이 시작할 때 남긴 값(`trading_judgment_threshold_v`)을 먼저 보고,
-     * 없으면 그 모델의 가장 최근 판정에 저장된 기준값을 본다. 둘 다 없으면 null이다.
+     * 주 판정자의 현재 기준값. app이 남긴 값(`trading_judgment_threshold_v`, 갱신 시각 updated_at)과
+     * 그 모델의 가장 최근 판정에 저장된 값(판정 시각 judged_at) 중 더 새로운 쪽을 따른다.
+     * 발행이 실패한 채로 기준값이 바뀌었어도 새 판정이 쓴 값이 이긴다. 둘 다 없으면 [ThresholdReading.Unknown],
+     * 읽는 데 실패하면 [ThresholdReading.Failed]다(모르는 것과 못 읽은 것은 다르다).
      */
-    fun thresholdOf(modelId: String): BigDecimal? =
-        jdbc
-            .query(
-                "select threshold from trading_judgment_threshold_v where model_id = ?",
-                { rs, _ -> rs.getBigDecimal(1) },
-                modelId,
-            ).firstOrNull()
-            ?: jdbc
-                .query(
-                    "select threshold from trading_judgment_v where model_id = ? and threshold is not null order by judged_at desc limit 1",
-                    { rs, _ -> rs.getBigDecimal(1) },
-                    modelId,
-                ).firstOrNull()
+    override fun read(modelId: String): ThresholdReading =
+        try {
+            val published =
+                jdbc
+                    .query(
+                        "select threshold, updated_at from trading_judgment_threshold_v where model_id = ?",
+                        { rs, _ -> rs.getBigDecimal(1) to rs.getTimestamp(2).toInstant() },
+                        modelId,
+                    ).firstOrNull()
+            val judged =
+                jdbc
+                    .query(
+                        """select threshold, judged_at from trading_judgment_v where model_id = ? and threshold is not null
+                           order by judged_at desc limit 1""",
+                        { rs, _ -> rs.getBigDecimal(1) to rs.getTimestamp(2).toInstant() },
+                        modelId,
+                    ).firstOrNull()
+            listOfNotNull(published, judged).maxByOrNull { it.second }?.let { ThresholdReading.Known(it.first) } ?: ThresholdReading.Unknown
+        } catch (e: Exception) {
+            ThresholdReading.Failed(e.javaClass.simpleName)
+        }
 
     private fun read(
         from: Instant,

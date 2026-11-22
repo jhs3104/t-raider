@@ -68,21 +68,6 @@ object TradingRulesLoader {
         }
     }
 
-    /**
-     * 진입 확률 기준이 주 판정자의 판단 보류 기준값보다 낮으면 문제를 돌려준다(판단 보류인 판정으로 사게 된다).
-     * 기준값은 app이 DB에 남긴 값이라서 파일을 읽는 시점이 아니라 엔진이 시작할 때 DB를 보고 확인한다.
-     */
-    fun thresholdProblem(
-        rules: RuleSet,
-        threshold: BigDecimal,
-    ): String? =
-        if (rules.entry.minProbability < threshold) {
-            "entry.minProbability ${rules.entry.minProbability.toPlainString()} is below the withhold threshold " +
-                "${threshold.toPlainString()} of ${rules.primaryModel}"
-        } else {
-            null
-        }
-
     private fun readText(externalPath: String?): Pair<String, String> {
         if (!externalPath.isNullOrBlank()) {
             val path = Path.of(externalPath.trim())

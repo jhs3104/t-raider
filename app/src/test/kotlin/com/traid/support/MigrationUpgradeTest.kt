@@ -52,6 +52,7 @@ class MigrationUpgradeTest {
         )
         val decided = UUID.randomUUID()
         val old = UUID.randomUUID()
+
         fun insert(
             id: UUID,
             symbol: String,
