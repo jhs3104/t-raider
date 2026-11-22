@@ -24,7 +24,7 @@ class IndexMembersFileLoader : IndexMembers {
     ): List<Instrument> {
         val stream = javaClass.classLoader.getResourceAsStream(path)
         if (stream == null) {
-            log.warn("유니버스 파일이 없다: {}", path)
+            log.warn("지수 구성 종목 파일이 없다: {}", path)
             return emptyList()
         }
         return stream.bufferedReader(Charsets.UTF_8).use { parse(it.readLines(), market, path) }
@@ -42,7 +42,7 @@ class IndexMembersFileLoader : IndexMembers {
                 line.equals(HEADER, ignoreCase = true) -> null
                 else ->
                     toInstrument(line, market) ?: run {
-                        log.warn("유니버스 {} {}번째 줄을 건너뛴다", source, i + 1)
+                        log.warn("지수 구성 종목 {} {}번째 줄을 건너뛴다", source, i + 1)
                         null
                     }
             }

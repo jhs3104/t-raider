@@ -17,7 +17,7 @@
 - 모듈은 `domain`, `application`, `infra`, `app` 넷이다. 의존 방향은 `app → infra → application → domain`이다.
   - `domain`: `com.traid.common`과 각 영역의 `command.domain`. 의존성은 Kotlin 표준 라이브러리뿐이다.
   - `application`: 각 영역의 `command.application`과 `query`. domain과 slf4j-api만 안다.
-  - `infra`: 각 영역의 `infra`, `com.traid.support`의 기술 코드, Flyway 마이그레이션과 설정 파일(universe, themes.yml 등).
+  - `infra`: 각 영역의 `infra`, `com.traid.support`의 기술 코드, Flyway 마이그레이션과 설정 파일(index-members, themes.yml 등).
   - `app`: Spring Boot 진입점, `com.traid.support.web`, `application*.yml`. Spring Boot 플러그인은 여기에만 둔다.
 - 영역은 모듈이 아니라 각 모듈 안의 패키지로 둔다. 영역별 모듈은 6개 영역 × 계층만큼 모듈이 늘고, 영역 사이 `query` 의존이 모듈 의존 그래프로 얽힌다. 1인 프로젝트에서 그 설정 비용이 얻는 것보다 크다.
 - application이 쓰던 `TraidProperties`(Spring `@ConfigurationProperties`)는 infra에 남기고, 유스케이스는 필요한 값(조회 기간 등)만 생성자로 받는다.
