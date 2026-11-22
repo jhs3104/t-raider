@@ -43,10 +43,17 @@ data class DailyLedger(
     val realizedPnlKrw: BigDecimal = BigDecimal.ZERO,
     val ordersSubmitted: Int = 0,
     val feesKrw: BigDecimal = BigDecimal.ZERO,
+    /**
+     * 환율을 몰라서 원화로 확정하지 못한 손실이 있다(저장하지 않는다. 저장소가 확정 대기 기록에서 채운다).
+     * 얼마인지 모르므로 하루 손실 한도는 닫힌 쪽으로 실패한다: 확정될 때까지 신규 매수를 막는다.
+     */
+    val unsettledFxLoss: Boolean = false,
 ) {
     /** 하루 손실이나 주문 횟수 한도에 닿아 오늘 신규 매수를 멈춘 상태인가. */
-    fun buysHalted(limits: TradingLimits): Boolean =
-        realizedPnlKrw <= limits.dailyLossKrw.negate() || ordersSubmitted >= limits.maxOrdersPerDay
+    fun buysHalted(limits: TradingLimits): Boolean = dailyLossReached(limits) || ordersSubmitted >= limits.maxOrdersPerDay
+
+    /** 하루 손실 한도에 닿았거나, 원화로 확정하지 못한 손실이 있어 닿았는지 알 수 없다. */
+    fun dailyLossReached(limits: TradingLimits): Boolean = unsettledFxLoss || realizedPnlKrw <= limits.dailyLossKrw.negate()
 
     fun withOrderSubmitted(): DailyLedger = copy(ordersSubmitted = ordersSubmitted + 1)
 
@@ -158,6 +165,9 @@ object LimitCheck {
         }
         if (notionalKrw == null || state.symbolExposureKrw == null) {
             return reject(RejectReason.INVALID_ORDER, "exchange rate is missing: cannot check the amount of a buy")
+        }
+        if (ledger.unsettledFxLoss) {
+            return reject(RejectReason.DAILY_LOSS, "a loss is not yet converted to KRW (exchange rate was unavailable): buys are halted")
         }
         if (ledger.realizedPnlKrw <= limits.dailyLossKrw.negate()) {
             return reject(RejectReason.DAILY_LOSS, "realized ${ledger.realizedPnlKrw} reached -${limits.dailyLossKrw}")

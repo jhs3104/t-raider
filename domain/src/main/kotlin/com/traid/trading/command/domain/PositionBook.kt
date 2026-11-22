@@ -26,6 +26,8 @@ data class PositionChange(
     /** 이번 체결로 확정한 순손익(현지 통화, 비용 포함). 매수면 0. */
     val realizedNative: BigDecimal,
     val closedTrade: ClosedTrade?,
+    /** 환율을 몰라서 원화로 바꾸지 못했다. true면 [closedTrade]의 netPnlKrw는 아직 현지 통화 순손익이다. */
+    val fxPending: Boolean = false,
 )
 
 /** 체결을 보유 종목에 반영하는 순수 함수. */
@@ -34,7 +36,8 @@ object PositionBook {
         current: Position?,
         order: Order,
         fill: Fill,
-        fx: BigDecimal,
+        /** 원화 환율(국내 1). 모르면 null이고 원화 금액은 미룬다. */
+        fx: BigDecimal?,
     ): PositionChange =
         when (fill.side) {
             Side.BUY -> buy(current, order, fill)
@@ -76,7 +79,7 @@ object PositionBook {
         current: Position,
         order: Order,
         fill: Fill,
-        fx: BigDecimal,
+        fx: BigDecimal?,
     ): PositionChange {
         check(fill.quantity <= current.quantity) { "sell ${fill.quantity} > held ${current.quantity} (${fill.symbol})" }
         val qty = BigDecimal(fill.quantity)
@@ -110,8 +113,8 @@ object PositionBook {
                 exitAt = fill.at,
                 entryRuleId = current.entryRuleId,
                 exitRuleId = order.ruleId,
-                netPnlKrw = totalNative.multiply(fx),
+                netPnlKrw = totalNative.multiply(fx ?: BigDecimal.ONE),
             )
-        return PositionChange(null, pnl, trade)
+        return PositionChange(null, pnl, trade, fxPending = fx == null)
     }
 }

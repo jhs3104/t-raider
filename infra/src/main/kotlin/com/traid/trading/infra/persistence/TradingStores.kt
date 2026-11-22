@@ -34,6 +34,8 @@ import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.PendingFxRepository
+import com.traid.trading.command.domain.PendingFxSettlement
 import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.Side
@@ -327,7 +329,12 @@ class JdbcDailyLedgerRepository(
                     DailyLedger(date, rs.getBigDecimal("realized_pnl_krw"), rs.getInt("orders_submitted"), rs.getBigDecimal("fees_krw"))
                 },
                 java.sql.Date.valueOf(date),
-            ).firstOrNull() ?: DailyLedger(date)
+            ).firstOrNull()
+            ?.copy(unsettledFxLoss = unsettledLoss()) ?: DailyLedger(date, unsettledFxLoss = unsettledLoss())
+
+    /** 환율을 몰라서 원화로 확정하지 못한 손실이 하나라도 있다(날짜와 상관없이). 확정될 때까지 신규 매수를 막는다. */
+    private fun unsettledLoss(): Boolean =
+        (jdbc.queryForObject("select count(*) from trading_fx_pending where realized_native < 0", Int::class.java) ?: 0) > 0
 
     override fun save(ledger: DailyLedger) {
         val updated =
@@ -346,6 +353,69 @@ class JdbcDailyLedgerRepository(
             ledger.ordersSubmitted,
             ledger.feesKrw,
         )
+    }
+}
+
+/** 환율을 몰라서 원화로 확정하지 못한 체결(trading_fx_pending). */
+class JdbcPendingFxRepository(
+    private val jdbc: JdbcTemplate,
+) : PendingFxRepository {
+    override fun save(pending: PendingFxSettlement) {
+        val t = pending.closedTrade
+        jdbc.update("delete from trading_fx_pending where fill_id = ?", pending.fillId)
+        jdbc.update(
+            """insert into trading_fx_pending (fill_id, symbol, market, filled_at, realized_native, fee_native, t_quantity, t_entry_price,
+               t_exit_price, t_entry_at, t_exit_at, t_entry_rule_id, t_exit_rule_id, t_net_native)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            pending.fillId,
+            pending.symbol.value,
+            pending.market.name,
+            ts(pending.at),
+            pending.realizedNative,
+            pending.feeNative,
+            t?.quantity,
+            t?.entryPrice,
+            t?.exitPrice,
+            t?.entryAt?.let(::ts),
+            t?.exitAt?.let(::ts),
+            t?.entryRuleId,
+            t?.exitRuleId,
+            t?.netPnlKrw,
+        )
+    }
+
+    override fun findAll(): List<PendingFxSettlement> =
+        jdbc.query("select * from trading_fx_pending order by filled_at, fill_id") { rs, _ ->
+            val symbol = Symbol(rs.getString("symbol"))
+            val market = Market.valueOf(rs.getString("market"))
+            val trade =
+                rs.getObject("t_quantity")?.let {
+                    ClosedTrade(
+                        symbol,
+                        market,
+                        rs.getInt("t_quantity"),
+                        rs.getBigDecimal("t_entry_price"),
+                        rs.getBigDecimal("t_exit_price"),
+                        rs.getTimestamp("t_entry_at").toInstant(),
+                        rs.getTimestamp("t_exit_at").toInstant(),
+                        rs.getString("t_entry_rule_id"),
+                        rs.getString("t_exit_rule_id"),
+                        rs.getBigDecimal("t_net_native"),
+                    )
+                }
+            PendingFxSettlement(
+                rs.getString("fill_id"),
+                symbol,
+                market,
+                rs.getTimestamp("filled_at").toInstant(),
+                rs.getBigDecimal("realized_native"),
+                rs.getBigDecimal("fee_native"),
+                trade,
+            )
+        }
+
+    override fun delete(fillId: String) {
+        jdbc.update("delete from trading_fx_pending where fill_id = ?", fillId)
     }
 }
 

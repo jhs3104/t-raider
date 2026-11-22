@@ -152,7 +152,7 @@ object RuleEvaluator {
                     quantity = position.quantity,
                     limitPrice = limit,
                     lastPrice = last,
-                    notionalKrw = notional(position.quantity, limit, snapshot.fx(position.market)),
+                    notionalKrw = snapshot.fx(position.market)?.let { notional(position.quantity, limit, it) },
                     snapshot = InputSnapshot(now, values, negative.map { it.id }),
                 )
         }
@@ -210,7 +210,7 @@ object RuleEvaluator {
 
             val halved = isHalved(rules, inputs, judgment.market, now)
             val factor = if (halved) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
-            val fx = snapshot.fx(snap.market)
+            val fx = snapshot.fx(snap.market) ?: continue // 환율을 모르면 금액을 정할 수 없으므로 진입하지 않는다
             val limit =
                 snap.lastPrice
                     .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))

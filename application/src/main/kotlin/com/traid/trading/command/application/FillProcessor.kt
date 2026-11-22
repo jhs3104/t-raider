@@ -8,11 +8,14 @@ import com.traid.trading.command.domain.Fx
 import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.PendingFxRepository
+import com.traid.trading.command.domain.PendingFxSettlement
 import com.traid.trading.command.domain.PositionBook
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.Resolution
 import com.traid.trading.command.domain.Side
 import org.slf4j.LoggerFactory
+import java.math.BigDecimal
 import java.time.Clock
 
 /**
@@ -27,6 +30,8 @@ class FillProcessor(
     private val trades: ClosedTradeRepository,
     private val quotes: QuoteSource,
     private val clock: Clock,
+    /** 환율을 몰라서 원화로 확정하지 못한 체결을 미뤄 두는 곳. [FxSettler]가 환율을 받으면 확정한다. */
+    private val pendingFx: PendingFxRepository,
     private val tx: TransactionRunner = TransactionRunner.PassThrough,
 ) {
     private val log = LoggerFactory.getLogger(FillProcessor::class.java)
@@ -46,7 +51,8 @@ class FillProcessor(
         }
         val fill = brokerFill.toDomain()
         // 저장하기 전에 환율과 보유 종목 변화를 먼저 계산한다. 계산이 실패하면 아무것도 바뀌지 않는다.
-        val fx = Fx.rate(fill.market) { quotes.usdKrw() }
+        // 환율을 전혀 모르면(미국 종목) 체결은 현지 통화로 기록하고 원화 금액만 미룬다: 보호 주문의 체결을 기록하지 못하면 안 된다.
+        val fx: BigDecimal? = runCatching { Fx.rate(fill.market) { quotes.usdKrw() } }.getOrNull()
         val filled =
             if (order.status == OrderStatus.UNKNOWN) {
                 order.resolve(Resolution.Filled(fill), clock.instant())
@@ -56,13 +62,28 @@ class FillProcessor(
         val change = PositionBook.apply(positions.find(fill.symbol), filled, fill, fx)
         val next = change.position
         val ledger = ledgers.get(DailyLedger.dateOf(fill.at))
-        val nextLedger = ledger.withFill(change.realizedNative.multiply(fx), fill.fee.multiply(fx))
+        val nextLedger = fx?.let { ledger.withFill(change.realizedNative.multiply(it), fill.fee.multiply(it)) }
         // 주문, 보유 종목, 하루 장부, 거래 기록은 한 번의 DB 트랜잭션으로 함께 바꾼다(ADR-0018). 중간에 죽으면 모두 되돌아간다.
         tx.inTransaction {
             orders.save(filled)
             if (next != null) positions.save(next) else positions.delete(fill.symbol)
-            change.closedTrade?.let(trades::save)
-            ledgers.save(nextLedger)
+            if (fx != null) {
+                change.closedTrade?.let(trades::save)
+                ledgers.save(checkNotNull(nextLedger))
+            } else {
+                log.warn("fill {} booked without an exchange rate; KRW amounts are pending", fill.fillId)
+                pendingFx.save(
+                    PendingFxSettlement(
+                        fill.fillId,
+                        fill.symbol,
+                        fill.market,
+                        fill.at,
+                        change.realizedNative,
+                        fill.fee,
+                        change.closedTrade,
+                    ),
+                )
+            }
             if (fill.side == Side.SELL && next == null) cancelOtherSells(filled)
         }
         return true

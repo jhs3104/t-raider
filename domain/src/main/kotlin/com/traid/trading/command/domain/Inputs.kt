@@ -61,9 +61,10 @@ data class MarketSnapshot(
     val at: Instant,
     val symbols: Map<Symbol, SymbolSnapshot>,
     val watchlist: Set<Symbol>,
-    val usdKrw: BigDecimal,
+    /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
+    val usdKrw: BigDecimal?,
 ) {
-    fun fx(market: Market): BigDecimal = Fx.rate(market, usdKrw)
+    fun fx(market: Market): BigDecimal? = if (market == Market.US) usdKrw else BigDecimal.ONE
 }
 
 /** 판정 1건의 매매용 사본. 모든 플래그는 판정 쪽에서 계산해서 넘긴다. */

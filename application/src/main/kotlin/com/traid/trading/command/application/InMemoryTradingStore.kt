@@ -9,6 +9,8 @@ import com.traid.trading.command.domain.Order
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.PendingFxRepository
+import com.traid.trading.command.domain.PendingFxSettlement
 import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.PositionRepository
 import java.time.Instant
@@ -18,7 +20,8 @@ import java.time.LocalDate
 class InMemoryTradingStore {
     val orders = InMemoryOrders()
     val positions = InMemoryPositions()
-    val ledgers = InMemoryLedgers()
+    val pendingFx = InMemoryPendingFx()
+    val ledgers = InMemoryLedgers(pendingFx)
     val trades = InMemoryTrades()
     val status = InMemoryEngineStatus()
 }
@@ -55,10 +58,27 @@ class InMemoryPositions : PositionRepository {
     }
 }
 
-class InMemoryLedgers : DailyLedgerRepository {
+class InMemoryPendingFx : PendingFxRepository {
+    private val map = LinkedHashMap<String, PendingFxSettlement>()
+
+    override fun save(pending: PendingFxSettlement) {
+        map[pending.fillId] = pending
+    }
+
+    override fun findAll(): List<PendingFxSettlement> = map.values.toList()
+
+    override fun delete(fillId: String) {
+        map.remove(fillId)
+    }
+}
+
+class InMemoryLedgers(
+    private val pendingFx: PendingFxRepository = InMemoryPendingFx(),
+) : DailyLedgerRepository {
     private val map = LinkedHashMap<LocalDate, DailyLedger>()
 
-    override fun get(date: LocalDate): DailyLedger = map[date] ?: DailyLedger(date)
+    override fun get(date: LocalDate): DailyLedger =
+        (map[date] ?: DailyLedger(date)).copy(unsettledFxLoss = pendingFx.findAll().any { it.isLoss })
 
     override fun save(ledger: DailyLedger) {
         map[ledger.date] = ledger

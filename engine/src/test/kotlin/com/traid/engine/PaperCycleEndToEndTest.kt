@@ -141,7 +141,19 @@ class PaperCycleEndToEndTest {
                 clock,
                 tx = tx,
             )
-        val fills = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, tx)
+        val fills =
+            FillProcessor(
+                broker,
+                orders,
+                positions,
+                ledgers,
+                trades,
+                quotes,
+                clock,
+                com.traid.trading.infra.persistence
+                    .JdbcPendingFxRepository(jdbc),
+                tx,
+            )
         val watch = listOf(Instrument(samsung, Market.KR, "삼성전자"))
         val calendar = TradingCalendar { _, d -> d.dayOfWeek.value in 1..5 }
         val cycle =

@@ -33,6 +33,7 @@ import com.traid.trading.command.domain.OrderIntent
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
+import com.traid.trading.command.domain.PendingFxSettlement
 import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingMode
@@ -43,6 +44,7 @@ import com.traid.trading.infra.persistence.JdbcEngineStatusStore
 import com.traid.trading.infra.persistence.JdbcKillSwitchStore
 import com.traid.trading.infra.persistence.JdbcOrderRepository
 import com.traid.trading.infra.persistence.JdbcPaperBrokerStore
+import com.traid.trading.infra.persistence.JdbcPendingFxRepository
 import com.traid.trading.infra.persistence.JdbcPositionRepository
 import com.traid.trading.infra.persistence.RulesFingerprint
 import com.traid.trading.infra.persistence.SpringTransactionRunner
@@ -207,6 +209,29 @@ class TradingStoresTest : DbTest() {
             ),
         )
         assertEquals("exit.take_profit", trades.findAll().single().exitRuleId)
+    }
+
+    @Test
+    fun pendingFxSettlementsRoundTripAndAnUnsettledLossShowsOnTheLedger() {
+        val pending = JdbcPendingFxRepository(jdbc)
+        val ledgers = JdbcDailyLedgerRepository(jdbc)
+        val trade =
+            ClosedTrade(Symbol("AAPL"), Market.US, 2, bd("100"), bd("90"), t0, t0.plusSeconds(60), "e", "protective.stop_loss", bd("-22"))
+        val loss = PendingFxSettlement("f-loss", Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
+        pending.delete("f-loss")
+        assertEquals(false, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
+        pending.save(loss)
+        pending.save(loss) // 같은 체결은 한 줄이다
+        val back = pending.findAll().single { it.fillId == "f-loss" }
+        assertEquals(0, bd("-22").compareTo(back.realizedNative))
+        assertEquals(0, bd("-22").compareTo(back.closedTrade!!.netPnlKrw))
+        assertEquals("protective.stop_loss", back.closedTrade!!.exitRuleId)
+        assertEquals(true, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
+        // 이익은 막지 않는다.
+        pending.delete("f-loss")
+        pending.save(loss.copy(fillId = "f-gain", realizedNative = bd("5"), closedTrade = null))
+        assertEquals(false, ledgers.get(LocalDate.of(2026, 11, 19)).unsettledFxLoss)
+        pending.delete("f-gain")
     }
 
     @Test
@@ -393,7 +418,17 @@ class TradingStoresTest : DbTest() {
         val fill = BrokerFill("f-9", o.id, samsung, Market.KR, Side.BUY, 10, bd("100"), bd("1"), t0.plusSeconds(2), true)
 
         val processor =
-            FillProcessor(broker, orders, positions, FailingLedgers(ledgers), trades, quotes, clock, SpringTransactionRunner(txManager))
+            FillProcessor(
+                broker,
+                orders,
+                positions,
+                FailingLedgers(ledgers),
+                trades,
+                quotes,
+                clock,
+                JdbcPendingFxRepository(jdbc),
+                SpringTransactionRunner(txManager),
+            )
         assertFailsWith<IllegalStateException> { processor.apply(fill) }
 
         // 주문은 SUBMITTED 그대로, 보유 종목과 장부와 거래 기록은 없다. 다시 반영할 수 있다.
@@ -401,7 +436,18 @@ class TradingStoresTest : DbTest() {
         assertNull(positions.find(samsung))
         assertEquals(0, ledgers.get(DailyLedger.dateOf(fill.at)).ordersSubmitted)
 
-        val ok = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, SpringTransactionRunner(txManager))
+        val ok =
+            FillProcessor(
+                broker,
+                orders,
+                positions,
+                ledgers,
+                trades,
+                quotes,
+                clock,
+                JdbcPendingFxRepository(jdbc),
+                SpringTransactionRunner(txManager),
+            )
         assertTrue(ok.apply(fill))
         assertEquals(OrderStatus.FILLED, orders.find(o.id)!!.status)
         assertNotNull(positions.find(samsung))

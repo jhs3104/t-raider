@@ -142,7 +142,7 @@ class Backtester {
                 clock,
             )
         val fillProcessor =
-            FillProcessor(broker, store.orders, store.positions, store.ledgers, store.trades, quotes, clock)
+            FillProcessor(broker, store.orders, store.positions, store.ledgers, store.trades, quotes, clock, store.pendingFx)
         val watch = input.series.filter { it.symbol in input.watchlist }.map { Instrument(it.symbol, it.market, it.symbol.value) }
         val cycle =
             RunTradingCycle(

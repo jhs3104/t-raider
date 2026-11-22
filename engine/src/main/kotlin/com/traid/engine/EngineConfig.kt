@@ -9,6 +9,7 @@ import com.traid.trading.command.application.EngineInputsProbe
 import com.traid.trading.command.application.EngineStartup
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.FillProcessor
+import com.traid.trading.command.application.FxSettler
 import com.traid.trading.command.application.HaltMarker
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
@@ -26,6 +27,7 @@ import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.OrderId
 import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingMode
 import com.traid.trading.infra.CompositeKillSwitch
@@ -172,8 +174,18 @@ class EngineConfig {
         trades: ClosedTradeRepository,
         quotes: QuoteSource,
         clock: Clock,
+        pendingFx: PendingFxRepository,
         tx: TransactionRunner,
-    ) = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, tx)
+    ) = FillProcessor(broker, orders, positions, ledgers, trades, quotes, clock, pendingFx, tx)
+
+    @Bean
+    fun fxSettler(
+        pendingFx: PendingFxRepository,
+        quotes: QuoteSource,
+        ledgers: DailyLedgerRepository,
+        trades: ClosedTradeRepository,
+        tx: TransactionRunner,
+    ) = FxSettler(pendingFx, quotes, ledgers, trades, tx)
 
     @Bean
     fun haltMarker(stopFile: StopFile) = HaltMarker { stopFile.create() }
@@ -253,6 +265,7 @@ class EngineConfig {
         status: EngineStatusStore,
         clock: Clock,
         startup: EngineStartup,
+        fxSettler: FxSettler,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -270,6 +283,7 @@ class EngineConfig {
         clock,
         entryGate = startup,
         standingAlerts = startup::alerts,
+        fxSettler = fxSettler,
     )
 
     @Bean

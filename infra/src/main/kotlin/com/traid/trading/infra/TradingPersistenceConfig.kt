@@ -8,6 +8,7 @@ import com.traid.trading.command.application.TransactionRunner
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.OrderRepository
+import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.infra.persistence.JdbcBacktestResultStore
 import com.traid.trading.infra.persistence.JdbcClosedTradeRepository
@@ -16,6 +17,7 @@ import com.traid.trading.infra.persistence.JdbcEngineStatusStore
 import com.traid.trading.infra.persistence.JdbcKillSwitchStore
 import com.traid.trading.infra.persistence.JdbcOrderRepository
 import com.traid.trading.infra.persistence.JdbcPaperBrokerStore
+import com.traid.trading.infra.persistence.JdbcPendingFxRepository
 import com.traid.trading.infra.persistence.JdbcPositionRepository
 import com.traid.trading.infra.persistence.RulesFingerprint
 import com.traid.trading.infra.persistence.SpringTransactionRunner
@@ -67,6 +69,9 @@ class TradingPersistenceConfig {
 
     @Bean
     fun tradingLedgers(jdbc: JdbcTemplate): DailyLedgerRepository = JdbcDailyLedgerRepository(jdbc)
+
+    @Bean
+    fun tradingPendingFx(jdbc: JdbcTemplate): PendingFxRepository = JdbcPendingFxRepository(jdbc)
 
     @Bean
     fun tradingClosedTrades(jdbc: JdbcTemplate): ClosedTradeRepository = JdbcClosedTradeRepository(jdbc)

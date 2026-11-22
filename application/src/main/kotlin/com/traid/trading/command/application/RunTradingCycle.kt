@@ -83,6 +83,8 @@ class RunTradingCycle(
     private val entryGate: EntryGate = EntryGate.OPEN,
     /** 순환 밖에서 이어지는 알림(시작할 때의 대사 차이 등). 해결될 때까지 순환마다 상태에 함께 쓴다. */
     private val standingAlerts: () -> List<String> = { emptyList() },
+    /** 환율을 몰라서 미룬 체결의 원화 금액을 환율이 오면 확정한다. 없으면 하지 않는다. */
+    private val fxSettler: FxSettler? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -131,6 +133,9 @@ class RunTradingCycle(
                 }
             }
         }
+
+        // 환율이 돌아왔으면 미뤄 둔 체결의 원화 금액을 확정한다(장부 정리라서 정지 중에도 한다).
+        r.guarded("settleFx", 0) { fxSettler?.settle() ?: 0 }
 
         if (ks.level != KillLevel.HALT) {
             // 2. 체결과 대사. 전체 정지 중에는 체결을 가져오지 않는다(모의 보호 주문이 발동하지 않는다).
@@ -203,6 +208,10 @@ class RunTradingCycle(
     private fun collectAlerts(r: Run) {
         orders.findByStatus(setOf(OrderStatus.UNKNOWN)).forEach { r.alerts += "UNKNOWN order ${it.id} (${it.symbol.value}) is unresolved" }
         r.failures.forEach { r.alerts += "cycle step failed: $it" }
+        val waiting = fxSettler?.waiting() ?: 0
+        if (waiting > 0) {
+            r.alerts += "$waiting fill(s) wait for the exchange rate (KRW amounts pending; new buys are halted while a loss is pending)"
+        }
     }
 
     /** 체결 알림을 놓쳤거나 응답이 없던 주문을 증권사 조회로 맞춘다. */
@@ -322,9 +331,11 @@ class RunTradingCycle(
         val targets = (listed + held).filter { it.market in open }.distinctBy { it.symbol }
         // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 미국 종목만 건너뛴다.
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
+        // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
+        val heldSymbols = held.map { it.symbol }.toSet()
         val symbols = LinkedHashMap<Symbol, SymbolSnapshot>()
         for (inst in targets) {
-            if (inst.market == Market.US && usd == null) continue
+            if (inst.market == Market.US && usd == null && inst.symbol !in heldSymbols) continue
             r.guarded("snapshot ${inst.symbol.value}", Unit) {
                 val q = quotes.lastPrice(inst.symbol, inst.market) ?: return@guarded
                 val today = MarketSessions.tradingDateOf(inst.market, now)
@@ -336,7 +347,7 @@ class RunTradingCycle(
                 symbols[inst.symbol] = SymbolSnapshot(inst.symbol, inst.market, q.price, q.at, closes)
             }
         }
-        return MarketSnapshot(now, symbols, listed.filter { it.market in open }.map { it.symbol }.toSet(), usd ?: BigDecimal.ONE)
+        return MarketSnapshot(now, symbols, listed.filter { it.market in open }.map { it.symbol }.toSet(), usd)
     }
 
     private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
