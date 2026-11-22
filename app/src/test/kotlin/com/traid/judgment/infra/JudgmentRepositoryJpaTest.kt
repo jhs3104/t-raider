@@ -219,4 +219,45 @@ class JudgmentRepositoryJpaTest : DbTest() {
         repo.save(old)
         assertFalse(query.byIds(listOf(old.id)).single().withheld)
     }
+
+    @Autowired lateinit var jpa: com.traid.judgment.infra.persistence.JudgmentJpaRepository
+
+    @Autowired lateinit var txManager: org.springframework.transaction.PlatformTransactionManager
+
+    @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
+
+    @Test
+    fun aSavedJudgmentIsInsertOnlySoSavingTheSameIdAgainFailsAndNothingIsRewritten() {
+        val a = newArticle()
+        val j = judgment(a, JudgmentTarget.MarketWide(Market.KR)).copy(threshold = BigDecimal("0.6"), withheld = false)
+        repo.save(j)
+        assertFailsWith<Exception> { repo.save(j.copy(verdict = Verdict.NEGATIVE, threshold = BigDecimal("0.9"), withheld = true)) }
+        // 불러온 엔티티를 바꿔도 UPDATE가 나가지 않는다.
+        org.springframework.transaction.support
+            .TransactionTemplate(txManager)
+            .execute {
+                val e = jpa.findById(j.id).get()
+                e.threshold = BigDecimal("0.99")
+                e.withheld = true
+                e.verdict = "NEGATIVE"
+                jpa.flush()
+            }
+        val row = jdbc.queryForMap("select verdict, threshold, withheld from judgment where id = ?", j.id)
+        assertEquals("POSITIVE", row["verdict"])
+        assertEquals(0, BigDecimal("0.6").compareTo(row["threshold"] as BigDecimal))
+        assertEquals(false, row["withheld"])
+    }
+
+    @Test
+    fun theDatabaseRejectsAThresholdWithoutAWithheldFlag() {
+        val a = newArticle()
+        assertFailsWith<Exception> {
+            jdbc.update(
+                """insert into judgment (id, article_id, target_symbol, target_market, model_id, prompt_version, verdict, probability,
+                   published_at, judged_at, late, backfill, threshold) values (?, ?, '', 'KR', 'fake', 'v9', 'POSITIVE', 0.9, now(), now(), false, false, 0.6)""",
+                UUID.randomUUID(),
+                a,
+            )
+        }
+    }
 }

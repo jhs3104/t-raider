@@ -44,8 +44,9 @@ class GoLiveSampleQueryJdbc(
             )
         if (rows.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
         val views = viewsOf(rows.map { it.id }.toSet())
-        // 소급 판정은 결과가 만들어지지 않지만, 판정 쪽 표시도 한 번 더 확인한다.
-        val kept = rows.filter { views[it.id]?.backfill != true }
+        // 소급 판정은 결과가 만들어지지 않지만, 판정 쪽 표시도 한 번 더 확인한다. 판정을 찾지 못한 행은 소급이 아니라는 것도
+        // 종목도 알 수 없으므로 표본에서 뺀다.
+        val kept = rows.filter { views[it.id]?.backfill == false }
         if (kept.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
         val net = kept.map { SampleStats.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
         val summary = SampleStats.summarize(net)

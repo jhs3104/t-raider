@@ -41,7 +41,7 @@ class JudgeArticlesService(
     private val lateAfter: Duration,
     private val clock: Clock,
     /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
-    private val thresholds: ThresholdPolicy = ThresholdPolicy(java.math.BigDecimal("0.6")),
+    private val thresholds: ThresholdPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 

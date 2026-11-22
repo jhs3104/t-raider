@@ -7,6 +7,7 @@ import com.traid.judgment.command.application.ChartJudgmentModel
 import com.traid.judgment.command.application.JsonWriter
 import com.traid.judgment.command.application.JudgeChartService
 import com.traid.judgment.command.domain.ChartJudgmentRepository
+import com.traid.judgment.command.domain.ThresholdPolicy
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.support.config.TraidProperties
@@ -34,6 +35,7 @@ class ChartJudgmentConfig {
         account: AccountQuery,
         repository: ChartJudgmentRepository,
         clock: Clock,
+        thresholds: ThresholdPolicy,
     ) = JudgeChartService(
         model,
         market,
@@ -43,6 +45,7 @@ class ChartJudgmentConfig {
         repository,
         JsonWriter { HttpClients.json.writeValueAsString(it) },
         clock,
+        thresholds,
     )
 }
 

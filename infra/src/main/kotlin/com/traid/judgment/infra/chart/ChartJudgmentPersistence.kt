@@ -49,6 +49,9 @@ class ChartJudgmentEntity(
     var inputSnapshot: String,
     @Column(name = "judged_at")
     var judgedAt: Instant,
+    /** 판정할 때 적용한 기준값과 판단 보류 여부. 옛 행은 null이다. */
+    var threshold: BigDecimal? = null,
+    var withheld: Boolean? = null,
 )
 
 interface ChartJudgmentJpaRepository : JpaRepository<ChartJudgmentEntity, UUID> {
@@ -144,6 +147,8 @@ private fun ChartJudgment.toEntity() =
         keyLevel,
         inputSnapshot,
         judgedAt,
+        threshold,
+        withheld,
     )
 
 private fun ChartJudgmentEntity.toDomain() =
@@ -162,4 +167,6 @@ private fun ChartJudgmentEntity.toDomain() =
         keyLevel,
         inputSnapshot,
         judgedAt,
+        threshold,
+        withheld,
     )

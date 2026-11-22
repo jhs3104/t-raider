@@ -8,6 +8,7 @@ import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.judgment.command.domain.ChartJudgment
 import com.traid.judgment.command.domain.ChartJudgmentRepository
+import com.traid.judgment.command.domain.ThresholdPolicy
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.market.query.chartLevelsOf
@@ -61,6 +62,8 @@ class JudgeChartService(
     private val repository: ChartJudgmentRepository,
     private val json: JsonWriter,
     private val clock: Clock,
+    /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
+    private val thresholds: ThresholdPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -114,7 +117,7 @@ class JudgeChartService(
                 keyLevel = answer.keyLevel,
                 inputSnapshot = snapshotJson,
                 judgedAt = clock.instant(),
-            )
+            ).decidedWith(thresholds)
         if (!repository.saveIfAbsent(judgment)) {
             return repository.find(symbol, asOf, model.modelId, model.promptVersion)?.let { ChartJudgeResult.AlreadyJudged(it) }
                 ?: ChartJudgeResult.NoData

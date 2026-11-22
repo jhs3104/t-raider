@@ -101,9 +101,23 @@ class JudgeChartServiceTest {
         every { market.instrumentCandlePage(sym, "1d", any(), any()) } returns CandlePageView(candles(lastBar), null)
         every { drawings.drawings(sym, "1d") } returns emptyList()
         every { listed.exchangeOf(sym, Market.KR) } returns Exchange.KOSPI
-        return JudgeChartService(model, market, drawings, listed, account, repo, {
-            it.toString()
-        }, Clock.fixed(Instant.parse(now), ZoneId.of("UTC")))
+        return JudgeChartService(
+            model,
+            market,
+            drawings,
+            listed,
+            account,
+            repo,
+            {
+                it.toString()
+            },
+            Clock.fixed(
+                Instant.parse(now),
+                ZoneId.of("UTC"),
+            ),
+            com.traid.judgment.command.domain
+                .ThresholdPolicy(java.math.BigDecimal("0.6")),
+        )
     }
 
     @Test
@@ -118,6 +132,9 @@ class JudgeChartServiceTest {
         assertTrue(j.inputSnapshot.contains("recent_close_changes_pct"))
         assertTrue(j.inputSnapshot.contains("support_resistance"))
         assertEquals(j.inputSnapshot, model.lastInput)
+        // 판정할 때 적용한 기준값과 판단 보류 여부를 함께 저장한다.
+        assertEquals(0, java.math.BigDecimal("0.6").compareTo(j.threshold))
+        assertEquals(j.probability < java.math.BigDecimal("0.6"), j.withheld)
         assertEquals(1, repo.rows.size)
     }
 

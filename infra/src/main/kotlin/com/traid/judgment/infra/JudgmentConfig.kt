@@ -11,8 +11,6 @@ import com.traid.judgment.infra.persistence.JudgmentThresholdStore
 import com.traid.market.query.ListedStockQuery
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
-import org.slf4j.LoggerFactory
-import org.springframework.boot.ApplicationRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
@@ -66,23 +64,15 @@ class JudgmentConfig {
         thresholds,
     )
 
-    /**
-     * 모델마다 지금 적용하는 기준값을 시작할 때 한 번 DB에 남긴다. 매매 엔진은 설정 파일이 아니라 이 값(과 판정에 저장된 기준값)만 본다.
-     * 실패해도 앱은 뜬다.
-     */
+    /** 시작할 때 기준값을 발행하고, 실패하면 [JudgmentThresholdRetry]가 다시 시도한다. */
     @Bean
     fun judgmentThresholdPublisher(
         registry: DecisionModelRegistry,
         policy: ThresholdPolicy,
         jdbc: JdbcTemplate,
         clock: Clock,
-    ) = ApplicationRunner {
-        runCatching {
-            JudgmentThresholdStore(
-                jdbc,
-            ).publish(registry.models.associate { it.modelId to policy.thresholdFor(it.modelId) }, clock.instant())
-        }.onFailure {
-            LoggerFactory.getLogger(JudgmentConfig::class.java).warn("could not publish judgment thresholds: {}", it.javaClass.simpleName)
-        }
-    }
+    ) = JudgmentThresholdPublisher({ registry.models.map { it.modelId } }, policy, JudgmentThresholdStore(jdbc), clock)
+
+    @Bean
+    fun judgmentThresholdPublisherRunner(publisher: JudgmentThresholdPublisher) = publisher.runner()
 }

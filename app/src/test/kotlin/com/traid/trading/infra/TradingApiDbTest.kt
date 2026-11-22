@@ -150,6 +150,13 @@ class TradingApiDbTest : DbTest() {
         scoredJudgment("0.050", actionable = false)
         scoredJudgment("0.050", actionable = null)
         scoredJudgment("0.050", backfill = true) // 판정 쪽이 소급이라고 말하면 뺀다
+        // 판정을 찾을 수 없는 결과 행(소급인지 종목이 무엇인지 모른다)도 표본에서 뺀다.
+        jdbc.update(
+            """insert into outcome (judgment_id, model_id, market, probability, withheld, late, reference_day, reference_price, excess_5d, hit_5d, evaluated_at, actionable)
+               values (?, 'jev', 'KR', 0.9, false, false, ?, 100, 0.05, true, now(), true)""",
+            UUID.randomUUID(),
+            java.sql.Date.valueOf("2026-11-10"),
+        )
         val s = samples.primaryModelSample("jev", BigDecimal("0.8"), BigDecimal("0.3"), BigDecimal("0.5"))
         assertEquals(2, s.scored)
         assertEquals(2, s.distinctSymbols)

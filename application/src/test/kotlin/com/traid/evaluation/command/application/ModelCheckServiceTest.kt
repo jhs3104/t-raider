@@ -45,6 +45,8 @@ class ModelCheckServiceTest {
 
             override fun primaryModelId() = "jev"
 
+            override fun byIds(ids: Collection<UUID>) = judgmentList.filter { it.id in ids }
+
             override fun all(
                 from: Instant,
                 to: Instant,

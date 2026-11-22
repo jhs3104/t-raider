@@ -16,6 +16,7 @@ import com.traid.judgment.query.ModelUsageView
 import com.traid.judgment.query.VerdictView
 import com.traid.support.config.TraidProperties
 import com.traid.support.text.takeUtf16Safe
+import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
@@ -36,6 +37,7 @@ private val SEOUL: ZoneId = Market.KR.zone()
 @Transactional
 class JudgmentRepositoryJpa(
     private val jpa: JudgmentJpaRepository,
+    private val em: EntityManager,
 ) : JudgmentRepository {
     @Transactional(readOnly = true)
     override fun judgedPairs(
@@ -52,8 +54,10 @@ class JudgmentRepositoryJpa(
                 .mapTo(HashSet()) { it.articleId to it.targetOf() }
         }
 
+    /** INSERT만 한다. 이미 있는 id면 실패하고 기존 행은 그대로다(저장한 판정은 고치지 않는다). */
     override fun save(j: Judgment) {
-        jpa.save(j.toEntity())
+        em.persist(j.toEntity())
+        em.flush()
     }
 }
 
