@@ -71,7 +71,7 @@ const HEATMAP_TABS: { value: HeatmapIndexId; label: string; market: "KR" | "US" 
   { value: "sp500", label: "S&P500", market: "US" },
   { value: "kospi200", label: "코스피200", market: "KR" },
 ];
-/** 나스닥100: 구성 목록의 공식 출처를 확인하지 못해 막아 둔다(ADR-0015). 값은 쓰지 않는 자리표시다. */
+/** 나스닥100: 구성 종목은 한투 마스터에서 오지만 비중 출처를 확인하지 못해 히트맵 탭은 막아 둔다(ADR-0015). 값은 쓰지 않는 자리표시다. */
 const NASDAQ_OFF = "nasdaq100-unverified" as const;
 
 /** 지수 히트맵: 칸 넓이는 지수 비중, 색은 전일 대비 등락률(±3%에서 가장 진함). 60초마다 다시 읽는다. */
@@ -91,13 +91,13 @@ function HeatmapSection() {
         </h2>
         <Segmented label="히트맵 지수" options={[
             HEATMAP_TABS[0]!,
-            { value: NASDAQ_OFF, label: "나스닥100", disabled: true, title: "구성 목록 출처 미확인" },
+            { value: NASDAQ_OFF, label: "나스닥100", disabled: true, title: "구성 종목은 한투에서 받지만 비중 출처 미확인" },
             HEATMAP_TABS[1]!,
           ].map(({ value, label, ...rest }) => ({ value, label, disabled: "disabled" in rest ? rest.disabled : false, title: "title" in rest ? rest.title : undefined }))}
           value={index}
           onChange={(v) => v !== NASDAQ_OFF && setIndex(v as HeatmapIndexId)}
         />
-        <span className="hm-off-note">나스닥100 · 구성 목록 출처 미확인</span>
+        <span className="hm-off-note">나스닥100 · 구성 종목은 한투에서 받지만 비중 출처를 확인하지 못해 히트맵은 없음</span>
         {map.sample ? <SampleBadge /> : null}
         {data && anyRate && !live ? <span className="hm-closed">마감 기준</span> : null}
       </div>

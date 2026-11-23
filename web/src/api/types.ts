@@ -395,7 +395,7 @@ export interface GlobalIndicators {
 
 // ---- 지수 히트맵 ----
 
-/** 나스닥100은 구성 목록 출처를 확인하지 못해 없다(ADR-0015). */
+/** 나스닥100은 구성 종목만 있고 비중 출처가 없어 히트맵이 없다(ADR-0015). */
 export type HeatmapIndexId = "sp500" | "kospi200";
 
 export interface HeatmapItem {
