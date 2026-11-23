@@ -38,7 +38,7 @@ class IndexConstituentEntity(
     var symbol: String,
     var name: String,
     var sector: String,
-    var weight: Double,
+    var weight: Double?,
 )
 
 @Entity
@@ -90,7 +90,7 @@ class IndexConstituentStore(
         val set = sets.findById(idx.name).orElse(null)
         val rows =
             items.findByIndexId(idx.name).mapNotNull { e ->
-                runCatching { ConstituentView(Symbol(e.symbol), e.name, e.sector, e.weight) }.getOrNull()
+                e.weight?.let { w -> runCatching { ConstituentView(Symbol(e.symbol), e.name, e.sector, w) }.getOrNull() }
             }
         return ConstituentSetView(
             idx.slug,

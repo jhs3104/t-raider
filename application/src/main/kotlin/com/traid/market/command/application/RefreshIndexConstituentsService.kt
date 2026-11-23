@@ -87,6 +87,6 @@ class RefreshIndexConstituentsService(
 
     companion object {
         val DEFAULT_MINIMUM =
-            mapOf(HeatmapIndex.SP500 to 400, HeatmapIndex.KOSPI200 to 150)
+            mapOf(HeatmapIndex.SP500 to 400, HeatmapIndex.KOSPI200 to 150, HeatmapIndex.NASDAQ100 to 95)
     }
 }

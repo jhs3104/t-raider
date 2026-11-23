@@ -52,8 +52,8 @@ object Kospi200Master {
                 .mapNotNull(::parseLine)
                 .distinctBy { it.symbol }
                 .toList()
-        val total = raw.sumOf { it.weight }
-        val items = raw.map { it.copy(weight = it.weight / total * PERCENT) }
+        val total = raw.sumOf { it.weight ?: 0.0 }
+        val items = raw.map { it.copy(weight = (it.weight ?: 0.0) / total * PERCENT) }
         return ConstituentSnapshot(items, SOURCE, null)
     }
 

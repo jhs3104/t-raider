@@ -82,6 +82,8 @@ data class TraidProperties(
         val masterUrl: String = "https://new.real.download.dws.co.kr/common/master/fo_idx_code_mts.mst.zip",
         /** 상장 종목 마스터. 키 없이 받는다. */
         val kospiMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip",
+        /** 해외 지수 구성 마스터(나스닥100·다우30·S&P500 편입 표시). 키 없이 받는다. 매일 갱신된다. */
+        val overseasIndexMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/frgn_code.mst.zip",
         val kosdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/kosdaq_code.mst.zip",
         val nasdaqMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nasmst.cod.zip",
         val nyseMasterUrl: String = "https://new.real.download.dws.co.kr/common/master/nysmst.cod.zip",

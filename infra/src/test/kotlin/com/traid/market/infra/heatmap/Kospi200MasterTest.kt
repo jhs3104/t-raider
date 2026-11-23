@@ -50,8 +50,8 @@ class Kospi200MasterTest {
         assertEquals(listOf("005930", "207940"), snapshot.items.map { it.symbol.value })
         assertEquals(listOf("삼성전자", "삼성바이오로직스"), snapshot.items.map { it.name })
         assertEquals(listOf("정보통신", "건강관리"), snapshot.items.map { it.sector })
-        assertEquals(75.0, snapshot.items[0].weight, 1e-9)
-        assertEquals(25.0, snapshot.items[1].weight, 1e-9)
-        assertEquals(100.0, snapshot.items.sumOf { it.weight }, 1e-9)
+        assertEquals(75.0, snapshot.items[0].weight!!, 1e-9)
+        assertEquals(25.0, snapshot.items[1].weight!!, 1e-9)
+        assertEquals(100.0, snapshot.items.sumOf { it.weight!! }, 1e-9)
     }
 }

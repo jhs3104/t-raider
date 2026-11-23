@@ -44,7 +44,7 @@ class RefreshIndexConstituentsServiceTest {
         repo.replace(IndexConstituents(HeatmapIndex.SP500, snapshot(4, "live").items, "live", null, clock.instant()))
         val seeded = RefreshIndexConstituentsService({ null }, seed, repo, clock, min).seedEmpty()
 
-        assertEquals(listOf(HeatmapIndex.KOSPI200), seeded)
+        assertEquals(listOf(HeatmapIndex.KOSPI200, HeatmapIndex.NASDAQ100), seeded)
         assertEquals("live", repo.rows.getValue(HeatmapIndex.SP500).source)
         assertEquals("seed-kospi200", repo.rows.getValue(HeatmapIndex.KOSPI200).source)
     }
@@ -56,7 +56,7 @@ class RefreshIndexConstituentsServiceTest {
         service.seedEmpty()
         val failed = service.refresh()
 
-        assertEquals(setOf(HeatmapIndex.SP500, HeatmapIndex.KOSPI200), failed.keys)
+        assertEquals(setOf(HeatmapIndex.SP500, HeatmapIndex.KOSPI200, HeatmapIndex.NASDAQ100), failed.keys)
         assertEquals("seed-sp500", repo.rows.getValue(HeatmapIndex.SP500).source)
         assertEquals(5, repo.count(HeatmapIndex.SP500))
     }
@@ -103,8 +103,50 @@ class RefreshIndexConstituentsServiceTest {
             null
         }, seed, repo, clock, min).refreshEmpty()
 
-        assertEquals(listOf(HeatmapIndex.SP500), asked)
+        assertEquals(listOf(HeatmapIndex.SP500, HeatmapIndex.NASDAQ100), asked)
         assertEquals("seed-sp500", repo.rows.getValue(HeatmapIndex.SP500).source)
         assertEquals("live", repo.rows.getValue(HeatmapIndex.KOSPI200).source)
+    }
+
+    private fun nasdaq(n: Int) =
+        ConstituentSnapshot(
+            (1..n).map {
+                IndexConstituent(Symbol("N$it"), "n$it", "-", null)
+            },
+            "KIS frgn_code.mst",
+            null,
+        )
+
+    @Test
+    fun nasdaq100IsStoredWithoutWeightsAndTheLastGoodSetSurvivesAFailedRefresh() {
+        val repo = MemoryRepo()
+        val ok = RefreshIndexConstituentsService({ if (it == HeatmapIndex.NASDAQ100) nasdaq(101) else null }, { null }, repo, clock)
+        assertEquals(emptyMap(), ok.refresh(listOf(HeatmapIndex.NASDAQ100)))
+        assertEquals(101, repo.count(HeatmapIndex.NASDAQ100))
+        assertEquals(
+            null,
+            repo.rows
+                .getValue(HeatmapIndex.NASDAQ100)
+                .items
+                .first()
+                .weight,
+        )
+
+        // 파서가 정상 범위를 벗어난 파일을 거절해(예외) 마지막 정상 데이터를 둔다.
+        val broken = RefreshIndexConstituentsService({ throw IllegalStateException("count 7 out of range") }, { null }, repo, clock)
+        val failed = broken.refresh(listOf(HeatmapIndex.NASDAQ100))
+        assertTrue(failed.getValue(HeatmapIndex.NASDAQ100).contains("out of range"))
+        assertEquals(101, repo.count(HeatmapIndex.NASDAQ100))
+
+        // 서비스 자신도 너무 작은 결과는 받지 않는다(95 미만).
+        val tiny = RefreshIndexConstituentsService({ nasdaq(50) }, { null }, repo, clock)
+        assertTrue(tiny.refresh(listOf(HeatmapIndex.NASDAQ100)).getValue(HeatmapIndex.NASDAQ100).startsWith("too few"))
+        assertEquals(101, repo.count(HeatmapIndex.NASDAQ100))
+    }
+
+    @Test
+    fun nasdaq100IsNotAHeatmapIndex() {
+        assertEquals(null, HeatmapIndex.fromSlug("nasdaq100"))
+        assertEquals(HeatmapIndex.SP500, HeatmapIndex.fromSlug("sp500"))
     }
 }

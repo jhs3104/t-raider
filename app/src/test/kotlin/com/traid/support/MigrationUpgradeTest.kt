@@ -154,6 +154,10 @@ class MigrationUpgradeTest {
             assertEquals("SP500", rows[0]["index_id"])
             assertEquals("US", rows[0]["market"])
             assertEquals("BRK.B", rows[0]["symbol"])
+            // V31: 비중 출처가 없는 지수(나스닥100)는 비중을 null로 둘 수 있다.
+            jdbc.update(
+                "insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'AAPL', 'Apple', '-', null)",
+            )
             // 엔진 상태 줄은 그대로이고 새 열은 비어 있다.
             val status = jdbc.queryForMap("select last_cycle_summary, selection_status from trading_engine_status where id = 1")
             assertEquals("old", status["last_cycle_summary"])

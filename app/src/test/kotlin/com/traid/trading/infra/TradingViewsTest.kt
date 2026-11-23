@@ -332,11 +332,35 @@ class TradingViewsTest : DbTest() {
     @Test
     fun constituentsWithoutASetRowAndUnsourcedIndexesAreNotInTheView() {
         constituent("SP500", "AAPL") // 묶음 줄 없음: 언제 받은 것인지 모른다
-        constituentSet("NASDAQ100", "2026-11-18T00:00:00Z") // 출처가 확인되지 않은 지수는 계약에 없다
-        constituent("NASDAQ100", "NVDA")
+        constituentSet("DOW30", "2026-11-18T00:00:00Z") // 계약에 없는 지수는 나오지 않는다
+        constituent("DOW30", "NVDA")
         val m = ViewIndexMembershipSource(jdbc).read()
         assertTrue(m.members(Market.US).isEmpty())
         assertFalse(m.assess(Market.US, Instant.parse("2026-11-19T01:00:00Z"), java.time.Duration.ofDays(14)).usable)
         assertEquals(0, jdbc.queryForObject("select count(*) from trading_index_member_v", Int::class.java))
+    }
+
+    @Test
+    fun nasdaq100IsInTheViewAsUsMembersWithItsOwnFreshness() {
+        constituentSet("SP500", "2026-11-17T22:40:00Z")
+        constituentSet("NASDAQ100", "2026-10-01T00:00:00Z") // 낡았다
+        constituent("SP500", "AAPL", 6.5)
+        jdbc.update("insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'PDD', 'PDD', '-', null)")
+        jdbc.update(
+            "insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'AAPL', 'Apple', '-', null)",
+        )
+        val m = ViewIndexMembershipSource(jdbc).read()
+        val now = Instant.parse("2026-11-19T01:00:00Z")
+        val age = java.time.Duration.ofDays(14)
+        assertNotNull(m.member(Market.US, Symbol("PDD")))
+        val a = m.assess(Market.US, now, age)
+        assertTrue(a.usable) // 낡은 나스닥100이 S&P500을 막지 않는다
+        assertTrue(a.reason!!.contains("NASDAQ100"))
+        val fresh = m.fresh(now, age)
+        assertNotNull(fresh.member(Market.US, Symbol("AAPL")))
+        assertEquals(null, fresh.member(Market.US, Symbol("PDD")))
+        // 반대로 S&P500이 낡아도 나스닥100은 쓸 수 있다.
+        val later = m.fresh(Instant.parse("2026-12-15T00:00:00Z").minus(java.time.Duration.ofDays(13)), age)
+        assertEquals(null, later.member(Market.US, Symbol("PDD")))
     }
 }

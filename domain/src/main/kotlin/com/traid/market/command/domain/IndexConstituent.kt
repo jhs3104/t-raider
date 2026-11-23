@@ -6,32 +6,35 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * 히트맵으로 그리는 지수. slug는 API 경로와 DB 키로 쓴다.
- * 나스닥100은 확인된 구성 목록 출처가 없어 넣지 않았다(ADR-0015).
+ * 구성 종목을 저장하는 지수. slug는 API 경로와 DB 키로 쓴다.
+ * [heatmap]이 false인 지수(나스닥100)는 구성 종목만 안다. 한투 종목 마스터에는 비중이 없고 확인된 비중 출처도 없어서 히트맵으로는 그리지 않는다(ADR-0015).
  */
 enum class HeatmapIndex(
     val slug: String,
     val label: String,
     val market: Market,
+    val heatmap: Boolean = true,
 ) {
     SP500("sp500", "S&P500", Market.US),
     KOSPI200("kospi200", "코스피200", Market.KR),
+    NASDAQ100("nasdaq100", "나스닥100", Market.US, heatmap = false),
     ;
 
     companion object {
-        fun fromSlug(slug: String): HeatmapIndex? = entries.firstOrNull { it.slug == slug }
+        /** 히트맵으로 내놓는 지수만 찾는다. */
+        fun fromSlug(slug: String): HeatmapIndex? = entries.firstOrNull { it.heatmap && it.slug == slug }
     }
 }
 
-/** 지수 구성 종목 한 줄. sector는 화면에 쓰는 한글 업종명, weight는 지수 안의 비중(%)이다. */
+/** 지수 구성 종목 한 줄. sector는 화면에 쓰는 한글 업종명, weight는 지수 안의 비중(%)이다. 비중 출처가 없는 지수(나스닥100)는 null이다. */
 data class IndexConstituent(
     val symbol: Symbol,
     val name: String,
     val sector: String,
-    val weight: Double,
+    val weight: Double?,
 ) {
     init {
-        require(weight.isFinite() && weight > 0.0) { "비중은 0보다 커야 한다: $weight" }
+        require(weight == null || (weight.isFinite() && weight > 0.0)) { "비중은 0보다 커야 한다: $weight" }
     }
 }
 
