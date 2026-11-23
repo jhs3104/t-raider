@@ -283,4 +283,89 @@ class SelectionTest {
         assertTrue(runCatching { SelectionOptions(backtestMembers = 31) }.isFailure)
         assertTrue(runCatching { SelectionOptions(membershipMaxAge = Duration.ZERO) }.isFailure)
     }
+
+    @Test
+    fun parseAnyFindsTheMarketAndTheForm() {
+        assertEquals(Market.KR to Symbol("005930"), SymbolForm.parseAny("5930"))
+        assertEquals(Market.KR to Symbol("005930"), SymbolForm.parseAny("A005930"))
+        assertEquals(Market.US to Symbol("BRK.B"), SymbolForm.parseAny("brk-b"))
+        assertEquals(Market.US to Symbol("AAPL"), SymbolForm.parseAny(" aapl "))
+        assertNull(SymbolForm.parseAny("not a symbol!"))
+        assertNull(SymbolForm.parseAny(""))
+    }
+
+    @Test
+    fun aFutureRefreshTimeIsNotUsable() {
+        val m = membership(kr = listOf(member("005930")), krAt = now.plusSeconds(60))
+        val a = m.assess(Market.KR, now, Duration.ofDays(14))
+        assertFalse(a.usable)
+        assertTrue(a.reason!!.contains("future"))
+        assertTrue(CandidateSelector.select(rules, listOf(judgment("j", "005930")), m, now).candidates.isEmpty())
+    }
+
+    @Test
+    fun aStaleSetDoesNotBlockTheFreshOneInTheSameMarket() {
+        val sets =
+            listOf(
+                IndexMemberSet("SP500", Market.US, now.minus(Duration.ofDays(2)), null, listOf(member("AAPL", Market.US))),
+                IndexMemberSet("NASDAQ100", Market.US, now.minus(Duration.ofDays(30)), null, listOf(member("NVDA", Market.US))),
+            )
+        val m = IndexMembership(sets)
+        val a = m.assess(Market.US, now, Duration.ofDays(14))
+        assertTrue(a.usable)
+        assertTrue(a.reason!!.contains("NASDAQ100"))
+        val sel =
+            CandidateSelector.select(
+                rules,
+                listOf(judgment("a", "AAPL", market = Market.US), judgment("n", "NVDA", market = Market.US)),
+                m,
+                now,
+            )
+        assertEquals(listOf("AAPL"), sel.candidates.map { it.symbol.value })
+        assertEquals(mapOf(Rejection.NOT_INDEX_MEMBER to 1), sel.rejections)
+    }
+
+    @Test
+    fun theUsMembersAreTheUnionOfSp500AndNasdaq100() {
+        val sets =
+            listOf(
+                IndexMemberSet(
+                    "SP500",
+                    Market.US,
+                    now.minus(Duration.ofDays(2)),
+                    null,
+                    listOf(member("AAPL", Market.US), member("MSFT", Market.US)),
+                ),
+                IndexMemberSet(
+                    "NASDAQ100",
+                    Market.US,
+                    now.minus(Duration.ofDays(1)),
+                    null,
+                    listOf(member("MSFT", Market.US), member("PDD", Market.US)),
+                ),
+            )
+        val sel =
+            CandidateSelector.select(
+                rules,
+                listOf("AAPL", "MSFT", "PDD").mapIndexed { i, s -> judgment("j$i", s, market = Market.US) },
+                IndexMembership(sets),
+                now,
+            )
+        assertEquals(setOf("AAPL", "MSFT", "PDD"), sel.candidates.map { it.symbol.value }.toSet())
+        assertEquals(3, sel.markets.single { it.market == Market.US }.memberCount)
+    }
+
+    @Test
+    fun theBacktestTargetPredicateIsTheEntryPredicate() {
+        val j = judgment("a", "000001")
+        assertTrue(RuleEvaluator.entryQualifying(rules, j))
+        assertFalse(RuleEvaluator.entryQualifying(rules, judgment("b", "000001", model = "kev")))
+        assertFalse(RuleEvaluator.entryQualifying(rules, judgment("c", "000001", p = "0.5")))
+        assertEquals(
+            listOf("a"),
+            CandidateSelector
+                .qualifiedAnyTime(rules, listOf(j, judgment("b", "000002", late = true), judgment("x", "000003", model = "kev")))
+                .map { it.id },
+        )
+    }
 }

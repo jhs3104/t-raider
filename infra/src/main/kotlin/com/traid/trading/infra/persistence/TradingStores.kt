@@ -560,6 +560,7 @@ class JdbcEngineStatusStore(
             "entered" to s.entered,
             "rejected" to s.rejected,
             "rejections" to s.rejections,
+            "notEvaluated" to s.notEvaluated,
         )
 
     /** 저장된 JSON이 비었거나 모양이 다르면 null이다(읽는 쪽은 "아직 없음"으로 본다). */
@@ -586,6 +587,7 @@ class JdbcEngineStatusStore(
                 entered = node.path("entered").asInt(),
                 rejected = node.path("rejected").asInt(),
                 rejections = node.path("rejections").properties().associate { it.key to it.value.asInt() },
+                notEvaluated = node.str("notEvaluated"),
             )
         }.getOrNull()
 

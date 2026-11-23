@@ -85,6 +85,8 @@ data class SelectionView(
     val entered: Int,
     val rejected: Int,
     val rejections: Map<String, Int>,
+    /** 마지막 순환이 후보를 평가하지 않았다면 그 이유(전체 정지, 평가 실패). 이때 숫자는 모두 비어 있다. */
+    val notEvaluated: String? = null,
 )
 
 /** 화면용 엔진 상태. killLevel은 NONE, PAUSE_ENTRIES, HALT. source는 db, file, unreadable. */

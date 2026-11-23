@@ -3,11 +3,10 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.application.IndexMembershipSource
 import com.traid.trading.command.domain.CandidateSelector
 import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndexMembershipSource
 import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.SymbolForm
@@ -84,9 +83,25 @@ class BacktestRunner(
         val windowEnd = to.plusDays(1).atTime(LocalTime.MAX).toInstant(ZoneOffset.UTC)
         val judgments = if (priceOnly) emptyList() else history.judgments(windowStart, windowEnd)
 
+        // 종목을 직접 적은 요청도 상한을 먼저 본다(모두 해석하기 전에).
+        if (symbols.size > MAX_SYMBOLS) throw BacktestRequestInvalid("a backtest is limited to $MAX_SYMBOLS symbols")
         val explicit = symbols.map { parse(it) }.distinctBy { it.market to it.symbol }
         val useMembers = explicit.isEmpty() && rules.scope == TradingScope.INDEX_MEMBERS
-        val members = if (useMembers) runCatching { membership.read() }.getOrDefault(IndexMembership.EMPTY) else IndexMembership.EMPTY
+        // 구성 종목의 최신성은 실행 시각(오늘) 기준으로 시장마다 본다. 쓸 수 있는 시장이 없으면 거절한다. 낡은 시장의 종목은 쓰지 않는다.
+        val members =
+            if (useMembers) {
+                val now = clock.instant()
+                val read = runCatching { membership.read() }.getOrDefault(IndexMembership.EMPTY)
+                val status = Market.entries.map { read.assess(it, now, rules.selection.membershipMaxAge) }
+                if (status.none { it.usable }) {
+                    throw BacktestRequestInvalid(
+                        "index members are missing or stale: " + status.joinToString("; ") { it.reason ?: "${it.market} ok" },
+                    )
+                }
+                read.fresh(now, rules.selection.membershipMaxAge)
+            } else {
+                IndexMembership.EMPTY
+            }
         val targets: List<Instrument> =
             when {
                 explicit.isNotEmpty() -> explicit
@@ -95,7 +110,7 @@ class BacktestRunner(
             }
         if (targets.isEmpty()) {
             throw BacktestRequestInvalid(
-                if (useMembers) "no index members to test (members missing or stale, or no qualifying judgments)" else "watchlist is empty",
+                if (useMembers) "no index members to test (no qualifying judgments among current members)" else "watchlist is empty",
             )
         }
         if (targets.size > MAX_SYMBOLS) throw BacktestRequestInvalid("a backtest is limited to $MAX_SYMBOLS symbols")
@@ -134,12 +149,7 @@ class BacktestRunner(
     }
 
     private fun parse(raw: String): Instrument {
-        val text = raw.trim().uppercase()
-        // 한투 접두어(A005930)를 떼고 나서 시장을 짐작한다.
-        val core = if (text.length == KR_WITH_PREFIX && text.startsWith("A")) text.substring(1) else text
-        // 숫자만이면(앞의 0이 빠진 것까지) 국내 코드다.
-        val market = if (core.isNotEmpty() && core.all { it.isDigit() }) Market.KR else Market.inferFrom(core)
-        val symbol = SymbolForm.normalize(market, text) ?: throw BacktestRequestInvalid("not a symbol: '${text.take(20)}'")
+        val (market, symbol) = SymbolForm.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")
         return Instrument(symbol, market, symbol.value)
     }
 
@@ -156,11 +166,10 @@ class BacktestRunner(
                 .candidates
                 .map { Instrument(it.symbol, it.market, it.name) }
         }
-        // 판정 포함: 기간 안에서 진입 조건(호재, 확률)을 채운 적이 있는 구성 종목. 시점 검사는 순환 안에서 따로 한다.
-        val usable = CandidateSelector.normalize(judgments).filter { !it.withheld && !it.late && !it.backfill && it.actionable }
-        return usable
-            .filter { it.direction == JudgmentDirection.POSITIVE && it.probability >= rules.entry.minProbability }
-            .sortedWith(compareByDescending<JudgmentInput> { it.probability }.thenByDescending { it.decidedAt }.thenBy { it.id })
+        // 판정 포함: 운영 엔진의 진입 후보와 같은 진입 조건([CandidateSelector.qualifiedAnyTime])을 기간 안 판정에 적용한다.
+        // 시점 검사(기준 시간)는 순환 안에서 따로 한다. 확률이 높은 순이다.
+        return CandidateSelector
+            .qualifiedAnyTime(rules, CandidateSelector.normalize(judgments))
             .mapNotNull { j -> members.member(j.market, j.symbol)?.let { Instrument(it.symbol, it.market, it.name) } }
             .distinctBy { it.market to it.symbol }
             .take(MAX_SYMBOLS)
@@ -170,6 +179,5 @@ class BacktestRunner(
         const val MAX_DAYS = 120L
         const val MAX_SYMBOLS = 30
         const val WARMUP_DAYS = 45L
-        private const val KR_WITH_PREFIX = 7
     }
 }

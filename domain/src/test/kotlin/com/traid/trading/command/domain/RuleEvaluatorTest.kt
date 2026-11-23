@@ -348,4 +348,106 @@ class RuleEvaluatorTest {
     fun protectiveOrderPriceFollowsStopLoss() {
         assertEquals(0, bd("95").compareTo(RuleEvaluator.protectiveOrderPrice(rules, position())))
     }
+
+    // --- 종목 코드 모양이 달라도 같은 종목이다 ---
+
+    private val brkDash = Symbol("BRK-B")
+    private val brkDot = Symbol("BRK.B")
+
+    private fun usSnapshot(symbol: Symbol) =
+        MarketSnapshot(
+            now,
+            mapOf(symbol to SymbolSnapshot(symbol, Market.US, bd("100"), now.minusSeconds(10), closes())),
+            setOf(brkDot),
+            bd("1400"),
+        )
+
+    private fun brkJudgment(
+        direction: JudgmentDirection,
+        id: String = "b1",
+    ) = JudgmentInput(id, brkDot, Market.US, direction, bd("0.9"), "jev", now.minusSeconds(60), false, false, false, true)
+
+    @Test
+    fun aNegativeJudgmentWrittenBrkDotBExitsAPositionStoredAsBrkDashB() {
+        val pos =
+            Position(
+                brkDash,
+                Market.US,
+                3,
+                bd("100"),
+                BigDecimal.ZERO,
+                Instant.parse("2026-11-17T01:00:00Z"),
+                "entry.judgment_sma",
+                OrderId("e1"),
+            )
+        val out =
+            RuleEvaluator.evaluate(
+                rules,
+                usSnapshot(brkDash),
+                RuleInputs(listOf(brkJudgment(JudgmentDirection.NEGATIVE))),
+                Portfolio(positions = listOf(pos)),
+                now,
+            )
+        assertEquals(RuleEvaluator.NEGATIVE_JUDGMENT, out.single().ruleId)
+    }
+
+    @Test
+    fun aPositiveJudgmentDoesNotBuyAgainWhatIsHeldUnderAnotherForm() {
+        val pos =
+            Position(
+                brkDash,
+                Market.US,
+                3,
+                bd("100"),
+                BigDecimal.ZERO,
+                Instant.parse("2026-11-19T00:00:00Z"),
+                "entry.judgment_sma",
+                OrderId("e1"),
+            )
+        val snap = usSnapshot(brkDot)
+        val out =
+            RuleEvaluator.evaluate(
+                rules,
+                snap,
+                RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
+                Portfolio(positions = listOf(pos)),
+                now,
+            )
+        assertTrue(out.none { it.kind == OrderKind.ENTRY })
+        val openBuy =
+            RuleEvaluator.evaluate(
+                rules,
+                snap,
+                RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
+                Portfolio(openBuySymbols = setOf(brkDash)),
+                now,
+            )
+        assertTrue(openBuy.none { it.kind == OrderKind.ENTRY })
+        val rej =
+            RuleEvaluator.evaluateDetailed(
+                rules,
+                snap,
+                RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
+                Portfolio(positions = listOf(pos)),
+                now,
+            )
+        assertEquals(1, rej.entryRejections[Rejection.ALREADY_HELD_OR_OPEN])
+    }
+
+    @Test
+    fun thePerSymbolLimitSeesBothFormsAsOneHolding() {
+        val pos =
+            Position(
+                brkDash,
+                Market.US,
+                3,
+                bd("100"),
+                BigDecimal.ZERO,
+                Instant.parse("2026-11-19T00:00:00Z"),
+                "entry.judgment_sma",
+                OrderId("e1"),
+            )
+        assertEquals(1, LimitCheck.holdingsCount(Portfolio(positions = listOf(pos), openBuySymbols = setOf(brkDot))))
+        assertEquals(bd("200"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"), brkDot to bd("80"))).pendingBuy(brkDot))
+    }
 }

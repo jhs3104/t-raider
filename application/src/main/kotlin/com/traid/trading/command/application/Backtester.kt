@@ -167,7 +167,8 @@ class Backtester {
                 clock,
                 EntryGate.OPEN,
                 FxSettler(store.pendingFx, quotes, store.ledgers, store.trades, clock),
-                membership = { input.members },
+                // 과거 시점을 되돌려 보므로 구성 종목은 각 틱에서 막 받은 것으로 본다(최신성은 실행 전에 [BacktestRunner]가 오늘 기준으로 이미 확인했다).
+                membership = { input.members.refreshedAt(clock.now) },
             )
 
         val equity = mutableListOf<EquityPoint>()

@@ -139,7 +139,18 @@ data class Portfolio(
     /** 아직 체결되지 않은 매수 주문의 종목별 금액(현지 통화) = 지정가 x 수량. 종목당 한도에 더한다. */
     val pendingBuyNative: Map<Symbol, BigDecimal> = emptyMap(),
 ) {
-    fun position(symbol: Symbol): Position? = positions.firstOrNull { it.symbol == symbol }
+    /** 종목 코드의 모양이 달라도(BRK-B, BRK.B) 같은 종목이면 찾는다 ([SymbolForm.same]). */
+    fun position(symbol: Symbol): Position? = positions.firstOrNull { SymbolForm.same(it.symbol, symbol) }
+
+    fun hasOpenBuy(symbol: Symbol): Boolean = openBuySymbols.any { SymbolForm.same(it, symbol) }
+
+    fun hasOpenSell(symbol: Symbol): Boolean = openSellSymbols.any { SymbolForm.same(it, symbol) }
+
+    fun isUnresolved(symbol: Symbol): Boolean = unresolvedSymbols.any { SymbolForm.same(it, symbol) }
+
+    /** 아직 체결되지 않은 같은 종목 매수 금액(현지 통화). */
+    fun pendingBuy(symbol: Symbol): BigDecimal =
+        pendingBuyNative.entries.filter { SymbolForm.same(it.key, symbol) }.fold(BigDecimal.ZERO) { a, e -> a.add(e.value) }
 }
 
 /** 주문을 낸 이유가 된 숫자와 판정 ID. 주문마다 그대로 남긴다. */

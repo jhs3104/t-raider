@@ -344,6 +344,14 @@ function SelectionPanel({ status }: { status: TradingStatus }) {
       </Panel>
     );
   }
+  if (s.notEvaluated) {
+    return (
+      <Panel title="종목 선정" meta={formatShortDateTime(s.at)}>
+        <p className="tr-sel__rule">{selectionRuleText(s.scope, s.maxCandidates)}</p>
+        <p className="tr-warn tr-flagline">이번 순환에서는 후보를 평가하지 않았습니다: {s.notEvaluated}. 아래 숫자는 지난 순환의 것이 아닙니다.</p>
+      </Panel>
+    );
+  }
   const { top, restCount } = topRejections(s.rejections, 3);
   const members = s.scope === "INDEX_MEMBERS";
   return (
@@ -353,10 +361,11 @@ function SelectionPanel({ status }: { status: TradingStatus }) {
         <ul className="tr-sel__markets" aria-label="지수 구성 종목 최신성">
           {s.markets.map((m) => (
             <li key={m.market} className={m.usable ? undefined : "tr-warn"}>
-              <span className="tr-sel__market">{m.market === "KR" ? "코스피200" : "S&P500"}</span>
+              <span className="tr-sel__market">{m.market === "KR" ? "코스피200" : "S&P500·나스닥100"}</span>
               {m.usable ? (
                 <span className="num muted">
                   {m.memberCount}종목 · {m.refreshedAt ? formatRelativeTime(m.refreshedAt, now) : "시각 모름"} 갱신
+                  {m.reason ? <span className="tr-warn"> · {m.reason}</span> : null}
                 </span>
               ) : (
                 <span>신규 진입 꺼짐 · {m.reason ?? "구성 종목을 쓸 수 없음"}</span>

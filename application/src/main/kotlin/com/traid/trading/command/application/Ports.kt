@@ -4,6 +4,7 @@ import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.KillLevel
@@ -253,7 +254,21 @@ data class SelectionStatus(
     val entered: Int,
     val rejected: Int,
     val rejections: Map<String, Int>,
+    /** 이번 순환에는 후보를 평가하지 않았다(전체 정지, 평가 실패). 이유가 있으면 위 숫자는 모두 비어 있다. */
+    val notEvaluated: String? = null,
 )
+
+/** 주문 단계에서 생긴 탈락 사유의 이름(상태 표시용). 후보 선정과 평가의 사유는 도메인 `Rejection`이다. */
+object StatusReason {
+    const val LIMIT_PREFIX = "limit:"
+    const val BROKER_REJECTED = "broker_rejected"
+    const val ENTRIES_BLOCKED = "entries_blocked"
+}
+
+/** 지수 구성 종목을 읽는 포트. 읽지 못하면 예외를 던진다(읽는 쪽이 "없음"으로 본다). */
+fun interface IndexMembershipSource {
+    fun read(): IndexMembership
+}
 
 interface EngineStatusStore {
     fun save(status: EngineStatus)

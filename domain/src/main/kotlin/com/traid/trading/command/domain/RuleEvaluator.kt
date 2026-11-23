@@ -56,14 +56,22 @@ object RuleEvaluator {
         now: Instant,
     ): List<JudgmentInput> =
         inputs.judgments.filter {
-            it.modelId == rules.primaryModel &&
-                !it.withheld &&
-                !it.late &&
-                !it.backfill &&
-                it.actionable &&
+            tradable(rules, it) &&
                 !it.decidedAt.isAfter(now) &&
                 Duration.between(it.decidedAt, now) <= rules.staleness
         }
+
+    /** 매매에 쓸 수 있는 판정의 종류: 주 판정자, 판단 보류·늦은 판정·소급이 아니고 매매 가능 판정. 시점은 따지지 않는다. */
+    fun tradable(
+        rules: RuleSet,
+        j: JudgmentInput,
+    ): Boolean = j.modelId == rules.primaryModel && !j.withheld && !j.late && !j.backfill && j.actionable
+
+    /** 진입 조건을 채운 판정: [tradable]이고 호재이며 확률이 진입 기준 이상. 진입 후보와 백테스트 대상 선정이 같은 정의를 쓴다. */
+    fun entryQualifying(
+        rules: RuleSet,
+        j: JudgmentInput,
+    ): Boolean = tradable(rules, j) && j.direction == JudgmentDirection.POSITIVE && j.probability >= rules.entry.minProbability
 
     fun protectiveOrderPrice(
         rules: RuleSet,
@@ -118,7 +126,7 @@ object RuleEvaluator {
         val out = mutableListOf<OrderIntent>()
         for (position in portfolio.positions.sortedBy { it.symbol.value }) {
             val snap = snapshot.symbols[position.symbol] ?: continue
-            if (position.symbol in portfolio.openSellSymbols || position.symbol in portfolio.unresolvedSymbols) continue
+            if (portfolio.hasOpenSell(position.symbol) || portfolio.isUnresolved(position.symbol)) continue
             val last = snap.lastPrice
             val returnPct = last.subtract(position.avgCost).multiply(HUNDRED).divide(position.avgCost, MathContext.DECIMAL64)
             val heldDays = tradingDaysHeld(position, snap, now)
@@ -127,7 +135,7 @@ object RuleEvaluator {
                     ?.let { min ->
                         usable
                             .filter {
-                                it.symbol == position.symbol &&
+                                SymbolForm.same(it.symbol, position.symbol) &&
                                     it.direction == JudgmentDirection.NEGATIVE &&
                                     it.probability >= min &&
                                     it.decidedAt.isAfter(position.openedAt)
@@ -184,7 +192,7 @@ object RuleEvaluator {
         now: Instant,
         rejections: MutableMap<String, Int>,
     ): List<OrderIntent> {
-        fun skip(reason: String) {
+        fun reject(reason: String) {
             rejections[reason] = (rejections[reason] ?: 0) + 1
         }
         val rule = rules.entry
@@ -210,44 +218,44 @@ object RuleEvaluator {
         for (judgment in best) {
             val symbol = judgment.symbol
             if (symbol !in snapshot.entryCandidates) {
-                skip(Rejection.NOT_CANDIDATE)
+                reject(Rejection.NOT_CANDIDATE)
                 continue
             }
             val snap = snapshot.symbols[symbol]
             if (snap == null) {
-                skip(Rejection.NO_QUOTE)
+                reject(Rejection.NO_QUOTE)
                 continue
             }
             if (snap.market != judgment.market) {
-                skip(Rejection.MARKET_MISMATCH)
+                reject(Rejection.MARKET_MISMATCH)
                 continue
             }
             if (portfolio.position(symbol) != null ||
-                symbol in portfolio.openBuySymbols ||
-                symbol in portfolio.openSellSymbols ||
-                symbol in portfolio.unresolvedSymbols
+                portfolio.hasOpenBuy(symbol) ||
+                portfolio.hasOpenSell(symbol) ||
+                portfolio.isUnresolved(symbol)
             ) {
-                skip(Rejection.ALREADY_HELD_OR_OPEN)
+                reject(Rejection.ALREADY_HELD_OR_OPEN)
                 continue
             }
             if (judgment.id in portfolio.usedJudgmentIds) {
-                skip(Rejection.JUDGMENT_USED)
+                reject(Rejection.JUDGMENT_USED)
                 continue
             }
             // 시세가 낡았으면 그 가격으로 지정가를 낼 수 없다.
             if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) {
-                skip(Rejection.STALE_QUOTE)
+                reject(Rejection.STALE_QUOTE)
                 continue
             }
             if (snap.closes.size < rule.smaDays) {
-                skip(Rejection.SHORT_HISTORY)
+                reject(Rejection.SHORT_HISTORY)
                 continue
             }
             val window = snap.closes.takeLast(rule.smaDays)
             val sma = window.fold(BigDecimal.ZERO) { a, c -> a.add(c.close) }.divide(BigDecimal(rule.smaDays), MathContext.DECIMAL64)
             val lastClose = snap.closes.last().close
             if (lastClose <= sma) {
-                skip(Rejection.NOT_ABOVE_SMA)
+                reject(Rejection.NOT_ABOVE_SMA)
                 continue
             }
 
@@ -255,7 +263,7 @@ object RuleEvaluator {
             val factor = if (halved) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
             val fx = snapshot.fx(snap.market)
             if (fx == null) { // 환율을 모르면 금액을 정할 수 없으므로 진입하지 않는다
-                skip(Rejection.NO_FX)
+                reject(Rejection.NO_FX)
                 continue
             }
             val limit =
@@ -265,7 +273,7 @@ object RuleEvaluator {
             val targetKrw = rules.sizing.targetAmountKrw.multiply(factor)
             val qty = targetKrw.divide(limit.multiply(fx), 0, RoundingMode.DOWN).toInt()
             if (qty < 1) {
-                skip(Rejection.TOO_SMALL)
+                reject(Rejection.TOO_SMALL)
                 continue
             }
 

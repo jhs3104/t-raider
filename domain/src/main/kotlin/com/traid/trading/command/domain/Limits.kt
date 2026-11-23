@@ -1,5 +1,6 @@
 package com.traid.trading.command.domain
 
+import com.traid.common.Symbol
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.Instant
@@ -172,7 +173,7 @@ object LimitCheck {
         if (ledger.ordersSubmitted >= limits.maxOrdersPerDay) {
             return reject(RejectReason.ORDER_COUNT, "${ledger.ordersSubmitted} orders today")
         }
-        val isNewHolding = portfolio.position(intent.symbol) == null && intent.symbol !in portfolio.openBuySymbols
+        val isNewHolding = portfolio.position(intent.symbol) == null && !portfolio.hasOpenBuy(intent.symbol)
         if (isNewHolding && state.holdings >= limits.maxHoldings) {
             return reject(RejectReason.MAX_HOLDINGS, "${state.holdings} holdings")
         }
@@ -193,7 +194,16 @@ object LimitCheck {
     ): Boolean = ledger.buysHalted(limits) || unsettled.hasLoss
 
     /** 보유 종목 수. 보유 중인 종목과 진입 주문이 살아 있는 종목을 합친다. 화면과 주문 기록이 같은 숫자를 쓴다. */
-    fun holdingsCount(portfolio: Portfolio): Int = (portfolio.positions.map { it.symbol }.toSet() + portfolio.openBuySymbols).size
+    fun holdingsCount(portfolio: Portfolio): Int {
+        val distinct = mutableListOf<Symbol>()
+        (portfolio.positions.map { it.symbol } + portfolio.openBuySymbols).forEach { s ->
+            if (distinct.none { SymbolForm.same(it, s) }) {
+                distinct +=
+                    s
+            }
+        }
+        return distinct.size
+    }
 
     fun stateOf(
         intent: OrderIntent,
@@ -206,7 +216,7 @@ object LimitCheck {
         val existing = portfolio.position(intent.symbol)
         // 투입 금액 = 보유분 + 아직 체결되지 않은 같은 종목 매수 주문.
         val held = existing?.let { it.avgCost.multiply(BigDecimal(it.quantity)) } ?: BigDecimal.ZERO
-        val pending = portfolio.pendingBuyNative[intent.symbol] ?: BigDecimal.ZERO
+        val pending = portfolio.pendingBuy(intent.symbol)
         val exposure = fx?.let { held.add(pending).multiply(it) }
         val holdings = holdingsCount(portfolio)
         val halted = buysHalted(ledger, limits, unsettled)

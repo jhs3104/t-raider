@@ -451,6 +451,8 @@ export interface TradingSelection {
   entered: number;
   rejected: number;
   rejections: Record<string, number>;
+  /** 마지막 순환이 후보를 평가하지 않았다면 그 이유(전체 정지, 평가 실패). 이때 숫자는 모두 0이다. */
+  notEvaluated: string | null;
 }
 
 export interface TradingStatus {

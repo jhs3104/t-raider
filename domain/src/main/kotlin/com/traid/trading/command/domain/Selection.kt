@@ -34,6 +34,24 @@ object SymbolForm {
             }
         return runCatching { Symbol(form) }.getOrNull()
     }
+
+    /**
+     * 시장을 모르는 코드를 시장과 함께 맞춘다. 숫자만이면(앞의 0이 빠진 것까지) 국내, 아니면 [Market.inferFrom]이 정한다.
+     * 한투 접두어(A005930)는 떼고 시장을 짐작한다. 코드 모양이 아니면 null이다.
+     */
+    fun parseAny(raw: String): Pair<Market, Symbol>? {
+        val text = raw.trim().uppercase()
+        if (text.isEmpty()) return null
+        val core = if (text.length == KR_LENGTH + 1 && text.startsWith("A")) text.substring(1) else text
+        val market = if (core.all { it.isDigit() }) Market.KR else Market.inferFrom(core)
+        return normalize(market, text)?.let { market to it }
+    }
+
+    /** 같은 종목인가: 코드가 같거나, 어느 한 시장의 모양으로 맞추면 같다(BRK-B와 BRK.B, 5930과 005930). */
+    fun same(
+        a: Symbol,
+        b: Symbol,
+    ): Boolean = a == b || Market.entries.any { m -> normalize(m, a.value).let { it != null && it == normalize(m, b.value) } }
 }
 
 /** 지수 구성 종목 한 줄. [symbol]은 [SymbolForm]으로 맞춘 모양이다. */
@@ -64,9 +82,12 @@ data class MarketMembership(
     val memberCount: Int,
 )
 
-/** 지금 알고 있는 지수 구성 종목. 시장마다(국내 코스피200, 미국 S&P500) 한 묶음이다. 나스닥100은 출처가 없어 없다. */
+/**
+ * 지금 알고 있는 지수 구성 종목. 시장마다 묶음(지수)이 여러 개일 수 있고, 그 시장의 구성 종목은 묶음의 합집합이다:
+ * 국내 = 코스피200, 미국 = S&P500 + 나스닥100. 최신성은 묶음마다 따로 본다([fresh]): 낡은 나스닥100이 S&P500 종목을 막지 않고 그 반대도 같다.
+ */
 class IndexMembership(
-    sets: List<IndexMemberSet>,
+    private val sets: List<IndexMemberSet>,
 ) {
     private val byMarket: Map<Market, List<IndexMemberSet>> = sets.groupBy { it.market }
     private val index: Map<Market, Map<Symbol, IndexMember>> =
@@ -79,38 +100,75 @@ class IndexMembership(
 
     fun members(market: Market): List<IndexMember> = index[market]?.values?.toList().orEmpty()
 
-    /** 구성 종목이 없거나 [maxAge]보다 낡으면 쓸 수 없다. 낡았는지는 가장 오래된 묶음 기준이다. */
+    /** [now] 기준으로 낡지 않은 묶음만 남긴다. 받은 시각이 [now]보다 늦은 묶음(시계가 어긋남)도 쓰지 않는다. */
+    fun fresh(
+        now: Instant,
+        maxAge: Duration,
+    ): IndexMembership = IndexMembership(sets.filter { usable(it, now, maxAge) })
+
+    /** 모든 묶음의 받은 시각을 [at]으로 바꾼다. 과거 시점을 되돌려 보는 백테스트가 "그 시점에 받은 것"으로 쓴다. */
+    fun refreshedAt(at: Instant): IndexMembership = IndexMembership(sets.map { it.copy(refreshedAt = at) })
+
+    /**
+     * 시장의 구성 종목을 쓸 수 있는지. 낡지 않은 묶음이 하나라도 있으면 쓸 수 있고, 낡거나 없는 묶음은 [MarketMembership.reason]에 남는다.
+     * 쓸 수 있는 묶음이 없으면 쓸 수 없다(없음, 낡음, 받은 시각이 미래).
+     */
     fun assess(
         market: Market,
         now: Instant,
         maxAge: Duration,
     ): MarketMembership {
-        val sets = byMarket[market].orEmpty()
-        val count = index[market]?.size ?: 0
-        if (sets.isEmpty() || count == 0) {
+        val all = byMarket[market].orEmpty().filter { it.members.isNotEmpty() }
+        if (all.isEmpty()) {
             return MarketMembership(market, false, "index members of ${market.name} are missing", null, 0)
         }
-        val oldest = sets.minOf { it.refreshedAt }
-        if (Duration.between(oldest, now) > maxAge) {
+        val (good, bad) = all.partition { usable(it, now, maxAge) }
+        val notes =
+            bad.map {
+                val why =
+                    if (it.refreshedAt.isAfter(
+                            now,
+                        )
+                    ) {
+                        "refreshed in the future (${it.refreshedAt})"
+                    } else {
+                        "older than ${maxAge.toDays()} days (refreshed ${it.refreshedAt})"
+                    }
+                "${it.indexId} $why"
+            }
+        if (good.isEmpty()) {
             return MarketMembership(
                 market,
                 false,
-                "index members of ${market.name} are older than ${maxAge.toDays()} days (refreshed $oldest)",
-                oldest,
-                count,
+                "index members of ${market.name}: ${notes.joinToString("; ")}",
+                all.minOf { it.refreshedAt },
+                0,
             )
         }
-        return MarketMembership(market, true, null, oldest, count)
+        val count =
+            good
+                .flatMap { it.members }
+                .map { it.symbol }
+                .toSet()
+                .size
+        return MarketMembership(
+            market,
+            true,
+            notes.takeIf { it.isNotEmpty() }?.joinToString("; ", prefix = "not used: "),
+            good.minOf { it.refreshedAt },
+            count,
+        )
     }
+
+    private fun usable(
+        set: IndexMemberSet,
+        now: Instant,
+        maxAge: Duration,
+    ) = !set.refreshedAt.isAfter(now) && Duration.between(set.refreshedAt, now) <= maxAge
 
     companion object {
         val EMPTY = IndexMembership(emptyList())
     }
-}
-
-/** 지수 구성 종목을 읽는 포트. 읽지 못하면 예외를 던진다(읽는 쪽이 "없음"으로 본다). */
-fun interface IndexMembershipSource {
-    fun read(): IndexMembership
 }
 
 /** 진입 후보 한 종목. 판정 없이 고른 후보(가격만 쓰는 백테스트)는 판정 값이 null이다. */
@@ -153,9 +211,6 @@ object Rejection {
     const val MARKET_MISMATCH = "market_mismatch"
     const val NOT_CANDIDATE = "not_a_candidate"
     const val MARKET_CLOSED = "market_closed"
-    const val ENTRIES_BLOCKED = "entries_blocked"
-    const val LIMIT_PREFIX = "limit:"
-    const val BROKER_REJECTED = "broker_rejected"
 }
 
 /**
@@ -180,6 +235,7 @@ object CandidateSelector {
     ): EntrySelection {
         val normalized = normalize(judgments)
         val markets = assessAll(rules, membership, now)
+        val live = membership.fresh(now, rules.selection.membershipMaxAge)
         val best = qualified(rules, normalized, now)
         val rejections = linkedMapOf<String, Int>()
 
@@ -196,7 +252,7 @@ object CandidateSelector {
                 reject(Rejection.MEMBERSHIP_UNUSABLE)
                 continue
             }
-            val member = membership.member(j.market, j.symbol)
+            val member = live.member(j.market, j.symbol)
             if (member == null) reject(Rejection.NOT_INDEX_MEMBER) else passed += j to member
         }
         val ordered = passed.sortedWith { a, b -> JUDGMENT_ORDER.compare(a.first, b.first) }
@@ -236,18 +292,31 @@ object CandidateSelector {
             SymbolForm.normalize(j.market, j.symbol.value)?.let { if (it == j.symbol) j else j.copy(symbol = it) }
         }
 
-    /** 진입 조건을 채운 판정(종목마다 가장 좋은 것 하나). 매매 가능 판정 + 호재 + 진입 확률 이상. */
+    /** 진입 조건을 채운 판정(종목마다 가장 좋은 것 하나). 매매 가능 판정 + 호재 + 진입 확률 이상이고 시점 기준 기간 안이다. */
     fun qualified(
         rules: RuleSet,
         normalized: List<JudgmentInput>,
         now: Instant,
     ): List<JudgmentInput> =
-        RuleEvaluator
-            .usableJudgments(rules, RuleInputs(normalized), now)
-            .filter { it.direction == JudgmentDirection.POSITIVE && it.probability >= rules.entry.minProbability }
+        bestPerSymbol(
+            RuleEvaluator.usableJudgments(rules, RuleInputs(normalized), now).filter { RuleEvaluator.entryQualifying(rules, it) },
+        )
+
+    /**
+     * 기간을 따지지 않는 [qualified]. 같은 진입 조건([RuleEvaluator.entryQualifying])을 쓴다. 과거 구간을 되돌려 볼 때
+     * 어느 종목이 한 번이라도 조건을 채웠는지 고르는 데 쓴다. 확률이 높은 순(같으면 최신)이다.
+     */
+    fun qualifiedAnyTime(
+        rules: RuleSet,
+        normalized: List<JudgmentInput>,
+    ): List<JudgmentInput> = bestPerSymbol(normalized.filter { RuleEvaluator.entryQualifying(rules, it) })
+
+    private fun bestPerSymbol(list: List<JudgmentInput>): List<JudgmentInput> =
+        list
             .groupBy { it.market to it.symbol }
             .values
-            .map { list -> list.sortedWith(JUDGMENT_ORDER).first() }
+            .map { it.sortedWith(JUDGMENT_ORDER).first() }
+            .sortedWith(JUDGMENT_ORDER)
 
     /**
      * 가격만 쓰는 백테스트: 판정이 없으므로 쓸 수 있는 시장마다 구성 종목 가운데 비중이 큰 것을 [limit]개까지(시장끼리 똑같이 나눠) 고른다.
@@ -261,13 +330,14 @@ object CandidateSelector {
         limit: Int = rules.selection.backtestMembers,
     ): EntrySelection {
         val markets = assessAll(rules, membership, now)
+        val live = membership.fresh(now, rules.selection.membershipMaxAge)
         // 두 지수의 비중은 서로 견줄 수 없으므로(S&P500은 SPY, 코스피200은 시가총액 몫) 시장마다 몫을 똑같이 나눈다.
         val usable = markets.filter { it.usable && it.market in open }
         val share = if (usable.isEmpty()) 0 else maxOf(1, limit / usable.size)
         val picked =
             usable
                 .flatMap { m ->
-                    membership
+                    live
                         .members(m.market)
                         .sortedWith(compareByDescending<IndexMember> { it.weight }.thenBy { it.symbol.value })
                         .take(share)

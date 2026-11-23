@@ -275,7 +275,7 @@ class IndexScopeCycleTest {
         val report = rig.cycle.run()
         val sel = assertNotNull(report.selection)
         assertEquals(0, sel.entered)
-        assertEquals(mapOf(Rejection.ENTRIES_BLOCKED to 1), sel.rejections)
+        assertEquals(mapOf(StatusReason.ENTRIES_BLOCKED to 1), sel.rejections)
         assertTrue(rig.entries.isEmpty())
     }
 
@@ -298,5 +298,61 @@ class IndexScopeCycleTest {
         val report = rig.cycle.run()
         assertEquals(listOf("SENT"), report.intents.map { it.outcome })
         assertEquals("WATCHLIST", assertNotNull(report.selection).scope)
+    }
+
+    @Test
+    fun haltWritesAFreshNotEvaluatedStatusInsteadOfTheOldSelection() {
+        val rig = rig()
+        rig.setAll(listOf(SAMSUNG))
+        rig.stock(SAMSUNG)
+        rig.judge()
+        val first = assertNotNull(rig.cycle.run().selection)
+        assertEquals(1, first.entered)
+        rig.killed = true // 전체 정지
+        rig.clock.now = rig.clock.now.plusSeconds(10)
+        val halted = assertNotNull(rig.cycle.run().selection)
+        assertNotNull(halted.notEvaluated)
+        assertEquals(0, halted.qualified)
+        assertTrue(halted.candidates.isEmpty())
+        assertEquals(
+            halted,
+            rig.store.status
+                .find()!!
+                .selection,
+            "the stored selection is the fresh one, not the old one",
+        )
+        assertEquals(rig.clock.now, halted.at)
+    }
+
+    @Test
+    fun aFailedEvaluationAlsoWritesANotEvaluatedStatus() {
+        val rig = rig()
+        rig.setAll(listOf(SAMSUNG))
+        val broken =
+            RunTradingCycle(
+                rig.rules,
+                rig.broker,
+                rig.gateway,
+                rig.fills,
+                {
+                    com.traid.trading.command.domain
+                        .KillSwitchState(com.traid.trading.command.domain.KillLevel.NONE)
+                },
+                rig.quotes,
+                rig.judgmentSource,
+                { emptyList() },
+                rig.calendar,
+                rig.store.orders,
+                rig.store.positions,
+                rig.portfolios,
+                rig.store.status,
+                rig.clock,
+                EntryGate.OPEN,
+                rig.fxSettler,
+                membership = { rig.members },
+                onCandidates = { error("tracker down") },
+            )
+        val sel = assertNotNull(broken.run().selection)
+        assertTrue(sel.notEvaluated!!.contains("failed"))
     }
 }

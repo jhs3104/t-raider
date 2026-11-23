@@ -78,7 +78,7 @@ export function topRejections(rejections: Record<string, number>, n = 3): { top:
 /** 선정 규칙 한 줄. 범위에 따라 다르다. */
 export function selectionRuleText(scope: string, maxCandidates: number): string {
   if (scope === "WATCHLIST") return "관심 종목 중에서 진입 판정이 있는 종목을 후보로 삼습니다.";
-  return `지수 구성 종목(코스피200·S&P500) 가운데 진입 조건을 채운 호재 판정이 있는 종목을 확률이 높은 순으로 최대 ${maxCandidates}개 후보로 삼습니다. 마지막 종가가 20일 이동평균 위일 때만 사고, 보유 종목은 구성 종목에서 빠져도 끝까지 관리합니다.`;
+  return `지수 구성 종목(코스피200·S&P500·나스닥100) 가운데 진입 조건을 채운 호재 판정이 있는 종목을 확률이 높은 순으로 최대 ${maxCandidates}개 후보로 삼습니다. 마지막 종가가 20일 이동평균 위일 때만 사고, 보유 종목은 구성 종목에서 빠져도 끝까지 관리합니다.`;
 }
 
 const STALE_LABEL: Record<string, string> = { quotes: "시세", judgments: "판정", indicators: "지표" };

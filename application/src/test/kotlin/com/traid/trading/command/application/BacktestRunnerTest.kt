@@ -271,4 +271,89 @@ class BacktestRunnerTest {
         assertEquals(false, record.priceOnly)
         assertEquals(listOf("000004", "000003"), requested.map { it.value }) // 확률이 높은 순
     }
+
+    @Test
+    fun aJudgmentModeBacktestRefusesWhenEveryMemberMarketIsStale() {
+        val stale = members(10, refreshedAt = Instant.parse("2026-10-01T00:00:00Z")) // 오늘(2026-11-20) 기준 한 달 전
+        val j =
+            JudgmentInput(
+                "j1",
+                Symbol("000003"),
+                Market.KR,
+                JudgmentDirection.POSITIVE,
+                java.math.BigDecimal("0.9"),
+                "jev",
+                Instant.parse("2026-10-20T01:00:00Z"),
+                false,
+                false,
+                false,
+                true,
+            )
+        val history =
+            object : StoredJudgmentHistory {
+                override fun judgments(
+                    from: Instant,
+                    to: Instant,
+                ) = listOf(j)
+
+                override fun nasdaqReadings(
+                    from: Instant,
+                    to: Instant,
+                ): List<IndicatorReading> = emptyList()
+            }
+        val e =
+            assertFailsWith<BacktestRequestInvalid> {
+                runner(history = null, scope = TradingScope.INDEX_MEMBERS, members = stale, watch = emptyList(), stored = history)
+                    .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
+            }
+        assertTrue(e.message!!.contains("stale") || e.message!!.contains("older"))
+        assertEquals(emptyList(), requested)
+    }
+
+    @Test
+    fun theSymbolCapIsCheckedBeforeAnySymbolIsParsed() {
+        val many = (1..31).map { "not a symbol $it" }
+        val e =
+            assertFailsWith<BacktestRequestInvalid> {
+                runner().run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), true, symbols = many)
+            }
+        assertTrue(e.message!!.contains("limited"))
+    }
+
+    @Test
+    fun judgmentsOfAnotherModelOrWithheldOnesDoNotSelectBacktestTargets() {
+        fun j(
+            id: String,
+            sym: String,
+            model: String = "jev",
+            withheld: Boolean = false,
+        ) = JudgmentInput(
+            id,
+            Symbol(sym),
+            Market.KR,
+            JudgmentDirection.POSITIVE,
+            java.math.BigDecimal("0.9"),
+            model,
+            Instant.parse("2026-10-20T01:00:00Z"),
+            withheld,
+            false,
+            false,
+            true,
+        )
+        val history =
+            object : StoredJudgmentHistory {
+                override fun judgments(
+                    from: Instant,
+                    to: Instant,
+                ) = listOf(j("a", "000001"), j("b", "000002", model = "kev"), j("c", "000003", withheld = true))
+
+                override fun nasdaqReadings(
+                    from: Instant,
+                    to: Instant,
+                ): List<IndicatorReading> = emptyList()
+            }
+        runner(history = null, scope = TradingScope.INDEX_MEMBERS, members = members(10), watch = emptyList(), stored = history)
+            .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
+        assertEquals(listOf("000001"), requested.map { it.value })
+    }
 }

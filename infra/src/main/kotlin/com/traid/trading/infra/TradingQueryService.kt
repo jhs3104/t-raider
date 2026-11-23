@@ -156,8 +156,15 @@ class TradingQueryService(
     ): String? {
         val parts = mutableListOf<String>()
         saved?.let { parts += it }
-        selection?.markets?.filter { !it.usable && selection.scope == "INDEX_MEMBERS" }?.forEach { m ->
-            m.reason?.let { parts += "entries disabled in ${m.market.name}: $it" }
+        // 지난 순환의 사유를 지금 것처럼 보이지 않는다: 순환이 90초 안에 있었을 때만 인용한다.
+        val fresh = selection != null && Duration.between(selection.at, clock.instant()).seconds <= ALIVE_SECONDS
+        if (selection != null && fresh) {
+            selection.notEvaluated?.let { parts += "entries were not evaluated: $it" }
+            if (selection.notEvaluated == null && selection.scope == "INDEX_MEMBERS") {
+                selection.markets.filter { !it.usable }.forEach { m ->
+                    m.reason?.let { parts += "entries disabled in ${m.market.name}: $it" }
+                }
+            }
         }
         return parts.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
@@ -174,6 +181,7 @@ class TradingQueryService(
             s.entered,
             s.rejected,
             s.rejections,
+            s.notEvaluated,
         )
 
     override fun paperStats(): PaperStatsView {

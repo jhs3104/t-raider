@@ -593,6 +593,7 @@ export function sampleTradingStatus(now = new Date()): TradingStatus {
       passedMembership: 5,
       entered: 1,
       rejected: 8,
+      notEvaluated: null,
       rejections: { not_index_member: 4, not_above_sma: 2, over_candidate_cap: 1, "limit:MAX_HOLDINGS": 1 },
     },
   };

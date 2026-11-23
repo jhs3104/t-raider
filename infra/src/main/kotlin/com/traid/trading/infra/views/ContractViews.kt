@@ -5,6 +5,7 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.common.zone
+import com.traid.trading.command.application.IndexMembershipSource
 import com.traid.trading.command.application.JudgmentSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.StoredJudgmentHistory
@@ -14,7 +15,6 @@ import com.traid.trading.command.application.WatchlistSource
 import com.traid.trading.command.domain.IndexMember
 import com.traid.trading.command.domain.IndexMemberSet
 import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndexMembershipSource
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput

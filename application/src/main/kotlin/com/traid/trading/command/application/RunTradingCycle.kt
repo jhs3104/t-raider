@@ -5,11 +5,11 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
+import com.traid.trading.command.application.IndexMembershipSource
 import com.traid.trading.command.domain.CandidateSelector
 import com.traid.trading.command.domain.EntrySelection
 import com.traid.trading.command.domain.Fx
 import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndexMembershipSource
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
@@ -190,10 +190,18 @@ class RunTradingCycle(
                     if (intent.kind == OrderKind.ENTRY) entryOutcomes += result
                 }
             }
-            evaluation?.let { ev ->
-                val blocked = if (entriesBlocked) intents.count { it.kind == OrderKind.ENTRY } else 0
-                r.selection = selectionStatus(ev, entryOutcomes, blocked, now)
-            }
+            val ev = evaluation
+            r.selection =
+                if (ev == null) {
+                    notEvaluated("the evaluation step failed in this cycle", now)
+                } else {
+                    val blocked = if (entriesBlocked) intents.count { it.kind == OrderKind.ENTRY } else 0
+                    r.guarded<SelectionStatus?>("selectionStatus", null) { selectionStatus(ev, entryOutcomes, blocked, now) }
+                        ?: notEvaluated("the selection status could not be computed", now)
+                }
+        } else {
+            // 전체 정지에서는 규칙을 평가하지 않는다. 지난 순환의 선정 결과를 현재인 것처럼 남기지 않는다.
+            r.selection = notEvaluated("kill switch is HALT: entries are not evaluated", now)
         }
         r.guarded("alerts", Unit) { collectAlerts(r) }
         r.guarded("standingAlerts", Unit) { r.alerts += standingAlerts() }
@@ -350,6 +358,24 @@ class RunTradingCycle(
         }
     }
 
+    /** 이번 순환에는 후보를 평가하지 않았다. 지난 순환의 값이 남지 않도록 이 상태를 새로 쓴다. */
+    private fun notEvaluated(
+        reason: String,
+        now: Instant,
+    ) = SelectionStatus(
+        scope = rules.scope.name,
+        at = now,
+        markets = emptyList(),
+        candidates = emptyList(),
+        maxCandidates = rules.selection.maxCandidates,
+        qualified = 0,
+        passedMembership = 0,
+        entered = 0,
+        rejected = 0,
+        rejections = emptyMap(),
+        notEvaluated = reason,
+    )
+
     private fun openMarkets(now: Instant): Set<Market> =
         Market.entries
             .filter { m ->
@@ -402,12 +428,12 @@ class RunTradingCycle(
         for (o in entryOutcomes) {
             when (o.outcome) {
                 "SENT" -> entered++
-                "REFUSED" -> add(Rejection.LIMIT_PREFIX + (o.detail ?: "unknown"))
-                "BROKER_REJECTED" -> add(Rejection.BROKER_REJECTED)
+                "REFUSED" -> add(StatusReason.LIMIT_PREFIX + (o.detail ?: "unknown"))
+                "BROKER_REJECTED" -> add(StatusReason.BROKER_REJECTED)
                 else -> add("order_" + o.outcome.lowercase())
             }
         }
-        add(Rejection.ENTRIES_BLOCKED, blocked)
+        add(StatusReason.ENTRIES_BLOCKED, blocked)
         val rejected = reasons.values.sum()
         return SelectionStatus(
             scope = rules.scope.name,
