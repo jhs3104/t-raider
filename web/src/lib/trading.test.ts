@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { defaultBacktestRange, equityPath, formatAgeSeconds, formatKrw, lossUsage, rejectionLabel, selectionRuleText, topRejections, usageRatio } from "./trading";
+import {
+  defaultBacktestRange,
+  equityPath,
+  exitPolicyLabel,
+  formatAgeSeconds,
+  formatKrw,
+  lossUsage,
+  pathLabel,
+  rejectionLabel,
+  scanProgressText,
+  selectionRuleText,
+  topRejections,
+  usageRatio,
+} from "./trading";
 
 describe("trading helpers", () => {
   it("clamps usage", () => {
@@ -53,5 +66,30 @@ describe("selection helpers", () => {
     expect(selectionRuleText("INDEX_MEMBERS", 10)).toContain("최대 10개");
     expect(selectionRuleText("INDEX_MEMBERS", 10)).toContain("끝까지 관리");
     expect(selectionRuleText("WATCHLIST", 10)).toContain("관심 종목");
+  });
+});
+
+describe("breakout and level exit helpers", () => {
+  it("labels the two entry paths and keeps unknown ids", () => {
+    expect(pathLabel("entry.breakout")).toContain("돌파");
+    expect(pathLabel("entry.judgment_sma")).toContain("판정");
+    expect(pathLabel("entry.future")).toBe("entry.future");
+  });
+
+  it("explains the new rejection reasons in Korean", () => {
+    expect(rejectionLabel("no_breakout")).toContain("돌파");
+    expect(rejectionLabel("not_enough_room")).toContain("손익비");
+    expect(rejectionLabel("volume_too_low")).toContain("거래량");
+  });
+
+  it("says whether the scan is done", () => {
+    expect(scanProgressText({ finished: true, scanned: 30, total: 30, signals: 3 })).toBe("훑기 끝 · 30/30종목 · 신호 3");
+    expect(scanProgressText({ finished: false, scanned: 20, total: 30, signals: 1 })).toContain("훑는 중");
+  });
+
+  it("names the exit policy of a position", () => {
+    expect(exitPolicyLabel({ exitPolicy: "FIXED", trailing: false })).toBe("고정 손절·익절");
+    expect(exitPolicyLabel({ exitPolicy: "LEVEL", trailing: false })).toBe("지지선 손절");
+    expect(exitPolicyLabel({ exitPolicy: "LEVEL", trailing: true })).toBe("추적 손절 중");
   });
 });

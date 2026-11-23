@@ -59,7 +59,30 @@ const REJECTION_LABEL: Record<string, string> = {
   market_mismatch: "시장이 맞지 않음",
   broker_rejected: "증권사(모의) 거절",
   entries_blocked: "신규 매수 중지·꺼짐",
+  no_breakout: "돌파 신호 없음",
+  volume_too_low: "거래량이 모자람",
+  not_enough_room: "위로 남은 자리가 모자람(손익비)",
+  no_level_data: "지지·저항선을 계산할 일봉이 모자람",
+  no_completed_bar: "완결된 일봉이 없음",
+  scan_error: "일봉을 받지 못함",
+  taken_by_judgment_path: "판정 경로가 이미 고른 종목",
 };
+
+const PATH_LABEL: Record<string, string> = { "entry.judgment_sma": "판정 경로 (뉴스 + 이동평균)", "entry.breakout": "돌파 경로 (가격만)" };
+/** 진입 경로의 규칙 ID를 화면 이름으로. 모르는 ID는 그대로 둔다. */
+export const pathLabel = (id: string): string => PATH_LABEL[id] ?? id;
+
+/** 훑기 진행을 한 줄로: "30/30종목 훑음 · 신호 3". 끝나지 않았으면 그렇게 말한다. */
+export function scanProgressText(scan: { finished: boolean; scanned: number; total: number; signals: number }): string {
+  const done = scan.finished ? "훑기 끝" : "훑는 중";
+  return `${done} · ${scan.scanned}/${scan.total}종목 · 신호 ${scan.signals}`;
+}
+
+/** 보유 종목의 청산 정책을 한 줄로. 옛 종목은 고정 손절·익절이다. */
+export function exitPolicyLabel(p: { exitPolicy: string; trailing: boolean }): string {
+  if (p.exitPolicy !== "LEVEL") return "고정 손절·익절";
+  return p.trailing ? "추적 손절 중" : "지지선 손절";
+}
 
 /** 탈락 사유 이름을 화면 문구로. 한도에 막힌 건 "한도: 이름"이다. 모르는 이름은 그대로 둔다. */
 export function rejectionLabel(reason: string): string {
@@ -78,7 +101,7 @@ export function topRejections(rejections: Record<string, number>, n = 3): { top:
 /** 선정 규칙 한 줄. 범위에 따라 다르다. */
 export function selectionRuleText(scope: string, maxCandidates: number): string {
   if (scope === "WATCHLIST") return "관심 종목 중에서 진입 판정이 있는 종목을 후보로 삼습니다.";
-  return `지수 구성 종목(코스피200·S&P500·나스닥100) 가운데 진입 조건을 채운 호재 판정이 있는 종목을 확률이 높은 순으로 최대 ${maxCandidates}개 후보로 삼습니다. 마지막 종가가 20일 이동평균 위일 때만 사고, 보유 종목은 구성 종목에서 빠져도 끝까지 관리합니다.`;
+  return `지수 구성 종목(코스피200·S&P500·나스닥100) 가운데 진입 조건을 채운 호재 판정이 있는 종목을 확률이 높은 순으로 최대 ${maxCandidates}개 후보로 삼습니다. 마지막 종가가 20일 이동평균 위일 때만 사고, 보유 종목은 구성 종목에서 빠져도 끝까지 관리합니다. 돌파 경로가 켜져 있으면 가격만 보고, 장이 끝난 뒤 하루 한 번 구성 종목의 일봉을 훑어 저항선·추세선 돌파 후보를 같은 상한 안에서 더합니다.`;
 }
 
 const STALE_LABEL: Record<string, string> = { quotes: "시세", judgments: "판정", indicators: "지표" };

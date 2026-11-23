@@ -438,7 +438,30 @@ export interface TradingMembership {
   memberCount: number;
 }
 
-/** 마지막 순환의 후보 선정 숫자. rejections는 사유별 건수(많은 순). */
+/** 돌파 경로의 하루 한 번 훑기(시장별). barDate는 신호를 본 마지막 완결된 일봉의 날짜다. */
+export interface TradingScan {
+  market: MarketCode;
+  barDate: string;
+  finished: boolean;
+  total: number;
+  scanned: number;
+  signals: number;
+  rejections: Record<string, number>;
+  finishedAt: string | null;
+}
+
+/** 진입 경로 하나(entry.judgment_sma, entry.breakout)의 마지막 순환 숫자. */
+export interface TradingPath {
+  id: string;
+  enabled: boolean;
+  candidates: number;
+  entered: number;
+  rejected: number;
+  rejections: Record<string, number>;
+  scans: TradingScan[];
+}
+
+/** 마지막 순환의 후보 선정 숫자. rejections는 사유별 건수(많은 순). 숫자는 판정 경로(A)의 것이고 경로별 숫자는 paths에 있다. */
 export interface TradingSelection {
   /** INDEX_MEMBERS 또는 WATCHLIST. */
   scope: string;
@@ -453,6 +476,7 @@ export interface TradingSelection {
   rejections: Record<string, number>;
   /** 마지막 순환이 후보를 평가하지 않았다면 그 이유(전체 정지, 평가 실패). 이때 숫자는 모두 0이다. */
   notEvaluated: string | null;
+  paths: TradingPath[];
 }
 
 export interface TradingStatus {
@@ -494,6 +518,17 @@ export interface TradingPosition {
   protectiveOrderPrice: number | null;
   /** 종목 이름. 못 찾으면 null. */
   name?: string | null;
+  /** 청산 정책: FIXED(옛 고정 손절·익절) 또는 LEVEL(지지선 손절·추적 손절·저항선 목표). */
+  exitPolicy: "FIXED" | "LEVEL";
+  /** LEVEL의 현재 손절(보호 주문) 가격과 목표 가격. FIXED면 null. */
+  stopPrice: number | null;
+  targetPrice: number | null;
+  /** 추적 손절이 시작됐는가. */
+  trailing: boolean;
+  /** 진입 이후 최고 종가(LEVEL만). */
+  highestClose: number | null;
+  /** 종목별 최대 보유 거래일. 규칙 파일 값을 따르면 null. */
+  maxHoldingTradingDays: number | null;
 }
 
 export interface TradingLimits {

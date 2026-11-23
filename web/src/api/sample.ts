@@ -595,6 +595,21 @@ export function sampleTradingStatus(now = new Date()): TradingStatus {
       rejected: 8,
       notEvaluated: null,
       rejections: { not_index_member: 4, not_above_sma: 2, over_candidate_cap: 1, "limit:MAX_HOLDINGS": 1 },
+      paths: [
+        { id: "entry.judgment_sma", enabled: true, candidates: 2, entered: 0, rejected: 8, rejections: { not_index_member: 4, not_above_sma: 2, over_candidate_cap: 1, "limit:MAX_HOLDINGS": 1 }, scans: [] },
+        {
+          id: "entry.breakout",
+          enabled: true,
+          candidates: 1,
+          entered: 1,
+          rejected: 0,
+          rejections: {},
+          scans: [
+            { market: "KR", barDate: now.toISOString().slice(0, 10), finished: true, total: 30, scanned: 30, signals: 3, rejections: { no_breakout: 21, volume_too_low: 4, not_above_sma: 1, not_enough_room: 1 }, finishedAt: ago(now, 60 * 5) },
+            { market: "US", barDate: now.toISOString().slice(0, 10), finished: false, total: 30, scanned: 20, signals: 1, rejections: { no_breakout: 15, volume_too_low: 4 }, finishedAt: null },
+          ],
+        },
+      ],
     },
   };
 }
@@ -615,8 +630,8 @@ export function sampleTradingLimits(now = new Date()): TradingLimits {
 
 export function sampleTradingPositions(now = new Date()): TradingPosition[] {
   return [
-    { symbol: "005930", market: "KR", quantity: 12, avgCost: 74_200, lastPrice: 75_600, returnPct: 1.89, openedAt: ago(now, 60 * 26), entryRuleId: "entry-positive-judgment", protectiveOrderPrice: 71_500 },
-    { symbol: "NVDA", market: "US", quantity: 3, avgCost: 182.34, lastPrice: 179.9, returnPct: -1.34, openedAt: ago(now, 60 * 5), entryRuleId: "entry-breakout", protectiveOrderPrice: null },
+    { symbol: "005930", market: "KR", quantity: 12, avgCost: 74_200, lastPrice: 75_600, returnPct: 1.89, openedAt: ago(now, 60 * 26), entryRuleId: "entry.judgment_sma", protectiveOrderPrice: 71_500, exitPolicy: "FIXED", stopPrice: null, targetPrice: null, trailing: false, highestClose: null, maxHoldingTradingDays: null },
+    { symbol: "NVDA", market: "US", quantity: 3, avgCost: 182.34, lastPrice: 179.9, returnPct: -1.34, openedAt: ago(now, 60 * 5), entryRuleId: "entry.breakout", protectiveOrderPrice: 171.2, exitPolicy: "LEVEL", stopPrice: 171.2, targetPrice: 201.5, trailing: true, highestClose: 188.4, maxHoldingTradingDays: 10 },
   ];
 }
 

@@ -24,6 +24,9 @@ import {
   orderKindLabel,
   orderStatusLabel,
   rejectionLabel,
+  exitPolicyLabel,
+  pathLabel,
+  scanProgressText,
   selectionRuleText,
   sideLabel,
   staleLabel,
@@ -413,6 +416,7 @@ function SelectionPanel({ status }: { status: TradingStatus }) {
           {restCount > 0 ? <span className="muted"> · 그 밖 {restCount}</span> : null}
         </p>
       ) : null}
+      <PathBlocks paths={s.paths} />
       {s.candidates.length > 0 ? (
         <p className="tr-sel__cands">
           <span className="muted">이번 후보</span> <span className="id">{s.candidates.join(" ")}</span>
@@ -420,6 +424,60 @@ function SelectionPanel({ status }: { status: TradingStatus }) {
       ) : null}
       <p className="source-note">{formatShortDateTime(s.at)} 순환 기준. 판정은 AI의 판단 재료이고, 주문은 규칙이 정합니다.</p>
     </Panel>
+  );
+}
+
+/** 진입 경로마다 후보, 진입, 탈락 사유. 돌파 경로는 하루 한 번 훑기(시장별) 상태도 보인다. 위의 숫자는 판정 경로의 것이다. */
+function PathBlocks({ paths }: { paths: import("../api/types").TradingPath[] }) {
+  if (paths.length === 0) return null;
+  return (
+    <div className="tr-paths" aria-label="진입 경로별 숫자">
+      {paths.map((p) => {
+        const { top, restCount } = topRejections(p.rejections, 3);
+        return (
+          <section key={p.id} className={p.enabled ? "tr-path" : "tr-path tr-path--off"}>
+            <h4 className="tr-path__title">
+              {pathLabel(p.id)} <span className="id">{p.id}</span>
+              {p.enabled ? null : <span className="flag"> 꺼짐</span>}
+            </h4>
+            {p.enabled ? (
+              <>
+                <p className="tr-path__nums num">
+                  후보 {p.candidates} · 진입 {p.entered} · 못 들어감 {p.rejected}
+                </p>
+                {top.length > 0 ? (
+                  <p className="tr-sel__why">
+                    {top.map(([reason, count], i) => (
+                      <Fragment key={reason}>
+                        {i > 0 ? " · " : ""}
+                        {rejectionLabel(reason)} <span className="num">{count}</span>
+                      </Fragment>
+                    ))}
+                    {restCount > 0 ? <span className="muted"> · 그 밖 {restCount}</span> : null}
+                  </p>
+                ) : null}
+                {p.scans.map((c) => {
+                  const why = topRejections(c.rejections, 3);
+                  return (
+                    <p key={c.market} className="tr-path__scan">
+                      <span className="tr-sel__market">{c.market === "KR" ? "국내" : "미국"}</span>
+                      <span className="num">{c.barDate} 일봉</span> <span className={c.finished ? "muted" : "tr-warn"}>{scanProgressText(c)}</span>
+                      {why.top.length > 0 ? (
+                        <span className="muted">
+                          {" "}
+                          · {why.top.map(([reason, count]) => `${rejectionLabel(reason)} ${count}`).join(" · ")}
+                          {why.restCount > 0 ? ` · 그 밖 ${why.restCount}` : ""}
+                        </span>
+                      ) : null}
+                    </p>
+                  );
+                })}
+              </>
+            ) : null}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -446,6 +504,9 @@ function PositionsPanel({ positions, names }: { positions: ApiState<import("../a
                 <th scope="col">진입 시각</th>
                 <th scope="col">진입 규칙</th>
                 <th scope="col" className="r">보호 주문 가격</th>
+                <th scope="col">청산 정책</th>
+                <th scope="col" className="r">손절</th>
+                <th scope="col" className="r">목표</th>
               </tr>
             </thead>
             <tbody>
@@ -460,6 +521,13 @@ function PositionsPanel({ positions, names }: { positions: ApiState<import("../a
                   <td className="num">{formatShortDateTime(p.openedAt)}</td>
                   <td className="id">{p.entryRuleId}</td>
                   <td className="r num">{p.protectiveOrderPrice == null ? <span className="flag">보호 주문 없음</span> : money(p.protectiveOrderPrice, p.market)}</td>
+                  <td>
+                    {exitPolicyLabel(p)}
+                    {p.exitPolicy === "LEVEL" && p.highestClose != null ? <span className="muted num"> · 최고 종가 {money(p.highestClose, p.market)}</span> : null}
+                    {p.maxHoldingTradingDays != null ? <span className="muted num"> · 최대 {p.maxHoldingTradingDays}거래일</span> : null}
+                  </td>
+                  <td className="r num">{p.stopPrice == null ? <span className="muted">고정 -5%</span> : money(p.stopPrice, p.market)}</td>
+                  <td className="r num">{p.targetPrice == null ? <span className="muted">고정 +10%</span> : money(p.targetPrice, p.market)}</td>
                 </tr>
               ))}
             </tbody>
