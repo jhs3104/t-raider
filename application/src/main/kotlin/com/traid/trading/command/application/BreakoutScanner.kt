@@ -43,6 +43,11 @@ class BreakoutScanner(
         val hits = mutableListOf<BreakoutHit>()
         val rejections = linkedMapOf<String, Int>()
         var finishedAt: Instant? = null
+
+        /** 일봉이 아직 안 나온(STALE_BAR) 종목 수와 다시 훑은 횟수, 다음에 다시 훑을 수 있는 시각. */
+        var staleCount = 0
+        var retries = 0
+        var retryAfter: Instant? = null
         val finished: Boolean get() = finishedAt != null
 
         fun reject(reason: String) {
@@ -90,16 +95,34 @@ class BreakoutScanner(
                 job = Job(key, queueOf(live, market))
                 jobs[market] = job
             }
+            if (job.retryAfter?.isAfter(now) == true) continue
             while (!job.finished && left > 0 && nanoTime() < deadline) {
-                if (job.next >= job.queue.size) {
-                    job.finishedAt = now
-                    break
-                }
+                if (job.next >= job.queue.size) break
                 scanOne(job, market, job.queue[job.next++])
                 left--
             }
-            if (!job.finished && job.next >= job.queue.size) job.finishedAt = now
+            if (!job.finished && job.next >= job.queue.size) complete(job, now)
         }
+    }
+
+    /**
+     * 끝까지 훑었다. 모든 종목이 STALE_BAR(공급자가 그날 일봉을 아직 내지 않았다)였으면 그날 훑기를 끝난 것으로 치지 않고
+     * [RETRY_INTERVAL] 뒤에 다시 훑는다(최대 [MAX_RETRIES]번). 그래도 안 나오면 그대로 끝낸다.
+     */
+    private fun complete(
+        job: Job,
+        now: Instant,
+    ) {
+        if (job.queue.isNotEmpty() && job.staleCount == job.queue.size && job.retries < MAX_RETRIES) {
+            job.retries++
+            job.retryAfter = now.plus(RETRY_INTERVAL)
+            job.next = 0
+            job.staleCount = 0
+            job.hits.clear()
+            job.rejections.clear()
+            return
+        }
+        job.finishedAt = now
     }
 
     private fun queueOf(
@@ -129,6 +152,7 @@ class BreakoutScanner(
             }
         if (candles.isNotEmpty() && candles.last().date != job.key) {
             job.reject(Rejection.STALE_BAR)
+            job.staleCount++
             return
         }
         when (val r = BreakoutDetector.detect(rules.breakout, rules.levelExits, member.symbol, market, member.name, candles)) {
@@ -163,6 +187,8 @@ class BreakoutScanner(
 
     private companion object {
         const val LOOKBACK_DAYS = 10
+        const val MAX_RETRIES = 3
+        val RETRY_INTERVAL: Duration = Duration.ofMinutes(30)
         val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
     }
 }

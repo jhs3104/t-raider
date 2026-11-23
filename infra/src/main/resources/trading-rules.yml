@@ -77,7 +77,7 @@ exits:
   fallbackTargetPct: 10
   trailStartAtr: 1.0
   trailAtr: 2.0
-  riskBudgetKrw: 6000
+  riskBudgetKrw: 15000
 
 sizing:
   # 진입 1건의 목표 금액(원). 지지선 청산 정책이 아닌 진입(옛 고정 청산)에 쓴다.

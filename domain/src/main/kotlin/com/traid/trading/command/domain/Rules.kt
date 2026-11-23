@@ -145,7 +145,7 @@ data class LevelExitRules(
     val fallbackTargetPct: BigDecimal = BigDecimal("10"),
     val trailStartAtr: BigDecimal = BigDecimal("1.0"),
     val trailAtr: BigDecimal = BigDecimal("2.0"),
-    val riskBudgetKrw: BigDecimal = BigDecimal("6000"),
+    val riskBudgetKrw: BigDecimal = BigDecimal("15000"),
 ) {
     init {
         require(stopAtr.signum() >= 0 && stopAtr <= BigDecimal(3)) { "exits.stopAtr must be in 0..3" }
@@ -219,8 +219,28 @@ object RuleSetValidator {
         rules.exit.negativeJudgmentMinProbability?.let {
             if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.negativeJudgmentMinProbability must be in (0, 1]"
         }
+        // 규칙 ID는 주문 기록과 경로별 성적의 열쇠다. 둘이 같으면 경로를 갈라 잴 수 없으므로 읽을 때 실패한다.
+        val ids =
+            listOf(
+                rules.entry.id,
+                rules.breakout.id,
+                RuleEvaluator.STOP_LOSS,
+                RuleEvaluator.TAKE_PROFIT,
+                RuleEvaluator.NEGATIVE_JUDGMENT,
+                RuleEvaluator.MAX_HOLDING,
+                RuleEvaluator.PROTECTIVE,
+                RuleEvaluator.LEVEL_STOP,
+                RuleEvaluator.TRAILING_STOP,
+                RuleEvaluator.LEVEL_TARGET,
+                RuleEvaluator.PROTECTIVE_LEVEL,
+                RuleEvaluator.PROTECTIVE_TRAILING,
+            )
+        ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach {
+            out +=
+                "rule id '$it' is used more than once (entry, breakout, exit and protective ids must be distinct)"
+        }
         if (rules.breakout.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
-            out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout universe is the index members)"
+            out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout candidates are index members)"
         }
         if (rules.levelExits.enabled && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
             out += "exits.riskBudgetKrw exceeds limits.dailyLossKrw (one stop-out would breach the daily loss limit)"

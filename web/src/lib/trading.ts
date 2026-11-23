@@ -54,6 +54,7 @@ const REJECTION_LABEL: Record<string, string> = {
   short_price_history: "일봉이 모자람",
   held_or_order_open: "이미 보유·주문 중",
   judgment_already_used: "이미 쓴 판정",
+  breakout_already_used: "이미 쓴 돌파 신호",
   no_exchange_rate: "환율을 모름",
   quantity_below_one: "수량 1주 미만",
   market_mismatch: "시장이 맞지 않음",

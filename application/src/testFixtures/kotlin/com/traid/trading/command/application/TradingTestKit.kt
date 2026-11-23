@@ -51,7 +51,13 @@ class FakeQuotes : QuoteSource {
         market: Market,
         before: LocalDate,
         count: Int,
-    ): List<DailyClose> = (closes[symbol] ?: emptyList()).filter { it.date.isBefore(before) }.takeLast(count)
+    ): List<DailyClose> {
+        check(symbol !in closesFail) { "closes down for ${symbol.value}" }
+        return (closes[symbol] ?: emptyList()).filter { it.date.isBefore(before) }.takeLast(count)
+    }
+
+    /** 일봉 종가 조회가 실패하는 종목. */
+    val closesFail = mutableSetOf<Symbol>()
 
     /** 종목별 일봉(시가·고가·저가·종가·거래량). 돌파 훑기와 지지선 손절 계획이 쓴다. */
     val candles = HashMap<Symbol, List<DailyCandle>>()

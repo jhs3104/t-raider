@@ -22,6 +22,7 @@ import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.Portfolio
+import com.traid.trading.command.domain.Position
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.Rejection
 import com.traid.trading.command.domain.Resolution
@@ -379,40 +380,61 @@ class RunTradingCycle(
                 .groupBy { it.symbol }
         for (position in positions.findAll().sortedBy { it.symbol.value }) {
             val existing = live[position.symbol].orEmpty()
-            val desired = RuleEvaluator.protectiveOrderPrice(rules, position)
-            // 이미 보호 중이면 그대로 둔다. 옛 종목(FIXED)은 다시 계획하지 않으므로 값이 달라도 바꾸지 않는다.
-            // LEVEL 종목은 살아 있는 보호 주문이 손절보다 낮을 때만 바꾼다. 응답을 모르는(UNKNOWN) 주문이 있으면 대사가 풀 때까지 건드리지 않는다.
-            if (existing.isNotEmpty() &&
-                (
-                    position.exitPolicy != ExitPolicy.LEVEL ||
-                        existing.any { it.status == OrderStatus.UNKNOWN } ||
-                        existing.any { it.limitPrice >= desired }
+            val action =
+                RuleEvaluator.protectiveAction(
+                    rules,
+                    position,
+                    existing.map { RuleEvaluator.LiveProtective(it.id, it.status == OrderStatus.UNKNOWN, it.limitPrice) },
                 )
-            ) {
-                continue
-            }
-            r.guarded("protect ${position.symbol.value}", Unit) {
-                val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
-                // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 null로 두고 기록에 fxMissing이 남는다(1로 채우지 않는다).
-                val fx: BigDecimal? = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrNull()
-                val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
-                val outcome = submit(r, intent, now)
-                if (outcome.outcome == "SENT") {
-                    val before = existing.map { it.id }.toSet()
-                    orders
-                        .findByStatus(setOf(OrderStatus.SUBMITTED))
-                        .filter { it.kind == OrderKind.PROTECTIVE && it.symbol == position.symbol && it.id !in before }
-                        .forEach { r.protective += it.id }
-                    // 새 보호 주문이 자리를 잡았으니 옛 주문을 거둔다. 취소가 안 되면(이미 체결 등) 다음 순환의 체결·대사가 정리한다.
-                    for (old in existing) {
-                        if (runCatching { broker.cancel(old.id) }.getOrNull() == BrokerCancelResult.Cancelled) {
-                            orders.save(old.cancel(now, "replaced by a protective order at ${desired.toPlainString()}"))
-                        }
+            val desired = RuleEvaluator.protectiveOrderPrice(rules, position)
+            when (action) {
+                is RuleEvaluator.ProtectiveAction.Keep ->
+                    r.guarded("protect ${position.symbol.value}", Unit) {
+                        cancelProtectives(existing, action.cancel, now, "extra protective order; a higher one is live")
                     }
-                } else {
-                    log.warn("protective order for {} not placed: {}", position.symbol, outcome.outcome)
-                }
+                RuleEvaluator.ProtectiveAction.Place -> placeProtective(r, position, emptyList(), emptyList(), desired, now)
+                is RuleEvaluator.ProtectiveAction.Replace -> placeProtective(r, position, existing, action.cancel, desired, now)
             }
+        }
+    }
+
+    /** 새 보호 주문을 내고, 받아들여졌을 때만 [cancel]의 옛 주문을 취소한다. */
+    private fun placeProtective(
+        r: Run,
+        position: Position,
+        existing: List<Order>,
+        cancel: List<OrderId>,
+        desired: BigDecimal,
+        now: Instant,
+    ) {
+        r.guarded("protect ${position.symbol.value}", Unit) {
+            val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
+            // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 null로 두고 기록에 fxMissing이 남는다(1로 채우지 않는다).
+            val fx: BigDecimal? = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrNull()
+            val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
+            val outcome = submit(r, intent, now)
+            if (outcome.outcome == "SENT") {
+                val before = existing.map { it.id }.toSet()
+                orders
+                    .findByStatus(setOf(OrderStatus.SUBMITTED))
+                    .filter { it.kind == OrderKind.PROTECTIVE && it.symbol == position.symbol && it.id !in before }
+                    .forEach { r.protective += it.id }
+                // 새 보호 주문이 자리를 잡았으니 옛 주문을 거둔다. 취소가 안 되면(이미 체결 등) 다음 순환의 체결·대사가 정리한다.
+                cancelProtectives(existing, cancel, now, "replaced by a protective order at ${desired.toPlainString()}")
+            } else {
+                log.warn("protective order for {} not placed: {}", position.symbol, outcome.outcome)
+            }
+        }
+    }
+
+    private fun cancelProtectives(
+        existing: List<Order>,
+        ids: List<OrderId>,
+        now: Instant,
+        reason: String,
+    ) {
+        for (old in existing.filter { it.id in ids }) {
+            if (runCatching { broker.cancel(old.id) }.getOrNull() == BrokerCancelResult.Cancelled) orders.save(old.cancel(now, reason))
         }
     }
 
@@ -425,11 +447,14 @@ class RunTradingCycle(
         now: Instant,
     ) {
         for (p in positions.findAll().filter { it.exitPolicy == ExitPolicy.LEVEL }.sortedBy { it.symbol.value }) {
-            val today = MarketSessions.tradingDateOf(p.market, now)
-            val closes = quotes.dailyCloses(p.symbol, p.market, today, closesCount)
-            val next = TrailingStop.update(rules.levelExits, p, closes) ?: continue
-            positions.save(next)
-            if (next.stopPrice != p.stopPrice) r.raised += p.symbol.value
+            // 종목마다 따로 가둔다: 한 종목이 실패해도 다른 종목의 손절은 올라간다.
+            r.guarded("trail ${p.symbol.value}", Unit) {
+                val today = MarketSessions.tradingDateOf(p.market, now)
+                val closes = quotes.dailyCloses(p.symbol, p.market, today, closesCount)
+                val next = TrailingStop.update(rules.levelExits, p, closes) ?: return@guarded
+                positions.save(next)
+                if (next.stopPrice!!.compareTo(p.stopPrice) != 0) r.raised += p.symbol.value
+            }
         }
     }
 

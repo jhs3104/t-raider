@@ -80,6 +80,8 @@ describe("breakout and level exit helpers", () => {
     expect(rejectionLabel("no_breakout")).toContain("돌파");
     expect(rejectionLabel("not_enough_room")).toContain("손익비");
     expect(rejectionLabel("volume_too_low")).toContain("거래량");
+    expect(rejectionLabel("breakout_already_used")).toBe("이미 쓴 돌파 신호");
+    expect(rejectionLabel("judgment_already_used")).toBe("이미 쓴 판정");
   });
 
   it("says whether the scan is done", () => {

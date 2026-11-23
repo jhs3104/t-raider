@@ -127,6 +127,9 @@ class TossQuoteSource(
         val client = toss?.takeIf { it.enabled } ?: return emptyList()
         val key = Triple(symbol, before, count)
         val now = clock.instant()
+        // 오래된 기준일의 항목은 다시 쓰이지 않는다: 하루 넘게 묵은 것은 버린다(캐시가 계속 자라지 않게).
+        candlesCache.values.removeIf { Duration.between(it.at, now) > EVICT_AFTER }
+        closes.values.removeIf { Duration.between(it.at, now) > EVICT_AFTER }
         candlesCache[key]?.let { if (Duration.between(it.at, now) < closesTtl) return it.value }
         val zone = market.zone()
         val page = client.candles(symbol, "1d", minOf(count + EXTRA_CANDLES, MAX_CANDLES))
@@ -166,6 +169,7 @@ class TossQuoteSource(
         const val MAX_SYMBOLS = 200
         const val EXTRA_CANDLES = 3
         const val MAX_CANDLES = 200
+        val EVICT_AFTER: Duration = Duration.ofDays(1)
     }
 }
 

@@ -13,7 +13,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LevelPlannerTest {
-    private val exits = LevelExitRules(enabled = true)
+    // 수량 시험은 위험 예산 6,000원 기준의 계산이다(기본값 15,000원과 무관하게 값을 못 박는다).
+    private val exits = LevelExitRules(enabled = true, riskBudgetKrw = BigDecimal("6000"))
 
     private fun bd(s: String) = BigDecimal(s)
 
@@ -192,5 +193,11 @@ class LevelPlannerTest {
             Position(Symbol("BBB"), Market.US, 5, bd("100"), BigDecimal.ZERO, Instant.EPOCH, "entry.judgment_sma", OrderId("o"))
         assertEquals(bd("95.00"), RuleEvaluator.protectiveOrderPrice(rules, old))
         assertEquals(bd("97"), RuleEvaluator.protectiveOrderPrice(rules, held(stop = "97")))
+    }
+
+    @Test
+    fun `an unchanged stop is not rewritten just because the scale differs`() {
+        // 손절 99.0, 후보 계산 결과 99.00: 값이 같으면 갱신하지 않는다(null).
+        assertNull(TrailingStop.update(exits, held(stop = "99.0", high = "103.00", trailing = true), listOf(close(0, "101"))))
     }
 }

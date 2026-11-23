@@ -56,7 +56,7 @@ class BreakoutRulesTest {
         assertEquals(0, e.fallbackTargetPct.compareTo(bd("10")))
         assertEquals(0, e.trailStartAtr.compareTo(bd("1")))
         assertEquals(0, e.trailAtr.compareTo(bd("2")))
-        assertEquals(0, e.riskBudgetKrw.compareTo(bd("6000")))
+        assertEquals(0, e.riskBudgetKrw.compareTo(bd("15000")))
     }
 
     @Test
@@ -223,5 +223,15 @@ class BreakoutRulesTest {
         // 구성 종목이 낡았으면 신호도 쓰지 않는다.
         val stale = CandidateSelector.addBreakouts(rules, judged, listOf(hit("000002", 2.0)), membership, now.plus(Duration.ofDays(30)))
         assertEquals(1, stale.breakoutRejections[Rejection.NOT_INDEX_MEMBER])
+    }
+
+    @Test
+    fun `rule ids must be distinct`() {
+        val ok = RuleSet(version = "v", primaryModel = "jev")
+        assertTrue(RuleSetValidator.problems(ok, limits).isEmpty())
+        val sameEntry = ok.copy(breakout = BreakoutRule(id = ok.entry.id))
+        assertTrue(RuleSetValidator.problems(sameEntry, limits).any { "entry.judgment_sma" in it && "more than once" in it })
+        val clash = ok.copy(entry = ok.entry.copy(id = RuleEvaluator.PROTECTIVE_LEVEL))
+        assertTrue(RuleSetValidator.problems(clash, limits).any { "protective.level_stop" in it })
     }
 }

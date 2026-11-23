@@ -112,6 +112,47 @@ object RuleEvaluator {
             else -> PROTECTIVE_LEVEL
         }
 
+    /** 살아 있는 보호 주문 하나(제출했거나 응답을 모르는 상태). */
+    data class LiveProtective(
+        val id: OrderId,
+        val unknown: Boolean,
+        val limitPrice: BigDecimal,
+    )
+
+    /** 보호 주문을 어떻게 할지. 응용은 이 결과를 실행만 한다. */
+    sealed interface ProtectiveAction {
+        /** 그대로 둔다. [cancel]은 겹쳐서 살아 있는 여분의 보호 주문(가장 높은 발동 가격 하나만 남긴다). */
+        data class Keep(
+            val cancel: List<OrderId> = emptyList(),
+        ) : ProtectiveAction
+
+        /** 살아 있는 보호 주문이 없다: 새로 낸다. */
+        data object Place : ProtectiveAction
+
+        /** 손절이 올랐다: 새 주문을 먼저 내고, 받아들여진 뒤에만 [cancel]을 취소한다. */
+        data class Replace(
+            val cancel: List<OrderId>,
+        ) : ProtectiveAction
+    }
+
+    /**
+     * 보호 주문 정책. 옛 종목(FIXED)은 다시 계획하지 않는다. 응답을 모르는(UNKNOWN) 주문이 있으면 대사가 풀 때까지 아무것도 하지 않는다.
+     * LEVEL 종목은 살아 있는 주문 가운데 손절 가격 이상인 것이 있으면 그대로 두고(나머지 여분은 취소), 모두 낮으면 교체한다.
+     */
+    fun protectiveAction(
+        rules: RuleSet,
+        position: Position,
+        live: List<LiveProtective>,
+    ): ProtectiveAction {
+        if (live.isEmpty()) return ProtectiveAction.Place
+        if (live.any { it.unknown }) return ProtectiveAction.Keep()
+        val best = live.sortedWith(compareByDescending<LiveProtective> { it.limitPrice }.thenBy { it.id.value }).first()
+        val extras = live.filter { it.id != best.id }.map { it.id }
+        if (position.exitPolicy != ExitPolicy.LEVEL) return ProtectiveAction.Keep(extras)
+        val desired = protectiveOrderPrice(rules, position)
+        return if (best.limitPrice >= desired) ProtectiveAction.Keep(extras) else ProtectiveAction.Replace(live.map { it.id })
+    }
+
     /** 보유 종목의 손절 보호 주문 의도. 발동 가격은 [protectiveOrderPrice]다. */
     fun protectiveOrder(
         rules: RuleSet,
@@ -456,8 +497,8 @@ object RuleEvaluator {
                 reject(Rejection.ALREADY_HELD_OR_OPEN)
                 continue
             }
-            if (hit.id in portfolio.usedJudgmentIds) {
-                reject(Rejection.JUDGMENT_USED)
+            if (hit.id in portfolio.usedBreakoutHitIds) {
+                reject(Rejection.BREAKOUT_USED)
                 continue
             }
             if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) {

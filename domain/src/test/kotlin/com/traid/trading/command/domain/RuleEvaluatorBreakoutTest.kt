@@ -122,8 +122,8 @@ class RuleEvaluatorBreakoutTest {
         assertEquals("94", v["stopPrice"])
         assertEquals("110", v["targetPrice"])
         assertEquals("2.0000", v["atr"])
-        // 위험 6원 -> 6000 / 6 = 1000주, 종목당 한도 500000 / 100 = 5000주 -> 1000주.
-        assertEquals(1000, i.quantity)
+        // 위험 6원 -> 15000 / 6 = 2500주, 종목당 한도 500000 / 100 = 5000주 -> 2500주.
+        assertEquals(2500, i.quantity)
     }
 
     @Test
@@ -180,10 +180,14 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `the same hit is not used twice`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
-        val used = Portfolio(usedJudgmentIds = setOf("breakout:005930:2026-11-18"))
+        val used = Portfolio(usedBreakoutHitIds = setOf("breakout:005930:2026-11-18"))
         val r = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit())), used)
         assertTrue(r.intents.isEmpty())
-        assertEquals(1, r.breakoutRejections[Rejection.JUDGMENT_USED])
+        assertEquals(1, r.breakoutRejections[Rejection.BREAKOUT_USED])
+        assertNull(r.breakoutRejections[Rejection.JUDGMENT_USED])
+        // 같은 ID가 판정 ID 집합에 있어도 돌파 경로는 그것으로 막히지 않는다(AI 판정과 가격 사실을 섞지 않는다).
+        val mixed = Portfolio(usedJudgmentIds = setOf("breakout:005930:2026-11-18"))
+        assertEquals(1, eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit())), mixed).intents.size)
     }
 
     @Test
@@ -287,6 +291,55 @@ class RuleEvaluatorBreakoutTest {
         assertEquals(
             "protective.level_stop",
             RuleEvaluator.protectiveOrder(withLevels, open(ExitPolicy.LEVEL, stop = "97"), bd("101"), bd("1400"), now).ruleId,
+        )
+    }
+
+    // 보호 주문 정책(도메인)
+
+    private fun live(
+        id: String,
+        price: String,
+        unknown: Boolean = false,
+    ) = RuleEvaluator.LiveProtective(OrderId(id), unknown, bd(price))
+
+    private fun action(
+        position: Position,
+        vararg live: RuleEvaluator.LiveProtective,
+    ) = RuleEvaluator.protectiveAction(withLevels, position, live.toList())
+
+    @Test
+    fun `protective policy places when none is live and never re-plans a fixed position`() {
+        assertEquals(RuleEvaluator.ProtectiveAction.Place, action(open(ExitPolicy.LEVEL, stop = "97")))
+        // 옛 종목: 살아 있는 보호 주문의 값이 지금 규칙과 달라도 그대로 둔다.
+        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(open(ExitPolicy.FIXED), live("a", "90")))
+    }
+
+    @Test
+    fun `protective policy does nothing while an order's state is unknown`() {
+        val p = open(ExitPolicy.LEVEL, stop = "97")
+        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "90", unknown = true)))
+        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "90"), live("b", "96", unknown = true)))
+    }
+
+    @Test
+    fun `protective policy keeps a live order at or above the stop and replaces a lower one`() {
+        val p = open(ExitPolicy.LEVEL, stop = "97")
+        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "97")))
+        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "99")))
+        assertEquals(RuleEvaluator.ProtectiveAction.Replace(listOf(OrderId("a"))), action(p, live("a", "94")))
+    }
+
+    @Test
+    fun `protective policy cancels the extra live protective sells and keeps the highest`() {
+        val p = open(ExitPolicy.LEVEL, stop = "97")
+        assertEquals(
+            RuleEvaluator.ProtectiveAction.Keep(listOf(OrderId("old"))),
+            action(p, live("old", "94"), live("new", "97")),
+        )
+        // 옛 종목에도 겹친 주문은 정리한다(값을 다시 계획하지는 않는다).
+        assertEquals(
+            RuleEvaluator.ProtectiveAction.Keep(listOf(OrderId("a"))),
+            action(open(ExitPolicy.FIXED), live("a", "90"), live("b", "95")),
         )
     }
 }

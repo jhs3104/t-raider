@@ -226,6 +226,7 @@ object Rejection {
     const val SHORT_HISTORY = "short_price_history"
     const val ALREADY_HELD_OR_OPEN = "held_or_order_open"
     const val JUDGMENT_USED = "judgment_already_used"
+    const val BREAKOUT_USED = "breakout_already_used"
     const val NO_FX = "no_exchange_rate"
     const val TOO_SMALL = "quantity_below_one"
     const val MARKET_MISMATCH = "market_mismatch"

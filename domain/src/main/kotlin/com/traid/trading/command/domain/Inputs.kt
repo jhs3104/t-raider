@@ -154,6 +154,8 @@ data class Portfolio(
     val openSellSymbols: Set<Symbol> = emptySet(),
     /** 이미 주문을 낸 판정 ID. 같은 판정으로 다시 사지 않는다. */
     val usedJudgmentIds: Set<String> = emptySet(),
+    /** 이미 주문을 낸 돌파 신호(`breakout:종목:일봉 날짜`). 가격 사실이라 AI 판정 ID와 섞지 않는다. */
+    val usedBreakoutHitIds: Set<String> = emptySet(),
     /** UNKNOWN 주문이 있는 종목. 대사가 끝날 때까지 건드리지 않는다. */
     val unresolvedSymbols: Set<Symbol> = emptySet(),
     /** 아직 체결되지 않은 매수 주문의 종목별 금액(현지 통화) = 지정가 x 수량. 종목당 한도에 더한다. */

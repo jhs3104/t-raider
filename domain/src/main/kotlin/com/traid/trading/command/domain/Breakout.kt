@@ -261,7 +261,7 @@ object TrailingStop {
             val candidate = high.subtract(exits.trailAtr.multiply(atr)).roundTo(position.market, RoundingMode.DOWN)
             if (candidate > nextStop) nextStop = candidate
         }
-        if (high == previousHigh && trailing == position.trailing && nextStop == stop) return null
+        if (high.compareTo(previousHigh) == 0 && trailing == position.trailing && nextStop.compareTo(stop) == 0) return null
         return position.copy(highestClose = high, trailing = trailing, stopPrice = nextStop)
     }
 }

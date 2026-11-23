@@ -4,7 +4,10 @@ import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.max
 
-/** 계산용 봉. 가격은 Double이다(표시용 계산이고 주문에 쓰지 않는다). */
+/**
+ * 계산용 봉. 가격은 Double이다. 이 계산의 결과는 매매 컨텍스트가 손절·목표·진입 신호를 정하는 데도 쓰이므로
+ * 주문에 닿는다: 호출하는 쪽이 값을 BigDecimal로 바꾸고 호가 단위(시장별 가격 칸)에 맞춰 반올림해서 쓴다.
+ */
 data class Bar(
     val time: Instant,
     val open: Double,

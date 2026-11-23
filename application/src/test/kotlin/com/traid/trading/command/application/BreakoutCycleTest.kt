@@ -142,8 +142,8 @@ class BreakoutCycleTest {
         assertEquals("108", v["stopPrice"]) // 지지선 110.15 - 0.5 x ATR 2.75 = 108.775 -> 108
         assertEquals("123", v["targetPrice"]) // 위에 저항선이 없어 +10%
         assertEquals(emptyList(), entry.inputSnapshot.judgmentIds)
-        // 위험 4원(112 - 108)으로 위험 예산 6,000원을 나눈 수량.
-        assertEquals(1500, entry.quantity)
+        // 위험 4원(112 - 108)으로 위험 예산 15,000원을 나눈 수량(종목당 한도로는 4,464주).
+        assertEquals(3750, entry.quantity)
 
         rig.cycle.run() // 체결과 보호 주문
         val position = assertNotNull(rig.store.positions.find(SAMSUNG))
@@ -165,6 +165,18 @@ class BreakoutCycleTest {
         rig.broker.cancel(rig.protective.single().id)
         repeat(3) { rig.cycle.run() }
         assertEquals(1, rig.entries.size)
+        // 돌파 신호 ID는 판정 ID 집합이 아니라 돌파 신호 집합에 있고, 탈락 사유도 따로 센다.
+        val portfolio = rig.portfolios.load(rig.clock.now)
+        assertEquals(setOf("breakout:005930:2026-11-18"), portfolio.usedBreakoutHitIds)
+        assertTrue(portfolio.usedJudgmentIds.none { it.startsWith("breakout:") })
+        val breakout =
+            assertNotNull(
+                rig.store.status
+                    .find()
+                    ?.selection,
+            ).paths.first { it.id == "entry.breakout" }
+        assertEquals(1, breakout.rejections["breakout_already_used"])
+        assertNull(breakout.rejections["judgment_already_used"])
     }
 
     @Test
@@ -485,6 +497,139 @@ class BreakoutCycleTest {
                 .findAll()
                 .single()
                 .exitRuleId,
+        )
+    }
+
+    @Test
+    fun `when every symbol of a market comes back without the day's bar the scan is not finished and is retried later`() {
+        val rig = rig()
+        rig.setMembers(listOf(SAMSUNG, hynix))
+        // 공급자가 수요일 봉까지만 갖고 있다(목요일 장 마감 뒤인데 아직 목요일 봉이 안 나왔다).
+        rig.quotes.candles[SAMSUNG] = breakoutSeries(wed)
+        rig.quotes.candles[hynix] = flatSeries(wed)
+        rig.clock.now = Instant.parse("2026-11-19T07:00:00Z") // 목 16:00 KST, 마감 뒤
+        rig.price("112")
+        rig.cycle.run()
+        val first =
+            assertNotNull(
+                rig.store.status
+                    .find()
+                    ?.selection,
+            ).paths.first { it.id == "entry.breakout" }.scans.single()
+        assertFalse(first.finished, "all stale: the day's scan must not count as finished")
+        assertEquals(2, rig.quotes.candleCalls.size)
+        // 재시도 간격 전에는 다시 부르지 않는다.
+        rig.clock.now = rig.clock.now.plusSeconds(60)
+        rig.cycle.run()
+        assertEquals(2, rig.quotes.candleCalls.size)
+        // 간격이 지나고 공급자가 목요일 봉을 내면 훑기가 끝난다.
+        rig.quotes.candles[SAMSUNG] = breakoutSeries(thu)
+        rig.quotes.candles[hynix] = flatSeries(thu)
+        rig.clock.now = Instant.parse("2026-11-19T07:40:00Z")
+        rig.cycle.run()
+        val done =
+            assertNotNull(
+                rig.store.status
+                    .find()
+                    ?.selection,
+            ).paths.first { it.id == "entry.breakout" }.scans.single()
+        assertTrue(done.finished)
+        assertEquals(1, done.hits)
+        assertEquals(4, rig.quotes.candleCalls.size)
+    }
+
+    @Test
+    fun `the retries are bounded and the scan is then finished with its stale count`() {
+        val rig = rig()
+        rig.setMembers(listOf(SAMSUNG))
+        rig.quotes.candles[SAMSUNG] = flatSeries(wed)
+        rig.clock.now = Instant.parse("2026-11-19T07:00:00Z")
+        repeat(10) {
+            rig.cycle.run()
+            rig.clock.now = rig.clock.now.plusSeconds(31 * 60)
+        }
+        // 첫 훑기 + 재시도 3번 = 4번만 부른다.
+        assertEquals(4, rig.quotes.candleCalls.size)
+        val scan =
+            assertNotNull(
+                rig.store.status
+                    .find()
+                    ?.selection,
+            ).paths.first { it.id == "entry.breakout" }.scans.single()
+        assertTrue(scan.finished)
+        assertEquals(1, scan.rejections["no_completed_bar"])
+    }
+
+    @Test
+    fun `one failing position does not stop the other stops from being raised`() {
+        val rig = rig()
+
+        fun level(symbol: Symbol) =
+            com.traid.trading.command.domain.Position(
+                symbol,
+                Market.KR,
+                3,
+                BigDecimal("100"),
+                BigDecimal.ZERO,
+                Instant.parse("2026-11-18T01:00:00Z"),
+                "entry.breakout",
+                com.traid.trading.command.domain
+                    .OrderId("e-${symbol.value}"),
+                exitPolicy = ExitPolicy.LEVEL,
+                stopPrice = BigDecimal("95"),
+                targetPrice = BigDecimal("130"),
+                entryAtr = BigDecimal("2"),
+                highestClose = BigDecimal("100"),
+            )
+        rig.store.positions.save(level(hynix))
+        rig.store.positions.save(level(SAMSUNG))
+        rig.quotes.closes[SAMSUNG] = listOf(DailyClose(wed, BigDecimal("110")))
+        rig.quotes.closesFail += hynix // 종목 코드 순으로 hynix(000660)가 먼저 처리된다
+        val report = rig.cycle.run()
+        assertTrue(report.failures.any { it.startsWith("trail 000660") }, report.failures.toString())
+        assertEquals(
+            0,
+            BigDecimal("106").compareTo(
+                rig.store.positions
+                    .find(SAMSUNG)!!
+                    .stopPrice!!,
+            ),
+        )
+        assertEquals(listOf("005930"), report.raisedStops)
+    }
+
+    @Test
+    fun `extra live protective orders are cancelled and the highest stays`() {
+        val rig = rig()
+        rig.heldNextDay()
+        rig.cycle.run() // 손절이 오르고 새 보호 주문(114)이 옛 주문(108)을 대신한다
+        val live = rig.protective.single { it.status == OrderStatus.SUBMITTED }
+        // 옛 주문 취소가 실패해서 낮은 보호 주문이 겹쳐 살아 있는 상황을 만든다.
+        val held = rig.store.positions.find(SAMSUNG)!!
+        val extra =
+            rig.gateway.submit(
+                com.traid.trading.command.domain.RuleEvaluator.protectiveOrder(
+                    rig.rules,
+                    held.copy(stopPrice = BigDecimal("100")),
+                    BigDecimal("121"),
+                    BigDecimal.ONE,
+                    rig.clock.now,
+                ),
+            )
+        val ghost = extra.order
+        assertEquals(2, rig.protective.count { it.status == OrderStatus.SUBMITTED })
+        rig.cycle.run()
+        assertEquals(
+            OrderStatus.CANCELLED,
+            rig.store.orders
+                .find(ghost.id)!!
+                .status,
+        )
+        assertEquals(
+            OrderStatus.SUBMITTED,
+            rig.store.orders
+                .find(live.id)!!
+                .status,
         )
     }
 }

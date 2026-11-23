@@ -135,6 +135,27 @@ class TossQuoteSourceTest {
     }
 
     @Test
+    fun cachedDailyCandlesOlderThanADayAreEvicted() {
+        val t = toss()
+        every { t.candles(samsung, "1d", any(), null) } returns TossCandlePage(emptyList(), null)
+        every { t.candles(hynix, "1d", any(), null) } returns TossCandlePage(emptyList(), null)
+        val q = TossQuoteSource(t, clock)
+
+        @Suppress("UNCHECKED_CAST")
+        fun cache() =
+            TossQuoteSource::class.java
+                .getDeclaredField("candlesCache")
+                .also { it.isAccessible = true }
+                .get(q) as MutableMap<*, *>
+        q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5)
+        q.dailyCandles(hynix, Market.KR, LocalDate.of(2026, 11, 19), 5)
+        assertEquals(2, cache().size)
+        clock.now = clock.now.plus(Duration.ofDays(2))
+        q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 21), 5)
+        assertEquals(1, cache().size, "entries from earlier days are dropped")
+    }
+
+    @Test
     fun exchangeRateCarriesItsTimestampAndFallsBackToTheLastValueThenTheIndicatorHistoryThenFails() {
         val t = toss()
         every { t.exchangeRate(any()) } returns TossExchangeRate(BigDecimal("1400"), null, null)
