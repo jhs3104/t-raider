@@ -23,8 +23,11 @@ import {
   lossUsage,
   orderKindLabel,
   orderStatusLabel,
+  rejectionLabel,
+  selectionRuleText,
   sideLabel,
   staleLabel,
+  topRejections,
   usageRatio,
 } from "../lib/trading";
 import { cssPercent, formatNumber, formatPrice, formatRatio, formatRelativeTime, formatShortDateTime, changeTone } from "../lib/format";
@@ -63,6 +66,7 @@ export function Trading({ watchlist }: { watchlist: ApiState<WatchlistItem[]> })
       <div className="tr-cols">
         <div className="tr-cols__col">
           {status.data ? <KillSwitchPanel status={status.data} sample={status.sample} onChanged={status.reload} /> : null}
+          {status.data ? <SelectionPanel status={status.data} /> : null}
           <LimitsPanel limits={limits} />
         </div>
         <div className="tr-cols__col">
@@ -323,6 +327,89 @@ function LimitsPanel({ limits }: { limits: ApiState<TradingLimits> }) {
           <p className={d.buysHalted ? "tr-warn tr-flagline" : "muted tr-flagline"}>{d.buysHalted ? "한도에 닿아 오늘 신규 매수를 멈췄습니다." : "신규 매수 가능 (한도 미도달)"}</p>
         </div>
       )}
+    </Panel>
+  );
+}
+
+// ---------- 3-1. 후보 선정 ----------
+
+/** 엔진이 스스로 고른 진입 후보와 마지막 순환의 결과. 숫자만 보이고 비밀값은 없다. */
+function SelectionPanel({ status }: { status: TradingStatus }) {
+  const now = useNow();
+  const s = status.selection;
+  if (!s) {
+    return (
+      <Panel title="종목 선정">
+        <p className="muted tr-flagline">엔진이 아직 순환을 남기지 않았습니다. 순환이 돌면 후보 선정 결과가 여기 나옵니다.</p>
+      </Panel>
+    );
+  }
+  const { top, restCount } = topRejections(s.rejections, 3);
+  const members = s.scope === "INDEX_MEMBERS";
+  return (
+    <Panel title="종목 선정" meta={s.scope === "INDEX_MEMBERS" ? "지수 구성 종목" : "관심 종목"}>
+      <p className="tr-sel__rule">{selectionRuleText(s.scope, s.maxCandidates)}</p>
+      {members ? (
+        <ul className="tr-sel__markets" aria-label="지수 구성 종목 최신성">
+          {s.markets.map((m) => (
+            <li key={m.market} className={m.usable ? undefined : "tr-warn"}>
+              <span className="tr-sel__market">{m.market === "KR" ? "코스피200" : "S&P500"}</span>
+              {m.usable ? (
+                <span className="num muted">
+                  {m.memberCount}종목 · {m.refreshedAt ? formatRelativeTime(m.refreshedAt, now) : "시각 모름"} 갱신
+                </span>
+              ) : (
+                <span>신규 진입 꺼짐 · {m.reason ?? "구성 종목을 쓸 수 없음"}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <dl className="tr-sel__counts">
+        <div>
+          <dt>진입 조건 판정</dt>
+          <dd className="num">{s.qualified}종목</dd>
+        </div>
+        {members ? (
+          <div>
+            <dt>구성 종목 통과</dt>
+            <dd className="num">{s.passedMembership}종목</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>후보</dt>
+          <dd className="num">
+            {s.candidates.length}
+            {members ? ` / 최대 ${s.maxCandidates}` : ""}
+          </dd>
+        </div>
+        <div>
+          <dt>진입</dt>
+          <dd className="num">{s.entered}종목</dd>
+        </div>
+        <div>
+          <dt>못 들어감</dt>
+          <dd className="num">{s.rejected}종목</dd>
+        </div>
+      </dl>
+      {top.length > 0 ? (
+        <p className="tr-sel__why">
+          주된 사유:{" "}
+          {top.map(([reason, count], i) => (
+            <Fragment key={reason}>
+              {i > 0 ? " · " : ""}
+              {rejectionLabel(reason)} <span className="num">{count}</span>
+            </Fragment>
+          ))}
+          {restCount > 0 ? <span className="muted"> · 그 밖 {restCount}</span> : null}
+        </p>
+      ) : null}
+      {s.candidates.length > 0 ? (
+        <p className="tr-sel__cands">
+          <span className="muted">이번 후보</span> <span className="id">{s.candidates.join(" ")}</span>
+        </p>
+      ) : null}
+      <p className="source-note">{formatShortDateTime(s.at)} 순환 기준. 판정은 AI의 판단 재료이고, 주문은 규칙이 정합니다.</p>
     </Panel>
   );
 }

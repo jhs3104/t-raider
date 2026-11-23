@@ -426,3 +426,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 종목 선정 */
+.tr-sel__rule {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.tr-sel__markets {
+  list-style: none;
+  margin: 0 0 var(--s3);
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+  font-size: var(--fs-label);
+}
+.tr-sel__markets li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  align-items: baseline;
+}
+.tr-sel__market {
+  min-width: 5.5em;
+  color: var(--text);
+}
+.tr-sel__counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--s2) var(--s4);
+  margin: 0;
+}
+.tr-sel__counts dt {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.tr-sel__counts dd {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+.tr-sel__why,
+.tr-sel__cands {
+  margin: var(--s3) 0 0;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  line-height: 1.6;
+}

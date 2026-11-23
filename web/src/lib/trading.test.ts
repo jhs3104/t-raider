@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultBacktestRange, equityPath, formatAgeSeconds, formatKrw, lossUsage, usageRatio } from "./trading";
+import { defaultBacktestRange, equityPath, formatAgeSeconds, formatKrw, lossUsage, rejectionLabel, selectionRuleText, topRejections, usageRatio } from "./trading";
 
 describe("trading helpers", () => {
   it("clamps usage", () => {
@@ -34,5 +34,24 @@ describe("describeCriterion", () => {
     expect(describeCriterion({ id: "judgment_net_excess_mean", title: "x", current: null, target: 0, unit: "%" }).kind).toBe("insufficient");
     expect(describeCriterion({ id: "user_switch", title: "x", current: null, target: null, unit: "manual" }).kind).toBe("manual");
     expect(describeCriterion({ id: "orders_without_record", title: "x", current: 0, target: 0, unit: "count" }).valueText).toBe("0 건 (기준: 0 건)");
+  });
+});
+
+describe("selection helpers", () => {
+  it("labels rejection reasons and leaves unknown ones alone", () => {
+    expect(rejectionLabel("not_index_member")).toBe("지수 구성 종목이 아님");
+    expect(rejectionLabel("limit:MAX_HOLDINGS")).toBe("한도에 막힘 (MAX_HOLDINGS)");
+    expect(rejectionLabel("something_new")).toBe("something_new");
+  });
+  it("keeps the top reasons by count and sums the rest", () => {
+    const r = topRejections({ a: 1, b: 5, c: 3, d: 2, e: 0 }, 2);
+    expect(r.top).toEqual([["b", 5], ["c", 3]]);
+    expect(r.restCount).toBe(3);
+    expect(topRejections({}, 3)).toEqual({ top: [], restCount: 0 });
+  });
+  it("explains the rule per scope", () => {
+    expect(selectionRuleText("INDEX_MEMBERS", 10)).toContain("최대 10개");
+    expect(selectionRuleText("INDEX_MEMBERS", 10)).toContain("끝까지 관리");
+    expect(selectionRuleText("WATCHLIST", 10)).toContain("관심 종목");
   });
 });

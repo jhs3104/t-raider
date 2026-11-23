@@ -43,6 +43,44 @@ export const orderKindLabel = (k: string): string => KIND_LABEL[k] ?? k;
 
 export const sideLabel = (s: string): string => (s === "BUY" ? "매수" : s === "SELL" ? "매도" : s);
 
+const REJECTION_LABEL: Record<string, string> = {
+  not_index_member: "지수 구성 종목이 아님",
+  membership_missing_or_stale: "구성 종목이 없거나 오래됨",
+  over_candidate_cap: "후보 상한 초과",
+  market_closed: "장이 닫힘",
+  no_quote: "시세 없음",
+  stale_quote: "시세가 오래됨",
+  not_above_sma: "20일 이동평균 아래",
+  short_price_history: "일봉이 모자람",
+  held_or_order_open: "이미 보유·주문 중",
+  judgment_already_used: "이미 쓴 판정",
+  no_exchange_rate: "환율을 모름",
+  quantity_below_one: "수량 1주 미만",
+  market_mismatch: "시장이 맞지 않음",
+  broker_rejected: "증권사(모의) 거절",
+  entries_blocked: "신규 매수 중지·꺼짐",
+};
+
+/** 탈락 사유 이름을 화면 문구로. 한도에 막힌 건 "한도: 이름"이다. 모르는 이름은 그대로 둔다. */
+export function rejectionLabel(reason: string): string {
+  if (reason.startsWith("limit:")) return `한도에 막힘 (${reason.slice("limit:".length)})`;
+  return REJECTION_LABEL[reason] ?? reason;
+}
+
+/** 탈락 사유를 건수가 많은 순으로 위에서 n개만. 나머지는 합쳐서 돌려준다. */
+export function topRejections(rejections: Record<string, number>, n = 3): { top: [string, number][]; restCount: number } {
+  const all = Object.entries(rejections)
+    .filter(([, c]) => c > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { top: all.slice(0, n), restCount: all.slice(n).reduce((s, [, c]) => s + c, 0) };
+}
+
+/** 선정 규칙 한 줄. 범위에 따라 다르다. */
+export function selectionRuleText(scope: string, maxCandidates: number): string {
+  if (scope === "WATCHLIST") return "관심 종목 중에서 진입 판정이 있는 종목을 후보로 삼습니다.";
+  return `지수 구성 종목(코스피200·S&P500) 가운데 진입 조건을 채운 호재 판정이 있는 종목을 확률이 높은 순으로 최대 ${maxCandidates}개 후보로 삼습니다. 마지막 종가가 20일 이동평균 위일 때만 사고, 보유 종목은 구성 종목에서 빠져도 끝까지 관리합니다.`;
+}
+
 const STALE_LABEL: Record<string, string> = { quotes: "시세", judgments: "판정", indicators: "지표" };
 export const staleLabel = (k: string): string => STALE_LABEL[k] ?? k;
 

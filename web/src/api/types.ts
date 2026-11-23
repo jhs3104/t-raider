@@ -428,6 +428,31 @@ export interface Heatmap {
 export type KillLevel = "NONE" | "PAUSE_ENTRIES" | "HALT";
 export type KillAction = "PAUSE_ENTRIES" | "HALT" | "RESUME";
 
+/** 한 시장의 지수 구성 종목 상태. usable이 false면 그 시장은 신규 진입을 하지 않는다(청산은 계속). */
+export interface TradingMembership {
+  market: MarketCode;
+  usable: boolean;
+  reason: string | null;
+  /** 구성 종목을 마지막으로 받은 시각. */
+  refreshedAt: string | null;
+  memberCount: number;
+}
+
+/** 마지막 순환의 후보 선정 숫자. rejections는 사유별 건수(많은 순). */
+export interface TradingSelection {
+  /** INDEX_MEMBERS 또는 WATCHLIST. */
+  scope: string;
+  at: string;
+  markets: TradingMembership[];
+  candidates: string[];
+  maxCandidates: number;
+  qualified: number;
+  passedMembership: number;
+  entered: number;
+  rejected: number;
+  rejections: Record<string, number>;
+}
+
 export interface TradingStatus {
   mode: string;
   heartbeatAt: string | null;
@@ -451,6 +476,8 @@ export interface TradingStatus {
   lastCycleAt: string | null;
   lastCycleSummary: string | null;
   alerts: string[];
+  /** 마지막 순환의 후보 선정 결과. 엔진이 아직 순환하지 않았으면 null. */
+  selection: TradingSelection | null;
 }
 
 export interface TradingPosition {

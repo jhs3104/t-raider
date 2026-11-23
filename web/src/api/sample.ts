@@ -580,6 +580,21 @@ export function sampleTradingStatus(now = new Date()): TradingStatus {
     lastCycleAt: ago(now, 1),
     lastCycleSummary: "후보 14종목 검토, 진입 1건, 청산 0건, 거절 2건",
     alerts: [],
+    selection: {
+      scope: "INDEX_MEMBERS",
+      at: ago(now, 1),
+      markets: [
+        { market: "KR", usable: true, reason: null, refreshedAt: ago(now, 60 * 30), memberCount: 200 },
+        { market: "US", usable: true, reason: null, refreshedAt: ago(now, 60 * 30), memberCount: 503 },
+      ],
+      candidates: ["005930", "000660", "NVDA"],
+      maxCandidates: 10,
+      qualified: 9,
+      passedMembership: 5,
+      entered: 1,
+      rejected: 8,
+      rejections: { not_index_member: 4, not_above_sma: 2, over_candidate_cap: 1, "limit:MAX_HOLDINGS": 1 },
+    },
   };
 }
 
