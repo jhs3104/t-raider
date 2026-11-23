@@ -1,4 +1,4 @@
-package com.traid.market.command.domain
+package com.traid.common
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

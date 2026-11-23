@@ -1,4 +1,4 @@
-package com.traid.market.command.domain
+package com.traid.common
 
 import java.time.Instant
 import kotlin.math.abs
