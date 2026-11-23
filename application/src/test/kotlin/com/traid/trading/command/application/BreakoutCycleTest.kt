@@ -525,7 +525,7 @@ class BreakoutCycleTest {
         // 간격이 지나고 공급자가 목요일 봉을 내면 훑기가 끝난다.
         rig.quotes.candles[SAMSUNG] = breakoutSeries(thu)
         rig.quotes.candles[hynix] = flatSeries(thu)
-        rig.clock.now = Instant.parse("2026-11-19T07:40:00Z")
+        rig.clock.now = Instant.parse("2026-11-19T08:20:00Z") // 재시도 간격(70분, 일봉 캐시 1시간보다 길게)이 지난 뒤
         rig.cycle.run()
         val done =
             assertNotNull(

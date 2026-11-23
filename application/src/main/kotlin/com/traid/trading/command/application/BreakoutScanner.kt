@@ -188,7 +188,9 @@ class BreakoutScanner(
     private companion object {
         const val LOOKBACK_DAYS = 10
         const val MAX_RETRIES = 3
-        val RETRY_INTERVAL: Duration = Duration.ofMinutes(30)
+
+        // 일봉 캐시(TossQuoteSource.closesTtl, 1시간)보다 길어야 다시 훑을 때 새 봉을 받는다.
+        val RETRY_INTERVAL: Duration = Duration.ofMinutes(70)
         val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
     }
 }
