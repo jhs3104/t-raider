@@ -3,6 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.DailyCandle
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
@@ -52,6 +53,34 @@ class FakeQuotes : QuoteSource {
         count: Int,
     ): List<DailyClose> = (closes[symbol] ?: emptyList()).filter { it.date.isBefore(before) }.takeLast(count)
 
+    /** 종목별 일봉(시가·고가·저가·종가·거래량). 돌파 훑기와 지지선 손절 계획이 쓴다. */
+    val candles = HashMap<Symbol, List<DailyCandle>>()
+
+    /** 일봉을 물어본 종목(순서대로). 하루 한 번만 훑는지, 상한을 지키는지 본다. */
+    val candleCalls = mutableListOf<Symbol>()
+
+    /** 일봉을 줄 때마다 부른다(훑기가 청산·보호 주문보다 먼저 도는지 보려고 그 시점의 상태를 본다). */
+    var onCandles: (Symbol) -> Unit = {}
+
+    /** true면 [before]를 무시하고 진행 중인 봉까지 준다. 훑기가 스스로 버리는지 본다. */
+    var leakFormingBar = false
+
+    /** true면 일봉 조회가 실패한다. */
+    var candlesFail = false
+
+    override fun dailyCandles(
+        symbol: Symbol,
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyCandle> {
+        candleCalls += symbol
+        onCandles(symbol)
+        check(!candlesFail) { "candles down" }
+        val all = candles[symbol] ?: emptyList()
+        return (if (leakFormingBar) all else all.filter { it.date.isBefore(before) }).takeLast(count)
+    }
+
     /** 환율을 받은 시각. 기본은 시계의 지금이고, 낡은 환율을 흉내 내려면 바꾼다. */
     var fxAt: Instant? = null
 
@@ -96,6 +125,9 @@ class SpyBroker(
 ) : Broker by delegate {
     val submits = mutableListOf<BrokerOrderRequest>()
     val cancels = mutableListOf<OrderId>()
+
+    /** 호출 순서. `submit:종류:지정가`, `cancel:주문ID`. 보호 주문을 바꿀 때 새 주문이 먼저인지 본다. */
+    val events = mutableListOf<String>()
     var mode = SpyMode.NORMAL
 
     /** true면 조회가 실패한다(Error). */
@@ -105,6 +137,7 @@ class SpyBroker(
 
     override fun submit(request: BrokerOrderRequest): BrokerSubmitResult {
         submits += request
+        events += "submit:${request.kind}:${request.limitPrice.toPlainString()}"
         return when (mode) {
             SpyMode.NORMAL -> delegate.submit(request)
             SpyMode.TIMEOUT_AFTER_DELIVERY -> {
@@ -119,6 +152,7 @@ class SpyBroker(
 
     override fun cancel(orderId: OrderId): BrokerCancelResult {
         cancels += orderId
+        events += "cancel:${orderId.value}"
         return delegate.cancel(orderId)
     }
 }
@@ -197,6 +231,7 @@ class Rig(
             fxSettler,
             membership = { members },
             onCandidates = { candidateHints += it },
+            limits = limits,
         )
 
     init {

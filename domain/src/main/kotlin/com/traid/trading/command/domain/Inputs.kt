@@ -41,6 +41,8 @@ data class SymbolSnapshot(
     val lastPriceAt: Instant,
     /** 오늘 이전에 끝난 일봉 종가, 오래된 것부터. */
     val closes: List<DailyClose>,
+    /** 완결된 일봉(시가·고가·저가·종가·거래량), 오래된 것부터. 지지·저항선이 필요한 규칙(ADR-0020)이 쓰고, 없으면 비어 있다. */
+    val candles: List<DailyCandle> = emptyList(),
 )
 
 /** 현지 통화를 원화로 바꾸는 환율. 환산 규칙은 이 한 곳에만 둔다. 국내는 1, 미국은 원/달러. */
@@ -76,6 +78,8 @@ data class MarketSnapshot(
     val entryCandidates: Set<Symbol>,
     /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
     val usdKrw: BigDecimal?,
+    /** [entryCandidates] 가운데 돌파 경로(B)의 후보. 나머지는 판정 경로(A)의 후보다. */
+    val breakoutSymbols: Set<Symbol> = emptySet(),
 ) {
     fun fx(market: Market): BigDecimal? = Fx.rateOrNull(market, usdKrw)
 }
@@ -107,6 +111,8 @@ data class RuleInputs(
     val judgments: List<JudgmentInput>,
     /** 어젯밤 나스닥 등락(%). */
     val nasdaqChangePct: IndicatorReading? = null,
+    /** 돌파 경로(B)의 신호. 그 시장의 마지막 완결된 일봉에서 낸 것이고, 종목이 후보일 때만 쓴다. */
+    val breakouts: List<BreakoutSignal> = emptyList(),
 )
 
 data class Position(
@@ -122,6 +128,20 @@ data class Position(
     val initialQuantity: Int = quantity,
     /** 일부 청산으로 이미 확정한 순손익(현지 통화). */
     val realizedNative: BigDecimal = BigDecimal.ZERO,
+    /** 이 종목이 따르는 청산 정책. 이 변경 전에 연 종목은 FIXED다. 한 번 정하면 다시 계획하지 않는다. */
+    val exitPolicy: ExitPolicy = ExitPolicy.FIXED,
+    /** LEVEL 정책의 현재 손절 가격(보호 주문 가격). 올리기만 한다. FIXED면 null. */
+    val stopPrice: BigDecimal? = null,
+    /** LEVEL 정책의 목표 가격. FIXED면 null. */
+    val targetPrice: BigDecimal? = null,
+    /** 진입 때의 ATR(추적 손절의 폭 기준). */
+    val entryAtr: BigDecimal? = null,
+    /** 진입 이후 최고 종가(완결된 일봉). */
+    val highestClose: BigDecimal? = null,
+    /** 추적 손절이 시작됐다(한 번 시작하면 계속된다). */
+    val trailing: Boolean = false,
+    /** 이 종목의 최대 보유 거래일. null이면 `exit.maxHoldingTradingDays`를 쓴다(옛 종목). */
+    val maxHoldingTradingDays: Int? = null,
 ) {
     fun openedOn(): LocalDate = MarketSessions.tradingDateOf(market, openedAt)
 }

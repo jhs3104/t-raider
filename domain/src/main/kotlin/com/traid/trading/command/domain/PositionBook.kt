@@ -60,6 +60,31 @@ data class UnsettledTrade(
         ClosedTrade(symbol, market, quantity, entryPrice, exitPrice, entryAt, exitAt, entryRuleId, exitRuleId, Fx.toKrw(netPnlNative, rate))
 }
 
+/**
+ * 새 보유 종목에 진입 주문이 남긴 청산 계획을 옮긴다. 주문 기록에 정책이 없으면 옛 고정 규칙(FIXED)이다.
+ * 한 번 옮긴 계획은 다시 정하지 않는다(추적 손절만 손절을 올린다).
+ */
+private fun Position.withPlanFrom(order: Order): Position {
+    val v = order.inputSnapshot.values
+
+    fun decimal(key: String) = v[key]?.let { runCatching { BigDecimal(it) }.getOrNull() }
+    val policy = v[PlanKeys.EXIT_POLICY]?.let { runCatching { ExitPolicy.valueOf(it) }.getOrNull() } ?: ExitPolicy.FIXED
+    val holding = v[PlanKeys.MAX_HOLDING]?.toIntOrNull()
+    if (policy == ExitPolicy.FIXED) return copy(maxHoldingTradingDays = holding)
+    val stop = decimal(PlanKeys.STOP_PRICE)
+    val atr = decimal(PlanKeys.ATR)
+    // 계획이 덜 갖춰진 LEVEL 주문은 정책 없이 옛 규칙으로 둔다(손절 없는 보유 종목이 생기지 않게).
+    if (stop == null || atr == null) return copy(maxHoldingTradingDays = holding)
+    return copy(
+        exitPolicy = ExitPolicy.LEVEL,
+        stopPrice = stop,
+        targetPrice = decimal(PlanKeys.TARGET_PRICE),
+        entryAtr = atr,
+        highestClose = avgCost,
+        maxHoldingTradingDays = holding,
+    )
+}
+
 /** 체결을 보유 종목에 반영하는 순수 함수. */
 object PositionBook {
     fun apply(
@@ -91,7 +116,7 @@ object PositionBook {
                     openedAt = fill.at,
                     entryRuleId = order.ruleId,
                     entryOrderId = order.id,
-                )
+                ).withPlanFrom(order)
             } else {
                 val total = current.quantity + qty
                 val cost = current.avgCost.multiply(BigDecimal(current.quantity)).add(fill.price.multiply(BigDecimal(qty)))

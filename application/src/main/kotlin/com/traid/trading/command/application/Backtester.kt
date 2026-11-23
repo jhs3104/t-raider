@@ -5,6 +5,7 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.ClosedTrade
+import com.traid.trading.command.domain.DailyCandle
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
@@ -24,10 +25,17 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/**
+ * 백테스트용 일봉. 고가·저가·거래량은 지지·저항선이 필요한 규칙(ADR-0020)만 쓴다. 값을 주지 않으면 시가와 종가로 채우고 거래량은 0이다
+ * (그런 봉으로는 돌파 신호가 나지 않는다).
+ */
 data class DailyBar(
     val date: LocalDate,
     val open: BigDecimal,
     val close: BigDecimal,
+    val high: BigDecimal = open.max(close),
+    val low: BigDecimal = open.min(close),
+    val volume: BigDecimal = BigDecimal.ZERO,
 )
 
 data class BacktestSeries(
@@ -169,6 +177,14 @@ class Backtester {
                 FxSettler(store.pendingFx, quotes, store.ledgers, store.trades, clock),
                 // 과거 시점을 되돌려 보므로 구성 종목은 각 틱에서 막 받은 것으로 본다(최신성은 실행 전에 [BacktestRunner]가 오늘 기준으로 이미 확인했다).
                 membership = { input.members.refreshedAt(clock.now) },
+                limits = input.limits,
+                // 되돌려 보는 훑기는 한꺼번에 끝낸다(운영에서는 순환마다 나눠서 한다). 입력이 같으면 결과도 같다.
+                breakoutScanner =
+                    if (input.rules.breakout.enabled) {
+                        BreakoutScanner(input.rules, quotes, calendar, Int.MAX_VALUE, Duration.ofDays(1))
+                    } else {
+                        null
+                    },
             )
 
         val equity = mutableListOf<EquityPoint>()
@@ -178,8 +194,10 @@ class Backtester {
         }) {
             clock.now = tick.at
             quotes.setTick(tick.market, tick.date, tick.phase)
+            // 실제 엔진은 10초 뒤 다음 순환에서 체결을 가져온다. 틱 사이가 길어서 진입 주문이 만료되지 않도록 같은 시각에 더 돈다:
+            // 첫 순환은 주문을 내고 돌파 신호를 훑고, 둘째는 훑은 신호로 주문을 내고, 셋째는 그 주문의 체결을 가져와 보호 주문을 건다.
             cycle.run()
-            // 실제 엔진은 10초 뒤 다음 순환에서 체결을 가져온다. 틱 사이가 길어서 진입 주문이 만료되지 않도록 같은 시각에 한 번 더 돈다.
+            cycle.run()
             cycle.run()
             if (tick.phase == Phase.CLOSE) equity += EquityPoint(tick.at, pnl(store, quotes, input.usdKrw))
         }
@@ -321,6 +339,20 @@ class Backtester {
                 .sortedBy { it.date }
                 .takeLast(count)
                 .map { DailyClose(it.date, it.close) }
+
+        override fun dailyCandles(
+            symbol: Symbol,
+            market: Market,
+            before: LocalDate,
+            count: Int,
+        ): List<DailyCandle> =
+            input.series
+                .filter { it.symbol == symbol && it.market == market }
+                .flatMap { it.bars }
+                .filter { it.date.isBefore(before) }
+                .sortedBy { it.date }
+                .takeLast(count)
+                .map { DailyCandle(it.date, it.open, it.high, it.low, it.close, it.volume) }
 
         override fun usdKrwQuote(): Quote = Quote(input.usdKrw, clock.instant())
     }

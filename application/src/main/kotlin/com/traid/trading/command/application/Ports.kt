@@ -3,6 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.DailyCandle
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
@@ -133,6 +134,17 @@ interface QuoteSource {
         count: Int,
     ): List<DailyClose>
 
+    /**
+     * [before] 이전에 끝난 일봉(시가·고가·저가·종가·거래량) 최근 [count]개, 오래된 것부터. 지지·저항선이 필요한 규칙(ADR-0020)이 쓴다.
+     * 기본 구현은 일봉을 줄 수 없다는 뜻으로 빈 목록이다(그 규칙은 진입하지 않는다).
+     */
+    fun dailyCandles(
+        symbol: Symbol,
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyCandle> = emptyList()
+
     /** 원/달러 환율과 그 값을 받은 시각. 낡은 값은 낡았다고 드러나게 시각을 그대로 둔다. */
     fun usdKrwQuote(): Quote
 
@@ -256,6 +268,34 @@ data class SelectionStatus(
     val rejections: Map<String, Int>,
     /** 이번 순환에는 후보를 평가하지 않았다(전체 정지, 평가 실패). 이유가 있으면 위 숫자는 모두 비어 있다. */
     val notEvaluated: String? = null,
+    /** 진입 경로별 숫자(ADR-0020). 위 숫자는 판정 경로(A)의 것이고, 경로 B(돌파)는 여기에만 있다. */
+    val paths: List<PathStatus> = emptyList(),
+)
+
+/** 진입 경로 하나의 마지막 순환 숫자. 꺼진 경로는 [enabled]가 false이고 숫자는 0이다. */
+data class PathStatus(
+    /** 규칙 ID(`entry.judgment_sma`, `entry.breakout`). */
+    val id: String,
+    val enabled: Boolean,
+    val candidates: Int,
+    val entered: Int,
+    val rejected: Int,
+    val rejections: Map<String, Int>,
+    /** 돌파 경로의 하루 한 번 훑기 상태(시장별). 판정 경로는 비어 있다. */
+    val scans: List<ScanStatus> = emptyList(),
+)
+
+/** 한 시장의 돌파 훑기. [barDate]는 신호를 본 마지막 완결된 일봉의 날짜다. */
+data class ScanStatus(
+    val market: Market,
+    val barDate: java.time.LocalDate,
+    val finished: Boolean,
+    /** 훑을 종목 수(상한 적용 뒤), 지금까지 훑은 수, 신호 수. */
+    val total: Int,
+    val scanned: Int,
+    val signals: Int,
+    val rejections: Map<String, Int>,
+    val finishedAt: Instant?,
 )
 
 /** 주문 단계에서 생긴 탈락 사유의 이름(상태 표시용). 후보 선정과 평가의 사유는 도메인 `Rejection`이다. */

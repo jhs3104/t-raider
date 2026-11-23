@@ -1,5 +1,6 @@
 package com.traid.trading.command.domain
 
+import com.traid.common.ChartLevels
 import com.traid.common.Market
 import java.math.BigDecimal
 import java.time.Duration
@@ -30,6 +31,10 @@ data class RuleSet(
     val pricing: PricingOptions = PricingOptions(),
     val costs: CostAssumptions = CostAssumptions(),
     val selection: SelectionOptions = SelectionOptions(),
+    /** 진입 경로 B: 돌파 매수 (ADR-0020). 기본은 꺼짐이라서 이 절이 없는 옛 규칙 파일은 그대로 돈다. */
+    val breakout: BreakoutRule = BreakoutRule(),
+    /** 새로 연 보유 종목의 지지선 손절·추적 손절·저항선 목표 (ADR-0020). 기본은 꺼짐이다. */
+    val levelExits: LevelExitRules = LevelExitRules(),
     /**
      * 가격만 쓰는 변형. 판정 조건을 보지 않고 매매 대상 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
      * 과거 일봉만으로 백테스트할 때 쓴다. 운영 엔진은 이 값을 켜지 않는다.
@@ -46,8 +51,12 @@ data class RuleSet(
     }
 }
 
-/** 진입: 주 판정자가 호재, 확률 [minProbability] 이상이고 마지막 종가가 [smaDays]일 이동평균 위. */
+/**
+ * 진입 경로 A: 주 판정자가 호재, 확률 [minProbability] 이상이고 마지막 종가가 [smaDays]일 이동평균 위.
+ * [enabled]가 false면 이 경로는 후보도 주문도 내지 않는다(경로 B와 따로 끌 수 있다).
+ */
 data class EntryRule(
+    val enabled: Boolean = true,
     val id: String = "entry.judgment_sma",
     val minProbability: BigDecimal = BigDecimal("0.8"),
     val smaDays: Int = 20,
@@ -68,6 +77,88 @@ data class ExitRules(
     init {
         require(takeProfitPct == null || takeProfitPct.signum() > 0) { "takeProfitPct" }
         require(maxHoldingTradingDays == null || maxHoldingTradingDays >= 1) { "maxHoldingTradingDays" }
+    }
+}
+
+/**
+ * 진입 경로 B: 돌파 매수 (ADR-0020). 가격만 쓰므로 백테스트할 수 있다.
+ * 신호는 그 시장의 마지막 완결된 일봉에서만 낸다: 종가가 저항선(닿은 횟수 [minTouches] 이상)을 [breakoutAtr] x ATR 넘게 넘었거나
+ * 내려오는 추세선을 이탈했고, 거래량이 20봉 평균의 [minVolumeRatio]배 이상이며, 종가가 [smaDays]일 이동평균 위일 때다.
+ * 손절을 정한 뒤 진입가 위 다음 저항선까지가 (진입가 - 손절)의 [minRewardRisk]배 이상 남아야 한다(저항선이 없으면 통과).
+ */
+data class BreakoutRule(
+    val enabled: Boolean = false,
+    val id: String = "entry.breakout",
+    val minTouches: Int = 2,
+    val breakoutAtr: BigDecimal = BigDecimal("0.2"),
+    val minVolumeRatio: BigDecimal = BigDecimal("1.5"),
+    val smaDays: Int = 20,
+    val minRewardRisk: BigDecimal = BigDecimal("1.5"),
+    /** 이 경로로 연 보유 종목의 최대 보유 거래일. 판정 경로는 `exit.maxHoldingTradingDays`를 쓴다. */
+    val maxHoldingTradingDays: Int = 10,
+    /** 저항선·ATR 계산에 쓰는 일봉 수. */
+    val lookbackBars: Int = 90,
+    /** 시장마다 하루 한 번 훑는 구성 종목 수(비중이 큰 순). 토스 호출 제한 위에 얹는 상한이다. */
+    val scanMaxPerMarket: Int = 30,
+    /** 한 순환에서 일봉을 받는 종목 수. 청산과 보호 주문이 훑기를 기다리지 않게 나눠서 한다. */
+    val scanBatchPerCycle: Int = 10,
+) {
+    init {
+        require(id.isNotBlank()) { "breakout.id" }
+        require(minTouches in 1..MAX_TOUCHES) { "breakout.minTouches must be in 1..$MAX_TOUCHES" }
+        require(breakoutAtr.signum() >= 0 && breakoutAtr <= BigDecimal(3)) { "breakout.breakoutAtr must be in 0..3" }
+        require(minVolumeRatio >= BigDecimal.ONE && minVolumeRatio <= BigDecimal(20)) { "breakout.minVolumeRatio must be in 1..20" }
+        require(smaDays in 2..200) { "breakout.smaDays must be in 2..200" }
+        require(minRewardRisk.signum() > 0 && minRewardRisk <= BigDecimal(20)) { "breakout.minRewardRisk must be in (0, 20]" }
+        require(maxHoldingTradingDays in 1..60) { "breakout.maxHoldingTradingDays must be in 1..60" }
+        require(lookbackBars in MIN_LOOKBACK..200) { "breakout.lookbackBars must be in $MIN_LOOKBACK..200" }
+        require(
+            lookbackBars >= smaDays + ChartLevels.ATR_PERIOD,
+        ) { "breakout.lookbackBars must be at least smaDays + ${ChartLevels.ATR_PERIOD}" }
+        require(scanMaxPerMarket in 1..MAX_SCAN) { "breakout.scanMaxPerMarket must be in 1..$MAX_SCAN" }
+        require(scanBatchPerCycle in 1..MAX_SCAN) { "breakout.scanBatchPerCycle must be in 1..$MAX_SCAN" }
+    }
+
+    companion object {
+        const val MAX_TOUCHES = 10
+        const val MIN_LOOKBACK = 40
+        const val MAX_SCAN = 100
+    }
+}
+
+/** 보유 종목이 따르는 청산 정책. 새로 연 종목만 [LEVEL]이고, 이 변경 전의 종목은 늘 [FIXED](고정 -5%·+10%)다. */
+enum class ExitPolicy { FIXED, LEVEL }
+
+/**
+ * 지지선 손절·추적 손절·저항선 목표 (ADR-0020). [enabled]이면 이 규칙으로 새로 연 모든 보유 종목(어느 진입 경로든)이 [ExitPolicy.LEVEL]을 따른다.
+ * 초기 손절 = 진입가 아래 가장 가까운 지지선 - [stopAtr] x ATR, 진입가에서 [minStopPct]~[maxStopPct]% 아래로 맞춘다. 지지선이 없으면 [fallbackStopPct]%.
+ * 목표 = 진입가 위 다음 저항선, 없으면 +[fallbackTargetPct]%.
+ * 추적 손절 = 종가가 진입가 + [trailStartAtr] x ATR 이상이 된 뒤, 진입 이후 최고 종가 - [trailAtr] x ATR로 손절을 올린다(내리지 않는다).
+ * 수량 = min(종목당 한도로 살 수 있는 수량, [riskBudgetKrw] / (진입가 - 손절)).
+ */
+data class LevelExitRules(
+    val enabled: Boolean = false,
+    val stopAtr: BigDecimal = BigDecimal("0.5"),
+    val minStopPct: BigDecimal = BigDecimal("2"),
+    val maxStopPct: BigDecimal = BigDecimal("8"),
+    val fallbackStopPct: BigDecimal = BigDecimal("5"),
+    val fallbackTargetPct: BigDecimal = BigDecimal("10"),
+    val trailStartAtr: BigDecimal = BigDecimal("1.0"),
+    val trailAtr: BigDecimal = BigDecimal("2.0"),
+    val riskBudgetKrw: BigDecimal = BigDecimal("6000"),
+) {
+    init {
+        require(stopAtr.signum() >= 0 && stopAtr <= BigDecimal(3)) { "exits.stopAtr must be in 0..3" }
+        require(minStopPct.signum() > 0) { "exits.minStopPct must be positive" }
+        require(maxStopPct <= BigDecimal(30)) { "exits.maxStopPct must be at most 30" }
+        require(minStopPct < maxStopPct) { "exits.minStopPct must be below exits.maxStopPct" }
+        require(fallbackStopPct >= minStopPct && fallbackStopPct <= maxStopPct) {
+            "exits.fallbackStopPct must be between minStopPct and maxStopPct"
+        }
+        require(fallbackTargetPct.signum() > 0 && fallbackTargetPct <= BigDecimal(100)) { "exits.fallbackTargetPct must be in (0, 100]" }
+        require(trailStartAtr.signum() > 0 && trailStartAtr <= BigDecimal(10)) { "exits.trailStartAtr must be in (0, 10]" }
+        require(trailAtr.signum() > 0 && trailAtr <= BigDecimal(10)) { "exits.trailAtr must be in (0, 10]" }
+        require(riskBudgetKrw.signum() > 0) { "exits.riskBudgetKrw must be positive" }
     }
 }
 
@@ -127,6 +218,15 @@ object RuleSetValidator {
         if (rules.costs.roundTripKrPct.signum() < 0 || rules.costs.roundTripUsPct.signum() < 0) out += "costs must not be negative"
         rules.exit.negativeJudgmentMinProbability?.let {
             if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.negativeJudgmentMinProbability must be in (0, 1]"
+        }
+        if (rules.breakout.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
+            out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout universe is the index members)"
+        }
+        if (rules.levelExits.enabled && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
+            out += "exits.riskBudgetKrw exceeds limits.dailyLossKrw (one stop-out would breach the daily loss limit)"
+        }
+        if (rules.levelExits.enabled && rules.levelExits.riskBudgetKrw > limits.perSymbolMaxKrw) {
+            out += "exits.riskBudgetKrw exceeds limits.perSymbolMaxKrw"
         }
         return out
     }

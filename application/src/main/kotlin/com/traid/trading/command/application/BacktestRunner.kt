@@ -121,7 +121,9 @@ class BacktestRunner(
                 priceOnly = priceOnly || rules.priceOnly,
                 scope = if (useMembers) TradingScope.INDEX_MEMBERS else TradingScope.WATCHLIST,
             )
-        val warmupFrom = from.minusDays(WARMUP_DAYS)
+        // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
+        val warmup = if (effective.breakout.enabled || effective.levelExits.enabled) LEVEL_WARMUP_DAYS else WARMUP_DAYS
+        val warmupFrom = from.minusDays(warmup)
         val series =
             targets.mapNotNull { inst ->
                 val list = bars.bars(inst.symbol, inst.market, warmupFrom, to)
@@ -179,5 +181,6 @@ class BacktestRunner(
         const val MAX_DAYS = 120L
         const val MAX_SYMBOLS = 30
         const val WARMUP_DAYS = 45L
+        const val LEVEL_WARMUP_DAYS = 150L
     }
 }

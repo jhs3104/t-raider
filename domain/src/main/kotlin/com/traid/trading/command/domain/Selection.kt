@@ -209,6 +209,10 @@ data class EntrySelection(
     val passedMembership: Int,
     /** 사유별 탈락 종목 수. */
     val rejections: Map<String, Int>,
+    /** 후보로 합쳐진 돌파 신호(경로 B). 후보 목록의 뒷부분이다. */
+    val breakouts: List<BreakoutSignal> = emptyList(),
+    /** 돌파 신호가 후보가 되지 못한 사유별 건수. */
+    val breakoutRejections: Map<String, Int> = emptyMap(),
 )
 
 /** 탈락 사유 이름. 상태와 화면이 같은 이름을 쓴다. */
@@ -227,6 +231,13 @@ object Rejection {
     const val MARKET_MISMATCH = "market_mismatch"
     const val NOT_CANDIDATE = "not_a_candidate"
     const val MARKET_CLOSED = "market_closed"
+    const val NO_BREAKOUT = "no_breakout"
+    const val LOW_VOLUME = "volume_too_low"
+    const val NO_ROOM = "not_enough_room"
+    const val NO_LEVEL_DATA = "no_level_data"
+    const val STALE_BAR = "no_completed_bar"
+    const val SCAN_ERROR = "scan_error"
+    const val TAKEN_BY_OTHER_PATH = "taken_by_judgment_path"
 }
 
 /**
@@ -276,6 +287,50 @@ object CandidateSelector {
         repeat(ordered.size - kept.size) { reject(Rejection.OVER_CAP) }
         val candidates = kept.map { (j, m) -> EntryCandidate(m.symbol, j.market, m.name, j.id, j.probability, j.decidedAt) }
         return EntrySelection(candidates, normalized, markets, best.size, passed.size, rejections)
+    }
+
+    /**
+     * 돌파 신호(경로 B)를 후보에 합친다. 후보 상한은 두 경로가 함께 쓴다: 판정 경로의 후보가 먼저 자리를 차지하고, 남은 자리를 거래량 비율이 큰 신호부터 채운다.
+     * 신호는 지금도 지수 구성 종목이고 그 시장이 열려 있을 때만 후보가 된다. 이미 보유·주문 중인 종목([skip])은 자리를 차지하지 않는다.
+     */
+    fun addBreakouts(
+        rules: RuleSet,
+        selection: EntrySelection,
+        signals: List<BreakoutSignal>,
+        membership: IndexMembership,
+        now: Instant,
+        open: Set<Market> = Market.entries.toSet(),
+        skip: (BreakoutSignal) -> Boolean = { false },
+    ): EntrySelection {
+        val live = membership.fresh(now, rules.selection.membershipMaxAge)
+        val rejections = linkedMapOf<String, Int>()
+
+        fun reject(reason: String) {
+            rejections[reason] = (rejections[reason] ?: 0) + 1
+        }
+        val have = selection.candidates.map { it.market to it.symbol }.toMutableSet()
+        val kept = mutableListOf<Pair<BreakoutSignal, IndexMember>>()
+        val ordered = signals.sortedWith(compareByDescending<BreakoutSignal> { it.volumeRatio }.thenBy { it.symbol.value })
+        for (s in ordered) {
+            val member = live.member(s.market, s.symbol)
+            when {
+                s.market !in open -> reject(Rejection.MARKET_CLOSED)
+                member == null -> reject(Rejection.NOT_INDEX_MEMBER)
+                (s.market to s.symbol) in have -> reject(Rejection.TAKEN_BY_OTHER_PATH)
+                skip(s) -> reject(Rejection.ALREADY_HELD_OR_OPEN)
+                selection.candidates.size + kept.size >= rules.selection.maxCandidates -> reject(Rejection.OVER_CAP)
+                else -> {
+                    kept += s to member
+                    have += s.market to s.symbol
+                }
+            }
+        }
+        val added = kept.map { (s, m) -> EntryCandidate(s.symbol, s.market, m.name, null, null, null) }
+        return selection.copy(
+            candidates = selection.candidates + added,
+            breakouts = kept.map { it.first },
+            breakoutRejections = rejections,
+        )
     }
 
     /** 관심 종목 범위(처음 규칙). 후보는 관심 종목에 있는 종목 전부이고 상한이 없다. */
