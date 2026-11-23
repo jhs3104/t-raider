@@ -632,6 +632,7 @@ export function sampleTradingPositions(now = new Date()): TradingPosition[] {
   return [
     { symbol: "005930", market: "KR", quantity: 12, avgCost: 74_200, lastPrice: 75_600, returnPct: 1.89, openedAt: ago(now, 60 * 26), entryRuleId: "entry.judgment_sma", protectiveOrderPrice: 71_500, exitPolicy: "FIXED", stopPrice: null, targetPrice: null, trailing: false, highestClose: null, maxHoldingTradingDays: null },
     { symbol: "NVDA", market: "US", quantity: 3, avgCost: 182.34, lastPrice: 179.9, returnPct: -1.34, openedAt: ago(now, 60 * 5), entryRuleId: "entry.breakout", protectiveOrderPrice: 171.2, exitPolicy: "LEVEL", stopPrice: 171.2, targetPrice: 201.5, trailing: true, highestClose: 188.4, maxHoldingTradingDays: 10 },
+    { symbol: "000660", market: "KR", quantity: 4, avgCost: 198_000, lastPrice: 203_500, returnPct: 2.78, openedAt: ago(now, 60 * 30), entryRuleId: "entry.breakout", protectiveOrderPrice: 189_000, exitPolicy: "LEVEL", stopPrice: 189_000, targetPrice: 226_000, trailing: false, highestClose: 204_000, maxHoldingTradingDays: null },
   ];
 }
 

@@ -85,6 +85,17 @@ export function exitPolicyLabel(p: { exitPolicy: string; trailing: boolean }): s
   return p.trailing ? "추적 손절 중" : "지지선 손절";
 }
 
+/** 현재가에서 가격 수준까지의 거리(%). 위면 +, 아래면 -. 현재가나 수준을 모르면 null. 사실 계산이고 판단이 아니다. */
+export function levelGapPct(level: number | null | undefined, last: number | null | undefined): number | null {
+  if (level == null || last == null || !(last > 0)) return null;
+  return ((level - last) / last) * 100;
+}
+
+/** 거리 표기: "+12.0%", "-4.8%". */
+export function formatGapPct(gap: number): string {
+  return `${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`;
+}
+
 /** 탈락 사유 이름을 화면 문구로. 한도에 막힌 건 "한도: 이름"이다. 모르는 이름은 그대로 둔다. */
 export function rejectionLabel(reason: string): string {
   if (reason.startsWith("limit:")) return `한도에 막힘 (${reason.slice("limit:".length)})`;

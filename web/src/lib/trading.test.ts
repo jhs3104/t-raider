@@ -4,6 +4,8 @@ import {
   equityPath,
   exitPolicyLabel,
   formatAgeSeconds,
+  formatGapPct,
+  levelGapPct,
   formatKrw,
   lossUsage,
   pathLabel,
@@ -93,5 +95,15 @@ describe("breakout and level exit helpers", () => {
     expect(exitPolicyLabel({ exitPolicy: "FIXED", trailing: false })).toBe("고정 손절·익절");
     expect(exitPolicyLabel({ exitPolicy: "LEVEL", trailing: false })).toBe("지지선 손절");
     expect(exitPolicyLabel({ exitPolicy: "LEVEL", trailing: true })).toBe("추적 손절 중");
+  });
+
+  it("gap to a level is relative to the last price", () => {
+    expect(levelGapPct(110, 100)).toBeCloseTo(10);
+    expect(levelGapPct(95, 100)).toBeCloseTo(-5);
+    expect(levelGapPct(null, 100)).toBeNull();
+    expect(levelGapPct(100, null)).toBeNull();
+    expect(levelGapPct(100, 0)).toBeNull();
+    expect(formatGapPct(10)).toBe("+10.0%");
+    expect(formatGapPct(-4.84)).toBe("-4.8%");
   });
 });

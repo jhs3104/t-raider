@@ -428,6 +428,33 @@
 }
 
 /* 종목 선정 */
+.tr-sel__details {
+  margin: 0 0 var(--s3);
+}
+.tr-sel__details summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  border-radius: var(--r-tag);
+}
+.tr-sel__details summary:hover {
+  color: var(--text-2);
+}
+.tr-sel__details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tr-sel__details .tr-sel__rule {
+  margin: var(--s2) 0 0;
+  max-width: 68ch;
+}
+.tr-sel__sub {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
 .tr-sel__rule {
   margin: 0 0 var(--s3);
   font-size: var(--fs-label);
@@ -498,6 +525,61 @@
 }
 .tr-path--off {
   opacity: 0.7;
+}
+.tr-sel__why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+}
+.tr-sel__reason {
+  white-space: nowrap;
+}
+.tr-scan--running {
+  color: var(--text-2);
+}
+.tr-pos__rule {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.tr-exit {
+  display: grid;
+  gap: var(--s1);
+  min-width: 11em;
+}
+.tr-exit__policy {
+  width: fit-content;
+  padding: 1px var(--s2);
+  border-radius: var(--r-tag);
+  background: var(--neutral-wash);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+.tr-exit__policy--trail {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.tr-exit__levels {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--fs-label);
+}
+.tr-exit__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.tr-exit__row dt {
+  color: var(--muted);
+}
+.tr-exit__row dd {
+  margin: 0;
+  color: var(--text);
+}
+.tr-exit__gap {
+  margin-left: var(--s2);
+  font-size: var(--fs-meta);
 }
 .tr-sel__why,
 .tr-sel__cands {
