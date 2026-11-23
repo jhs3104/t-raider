@@ -201,6 +201,10 @@ data class BacktestSummaryView(
     val refusals: Map<String, Int>,
     val trades: List<ClosedTradeView>,
     val equityCurve: List<EquityPointView>,
+    /** 이 실행에서 켠 진입 경로의 규칙 ID. 변형 기능 이전의 옛 기록은 비어 있다. */
+    val entryPaths: List<String> = emptyList(),
+    /** 이 실행의 청산 방식: FIXED(고정 손절·익절) 또는 LEVEL(지지선 손절·저항선 목표). 옛 기록은 null이다. */
+    val exitPolicy: String? = null,
 )
 
 /** 모의 운용 기록에서 센 통과 기준(ADR-0016 조건 3)용 사실. */

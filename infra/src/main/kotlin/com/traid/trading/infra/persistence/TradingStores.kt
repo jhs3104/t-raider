@@ -769,7 +769,7 @@ class JdbcBacktestResultStore(
             record.from?.let { java.sql.Date.valueOf(it) },
             record.to?.let { java.sql.Date.valueOf(it) },
             record.priceOnly,
-            resultJson(record.result),
+            resultJson(record),
         )
     }
 
@@ -785,13 +785,29 @@ class JdbcBacktestResultStore(
                         rs.getDate("to_date")?.toLocalDate(),
                         readResult(rs.getString("result_json")),
                         rs.getBoolean("price_only"),
+                        readVariantPaths(rs.getString("result_json")),
+                        readVariantPolicy(rs.getString("result_json")),
                     )
                 },
             ).firstOrNull()
 
-    private fun resultJson(r: BacktestResult): String =
-        TradingJson.write(
+    private fun readVariantPaths(text: String): List<String> =
+        TradingJson
+            .read(text)
+            .path("entryPaths")
+            .values()
+            .mapNotNull { it.asString() }
+
+    private fun readVariantPolicy(text: String): ExitPolicy? =
+        TradingJson.read(text).str("exitPolicy")?.let { name -> ExitPolicy.entries.firstOrNull { it.name == name } }
+
+    /** 변형(진입 경로, 청산 방식)은 결과 JSON 안에 둔다. 칸을 더하지 않으므로 마이그레이션이 없고, 옛 기록은 빈 값으로 읽힌다. */
+    private fun resultJson(record: BacktestRecord): String {
+        val r = record.result
+        return TradingJson.write(
             mapOf(
+                "entryPaths" to record.entryPaths,
+                "exitPolicy" to record.exitPolicy?.name,
                 "netPnlKrw" to r.netPnlKrw.toPlainString(),
                 "maxDrawdownKrw" to r.maxDrawdownKrw.toPlainString(),
                 "winRate" to r.winRate?.toPlainString(),
@@ -819,6 +835,7 @@ class JdbcBacktestResultStore(
                     },
             ),
         )
+    }
 
     private fun statMap(s: RuleStat) =
         mapOf(

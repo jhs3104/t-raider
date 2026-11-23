@@ -602,6 +602,10 @@ export interface BacktestSummary {
   refusals: Record<string, number>;
   trades: ClosedTrade[];
   equityCurve: { at: string; pnlKrw: number }[];
+  /** 이 실행에서 켠 진입 경로의 규칙 ID. 변형 기능 이전의 옛 기록은 빈 배열이다. */
+  entryPaths: string[];
+  /** FIXED(고정 손절·익절) 또는 LEVEL(지지선 손절·저항선 목표). 옛 기록은 null이다. */
+  exitPolicy: "FIXED" | "LEVEL" | null;
 }
 
 export interface GoLiveCriterion {

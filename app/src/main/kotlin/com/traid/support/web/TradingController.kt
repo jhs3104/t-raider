@@ -38,6 +38,13 @@ data class BacktestRequest(
     val priceOnly: Boolean = false,
     /** 비우면 규칙의 범위를 따른다(지수 구성 종목 또는 관심 종목). 적으면 그 종목만 쓴다(최대 30개). */
     val symbols: List<String>? = null,
+    /**
+     * 이 실행에서 켤 진입 경로의 규칙 ID(예: `entry.judgment_sma`, `entry.breakout`). 적지 않은 경로는 이 실행에서만 끈다. 비우면(null) 규칙 파일대로.
+     * 빈 목록과 모르는 ID는 400이다. 규칙 파일과 운영 엔진의 규칙은 바뀌지 않는다.
+     */
+    val entryPaths: List<String>? = null,
+    /** `FIXED`(고정 손절·익절) 또는 `LEVEL`(지지선 손절·저항선 목표). 비우면(null) 규칙 파일대로. 이 실행에만 적용된다. */
+    val exitPolicy: String? = null,
 )
 
 /**
@@ -113,7 +120,7 @@ class TradingController(
         val from = body.from ?: throw BadRequestException("from이 필요합니다")
         val to = body.to ?: throw BadRequestException("to가 필요합니다")
         try {
-            backtests.run(from, to, body.priceOnly, body.symbols.orEmpty())
+            backtests.run(from, to, body.priceOnly, body.symbols.orEmpty(), body.entryPaths, body.exitPolicy)
         } catch (e: BacktestRequestInvalid) {
             throw BadRequestException("백테스트 요청이 올바르지 않습니다: ${e.message}")
         } catch (e: BacktestBusy) {

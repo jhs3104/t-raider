@@ -203,6 +203,25 @@ class TradingControllerTest {
     }
 
     @Test
+    fun aBacktestVariantPassesThePathsAndThePolicyAndEchoesThem() {
+        val day1 = LocalDate.of(2026, 10, 1)
+        val day2 = LocalDate.of(2026, 11, 1)
+        every { backtests.run(day1, day2, true, emptyList(), listOf("entry.breakout"), "LEVEL") } returns mockk()
+        every { query.latestBacktest() } returns summary().copy(entryPaths = listOf("entry.breakout"), exitPolicy = "LEVEL")
+        backtest("""{"from":"2026-10-01","to":"2026-11-01","priceOnly":true,"entryPaths":["entry.breakout"],"exitPolicy":"LEVEL"}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.entryPaths[0]") { value("entry.breakout") }
+                jsonPath("$.exitPolicy") { value("LEVEL") }
+            }
+        verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.breakout"), "LEVEL") }
+        // 모르는 경로와 빈 목록은 실행기가 거절하고 400이 된다.
+        every { backtests.run(any(), any(), any(), any(), any(), any()) } throws BacktestRequestInvalid("알 수 없는 진입 경로입니다: x")
+        backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":["x"]}""").andExpect { status { isBadRequest() } }
+        backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":[]}""").andExpect { status { isBadRequest() } }
+    }
+
+    @Test
     fun backtestFailuresMapToStatusCodes() {
         val body = """{"from":"2026-10-01","to":"2026-11-01"}"""
         every { backtests.run(any(), any(), any()) } throws BacktestRequestInvalid("range is limited to 120 days")

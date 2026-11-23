@@ -5,10 +5,12 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.application.IndexMembershipSource
 import com.traid.trading.command.domain.CandidateSelector
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.RuleSetValidator
 import com.traid.trading.command.domain.SymbolForm
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
@@ -59,7 +61,7 @@ class BacktestRequestInvalid(
  * - `WATCHLIST`: 관심 종목.
  */
 class BacktestRunner(
-    private val rules: RuleSet,
+    private val liveRules: RuleSet,
     private val limits: TradingLimits,
     private val watchlist: WatchlistSource,
     private val bars: BacktestBarSource,
@@ -74,7 +76,11 @@ class BacktestRunner(
         to: LocalDate,
         priceOnly: Boolean,
         symbols: List<String> = emptyList(),
+        entryPaths: List<String>? = null,
+        exitPolicy: String? = null,
     ): BacktestRecord {
+        // 이 한 번의 실행에만 쓰는 사본이다. 운영 규칙([liveRules])과 규칙 파일은 건드리지 않는다.
+        val rules = variantOf(entryPaths, exitPolicy)
         if (to.isBefore(from)) throw BacktestRequestInvalid("to must not be before from")
         if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_DAYS) {
             throw BacktestRequestInvalid("range is limited to $MAX_DAYS days")
@@ -105,7 +111,7 @@ class BacktestRunner(
         val targets: List<Instrument> =
             when {
                 explicit.isNotEmpty() -> explicit
-                useMembers -> membersToTest(members, judgments, priceOnly)
+                useMembers -> membersToTest(rules, members, judgments, priceOnly)
                 else -> watchlist.watchlist()
             }
         if (targets.isEmpty()) {
@@ -121,6 +127,10 @@ class BacktestRunner(
                 priceOnly = priceOnly || rules.priceOnly,
                 scope = if (useMembers) TradingScope.INDEX_MEMBERS else TradingScope.WATCHLIST,
             )
+        // 변형을 요청했으면 범위까지 적용한 규칙을 같은 검증기로 다시 본다(예: 돌파 경로는 지수 구성 종목 범위가 필요하다).
+        if (entryPaths != null || exitPolicy != null) {
+            rejectProblems(RuleSetValidator.problems(effective, limits))
+        }
         // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
         val warmup = if (effective.breakout.enabled || effective.levelExits.enabled) LEVEL_WARMUP_DAYS else WARMUP_DAYS
         val warmupFrom = from.minusDays(warmup)
@@ -145,10 +155,68 @@ class BacktestRunner(
                     to = to,
                 ),
             )
-        val record = BacktestRecord(clock.instant(), effective.version, from, to, result, priceOnly)
+        val record =
+            BacktestRecord(
+                clock.instant(),
+                effective.version,
+                from,
+                to,
+                result,
+                priceOnly,
+                entryPaths = enabledPaths(effective),
+                exitPolicy = if (effective.levelExits.enabled) ExitPolicy.LEVEL else ExitPolicy.FIXED,
+            )
         store.save(record)
         return record
     }
+
+    /**
+     * 요청한 진입 경로와 청산 방식을 적용한 규칙 사본. 적지 않은 경로는 끄고 적은 경로는 켠다. 청산 방식만 `exits.enabled`를 바꾼다.
+     * 모르는 경로, 빈 목록, 모르는 청산 방식은 거절한다. 검증기가 거절하는 조합도 거절한다.
+     */
+    private fun variantOf(
+        entryPaths: List<String>?,
+        exitPolicy: String?,
+    ): RuleSet {
+        var copy = liveRules
+        if (entryPaths != null) {
+            val known = listOf(liveRules.entry.id, liveRules.breakout.id)
+            if (entryPaths.isEmpty()) throw BacktestRequestInvalid("진입 경로를 하나 이상 골라야 합니다 (${known.joinToString(", ")})")
+            val wanted = entryPaths.map { it.trim() }.toSet()
+            val unknown = wanted.filter { it !in known }
+            if (unknown.isNotEmpty()) {
+                throw BacktestRequestInvalid(
+                    "알 수 없는 진입 경로입니다: ${unknown.joinToString(", ") { it.take(40) }} (쓸 수 있는 값: ${known.joinToString(", ")})",
+                )
+            }
+            copy =
+                copy.copy(
+                    entry = copy.entry.copy(enabled = copy.entry.id in wanted),
+                    breakout = copy.breakout.copy(enabled = copy.breakout.id in wanted),
+                )
+        }
+        if (exitPolicy != null) {
+            val policy =
+                ExitPolicy.entries.firstOrNull { it.name == exitPolicy.trim().uppercase() }
+                    ?: throw BacktestRequestInvalid("알 수 없는 매도 방식입니다: '${exitPolicy.take(20)}' (FIXED 또는 LEVEL)")
+            copy = copy.copy(levelExits = copy.levelExits.copy(enabled = policy == ExitPolicy.LEVEL))
+        }
+        if (copy !== liveRules) {
+            rejectProblems(RuleSetValidator.problems(copy, limits))
+        }
+        return copy
+    }
+
+    private fun rejectProblems(problems: List<String>) {
+        if (problems.isEmpty()) return
+        throw BacktestRequestInvalid(
+            "이 규칙 조합으로는 백테스트를 돌릴 수 없습니다: " +
+                problems.joinToString("; ") { if (it.startsWith("breakout.enabled requires scope")) BREAKOUT_NEEDS_MEMBERS else it },
+        )
+    }
+
+    private fun enabledPaths(r: RuleSet): List<String> =
+        listOfNotNull(r.entry.id.takeIf { r.entry.enabled }, r.breakout.id.takeIf { r.breakout.enabled })
 
     private fun parse(raw: String): Instrument {
         val (market, symbol) = SymbolForm.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")
@@ -157,12 +225,14 @@ class BacktestRunner(
 
     /** 대상 구성 종목. 같은 선정 코드를 쓰므로 운영 엔진과 같은 기준이다. */
     private fun membersToTest(
+        rules: RuleSet,
         members: IndexMembership,
         judgments: List<JudgmentInput>,
         priceOnly: Boolean,
     ): List<Instrument> {
         val now = clock.instant()
-        if (priceOnly) {
+        // 판정 경로를 껐으면 판정으로 고를 종목이 없으므로 비중 순으로 고른다(돌파 경로는 가격만 본다).
+        if (priceOnly || !rules.entry.enabled) {
             return CandidateSelector
                 .selectByWeight(rules, members, now, limit = minOf(rules.selection.backtestMembers, MAX_SYMBOLS))
                 .candidates
@@ -178,6 +248,7 @@ class BacktestRunner(
     }
 
     companion object {
+        const val BREAKOUT_NEEDS_MEMBERS = "돌파 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
         const val MAX_DAYS = 120L
         const val MAX_SYMBOLS = 30
         const val WARMUP_DAYS = 45L

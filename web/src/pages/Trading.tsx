@@ -840,11 +840,30 @@ function RuleTable({ title, rows }: { title: string; rows: BacktestSummary["byEn
   );
 }
 
+const BACKTEST_ENTRY_PATHS = [
+  { id: "entry.judgment_sma", label: "판정 경로 (가격만 쓰면 종가 > 이동평균)" },
+  { id: "entry.breakout", label: "돌파 매수" },
+];
+
+function backtestPathsText(ids: string[] | undefined): string {
+  if (!ids || ids.length === 0) return "기록 없음";
+  return ids.map((id) => BACKTEST_ENTRY_PATHS.find((p) => p.id === id)?.label.split(" (")[0] ?? id).join(" + ");
+}
+
+function backtestExitText(policy: "FIXED" | "LEVEL" | null | undefined): string {
+  if (policy === "FIXED") return "고정 손절·익절";
+  if (policy === "LEVEL") return "지지선 손절·저항선 목표";
+  return "기록 없음";
+}
+
 function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSummary | null>; names: (s: string) => string | null; sample: boolean }) {
   const initial = defaultBacktestRange(new Date());
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [priceOnly, setPriceOnly] = useState(true);
+  // 경로를 하나도 고르지 않거나 매도 방식을 "규칙대로"로 두면 규칙 파일대로 돌린다(요청에 싣지 않는다).
+  const [paths, setPaths] = useState<string[]>([]);
+  const [exitPolicy, setExitPolicy] = useState<"" | "FIXED" | "LEVEL">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fresh, setFresh] = useState<BacktestSummary | null>(null);
@@ -857,7 +876,7 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
     setBusy(true);
     setError(null);
     try {
-      setFresh(await api.runBacktest(from, to, priceOnly));
+      setFresh(await api.runBacktest(from, to, priceOnly, paths.length > 0 ? paths : undefined, exitPolicy || undefined));
       latest.reload();
     } catch (err) {
       if (err instanceof ApiUnreachable) setError("서버에 연결하지 못했습니다.");
@@ -885,6 +904,29 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
           <input type="checkbox" checked={priceOnly} onChange={(e) => setPriceOnly(e.target.checked)} />
           가격만 쓰기 (priceOnly)
         </label>
+        <div className="tr-bt-group" role="group" aria-label="진입 경로">
+          <span>진입 경로 (고르지 않으면 규칙대로)</span>
+          <div className="tr-bt-paths">
+            {BACKTEST_ENTRY_PATHS.map((p) => (
+              <label key={p.id} className="tr-check">
+                <input
+                  type="checkbox"
+                  checked={paths.includes(p.id)}
+                  onChange={(e) => setPaths((cur) => (e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id)))}
+                />
+                {p.label}
+              </label>
+            ))}
+          </div>
+        </div>
+        <label>
+          <span>매도 방식</span>
+          <select className="field" value={exitPolicy} onChange={(e) => setExitPolicy(e.target.value as "" | "FIXED" | "LEVEL")}>
+            <option value="">규칙대로</option>
+            <option value="FIXED">고정 손절·익절</option>
+            <option value="LEVEL">지지선 손절·저항선 목표</option>
+          </select>
+        </label>
         <button type="submit" className="btn btn--primary" disabled={busy || invalid || sample} aria-busy={busy || undefined}>
           {busy ? "돌리는 중…" : "백테스트 실행"}
         </button>
@@ -909,6 +951,8 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
             <div><dt>최대 낙폭</dt><dd className="num down">{formatKrw(result.maxDrawdownKrw)}</dd></div>
             <div><dt>승률</dt><dd className="num">{formatRatio(result.winRate)}</dd></div>
             <div><dt>규칙 버전</dt><dd className="id">{result.ruleSetVersion}</dd></div>
+            <div><dt>진입 경로</dt><dd>{backtestPathsText(result.entryPaths)}</dd></div>
+            <div><dt>매도 방식</dt><dd>{backtestExitText(result.exitPolicy)}</dd></div>
           </dl>
           <p className="tr-banner__line tr-warn">
             {result.priceOnly ? "가격만 쓴 백테스트: 판정 조건 없이 돌렸으므로 판정에 기댄 규칙의 성적이 아닙니다. " : ""}

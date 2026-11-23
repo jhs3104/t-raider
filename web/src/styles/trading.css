@@ -335,6 +335,17 @@
 .tr-bt-form .field {
   color-scheme: dark;
 }
+.tr-bt-group {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.tr-bt-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s4);
+}
 .tr-bt {
   margin-top: var(--s4);
   display: grid;

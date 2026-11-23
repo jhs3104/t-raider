@@ -746,5 +746,7 @@ export function sampleBacktest(now = new Date()): BacktestSummary {
     refusals: { "한도 초과": 4 },
     trades: sampleClosedTrades(now),
     equityCurve: curve,
+    entryPaths: ["entry.breakout"],
+    exitPolicy: "FIXED",
   };
 }

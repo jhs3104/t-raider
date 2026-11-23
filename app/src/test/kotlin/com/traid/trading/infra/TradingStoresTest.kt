@@ -470,10 +470,23 @@ class TradingStoresTest : DbTest() {
                 listOf(EquityPoint(t0, bd("10"))),
             )
         store.save(BacktestRecord(t0, "v1", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), result, priceOnly = true))
-        store.save(BacktestRecord(t0.plusSeconds(5), "v2", null, null, result, priceOnly = false))
+        store.save(
+            BacktestRecord(
+                t0.plusSeconds(5),
+                "v2",
+                null,
+                null,
+                result,
+                priceOnly = false,
+                entryPaths = listOf("entry.breakout"),
+                exitPolicy = com.traid.trading.command.domain.ExitPolicy.LEVEL,
+            ),
+        )
         val latest = store.latest()!!
         assertEquals("v2", latest.ruleSetVersion)
         assertEquals(false, latest.priceOnly)
+        assertEquals(listOf("entry.breakout"), latest.entryPaths)
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.LEVEL, latest.exitPolicy)
         assertEquals(1, latest.result.trades.size)
         assertEquals(mapOf("PRICE_BAND" to 2), latest.result.refusals)
         assertEquals(1, latest.result.equityCurve.size)

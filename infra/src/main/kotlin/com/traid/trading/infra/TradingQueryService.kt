@@ -1,5 +1,6 @@
 package com.traid.trading.infra
 
+import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
@@ -11,6 +12,7 @@ import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.EngineKillReport
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchPolicy
 import com.traid.trading.command.domain.LimitCheck
@@ -262,7 +264,7 @@ class TradingQueryService(
                 r.result.byExitRule.map(::stat),
                 r.result.optimistic,
                 r.priceOnly,
-                if (r.priceOnly) PRICE_ONLY_NOTE else "Judgment-based rule set replayed over stored judgments.",
+                (if (r.priceOnly) PRICE_ONLY_NOTE else "Judgment-based rule set replayed over stored judgments.") + variantNote(r),
                 r.result.ordersSubmitted,
                 r.result.refusals,
                 r.result.trades.map { t ->
@@ -280,8 +282,22 @@ class TradingQueryService(
                     )
                 },
                 r.result.equityCurve.map { EquityPointView(it.at, it.pnlKrw) },
+                r.entryPaths,
+                r.exitPolicy?.name,
             )
         }
+
+    /** 이 실행이 쓴 진입 경로와 청산 방식. 판정 경로는 가격만 볼 때 "종가 > 이동평균"이 된다. 변형 기능 이전의 기록은 덧붙일 것이 없다. */
+    private fun variantNote(r: BacktestRecord): String {
+        if (r.entryPaths.isEmpty() && r.exitPolicy == null) return ""
+        val exit =
+            when (r.exitPolicy) {
+                ExitPolicy.LEVEL -> "level exits (support stop, trailing stop, resistance target)"
+                ExitPolicy.FIXED -> "fixed stop-loss and take-profit"
+                null -> "unknown"
+            }
+        return " Entry paths: ${r.entryPaths.joinToString(", ").ifEmpty { "none" }}. Exit policy: $exit."
+    }
 
     private companion object {
         const val ALIVE_SECONDS = 90L

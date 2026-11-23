@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.Random
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -242,5 +243,86 @@ class LevelRulesComparisonTest {
         assertTrue((rc.trades + rd.trades).none { it.exitRuleId in fixedExitIds })
         // 모든 변형이 실제로 거래를 했다(표가 비어 있으면 비교가 아니다).
         listOf(ra, rb, rc, rd).forEach { assertTrue(it.tradeCount > 0) }
+    }
+
+    // ---- 백테스트 전용 변형 스위치 (진입 경로, 청산 방식). 운영 규칙은 둘 다 켠 상태로 둔다. ----
+
+    private val live =
+        base.copy(
+            entry = base.entry.copy(enabled = true),
+            breakout = BreakoutRule(enabled = true),
+            levelExits = LevelExitRules(enabled = false),
+        )
+    private val judgmentId = live.entry.id
+    private val breakoutId = live.breakout.id
+    private val fixedExitIds = setOf("exit.stop_loss", "exit.take_profit", "protective.stop_loss")
+    private val levelExitIds =
+        setOf("exit.level_stop", "exit.trailing_stop", "exit.level_target", "protective.level_stop", "protective.trailing_stop")
+
+    private fun runner(
+        rules: RuleSet,
+        store: BacktestResultStore = MemoryStore(),
+    ) = BacktestRunner(
+        rules,
+        TradingLimits(),
+        { emptyList() },
+        { symbol, _, f, t -> data.getValue(symbol).filter { !it.date.isBefore(f) && !it.date.isAfter(t) } },
+        noHistory,
+        store,
+        { BigDecimal("1400") },
+        clock,
+        { membership },
+    )
+
+    @Test
+    fun `each variant trades only through the listed entry paths and the echo says which`() {
+        val r = runner(live)
+        val a = r.run(from, to, true, entryPaths = listOf(judgmentId), exitPolicy = "FIXED")
+        val b = r.run(from, to, true, entryPaths = listOf(breakoutId), exitPolicy = "FIXED")
+        val c = r.run(from, to, true, entryPaths = listOf(breakoutId), exitPolicy = "LEVEL")
+        val d = r.run(from, to, true, entryPaths = listOf(judgmentId), exitPolicy = "LEVEL")
+        listOf(a, b, c, d).forEach { assertTrue(it.result.tradeCount > 0) }
+        assertTrue((a.result.trades + d.result.trades).all { it.entryRuleId == judgmentId })
+        assertTrue((b.result.trades + c.result.trades).all { it.entryRuleId == breakoutId })
+        assertTrue((a.result.trades + b.result.trades).none { it.exitRuleId in levelExitIds })
+        assertTrue((c.result.trades + d.result.trades).none { it.exitRuleId in fixedExitIds })
+        assertEquals(listOf(judgmentId), a.entryPaths)
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.FIXED, a.exitPolicy)
+        assertEquals(listOf(breakoutId), c.entryPaths)
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.LEVEL, c.exitPolicy)
+        // 둘 다 적으면 두 경로가 모두 켜진다. 적지 않으면 규칙 파일대로다.
+        val both = r.run(from, to, true, entryPaths = listOf(judgmentId, breakoutId))
+        assertEquals(listOf(judgmentId, breakoutId), both.entryPaths)
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.FIXED, both.exitPolicy)
+        val asConfigured = r.run(from, to, true)
+        assertEquals(listOf(judgmentId, breakoutId), asConfigured.entryPaths)
+    }
+
+    @Test
+    fun `a variant run leaves the live rule set untouched and runs back to back through the service`() {
+        val before = live.copy()
+        val service = BacktestService({ runner(live) })
+        repeat(2) {
+            service.run(from, to, true, emptyList(), listOf(judgmentId), "FIXED")
+            service.run(from, to, true, emptyList(), listOf(breakoutId), "LEVEL")
+        }
+        assertEquals(before, live)
+        assertEquals(false, live.levelExits.enabled)
+        assertEquals(true, live.entry.enabled)
+    }
+
+    @Test
+    fun `unknown or empty paths, an unknown policy and breakout with explicit symbols are rejected`() {
+        val r = runner(live)
+        assertFailsWith<BacktestRequestInvalid> { r.run(from, to, true, entryPaths = listOf("entry.nope")) }
+        assertFailsWith<BacktestRequestInvalid> { r.run(from, to, true, entryPaths = emptyList()) }
+        assertFailsWith<BacktestRequestInvalid> { r.run(from, to, true, exitPolicy = "TRAILING") }
+        val e =
+            assertFailsWith<BacktestRequestInvalid> {
+                r.run(from, to, true, symbols = listOf("000001"), entryPaths = listOf(breakoutId))
+            }
+        assertTrue(e.message!!.contains("돌파"))
+        // 판정 경로만 고르면 종목을 직접 적어도 된다.
+        r.run(from, to, true, symbols = listOf("000001"), entryPaths = listOf(judgmentId), exitPolicy = "FIXED")
     }
 }

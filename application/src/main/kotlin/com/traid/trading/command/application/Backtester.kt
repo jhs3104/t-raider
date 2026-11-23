@@ -101,6 +101,10 @@ data class BacktestRecord(
     val result: BacktestResult,
     /** 가격만 쓴 백테스트인가(판정 조건 없음). */
     val priceOnly: Boolean = false,
+    /** 이 실행에서 켠 진입 경로의 규칙 ID. 옛 기록은 비어 있다. */
+    val entryPaths: List<String> = emptyList(),
+    /** 이 실행의 청산 방식. 옛 기록은 null이다. */
+    val exitPolicy: com.traid.trading.command.domain.ExitPolicy? = null,
 )
 
 interface BacktestResultStore {

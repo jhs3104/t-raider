@@ -195,10 +195,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, confirm }),
     }),
-  runBacktest: (from: string, to: string, priceOnly: boolean) =>
+  runBacktest: (from: string, to: string, priceOnly: boolean, entryPaths?: string[], exitPolicy?: "FIXED" | "LEVEL") =>
     request<BacktestSummary>("/api/trading/backtests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, priceOnly }),
+      body: JSON.stringify({ from, to, priceOnly, entryPaths, exitPolicy }),
     }),
 };
