@@ -95,6 +95,12 @@ class PaperCycleEndToEndTest {
         ).forEach { jdbc.update("delete from $it") }
         val days = generateSequence(LocalDate.of(2026, 11, 18)) { it.minusDays(1) }.take(20).toList().reversed()
         quotes.closes[samsung] = days.mapIndexed { i, d -> DailyClose(d, if (i == 19) bd("105") else bd("100")) }
+        // 기본 규칙 파일은 지지선 청산 정책이 켜져 있어서 판정 경로의 진입도 일봉(시가·고가·저가·종가·거래량)으로 손절을 계획한다.
+        quotes.candles[samsung] =
+            days.map {
+                com.traid.trading.command.domain
+                    .DailyCandle(it, bd("100"), bd("101"), bd("99"), bd("100"), bd("1000"))
+            }
         quotes.prices[samsung] = bd("106")
         judgments.all +=
             JudgmentInput(
@@ -222,6 +228,9 @@ class PaperCycleEndToEndTest {
         e.cycle.run() // 체결, 보유 종목, 짝 보호 주문
         assertEquals(1, count("select count(*) from trading_position"))
         assertEquals(1, count("select count(*) from trading_order where kind = 'PROTECTIVE' and status = 'SUBMITTED'"))
+        // 새 정책으로 연 종목은 정책과 손절이 DB에 남는다(재시작해도 이어진다).
+        assertEquals("LEVEL", jdbc.queryForObject("select exit_policy from trading_position", String::class.java))
+        assertEquals(0, bd("100").compareTo(jdbc.queryForObject("select stop_price from trading_position", java.math.BigDecimal::class.java)!!))
 
         // 재시작: 새 프로세스를 조립해도 보유 종목, 미체결 보호 주문, 모의 증권사 상태가 이어지고 보호 주문이 겹쳐 걸리지 않는다.
         val restarted = engine()
@@ -235,7 +244,8 @@ class PaperCycleEndToEndTest {
 
         assertEquals(0, count("select count(*) from trading_position"))
         val trade = JdbcClosedTradeRepository(jdbc).findAll().single()
-        assertEquals(RuleEvaluator.PROTECTIVE, trade.exitRuleId)
+        // 기본 규칙 파일의 지지선 청산 정책으로 연 종목이라 보호 주문의 규칙 ID가 정책을 드러낸다(옛 고정 종목은 PROTECTIVE).
+        assertEquals(RuleEvaluator.PROTECTIVE_LEVEL, trade.exitRuleId)
         assertEquals("entry.judgment_sma", trade.entryRuleId)
         assertTrue(trade.netPnlKrw.signum() < 0)
         val ledger = JdbcDailyLedgerRepository(jdbc).get(DailyLedger.dateOf(clock.now))
