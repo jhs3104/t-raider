@@ -1,6 +1,6 @@
 package com.traid.trading.command.domain
 
-import com.traid.common.Symbol
+import com.traid.common.Market
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.Instant
@@ -155,7 +155,7 @@ object LimitCheck {
             }
         }
         if (intent.side == Side.SELL) {
-            val held = portfolio.position(intent.symbol)?.quantity ?: 0
+            val held = portfolio.position(intent.market, intent.symbol)?.quantity ?: 0
             if (intent.quantity > held) {
                 return reject(RejectReason.SELL_EXCEEDS_POSITION, "sell ${intent.quantity} > held $held")
             }
@@ -173,7 +173,7 @@ object LimitCheck {
         if (ledger.ordersSubmitted >= limits.maxOrdersPerDay) {
             return reject(RejectReason.ORDER_COUNT, "${ledger.ordersSubmitted} orders today")
         }
-        val isNewHolding = portfolio.position(intent.symbol) == null && !portfolio.hasOpenBuy(intent.symbol)
+        val isNewHolding = portfolio.position(intent.market, intent.symbol) == null && !portfolio.hasOpenBuy(intent.market, intent.symbol)
         if (isNewHolding && state.holdings >= limits.maxHoldings) {
             return reject(RejectReason.MAX_HOLDINGS, "${state.holdings} holdings")
         }
@@ -195,14 +195,15 @@ object LimitCheck {
 
     /** 보유 종목 수. 보유 중인 종목과 진입 주문이 살아 있는 종목을 합친다. 화면과 주문 기록이 같은 숫자를 쓴다. */
     fun holdingsCount(portfolio: Portfolio): Int {
-        val distinct = mutableListOf<Symbol>()
-        (portfolio.positions.map { it.symbol } + portfolio.openBuySymbols).forEach { s ->
-            if (distinct.none { SymbolForm.same(it, s) }) {
-                distinct +=
-                    s
-            }
-        }
-        return distinct.size
+        // 보유 행은 저장된 코드마다 센다(다른 모양의 옛 행이 둘 있어도 하나로 줄이지 않는다). 진입 주문만 살아 있는 종목은 보유 행과 같은 종목이면 센 것으로 본다.
+        val held = portfolio.positions.map { it.symbol }.toSet()
+        val orderOnly =
+            portfolio.openBuySymbols
+                .filter { s ->
+                    val market = SymbolForm.parseAny(s.value)?.first ?: Market.inferFrom(s.value)
+                    s !in held && portfolio.positions.none { it.market == market && SymbolForm.same(market, it.symbol, s) }
+                }.toSet()
+        return held.size + orderOnly.size
     }
 
     fun stateOf(
@@ -213,10 +214,10 @@ object LimitCheck {
         fx: BigDecimal?,
         unsettled: UnsettledFx,
     ): LimitsState {
-        val existing = portfolio.position(intent.symbol)
+        val existing = portfolio.position(intent.market, intent.symbol)
         // 투입 금액 = 보유분 + 아직 체결되지 않은 같은 종목 매수 주문.
         val held = existing?.let { it.avgCost.multiply(BigDecimal(it.quantity)) } ?: BigDecimal.ZERO
-        val pending = portfolio.pendingBuy(intent.symbol)
+        val pending = portfolio.pendingBuy(intent.market, intent.symbol)
         val exposure = fx?.let { held.add(pending).multiply(it) }
         val holdings = holdingsCount(portfolio)
         val halted = buysHalted(ledger, limits, unsettled)

@@ -368,4 +368,34 @@ class SelectionTest {
                 .map { it.id },
         )
     }
+
+    @Test
+    fun anOverlappingUsSymbolKeepsTheWeightedSp500RowInEitherSetOrder() {
+        fun us(
+            index: String,
+            vararg rows: Pair<String, Double?>,
+        ) = IndexMemberSet(
+            index,
+            Market.US,
+            now.minus(Duration.ofDays(1)),
+            null,
+            rows.map { (s, w) ->
+                IndexMember(index, Market.US, Symbol(s), "$index-$s", w)
+            },
+        )
+        val sp = us("SP500", "AAPL" to 6.5, "MSFT" to 6.0)
+        val nq = us("NASDAQ100", "AAPL" to null, "PDD" to null)
+        for (order in listOf(listOf(sp, nq), listOf(nq, sp))) {
+            val m = IndexMembership(order)
+            val aapl = m.member(Market.US, Symbol("AAPL"))!!
+            assertEquals("SP500", aapl.indexId)
+            assertEquals(6.5, aapl.weight)
+            assertEquals("SP500-AAPL", aapl.name)
+            val sel = CandidateSelector.selectByWeight(rules, m, now, limit = 30)
+            assertEquals(listOf("AAPL", "MSFT", "PDD"), sel.candidates.map { it.symbol.value }) // 비중 없는 종목은 뒤
+        }
+        // 비중이 둘 다 없으면 지수 ID 순이다.
+        val a = IndexMembership(listOf(us("NASDAQ100", "X" to null), us("DOW30", "X" to null)))
+        assertEquals("DOW30", a.member(Market.US, Symbol("X"))!!.indexId)
+    }
 }

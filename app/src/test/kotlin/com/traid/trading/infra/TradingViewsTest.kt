@@ -359,8 +359,50 @@ class TradingViewsTest : DbTest() {
         val fresh = m.fresh(now, age)
         assertNotNull(fresh.member(Market.US, Symbol("AAPL")))
         assertEquals(null, fresh.member(Market.US, Symbol("PDD")))
-        // 반대로 S&P500이 낡아도 나스닥100은 쓸 수 있다.
-        val later = m.fresh(Instant.parse("2026-12-15T00:00:00Z").minus(java.time.Duration.ofDays(13)), age)
-        assertEquals(null, later.member(Market.US, Symbol("PDD")))
+    }
+
+    @Test
+    fun onlyTheNasdaq100SetBeingFreshStillMakesItsMembersUsable() {
+        constituentSet("SP500", "2026-10-01T00:00:00Z") // 낡았다
+        constituentSet("NASDAQ100", "2026-11-17T22:00:00Z") // 신선하다
+        constituent("SP500", "JPM", 1.0)
+        jdbc.update("insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'PDD', 'PDD', '-', null)")
+        val m = ViewIndexMembershipSource(jdbc).read()
+        val now = Instant.parse("2026-11-19T01:00:00Z")
+        val age = java.time.Duration.ofDays(14)
+        assertTrue(m.assess(Market.US, now, age).usable)
+        val fresh = m.fresh(now, age)
+        assertNotNull(fresh.member(Market.US, Symbol("PDD")))
+        assertEquals(null, fresh.member(Market.US, Symbol("JPM")))
+    }
+
+    @Test
+    fun aSymbolInBothUsIndexesKeepsTheSp500RowWithItsWeightWhateverTheRowOrder() {
+        constituentSet("SP500", "2026-11-17T22:00:00Z")
+        constituentSet("NASDAQ100", "2026-11-17T22:00:00Z")
+        constituent("SP500", "AAPL", 6.5)
+        constituent("SP500", "MSFT", 6.0)
+        jdbc.update(
+            "insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'AAPL', 'Apple N', '-', null)",
+        )
+        jdbc.update("insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'PDD', 'PDD', '-', null)")
+        val m = ViewIndexMembershipSource(jdbc).read()
+        val aapl = m.member(Market.US, Symbol("AAPL"))!!
+        assertEquals("SP500", aapl.indexId)
+        assertEquals(6.5, aapl.weight)
+        assertEquals("nAAPL", aapl.name)
+        assertEquals(null, m.member(Market.US, Symbol("PDD"))!!.weight)
+        // 가격만 쓰는 선정은 비중이 있는 종목을 먼저, 비중 없는 종목은 뒤에 둔다.
+        val rules =
+            com.traid.trading.command.domain
+                .RuleSet("v", "jev")
+        val sel =
+            com.traid.trading.command.domain.CandidateSelector.selectByWeight(
+                rules,
+                m,
+                Instant.parse("2026-11-19T01:00:00Z"),
+                limit = 30,
+            )
+        assertEquals(listOf("AAPL", "MSFT", "PDD"), sel.candidates.map { it.symbol.value })
     }
 }

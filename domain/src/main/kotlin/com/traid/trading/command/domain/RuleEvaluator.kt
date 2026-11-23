@@ -126,7 +126,8 @@ object RuleEvaluator {
         val out = mutableListOf<OrderIntent>()
         for (position in portfolio.positions.sortedBy { it.symbol.value }) {
             val snap = snapshot.symbols[position.symbol] ?: continue
-            if (portfolio.hasOpenSell(position.symbol) || portfolio.isUnresolved(position.symbol)) continue
+            // 청산 주문과 대사 대상은 보유 행의 코드로 만들어지므로 정확히 같은 코드로 본다(다른 모양의 옛 행이 가리지 않게).
+            if (position.symbol in portfolio.openSellSymbols || position.symbol in portfolio.unresolvedSymbols) continue
             val last = snap.lastPrice
             val returnPct = last.subtract(position.avgCost).multiply(HUNDRED).divide(position.avgCost, MathContext.DECIMAL64)
             val heldDays = tradingDaysHeld(position, snap, now)
@@ -135,7 +136,7 @@ object RuleEvaluator {
                     ?.let { min ->
                         usable
                             .filter {
-                                SymbolForm.same(it.symbol, position.symbol) &&
+                                SymbolForm.same(position.market, it.symbol, position.symbol) &&
                                     it.direction == JudgmentDirection.NEGATIVE &&
                                     it.probability >= min &&
                                     it.decidedAt.isAfter(position.openedAt)
@@ -230,10 +231,11 @@ object RuleEvaluator {
                 reject(Rejection.MARKET_MISMATCH)
                 continue
             }
-            if (portfolio.position(symbol) != null ||
-                portfolio.hasOpenBuy(symbol) ||
-                portfolio.hasOpenSell(symbol) ||
-                portfolio.isUnresolved(symbol)
+            val market = judgment.market
+            if (portfolio.position(market, symbol) != null ||
+                portfolio.hasOpenBuy(market, symbol) ||
+                portfolio.hasOpenSell(market, symbol) ||
+                portfolio.isUnresolved(market, symbol)
             ) {
                 reject(Rejection.ALREADY_HELD_OR_OPEN)
                 continue

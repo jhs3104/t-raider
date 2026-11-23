@@ -47,11 +47,17 @@ object SymbolForm {
         return normalize(market, text)?.let { market to it }
     }
 
-    /** 같은 종목인가: 코드가 같거나, 어느 한 시장의 모양으로 맞추면 같다(BRK-B와 BRK.B, 5930과 005930). */
+    /**
+     * 같은 종목인가: 코드가 같거나, [market]의 모양으로 맞추면 같다. 그 시장의 규칙만 쓴다.
+     * 국내는 6자리 0 채움과 한투 접두어 `A`(7자), 미국은 `-` `/` `_` 공백을 `.`으로 바꾸고 접두어는 떼지 않는다.
+     * 대소문자는 두 시장 모두 구별하지 않는다([normalize]가 대문자로 맞춘다): 미국 클래스 접미어의 소문자 표기(한투 `BRKb`)는
+     * 저장하기 전에 `BRK.B`로 바뀌므로 여기서는 `BRKb`, `brk-b`, `BRK.B`를 같은 종목으로 본다. 미국 티커는 원래 대문자뿐이라 충돌이 없다.
+     */
     fun same(
+        market: Market,
         a: Symbol,
         b: Symbol,
-    ): Boolean = a == b || Market.entries.any { m -> normalize(m, a.value).let { it != null && it == normalize(m, b.value) } }
+    ): Boolean = a == b || normalize(market, a.value).let { it != null && it == normalize(market, b.value) }
 }
 
 /** 지수 구성 종목 한 줄. [symbol]은 [SymbolForm]으로 맞춘 모양이다. */
@@ -60,8 +66,8 @@ data class IndexMember(
     val market: Market,
     val symbol: Symbol,
     val name: String,
-    /** 지수 안의 비중(%). */
-    val weight: Double,
+    /** 지수 안의 비중(%). 비중 출처가 없는 지수(나스닥100)는 null이다. */
+    val weight: Double?,
 )
 
 /** 한 지수의 구성 종목과 그것을 마지막으로 받은 시각. */
@@ -91,7 +97,7 @@ class IndexMembership(
 ) {
     private val byMarket: Map<Market, List<IndexMemberSet>> = sets.groupBy { it.market }
     private val index: Map<Market, Map<Symbol, IndexMember>> =
-        byMarket.mapValues { (_, list) -> list.flatMap { it.members }.associateBy { it.symbol } }
+        byMarket.mapValues { (_, list) -> merge(list.flatMap { it.members }) }
 
     fun member(
         market: Market,
@@ -168,6 +174,16 @@ class IndexMembership(
 
     companion object {
         val EMPTY = IndexMembership(emptyList())
+
+        /**
+         * 여러 지수에 모두 든 종목의 합치기 규칙(입력 순서와 상관없이 같은 결과): 비중이 있는 쪽을 먼저, 그다음 지수 ID 순으로 첫 번째를 쓴다.
+         * 이름과 지수 ID와 비중이 모두 그 한 줄에서 온다.
+         */
+        fun merge(members: List<IndexMember>): Map<Symbol, IndexMember> =
+            members
+                .sortedWith(compareBy<IndexMember>({ it.weight == null }, { it.indexId }))
+                .groupBy { it.symbol }
+                .mapValues { it.value.first() }
     }
 }
 
@@ -339,7 +355,7 @@ object CandidateSelector {
                 .flatMap { m ->
                     live
                         .members(m.market)
-                        .sortedWith(compareByDescending<IndexMember> { it.weight }.thenBy { it.symbol.value })
+                        .sortedWith(compareByDescending<IndexMember> { it.weight ?: Double.NEGATIVE_INFINITY }.thenBy { it.symbol.value })
                         .take(share)
                 }.take(limit)
         val candidates = picked.map { EntryCandidate(it.symbol, it.market, it.name, null, null, null) }

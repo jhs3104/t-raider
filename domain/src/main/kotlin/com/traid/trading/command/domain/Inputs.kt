@@ -139,18 +139,46 @@ data class Portfolio(
     /** 아직 체결되지 않은 매수 주문의 종목별 금액(현지 통화) = 지정가 x 수량. 종목당 한도에 더한다. */
     val pendingBuyNative: Map<Symbol, BigDecimal> = emptyMap(),
 ) {
-    /** 종목 코드의 모양이 달라도(BRK-B, BRK.B) 같은 종목이면 찾는다 ([SymbolForm.same]). */
-    fun position(symbol: Symbol): Position? = positions.firstOrNull { SymbolForm.same(it.symbol, symbol) }
+    /**
+     * 보유 종목을 찾는다. 정확히 같은 코드를 먼저 찾고, 없을 때만 [market]의 모양으로 맞춰 같은 종목을 찾는다
+     * (BRK-B, BRK.B). 옛 행이 다른 모양으로 남아 있어도 정확한 행을 가리지 못한다.
+     */
+    fun position(
+        market: Market,
+        symbol: Symbol,
+    ): Position? =
+        positions.firstOrNull { it.symbol == symbol }
+            ?: positions.firstOrNull { it.market == market && SymbolForm.same(market, it.symbol, symbol) }
 
-    fun hasOpenBuy(symbol: Symbol): Boolean = openBuySymbols.any { SymbolForm.same(it, symbol) }
+    private fun Set<Symbol>.has(
+        market: Market,
+        symbol: Symbol,
+    ): Boolean = symbol in this || any { SymbolForm.same(market, it, symbol) }
 
-    fun hasOpenSell(symbol: Symbol): Boolean = openSellSymbols.any { SymbolForm.same(it, symbol) }
+    fun hasOpenBuy(
+        market: Market,
+        symbol: Symbol,
+    ): Boolean = openBuySymbols.has(market, symbol)
 
-    fun isUnresolved(symbol: Symbol): Boolean = unresolvedSymbols.any { SymbolForm.same(it, symbol) }
+    fun hasOpenSell(
+        market: Market,
+        symbol: Symbol,
+    ): Boolean = openSellSymbols.has(market, symbol)
 
-    /** 아직 체결되지 않은 같은 종목 매수 금액(현지 통화). */
-    fun pendingBuy(symbol: Symbol): BigDecimal =
-        pendingBuyNative.entries.filter { SymbolForm.same(it.key, symbol) }.fold(BigDecimal.ZERO) { a, e -> a.add(e.value) }
+    fun isUnresolved(
+        market: Market,
+        symbol: Symbol,
+    ): Boolean = unresolvedSymbols.has(market, symbol)
+
+    /** 아직 체결되지 않은 같은 종목 매수 금액(현지 통화). 정확히 같은 코드가 있으면 그것만, 없으면 같은 종목의 합이다. */
+    fun pendingBuy(
+        market: Market,
+        symbol: Symbol,
+    ): BigDecimal =
+        pendingBuyNative[symbol]
+            ?: pendingBuyNative.entries
+                .filter { SymbolForm.same(market, it.key, symbol) }
+                .fold(BigDecimal.ZERO) { a, e -> a.add(e.value) }
 }
 
 /** 주문을 낸 이유가 된 숫자와 판정 ID. 주문마다 그대로 남긴다. */

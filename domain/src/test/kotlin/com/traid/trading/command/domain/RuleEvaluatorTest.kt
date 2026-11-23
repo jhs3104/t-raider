@@ -448,6 +448,60 @@ class RuleEvaluatorTest {
                 OrderId("e1"),
             )
         assertEquals(1, LimitCheck.holdingsCount(Portfolio(positions = listOf(pos), openBuySymbols = setOf(brkDot))))
-        assertEquals(bd("200"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"), brkDot to bd("80"))).pendingBuy(brkDot))
+        assertEquals(bd("80"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"), brkDot to bd("80"))).pendingBuy(Market.US, brkDot))
+        assertEquals(bd("120"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"))).pendingBuy(Market.US, brkDot))
+    }
+
+    @Test
+    fun anExactPositionIsFoundBeforeAnyLookalikeAndTheSellLimitUsesIt() {
+        fun held(
+            s: Symbol,
+            q: Int,
+        ) = Position(
+            s,
+            Market.US,
+            q,
+            bd("100"),
+            BigDecimal.ZERO,
+            Instant.parse("2026-11-19T00:00:00Z"),
+            "entry.judgment_sma",
+            OrderId("e-${s.value}"),
+        )
+        val both = Portfolio(positions = listOf(held(brkDash, 3), held(brkDot, 5)))
+        assertEquals(5, both.position(Market.US, brkDot)!!.quantity)
+        assertEquals(3, both.position(Market.US, brkDash)!!.quantity)
+        assertEquals(2, LimitCheck.holdingsCount(both)) // 다른 모양의 옛 행도 둘로 센다(적게 세지 않는다)
+        // 정확히 같은 행이 없을 때만 같은 종목의 다른 모양으로 내려간다.
+        assertEquals(3, Portfolio(positions = listOf(held(brkDash, 3))).position(Market.US, brkDot)!!.quantity)
+        // 매도 수량 한도도 정확한 행으로 본다: BRK.B 5주를 파는 주문은 BRK-B 3주 때문에 거절되지 않는다.
+        val sell =
+            OrderIntent(
+                RuleEvaluator.NEGATIVE_JUDGMENT,
+                OrderKind.EXIT,
+                brkDot,
+                Market.US,
+                Side.SELL,
+                5,
+                bd("100"),
+                bd("100"),
+                bd("700000"),
+                InputSnapshot(now, mapOf("k" to "v")),
+            )
+        val ledger = DailyLedger(TradingDay.of(now))
+        val ok = LimitCheck.check(sell, both, ledger, TradingLimits(), bd("1400"), UnsettledFx.NONE)
+        assertTrue(ok is LimitDecision.Approved, ok.toString())
+    }
+
+    @Test
+    fun sameUsesOnlyTheRulesOfTheGivenMarket() {
+        assertTrue(SymbolForm.same(Market.KR, Symbol("5930"), Symbol("005930")))
+        assertTrue(SymbolForm.same(Market.KR, Symbol("A005930"), Symbol("005930")))
+        assertTrue(SymbolForm.same(Market.US, Symbol("BRK-B"), Symbol("BRK.B")))
+        assertTrue(SymbolForm.same(Market.US, Symbol("brkb".replace("brkb", "BRKb")), Symbol("BRKB")))
+        // 미국에는 0 채움도 접두어 떼기도 없다.
+        assertTrue(!SymbolForm.same(Market.US, Symbol("5930"), Symbol("005930")))
+        assertTrue(!SymbolForm.same(Market.US, Symbol("A005930"), Symbol("005930")))
+        // 국내에는 점 바꾸기가 없다.
+        assertTrue(!SymbolForm.same(Market.KR, Symbol("BRK-B"), Symbol("BRK.B")))
     }
 }

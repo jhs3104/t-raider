@@ -250,7 +250,7 @@ class ViewIndexMembershipSource(
         val market: Market,
         val symbol: String,
         val name: String,
-        val weight: Double,
+        val weight: Double?,
         val asOf: java.time.LocalDate?,
         val refreshedAt: Instant,
     )
@@ -258,14 +258,14 @@ class ViewIndexMembershipSource(
     override fun read(): IndexMembership {
         val rows =
             jdbc.query(
-                "select index_id, market, symbol, name, weight, as_of, refreshed_at from trading_index_member_v",
+                "select index_id, market, symbol, name, weight, as_of, refreshed_at from trading_index_member_v order by index_id, symbol",
             ) { rs, _ ->
                 Row(
                     rs.getString("index_id"),
                     Market.valueOf(rs.getString("market")),
                     rs.getString("symbol"),
                     rs.getString("name") ?: "",
-                    rs.getDouble("weight"),
+                    rs.getObject("weight")?.let { rs.getDouble("weight") },
                     rs.getDate("as_of")?.toLocalDate(),
                     rs.getTimestamp("refreshed_at").toInstant(),
                 )
