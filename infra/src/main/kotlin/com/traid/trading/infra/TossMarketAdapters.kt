@@ -10,6 +10,7 @@ import com.traid.trading.command.application.DailyBar
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.TradingCalendar
+import com.traid.trading.command.domain.DailyCandle
 import com.traid.trading.command.domain.DailyClose
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
@@ -46,6 +47,7 @@ class TossQuoteSource(
 
     private val prices = HashMap<Symbol, Cached<BigDecimal>>()
     private val closes = HashMap<Triple<Symbol, LocalDate, Int>, Cached<List<DailyClose>>>()
+    private val candlesCache = HashMap<Triple<Symbol, LocalDate, Int>, Cached<List<DailyCandle>>>()
     private var fx: Cached<BigDecimal>? = null
 
     @Volatile var lastPriceFetchAt: Instant? = null
@@ -111,6 +113,35 @@ class TossQuoteSource(
     }
 
     /**
+     * [before] 이전에 끝난 일봉(시가·고가·저가·종가·거래량). 종목·기준일마다 [closesTtl] 동안 둔다.
+     * 호출은 토스 클라이언트의 호출 제한을 그대로 지킨다(돌파 훑기가 하루 한 번만 부르고 그 상한은 규칙 파일이 정한다).
+     * 키가 없으면 빈 목록이다.
+     */
+    @Synchronized
+    override fun dailyCandles(
+        symbol: Symbol,
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyCandle> {
+        val client = toss?.takeIf { it.enabled } ?: return emptyList()
+        val key = Triple(symbol, before, count)
+        val now = clock.instant()
+        candlesCache[key]?.let { if (Duration.between(it.at, now) < closesTtl) return it.value }
+        val zone = market.zone()
+        val page = client.candles(symbol, "1d", minOf(count + EXTRA_CANDLES, MAX_CANDLES))
+        val result =
+            page.candles
+                .map { DailyCandle(it.timestamp.atZoneSameInstant(zone).toLocalDate(), it.open, it.high, it.low, it.close, it.volume) }
+                .filter { it.date.isBefore(before) }
+                .distinctBy { it.date }
+                .sortedBy { it.date }
+                .takeLast(count)
+        candlesCache[key] = Cached(result, now)
+        return result
+    }
+
+    /**
      * 환율과 그 값을 받은 시각. 새로 받으면 지금 시각이고, 받지 못하면 마지막으로 받은 값을 그 시각 그대로 돌려준다.
      * 그것도 없으면 [fallbackFx](기록의 시각 포함), 그것도 없으면 예외다. 낡은 값은 시각으로 드러나고, 주문 게이트가 신선도를 판단한다.
      */
@@ -134,6 +165,7 @@ class TossQuoteSource(
     private companion object {
         const val MAX_SYMBOLS = 200
         const val EXTRA_CANDLES = 3
+        const val MAX_CANDLES = 200
     }
 }
 
@@ -190,7 +222,7 @@ class TossBacktestBars(
             if (result.candles.isEmpty()) break
             for (c in result.candles) {
                 val d = c.timestamp.atZoneSameInstant(zone).toLocalDate()
-                if (!d.isBefore(from) && !d.isAfter(to)) bars[d] = DailyBar(d, c.open, c.close)
+                if (!d.isBefore(from) && !d.isAfter(to)) bars[d] = DailyBar(d, c.open, c.close, c.high, c.low, c.volume)
             }
             val oldest =
                 result.candles

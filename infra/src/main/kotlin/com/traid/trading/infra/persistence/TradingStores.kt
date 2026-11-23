@@ -19,13 +19,16 @@ import com.traid.trading.command.application.MembershipStatus
 import com.traid.trading.command.application.PaperBrokerSnapshot
 import com.traid.trading.command.application.PaperBrokerStore
 import com.traid.trading.command.application.PaperEntrySnapshot
+import com.traid.trading.command.application.PathStatus
 import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.ScanStatus
 import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.application.TransactionRunner
 import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedger
 import com.traid.trading.command.domain.DailyLedgerRepository
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.Fill
 import com.traid.trading.command.domain.FxSettled
 import com.traid.trading.command.domain.InputSnapshot
@@ -270,7 +273,8 @@ class JdbcPositionRepository(
         val updated =
             jdbc.update(
                 """update trading_position set market = ?, quantity = ?, avg_cost = ?, entry_fee = ?, opened_at = ?, entry_rule_id = ?,
-                   entry_order_id = ?, initial_quantity = ?, realized_native = ? where symbol = ?""",
+                   entry_order_id = ?, initial_quantity = ?, realized_native = ?, exit_policy = ?, stop_price = ?, target_price = ?,
+                   entry_atr = ?, highest_close = ?, trail_started = ?, max_holding_days = ? where symbol = ?""",
                 position.market.name,
                 position.quantity,
                 position.avgCost,
@@ -280,12 +284,20 @@ class JdbcPositionRepository(
                 position.entryOrderId.value,
                 position.initialQuantity,
                 position.realizedNative,
+                position.exitPolicy.name,
+                position.stopPrice,
+                position.targetPrice,
+                position.entryAtr,
+                position.highestClose,
+                position.trailing,
+                position.maxHoldingTradingDays,
                 position.symbol.value,
             )
         if (updated > 0) return
         jdbc.update(
             """insert into trading_position (symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
-               initial_quantity, realized_native) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               initial_quantity, realized_native, exit_policy, stop_price, target_price, entry_atr, highest_close, trail_started,
+               max_holding_days) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             position.symbol.value,
             position.market.name,
             position.quantity,
@@ -296,6 +308,13 @@ class JdbcPositionRepository(
             position.entryOrderId.value,
             position.initialQuantity,
             position.realizedNative,
+            position.exitPolicy.name,
+            position.stopPrice,
+            position.targetPrice,
+            position.entryAtr,
+            position.highestClose,
+            position.trailing,
+            position.maxHoldingTradingDays,
         )
     }
 
@@ -317,6 +336,14 @@ class JdbcPositionRepository(
                     OrderId(rs.getString("entry_order_id")),
                     rs.getInt("initial_quantity"),
                     rs.getBigDecimal("realized_native"),
+                    // 이 변경 전의 줄은 열 기본값(FIXED)이라서 옛 고정 규칙을 그대로 따른다.
+                    ExitPolicy.valueOf(rs.getString("exit_policy")),
+                    rs.getBigDecimal("stop_price"),
+                    rs.getBigDecimal("target_price"),
+                    rs.getBigDecimal("entry_atr"),
+                    rs.getBigDecimal("highest_close"),
+                    rs.getBoolean("trail_started"),
+                    rs.getObject("max_holding_days") as Int?,
                 )
             }
     }
@@ -561,6 +588,30 @@ class JdbcEngineStatusStore(
             "rejected" to s.rejected,
             "rejections" to s.rejections,
             "notEvaluated" to s.notEvaluated,
+            "paths" to
+                s.paths.map { p ->
+                    linkedMapOf(
+                        "id" to p.id,
+                        "enabled" to p.enabled,
+                        "candidates" to p.candidates,
+                        "entered" to p.entered,
+                        "rejected" to p.rejected,
+                        "rejections" to p.rejections,
+                        "scans" to
+                            p.scans.map { c ->
+                                linkedMapOf(
+                                    "market" to c.market.name,
+                                    "barDate" to c.barDate.toString(),
+                                    "finished" to c.finished,
+                                    "total" to c.total,
+                                    "scanned" to c.scanned,
+                                    "signals" to c.signals,
+                                    "rejections" to c.rejections,
+                                    "finishedAt" to c.finishedAt?.toString(),
+                                )
+                            },
+                    )
+                },
         )
 
     /** 저장된 JSON이 비었거나 모양이 다르면 null이다(읽는 쪽은 "아직 없음"으로 본다). */
@@ -588,6 +639,30 @@ class JdbcEngineStatusStore(
                 rejected = node.path("rejected").asInt(),
                 rejections = node.path("rejections").properties().associate { it.key to it.value.asInt() },
                 notEvaluated = node.str("notEvaluated"),
+                // 옛 JSON에는 paths가 없다(빈 목록으로 읽는다).
+                paths =
+                    node.path("paths").values().map { p ->
+                        PathStatus(
+                            p.path("id").asString(),
+                            p.path("enabled").asBoolean(),
+                            p.path("candidates").asInt(),
+                            p.path("entered").asInt(),
+                            p.path("rejected").asInt(),
+                            p.path("rejections").properties().associate { it.key to it.value.asInt() },
+                            p.path("scans").values().map { c ->
+                                ScanStatus(
+                                    Market.valueOf(c.path("market").asString()),
+                                    LocalDate.parse(c.path("barDate").asString()),
+                                    c.path("finished").asBoolean(),
+                                    c.path("total").asInt(),
+                                    c.path("scanned").asInt(),
+                                    c.path("signals").asInt(),
+                                    c.path("rejections").properties().associate { it.key to it.value.asInt() },
+                                    c.str("finishedAt")?.let(Instant::parse),
+                                )
+                            },
+                        )
+                    },
             )
         }.getOrNull()
 

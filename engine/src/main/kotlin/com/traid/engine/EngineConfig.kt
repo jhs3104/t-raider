@@ -329,6 +329,7 @@ class EngineConfig {
         fxSettler = fxSettler,
         membership = membership,
         onCandidates = tracker::set,
+        limits = rules.limits,
     )
 
     @Bean

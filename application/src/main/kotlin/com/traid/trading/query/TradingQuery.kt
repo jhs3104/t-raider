@@ -20,6 +20,17 @@ data class PositionView(
     val protectiveOrderPrice: BigDecimal?,
     /** 종목 이름. 조회 계층이 아니라 화면 API가 채운다(계좌, 상장 종목, 토스 순). 못 찾으면 null. */
     val name: String? = null,
+    /** 청산 정책(ADR-0020). FIXED는 옛 고정 손절·익절이고, LEVEL은 지지선 손절·추적 손절·저항선 목표다. */
+    val exitPolicy: String = "FIXED",
+    /** LEVEL 정책의 현재 손절(보호 주문) 가격과 목표 가격. FIXED면 null. */
+    val stopPrice: BigDecimal? = null,
+    val targetPrice: BigDecimal? = null,
+    /** 추적 손절이 시작됐는가(손절이 진입 이후 최고 종가를 따라 올라간다). */
+    val trailing: Boolean = false,
+    /** 진입 이후 최고 종가. LEVEL이 아니면 null. */
+    val highestClose: BigDecimal? = null,
+    /** 이 종목의 최대 보유 거래일. 규칙 파일 값을 따르면 null. */
+    val maxHoldingTradingDays: Int? = null,
 )
 
 data class LimitsUsageView(
@@ -87,6 +98,32 @@ data class SelectionView(
     val rejections: Map<String, Int>,
     /** 마지막 순환이 후보를 평가하지 않았다면 그 이유(전체 정지, 평가 실패). 이때 숫자는 모두 비어 있다. */
     val notEvaluated: String? = null,
+    /** 진입 경로별 숫자(ADR-0020). 위 숫자는 판정 경로(A)의 것이다. */
+    val paths: List<PathView> = emptyList(),
+)
+
+/** 진입 경로 하나(`entry.judgment_sma`, `entry.breakout`)의 마지막 순환 숫자. */
+data class PathView(
+    val id: String,
+    val enabled: Boolean,
+    val candidates: Int,
+    val entered: Int,
+    val rejected: Int,
+    val rejections: Map<String, Int>,
+    /** 돌파 경로의 하루 한 번 훑기(시장별). 판정 경로는 비어 있다. */
+    val scans: List<ScanView> = emptyList(),
+)
+
+data class ScanView(
+    val market: Market,
+    /** 신호를 본 마지막 완결된 일봉의 날짜. */
+    val barDate: LocalDate,
+    val finished: Boolean,
+    val total: Int,
+    val scanned: Int,
+    val signals: Int,
+    val rejections: Map<String, Int>,
+    val finishedAt: Instant?,
 )
 
 /** 화면용 엔진 상태. killLevel은 NONE, PAUSE_ENTRIES, HALT. source는 db, file, unreadable. */

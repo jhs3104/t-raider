@@ -104,6 +104,37 @@ class TossQuoteSourceTest {
     }
 
     @Test
+    fun dailyCandlesKeepOhlcvDropTheFormingBarAndAreCachedPerDay() {
+        val t = toss()
+
+        fun candle(
+            date: String,
+            close: String,
+        ) = TossCandle(
+            java.time.OffsetDateTime.parse("${date}T00:00:00+09:00"),
+            BigDecimal(close),
+            BigDecimal(close).add(BigDecimal.TEN),
+            BigDecimal(close).subtract(BigDecimal.TEN),
+            BigDecimal(close),
+            BigDecimal("1234"),
+            "KRW",
+        )
+        every { t.candles(samsung, "1d", any(), null) } returns
+            TossCandlePage(listOf(candle("2026-11-19", "105"), candle("2026-11-18", "104"), candle("2026-11-17", "103")), null)
+        val q = TossQuoteSource(t, clock)
+        // 2026-11-19(오늘, 진행 중)은 빠진다.
+        val bars = q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5)
+        assertEquals(listOf(LocalDate.of(2026, 11, 17), LocalDate.of(2026, 11, 18)), bars.map { it.date })
+        assertEquals(BigDecimal("114"), bars.last().high)
+        assertEquals(BigDecimal("94"), bars.last().low)
+        assertEquals(BigDecimal("1234"), bars.last().volume)
+        q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5)
+        verify(exactly = 1) { t.candles(samsung, "1d", any(), null) }
+        // 키가 없으면 빈 목록이고 아무것도 부르지 않는다.
+        assertTrue(TossQuoteSource(toss(false), clock).dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5).isEmpty())
+    }
+
+    @Test
     fun exchangeRateCarriesItsTimestampAndFallsBackToTheLastValueThenTheIndicatorHistoryThenFails() {
         val t = toss()
         every { t.exchangeRate(any()) } returns TossExchangeRate(BigDecimal("1400"), null, null)

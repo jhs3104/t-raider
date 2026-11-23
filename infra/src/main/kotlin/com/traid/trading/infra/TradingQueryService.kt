@@ -30,8 +30,10 @@ import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.MembershipView
 import com.traid.trading.query.OrderView
 import com.traid.trading.query.PaperStatsView
+import com.traid.trading.query.PathView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.RuleStatView
+import com.traid.trading.query.ScanView
 import com.traid.trading.query.SelectionView
 import com.traid.trading.query.TradingQuery
 import com.traid.trading.query.TradingStatusView
@@ -63,7 +65,7 @@ class TradingQueryService(
             orders
                 .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
                 .filter { it.kind == OrderKind.PROTECTIVE }
-                .associateBy { it.symbol }
+                .groupBy { it.symbol }
         return positions.findAll().sortedBy { it.symbol.value }.map { p ->
             val last = quotes.lastPrice(p.symbol, p.market)?.price
             PositionView(
@@ -80,7 +82,14 @@ class TradingQueryService(
                         ?.setScale(2, RoundingMode.HALF_UP),
                 openedAt = p.openedAt,
                 entryRuleId = p.entryRuleId,
-                protectiveOrderPrice = protective[p.symbol]?.limitPrice,
+                // 살아 있는 보호 주문이 둘이면(손절을 올리는 중) 높은 쪽이 먼저 발동하는 가격이다.
+                protectiveOrderPrice = protective[p.symbol]?.maxOfOrNull { it.limitPrice },
+                exitPolicy = p.exitPolicy.name,
+                stopPrice = p.stopPrice,
+                targetPrice = p.targetPrice,
+                trailing = p.trailing,
+                highestClose = p.highestClose,
+                maxHoldingTradingDays = p.maxHoldingTradingDays,
             )
         }
     }
@@ -182,6 +191,28 @@ class TradingQueryService(
             s.rejected,
             s.rejections,
             s.notEvaluated,
+            s.paths.map { p ->
+                PathView(
+                    p.id,
+                    p.enabled,
+                    p.candidates,
+                    p.entered,
+                    p.rejected,
+                    p.rejections,
+                    p.scans.map {
+                        ScanView(
+                            it.market,
+                            it.barDate,
+                            it.finished,
+                            it.total,
+                            it.scanned,
+                            it.signals,
+                            it.rejections,
+                            it.finishedAt,
+                        )
+                    },
+                )
+            },
         )
 
     override fun paperStats(): PaperStatsView {

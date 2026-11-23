@@ -113,4 +113,108 @@ class TradingRulesLoaderTest {
         assertTrue(e.message!!.contains("sellOffsetPct"))
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "sizing:\n  targetAmountKrw: 900000\n")) }
     }
+
+    // 돌파 경로와 지지선 청산 (ADR-0020)
+
+    @Test
+    fun theDefaultFileCarriesTheBreakoutAndLevelExitDefaults() {
+        val r = TradingRulesLoader.load(null).rules
+        assertTrue(r.entry.enabled)
+        assertTrue(r.breakout.enabled)
+        assertEquals("entry.breakout", r.breakout.id)
+        assertEquals(2, r.breakout.minTouches)
+        assertEquals(0, r.breakout.breakoutAtr.compareTo("0.2".toBigDecimal()))
+        assertEquals(0, r.breakout.minVolumeRatio.compareTo("1.5".toBigDecimal()))
+        assertEquals(0, r.breakout.minRewardRisk.compareTo("1.5".toBigDecimal()))
+        assertEquals(10, r.breakout.maxHoldingTradingDays)
+        assertEquals(30, r.breakout.scanMaxPerMarket)
+        assertTrue(r.levelExits.enabled)
+        assertEquals(0, r.levelExits.stopAtr.compareTo("0.5".toBigDecimal()))
+        assertEquals(0, r.levelExits.minStopPct.compareTo("2".toBigDecimal()))
+        assertEquals(0, r.levelExits.maxStopPct.compareTo("8".toBigDecimal()))
+        assertEquals(0, r.levelExits.fallbackStopPct.compareTo("5".toBigDecimal()))
+        assertEquals(0, r.levelExits.fallbackTargetPct.compareTo("10".toBigDecimal()))
+        assertEquals(0, r.levelExits.trailStartAtr.compareTo("1".toBigDecimal()))
+        assertEquals(0, r.levelExits.trailAtr.compareTo("2".toBigDecimal()))
+        assertEquals(0, r.levelExits.riskBudgetKrw.compareTo("6000".toBigDecimal()))
+        assertEquals("2026-11-24.1", r.version)
+    }
+
+    @Test
+    fun aFileWithoutTheNewSectionsKeepsTheOldBehaviorAndTheNewPathsAreOff() {
+        val r = TradingRulesLoader.load(file(minimal)).rules
+        assertTrue(r.entry.enabled)
+        assertEquals(false, r.breakout.enabled)
+        assertEquals(false, r.levelExits.enabled)
+    }
+
+    @Test
+    fun eachPathAndThePolicyCanBeSwitchedOff() {
+        val off =
+            TradingRulesLoader
+                .load(
+                    file(minimal + "entry:\n  enabled: false\nbreakout:\n  enabled: false\nexits:\n  enabled: false\n"),
+                ).rules
+        assertEquals(false, off.entry.enabled)
+        assertEquals(false, off.breakout.enabled)
+        assertEquals(false, off.levelExits.enabled)
+    }
+
+    @Test
+    fun theNewSectionsFailClosedOnUnknownKeysBadTypesAndOutOfRangeValues() {
+        val bad =
+            listOf(
+                "breakout:\n  surprise: 1\n",
+                "exits:\n  surprise: 1\n",
+                "breakout:\n  enabled: yes please\n",
+                "breakout:\n  minTouches: 0\n",
+                "breakout:\n  minTouches: 2.5\n",
+                "breakout:\n  breakoutAtr: -0.1\n",
+                "breakout:\n  minVolumeRatio: 0.5\n",
+                "breakout:\n  minRewardRisk: 0\n",
+                "breakout:\n  lookbackBars: 10\n",
+                "breakout:\n  smaDays: 90\n  lookbackBars: 90\n",
+                "breakout:\n  scanMaxPerMarket: 0\n",
+                "breakout:\n  scanMaxPerMarket: 101\n",
+                "breakout:\n  maxHoldingTradingDays: abc\n",
+                "exits:\n  trailAtr: 0\n",
+                "exits:\n  riskBudgetKrw: -1\n",
+                "exits:\n  maxStopPct: 40\n",
+                "entry:\n  enabled: 1\n",
+                "breakout: [1, 2]\n",
+            )
+        for (text in bad) {
+            assertFailsWith<TradingRulesException>(text) { TradingRulesLoader.load(file(minimal + text)) }
+        }
+    }
+
+    @Test
+    fun inconsistentCombinationsAreRefused() {
+        // 최소 손절 거리가 최대 이상이다.
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  minStopPct: 8\n  maxStopPct: 8\n")) }
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  minStopPct: 9\n  maxStopPct: 8\n")) }
+        // 지지선이 없을 때의 손절이 허용 범위 밖이다.
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  fallbackStopPct: 9\n")) }
+        // 위험 예산이 하루 손실 한도보다 크다(한 번 손절로 한도를 넘는다).
+        val e =
+            assertFailsWith<TradingRulesException> {
+                TradingRulesLoader.load(file(minimal + "exits:\n  enabled: true\n  riskBudgetKrw: 40000\n"))
+            }
+        assertTrue(e.message!!.contains("riskBudgetKrw"))
+        // 돌파 경로는 지수 구성 종목이 대상이라 관심 종목 범위와 함께 쓸 수 없다.
+        val w =
+            assertFailsWith<TradingRulesException> {
+                TradingRulesLoader.load(
+                    file(
+                        minimal + "scope: WATCHLIST\nbreakout:\n  enabled: true\n",
+                    ),
+                )
+            }
+        assertTrue(w.message!!.contains("breakout"))
+        // 꺼져 있으면 관심 종목 범위와 함께 써도 된다.
+        assertEquals(
+            TradingScope.WATCHLIST,
+            TradingRulesLoader.load(file(minimal + "scope: WATCHLIST\nbreakout:\n  enabled: false\n")).rules.scope,
+        )
+    }
 }

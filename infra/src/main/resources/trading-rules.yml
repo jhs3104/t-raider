@@ -2,7 +2,8 @@
 # engine과 백테스트가 같은 파일을 읽는다. 퍼센트 값은 퍼센트 단위다(-5 = -5%).
 # 규칙을 바꾸면 version을 새로 쓰고, 이유와 바꾸기 전 성적을 남긴다. 기록에 남은 version의 내용은 바꾸지 않는다.
 # 모르는 키나 잘못된 값이 있으면 engine은 시작하지 않는다.
-version: "2026-11-23.1"
+# 2026-11-24.1: 진입 경로 B(돌파 매수)와 지지선 청산(exits)을 더했다(ADR-0020). 이전 version(2026-11-23.1)은 판정 경로(A)와 고정 청산뿐이었다.
+version: "2026-11-24.1"
 
 # 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
 primaryModel: jev
@@ -26,8 +27,9 @@ selection:
   # 가격만 쓰는 백테스트가 비중 순으로 고르는 구성 종목 수(최대 30).
   backtestMembers: 30
 
-# 진입: 주 판정자가 호재, 확률 minProbability 이상, 마지막 종가가 smaDays일 이동평균 위.
+# 진입 경로 A: 주 판정자가 호재, 확률 minProbability 이상, 마지막 종가가 smaDays일 이동평균 위. enabled: false면 이 경로는 끈다.
 entry:
+  enabled: true
   id: entry.judgment_sma
   minProbability: 0.8
   smaDays: 20
@@ -39,8 +41,46 @@ exit:
   negativeJudgmentMinProbability: 0.8
   maxHoldingTradingDays: 5
 
+# 진입 경로 B: 돌파 매수 (ADR-0020). 가격만 쓰므로 백테스트할 수 있다. 대상은 현재 지수 구성 종목(scope가 INDEX_MEMBERS일 때만).
+# 신호는 그 시장의 마지막 완결된 일봉에서만 낸다(진행 중인 봉은 쓰지 않는다). 시장마다 장이 끝난 뒤 하루 한 번 훑고, 다음 장에서 그 후보를 쓴다.
+breakout:
+  enabled: true
+  id: entry.breakout
+  # 종가가 닿은 횟수 minTouches 이상인 가장 가까운 저항선을 breakoutAtr x ATR 넘게 넘었거나, 내려오는 추세선을 막 이탈했다.
+  minTouches: 2
+  breakoutAtr: 0.2
+  # 거래량이 20봉 평균의 이 배수 이상, 종가가 smaDays일 이동평균 위.
+  minVolumeRatio: 1.5
+  smaDays: 20
+  # 손절을 정한 뒤 진입가 위 다음 저항선까지가 (진입가 - 손절)의 이 배수 이상 남아야 한다. 위에 저항선이 없으면 통과한다.
+  minRewardRisk: 1.5
+  # 이 경로로 연 보유 종목의 최대 보유 거래일. 판정 경로는 exit.maxHoldingTradingDays를 쓴다.
+  maxHoldingTradingDays: 10
+  # 저항선과 ATR 계산에 쓰는 일봉 수(40~200).
+  lookbackBars: 90
+  # 훑는 상한: 시장마다 비중이 큰 구성 종목 scanMaxPerMarket개. 한 순환에 일봉을 받는 종목은 scanBatchPerCycle개(나머지는 다음 순환).
+  scanMaxPerMarket: 30
+  scanBatchPerCycle: 10
+
+# 지지선 손절·추적 손절·저항선 목표 (ADR-0020). enabled이면 이 규칙으로 새로 연 모든 보유 종목(어느 진입 경로든)이 이 정책을 따른다.
+# 이 변경 전에 연 보유 종목은 위 exit의 고정 손절·익절을 그대로 따르고 다시 계획하지 않는다. 꺼도 이미 이 정책으로 연 종목은 끝까지 이 정책을 따른다.
+# 초기 손절 = 진입가 아래 가장 가까운 지지선 - stopAtr x ATR, 진입가 -minStopPct ~ -maxStopPct% 안으로. 지지선이 없으면 -fallbackStopPct%.
+# 목표 = 진입가 위 다음 저항선, 없으면 +fallbackTargetPct%.
+# 추적 손절: 종가가 진입가 + trailStartAtr x ATR 이상이 된 뒤, 손절 = max(현재 손절, 진입 이후 최고 종가 - trailAtr x ATR). 내려가지 않는다.
+# 수량 = min(종목당 한도로 살 수 있는 수량, riskBudgetKrw / (진입가 - 손절)).
+exits:
+  enabled: true
+  stopAtr: 0.5
+  minStopPct: 2
+  maxStopPct: 8
+  fallbackStopPct: 5
+  fallbackTargetPct: 10
+  trailStartAtr: 1.0
+  trailAtr: 2.0
+  riskBudgetKrw: 6000
+
 sizing:
-  # 진입 1건의 목표 금액(원)
+  # 진입 1건의 목표 금액(원). 지지선 청산 정책이 아닌 진입(옛 고정 청산)에 쓴다.
   targetAmountKrw: 300000
   # 선택(기본 꺼짐): 어젯밤 나스닥이 thresholdPct보다 내렸으면 국내 신규 매수 크기를 factor배로
   nasdaqHalving:

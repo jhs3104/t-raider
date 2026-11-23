@@ -1,8 +1,10 @@
 package com.traid.trading.infra.rules
 
+import com.traid.trading.command.domain.BreakoutRule
 import com.traid.trading.command.domain.CostAssumptions
 import com.traid.trading.command.domain.EntryRule
 import com.traid.trading.command.domain.ExitRules
+import com.traid.trading.command.domain.LevelExitRules
 import com.traid.trading.command.domain.NasdaqHalving
 import com.traid.trading.command.domain.PricingOptions
 import com.traid.trading.command.domain.RuleSet
@@ -94,11 +96,13 @@ object TradingRulesLoader {
             "pricing",
             "costs",
             "selection",
+            "breakout",
+            "exits",
             "limits",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
-        entry?.only("id", "minProbability", "smaDays")
+        entry?.only("enabled", "id", "minProbability", "smaDays")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays")
         val sizing = root.section("sizing")
@@ -111,6 +115,32 @@ object TradingRulesLoader {
         costs?.only("roundTripKrPct", "roundTripUsPct")
         val selection = root.section("selection")
         selection?.only("maxCandidates", "membershipMaxAge", "backtestMembers")
+        val breakout = root.section("breakout")
+        breakout?.only(
+            "enabled",
+            "id",
+            "minTouches",
+            "breakoutAtr",
+            "minVolumeRatio",
+            "smaDays",
+            "minRewardRisk",
+            "maxHoldingTradingDays",
+            "lookbackBars",
+            "scanMaxPerMarket",
+            "scanBatchPerCycle",
+        )
+        val exits = root.section("exits")
+        exits?.only(
+            "enabled",
+            "stopAtr",
+            "minStopPct",
+            "maxStopPct",
+            "fallbackStopPct",
+            "fallbackTargetPct",
+            "trailStartAtr",
+            "trailAtr",
+            "riskBudgetKrw",
+        )
         val limits = root.section("limits")
         limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
 
@@ -135,6 +165,7 @@ object TradingRulesLoader {
                 indicatorStaleness = root.duration("indicatorStaleness") ?: defaults.indicatorStaleness,
                 entry =
                     EntryRule(
+                        enabled = entry?.bool("enabled") ?: defaults.entry.enabled,
                         id = entry?.text("id") ?: defaults.entry.id,
                         minProbability = entry?.decimal("minProbability") ?: defaults.entry.minProbability,
                         smaDays = entry?.int("smaDays") ?: defaults.entry.smaDays,
@@ -179,6 +210,32 @@ object TradingRulesLoader {
                         maxCandidates = selection?.int("maxCandidates") ?: defaults.selection.maxCandidates,
                         membershipMaxAge = selection?.duration("membershipMaxAge") ?: defaults.selection.membershipMaxAge,
                         backtestMembers = selection?.int("backtestMembers") ?: defaults.selection.backtestMembers,
+                    ),
+                breakout =
+                    BreakoutRule(
+                        enabled = breakout?.bool("enabled") ?: defaults.breakout.enabled,
+                        id = breakout?.text("id") ?: defaults.breakout.id,
+                        minTouches = breakout?.int("minTouches") ?: defaults.breakout.minTouches,
+                        breakoutAtr = breakout?.decimal("breakoutAtr") ?: defaults.breakout.breakoutAtr,
+                        minVolumeRatio = breakout?.decimal("minVolumeRatio") ?: defaults.breakout.minVolumeRatio,
+                        smaDays = breakout?.int("smaDays") ?: defaults.breakout.smaDays,
+                        minRewardRisk = breakout?.decimal("minRewardRisk") ?: defaults.breakout.minRewardRisk,
+                        maxHoldingTradingDays = breakout?.int("maxHoldingTradingDays") ?: defaults.breakout.maxHoldingTradingDays,
+                        lookbackBars = breakout?.int("lookbackBars") ?: defaults.breakout.lookbackBars,
+                        scanMaxPerMarket = breakout?.int("scanMaxPerMarket") ?: defaults.breakout.scanMaxPerMarket,
+                        scanBatchPerCycle = breakout?.int("scanBatchPerCycle") ?: defaults.breakout.scanBatchPerCycle,
+                    ),
+                levelExits =
+                    LevelExitRules(
+                        enabled = exits?.bool("enabled") ?: defaults.levelExits.enabled,
+                        stopAtr = exits?.decimal("stopAtr") ?: defaults.levelExits.stopAtr,
+                        minStopPct = exits?.decimal("minStopPct") ?: defaults.levelExits.minStopPct,
+                        maxStopPct = exits?.decimal("maxStopPct") ?: defaults.levelExits.maxStopPct,
+                        fallbackStopPct = exits?.decimal("fallbackStopPct") ?: defaults.levelExits.fallbackStopPct,
+                        fallbackTargetPct = exits?.decimal("fallbackTargetPct") ?: defaults.levelExits.fallbackTargetPct,
+                        trailStartAtr = exits?.decimal("trailStartAtr") ?: defaults.levelExits.trailStartAtr,
+                        trailAtr = exits?.decimal("trailAtr") ?: defaults.levelExits.trailAtr,
+                        riskBudgetKrw = exits?.decimal("riskBudgetKrw") ?: defaults.levelExits.riskBudgetKrw,
                     ),
                 costs =
                     CostAssumptions(

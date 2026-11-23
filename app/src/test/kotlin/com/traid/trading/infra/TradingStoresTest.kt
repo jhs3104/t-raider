@@ -262,6 +262,92 @@ class TradingStoresTest : DbTest() {
     }
 
     @Test
+    fun aLevelPositionKeepsItsPlanAndARowFromBeforeTheChangeReadsAsFixed() {
+        val positions = JdbcPositionRepository(jdbc)
+        // V32 이전의 줄: 새 열을 채우지 않는다. 열 기본값이 옛 고정 정책(FIXED)이다.
+        jdbc.update(
+            """insert into trading_position (symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
+               initial_quantity, realized_native) values ('005930', 'KR', 3, 100, 0, ?, 'entry.judgment_sma', 'o-0', 3, 0)""",
+            java.sql.Timestamp.from(t0),
+        )
+        val old = assertNotNull(positions.find(samsung))
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.FIXED, old.exitPolicy)
+        assertNull(old.stopPrice)
+        assertNull(old.maxHoldingTradingDays)
+        assertEquals(false, old.trailing)
+
+        val level =
+            old.copy(
+                entryRuleId = "entry.breakout",
+                exitPolicy = com.traid.trading.command.domain.ExitPolicy.LEVEL,
+                stopPrice = bd("94"),
+                targetPrice = bd("110"),
+                entryAtr = bd("2.75"),
+                highestClose = bd("101.5"),
+                trailing = true,
+                maxHoldingTradingDays = 10,
+            )
+        positions.save(level)
+        val back = assertNotNull(positions.find(samsung))
+        assertEquals(com.traid.trading.command.domain.ExitPolicy.LEVEL, back.exitPolicy)
+        assertEquals(0, bd("94").compareTo(back.stopPrice!!))
+        assertEquals(0, bd("110").compareTo(back.targetPrice!!))
+        assertEquals(0, bd("2.75").compareTo(back.entryAtr!!))
+        assertEquals(0, bd("101.5").compareTo(back.highestClose!!))
+        assertEquals(true, back.trailing)
+        assertEquals(10, back.maxHoldingTradingDays)
+        // 손절을 올리는 저장이 다른 칸을 건드리지 않는다.
+        positions.save(back.copy(stopPrice = bd("99")))
+        assertEquals(0, bd("99").compareTo(positions.find(samsung)!!.stopPrice!!))
+        assertEquals(10, positions.find(samsung)!!.maxHoldingTradingDays)
+    }
+
+    @Test
+    fun thePathStatusRoundTripsInTheSelectionJson() {
+        val status = JdbcEngineStatusStore(jdbc)
+        val sel =
+            SelectionStatus(
+                scope = "INDEX_MEMBERS",
+                at = t0,
+                markets = emptyList(),
+                candidates = listOf("005930"),
+                maxCandidates = 10,
+                qualified = 0,
+                passedMembership = 0,
+                entered = 0,
+                rejected = 0,
+                rejections = emptyMap(),
+                paths =
+                    listOf(
+                        com.traid.trading.command.application
+                            .PathStatus("entry.judgment_sma", true, 0, 0, 0, emptyMap()),
+                        com.traid.trading.command.application.PathStatus(
+                            "entry.breakout",
+                            true,
+                            1,
+                            1,
+                            2,
+                            linkedMapOf("not_enough_room" to 2),
+                            listOf(
+                                com.traid.trading.command.application.ScanStatus(
+                                    Market.KR,
+                                    LocalDate.of(2026, 11, 18),
+                                    true,
+                                    30,
+                                    30,
+                                    3,
+                                    linkedMapOf("no_breakout" to 25, "volume_too_low" to 2),
+                                    t0,
+                                ),
+                            ),
+                        ),
+                    ),
+            )
+        status.save(EngineStatus(TradingMode.PAPER, KillSwitchState(KillLevel.NONE, null, t0), t0, "s", selection = sel))
+        assertEquals(sel, assertNotNull(status.find()).selection)
+    }
+
+    @Test
     fun theSelectionStatusRoundTripsAndASaveWithoutOneKeepsTheLastValue() {
         val status = JdbcEngineStatusStore(jdbc)
         val sel =

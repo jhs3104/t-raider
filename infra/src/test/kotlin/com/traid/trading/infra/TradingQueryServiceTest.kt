@@ -90,6 +90,35 @@ class TradingQueryServiceTest {
     }
 
     @Test
+    fun anOldPositionIsShownAsFixedAndALevelPositionShowsItsStopTargetAndTrailState() {
+        val rig = Rig()
+        rig.enter("106")
+        val old = service(rig).positions().single()
+        assertEquals("FIXED", old.exitPolicy)
+        assertNull(old.stopPrice)
+        assertEquals(false, old.trailing)
+
+        val held = rig.store.positions.find(com.traid.trading.command.application.SAMSUNG)!!
+        rig.store.positions.save(
+            held.copy(
+                exitPolicy = com.traid.trading.command.domain.ExitPolicy.LEVEL,
+                stopPrice = bd("104"),
+                targetPrice = bd("120"),
+                highestClose = bd("112"),
+                trailing = true,
+                maxHoldingTradingDays = 10,
+            ),
+        )
+        val level = service(rig).positions().single()
+        assertEquals("LEVEL", level.exitPolicy)
+        assertEquals(0, bd("104").compareTo(level.stopPrice))
+        assertEquals(0, bd("120").compareTo(level.targetPrice))
+        assertEquals(0, bd("112").compareTo(level.highestClose))
+        assertEquals(true, level.trailing)
+        assertEquals(10, level.maxHoldingTradingDays)
+    }
+
+    @Test
     fun ordersShowReasonsSnapshotAndLimitState() {
         val rig = Rig()
         rig.enter()
