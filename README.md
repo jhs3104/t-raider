@@ -156,6 +156,7 @@ COLLECTION_INTERVAL=PT30M
 
 - 규칙은 `infra/src/main/resources/trading-rules.yml`이고, 다른 파일은 `TRADING_RULES_FILE`로 지정한다. 순환 간격은 `ENGINE_CYCLE_DELAY`(기본 PT10S), 정지 파일 경로는 `TRADING_STOP_FILE`이다.
 - 비상 정지는 두 단계다. `PAUSE_ENTRIES`는 신규 매수만 막고 청산·보호 주문은 계속 돈다. `HALT`는 보호 주문까지 모두 취소한다. 어느 쪽도 보유 종목을 자동으로 팔지 않는다. 시작할 때 보유·미체결 대사에 차이가 있으면 `HALT`로 시작한다.
+- 매매 대상은 엔진이 고른다(`scope: INDEX_MEMBERS`, ADR-0018 보강 5). 코스피200·S&P500 구성 종목 가운데 진입 조건 판정이 있는 종목이 후보이고, 한 순환에 확률이 높은 순으로 최대 10개다. 구성 종목은 DB 계약 뷰 `trading_index_member_v`로만 읽고, 받은 지 14일이 넘거나 없으면 그 시장의 신규 진입만 멈춘다(청산은 계속). 관심 종목만 쓰려면 규칙 파일에 `scope: WATCHLIST`를 적는다. 나스닥100은 구성 목록 출처를 확인하지 못해 후보에 없다.
 - 화면은 `#/trading`(자동매매 모의)이다. 상시 실행은 아래 "상시 실행"이 app과 같이 서비스로 돌린다.
 
 ### 검증
