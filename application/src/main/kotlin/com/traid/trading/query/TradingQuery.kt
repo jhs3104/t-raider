@@ -121,7 +121,7 @@ data class ScanView(
     val finished: Boolean,
     val total: Int,
     val scanned: Int,
-    val signals: Int,
+    val hits: Int,
     val rejections: Map<String, Int>,
     val finishedAt: Instant?,
 )

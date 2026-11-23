@@ -4,8 +4,8 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.trading.command.domain.BreakoutDetector
+import com.traid.trading.command.domain.BreakoutHit
 import com.traid.trading.command.domain.BreakoutResult
-import com.traid.trading.command.domain.BreakoutSignal
 import com.traid.trading.command.domain.IndexMember
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.Rejection
@@ -40,7 +40,7 @@ class BreakoutScanner(
         val queue: List<IndexMember>,
     ) {
         var next = 0
-        val signals = mutableListOf<BreakoutSignal>()
+        val hits = mutableListOf<BreakoutHit>()
         val rejections = linkedMapOf<String, Int>()
         var finishedAt: Instant? = null
         val finished: Boolean get() = finishedAt != null
@@ -54,17 +54,17 @@ class BreakoutScanner(
 
     /** 훑기가 끝난 시장의 신호. 신호를 낸 일봉이 지금 기준 마지막 완결된 일봉일 때만 쓴다(오래된 신호는 쓰지 않는다). */
     @Synchronized
-    fun signals(now: Instant): List<BreakoutSignal> =
+    fun hits(now: Instant): List<BreakoutHit> =
         Market.entries.flatMap { m ->
             val job = jobs[m]
-            if (job != null && job.finished && job.key == lastCompletedDate(m, now)) job.signals else emptyList()
+            if (job != null && job.finished && job.key == lastCompletedDate(m, now)) job.hits else emptyList()
         }
 
     @Synchronized
     fun status(): List<ScanStatus> =
         Market.entries.mapNotNull { m ->
             jobs[m]?.let {
-                ScanStatus(m, it.key, it.finished, it.queue.size, it.next, it.signals.size, it.rejections.toMap(), it.finishedAt)
+                ScanStatus(m, it.key, it.finished, it.queue.size, it.next, it.hits.size, it.rejections.toMap(), it.finishedAt)
             }
         }
 
@@ -132,7 +132,7 @@ class BreakoutScanner(
             return
         }
         when (val r = BreakoutDetector.detect(rules.breakout, rules.levelExits, member.symbol, market, member.name, candles)) {
-            is BreakoutResult.Signal -> job.signals += r.signal
+            is BreakoutResult.Hit -> job.hits += r.hit
             is BreakoutResult.Rejected -> job.reject(r.reason)
         }
     }

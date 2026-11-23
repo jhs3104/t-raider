@@ -505,9 +505,9 @@ class RunTradingCycle(
     ): EntrySelection {
         val scanner = breakoutScanner
         if (scanner == null || !rules.breakout.enabled || rules.scope != TradingScope.INDEX_MEMBERS) return selection
-        val signals = scanner.signals(now)
-        if (signals.isEmpty()) return selection
-        return CandidateSelector.addBreakouts(rules, selection, signals, r.members, now, open) {
+        val hits = scanner.hits(now)
+        if (hits.isEmpty()) return selection
+        return CandidateSelector.addBreakouts(rules, selection, hits, r.members, now, open) {
             portfolio.position(it.market, it.symbol) != null ||
                 portfolio.hasOpenBuy(it.market, it.symbol) ||
                 portfolio.hasOpenSell(it.market, it.symbol) ||

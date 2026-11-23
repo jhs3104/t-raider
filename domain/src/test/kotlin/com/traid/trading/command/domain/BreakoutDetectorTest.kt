@@ -53,9 +53,9 @@ class BreakoutDetectorTest {
     private fun reason(result: BreakoutResult) = (result as BreakoutResult.Rejected).reason
 
     @Test
-    fun `a close above a twice touched resistance on volume is a signal`() {
+    fun `a close above a twice touched resistance on volume is a hit`() {
         val result = detect(series())
-        val s = (result as BreakoutResult.Signal).signal
+        val s = (result as BreakoutResult.Hit).hit
         assertEquals(BreakoutKind.RESISTANCE, s.kind)
         assertEquals(2, s.touches)
         assertEquals(110.15, s.levelPrice, 0.01)
@@ -67,7 +67,7 @@ class BreakoutDetectorTest {
     }
 
     @Test
-    fun `the broken level is computed without the signal bar`() {
+    fun `the broken level is computed without the hit bar`() {
         val candles = series()
         val withBar = ChartLevels.compute(candles.map { it.toBar() }, ChartLevels.DAILY_SWING)
         val prior = ChartLevels.compute(candles.dropLast(1).map { it.toBar() }, ChartLevels.DAILY_SWING)
@@ -76,30 +76,30 @@ class BreakoutDetectorTest {
     }
 
     @Test
-    fun `no signal when the close does not clear the level by the atr margin`() {
+    fun `no hit when the close does not clear the level by the atr margin`() {
         // 110.15 + 0.2 x ATR(2.75) = 110.7: a close of 110.5 is above the level but not far enough.
         val weak = series(last = c(39, high = 111.0, low = 100.5, close = 110.5, volume = 3000.0))
         assertEquals(Rejection.NO_BREAKOUT, reason(detect(weak)))
     }
 
     @Test
-    fun `no signal when the volume is too low`() {
+    fun `no hit when the volume is too low`() {
         val quiet = series(last = c(39, high = 112.5, low = 100.5, close = 112.0, volume = 1000.0))
         assertEquals(Rejection.LOW_VOLUME, reason(detect(quiet)))
     }
 
     @Test
-    fun `no signal when the level was touched fewer times than required`() {
+    fun `no hit when the level was touched fewer times than required`() {
         assertEquals(Rejection.NO_BREAKOUT, reason(detect(series(spikes = mapOf(10 to 110.0)))))
     }
 
     @Test
-    fun `no signal below the moving average`() {
+    fun `no hit below the moving average`() {
         // 앞의 30봉이 150원이라 60일 이동평균(약 125원)이 마지막 종가 112원보다 높다.
         val high = series(prefix = 30)
         assertEquals(Rejection.NOT_ABOVE_SMA, reason(detect(high, BreakoutRule(enabled = true, smaDays = 60))))
         // 같은 봉이라도 20일 이동평균이면 통과한다.
-        assertTrue(detect(high) is BreakoutResult.Signal)
+        assertTrue(detect(high) is BreakoutResult.Hit)
     }
 
     @Test
@@ -108,7 +108,7 @@ class BreakoutDetectorTest {
         // 그래서 호출하는 쪽(스캐너)이 완결된 봉만 넘겨야 하고, 스캐너 시험이 그것을 확인한다.
         val withForming = series() + c(40, high = 112.0, low = 100.0, close = 100.5, volume = 300.0)
         assertTrue(detect(withForming) is BreakoutResult.Rejected)
-        assertTrue(detect(series()) is BreakoutResult.Signal)
+        assertTrue(detect(series()) is BreakoutResult.Hit)
     }
 
     @Test
@@ -117,16 +117,16 @@ class BreakoutDetectorTest {
     }
 
     @Test
-    fun `a close above a falling trendline that breaks on this bar is a signal`() {
+    fun `a close above a falling trendline that breaks on this bar is a hit`() {
         val broke = series(spikes = fallingHighs, last = c(39, high = 129.0, low = 101.0, close = 128.0, volume = 3000.0))
         // 손익비 거름망은 따로 시험한다. 여기서는 추세선 이탈만 본다.
-        val s = (detect(broke, BreakoutRule(enabled = true, minRewardRisk = BigDecimal("0.1"))) as BreakoutResult.Signal).signal
+        val s = (detect(broke, BreakoutRule(enabled = true, minRewardRisk = BigDecimal("0.1"))) as BreakoutResult.Hit).hit
         assertEquals(BreakoutKind.TRENDLINE, s.kind)
         assertEquals(122.2, s.levelPrice, 0.5)
     }
 
     @Test
-    fun `a trendline that was already broken on the previous bar is not a new signal`() {
+    fun `a trendline that was already broken on the previous bar is not a new hit`() {
         // 앞 봉(38)이 이미 선 위에서 마감했다.
         val already =
             series(spikes = fallingHighs).dropLast(2) +
@@ -136,7 +136,7 @@ class BreakoutDetectorTest {
     }
 
     @Test
-    fun `no signal when the next resistance is too close above the entry`() {
+    fun `no hit when the next resistance is too close above the entry`() {
         // 112 바로 위(114)에 저항선이 있다: 손절까지 약 3.6원인데 위로는 2원뿐이라 손익비가 1.5에 못 미친다.
         val crowded = series(spikes = mapOf(10 to 110.0, 20 to 110.3, 30 to 114.0))
         assertEquals(Rejection.NO_ROOM, reason(detect(crowded)))
@@ -144,7 +144,7 @@ class BreakoutDetectorTest {
 
     @Test
     fun `no resistance above lets the room filter pass`() {
-        val s = (detect(series()) as BreakoutResult.Signal).signal
+        val s = (detect(series()) as BreakoutResult.Hit).hit
         val plan = LevelPlanner.plan(exits, Market.US, BigDecimal.valueOf(s.close), s.atr, s.levels)
         assertEquals(null, plan.rewardRisk)
         assertTrue(LevelPlanner.hasRoom(plan, rule))

@@ -605,7 +605,7 @@ class JdbcEngineStatusStore(
                                     "finished" to c.finished,
                                     "total" to c.total,
                                     "scanned" to c.scanned,
-                                    "signals" to c.signals,
+                                    "hits" to c.hits,
                                     "rejections" to c.rejections,
                                     "finishedAt" to c.finishedAt?.toString(),
                                 )
@@ -656,7 +656,7 @@ class JdbcEngineStatusStore(
                                     c.path("finished").asBoolean(),
                                     c.path("total").asInt(),
                                     c.path("scanned").asInt(),
-                                    c.path("signals").asInt(),
+                                    c.path("hits").asInt(),
                                     c.path("rejections").properties().associate { it.key to it.value.asInt() },
                                     c.str("finishedAt")?.let(Instant::parse),
                                 )

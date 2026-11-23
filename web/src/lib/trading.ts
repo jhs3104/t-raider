@@ -73,9 +73,9 @@ const PATH_LABEL: Record<string, string> = { "entry.judgment_sma": "판정 경�
 export const pathLabel = (id: string): string => PATH_LABEL[id] ?? id;
 
 /** 훑기 진행을 한 줄로: "30/30종목 훑음 · 신호 3". 끝나지 않았으면 그렇게 말한다. */
-export function scanProgressText(scan: { finished: boolean; scanned: number; total: number; signals: number }): string {
+export function scanProgressText(scan: { finished: boolean; scanned: number; total: number; hits: number }): string {
   const done = scan.finished ? "훑기 끝" : "훑는 중";
-  return `${done} · ${scan.scanned}/${scan.total}종목 · 신호 ${scan.signals}`;
+  return `${done} · ${scan.scanned}/${scan.total}종목 · 신호 ${scan.hits}`;
 }
 
 /** 보유 종목의 청산 정책을 한 줄로. 옛 종목은 고정 손절·익절이다. */

@@ -210,7 +210,7 @@ data class EntrySelection(
     /** 사유별 탈락 종목 수. */
     val rejections: Map<String, Int>,
     /** 후보로 합쳐진 돌파 신호(경로 B). 후보 목록의 뒷부분이다. */
-    val breakouts: List<BreakoutSignal> = emptyList(),
+    val breakouts: List<BreakoutHit> = emptyList(),
     /** 돌파 신호가 후보가 되지 못한 사유별 건수. */
     val breakoutRejections: Map<String, Int> = emptyMap(),
 )
@@ -296,11 +296,11 @@ object CandidateSelector {
     fun addBreakouts(
         rules: RuleSet,
         selection: EntrySelection,
-        signals: List<BreakoutSignal>,
+        hits: List<BreakoutHit>,
         membership: IndexMembership,
         now: Instant,
         open: Set<Market> = Market.entries.toSet(),
-        skip: (BreakoutSignal) -> Boolean = { false },
+        skip: (BreakoutHit) -> Boolean = { false },
     ): EntrySelection {
         val live = membership.fresh(now, rules.selection.membershipMaxAge)
         val rejections = linkedMapOf<String, Int>()
@@ -309,8 +309,8 @@ object CandidateSelector {
             rejections[reason] = (rejections[reason] ?: 0) + 1
         }
         val have = selection.candidates.map { it.market to it.symbol }.toMutableSet()
-        val kept = mutableListOf<Pair<BreakoutSignal, IndexMember>>()
-        val ordered = signals.sortedWith(compareByDescending<BreakoutSignal> { it.volumeRatio }.thenBy { it.symbol.value })
+        val kept = mutableListOf<Pair<BreakoutHit, IndexMember>>()
+        val ordered = hits.sortedWith(compareByDescending<BreakoutHit> { it.volumeRatio }.thenBy { it.symbol.value })
         for (s in ordered) {
             val member = live.member(s.market, s.symbol)
             when {

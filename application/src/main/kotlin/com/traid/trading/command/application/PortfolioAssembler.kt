@@ -28,7 +28,7 @@ class PortfolioAssembler(
                     .findCreatedSince(now.minus(usedJudgmentLookback))
                     .filter { it.kind == OrderKind.ENTRY }
                     // 판정 경로는 판정 ID, 돌파 경로는 신호 ID(`breakout:종목:일봉 날짜`)로 같은 근거를 다시 쓰지 않게 한다.
-                    .flatMap { it.inputSnapshot.judgmentIds + listOfNotNull(it.inputSnapshot.values[PlanKeys.SIGNAL_ID]) }
+                    .flatMap { it.inputSnapshot.judgmentIds + listOfNotNull(it.inputSnapshot.values[PlanKeys.HIT_ID]) }
                     .toSet(),
             pendingBuyNative =
                 open

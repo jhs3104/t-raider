@@ -230,7 +230,10 @@ class PaperCycleEndToEndTest {
         assertEquals(1, count("select count(*) from trading_order where kind = 'PROTECTIVE' and status = 'SUBMITTED'"))
         // 새 정책으로 연 종목은 정책과 손절이 DB에 남는다(재시작해도 이어진다).
         assertEquals("LEVEL", jdbc.queryForObject("select exit_policy from trading_position", String::class.java))
-        assertEquals(0, bd("100").compareTo(jdbc.queryForObject("select stop_price from trading_position", java.math.BigDecimal::class.java)!!))
+        assertEquals(
+            0,
+            bd("100").compareTo(jdbc.queryForObject("select stop_price from trading_position", java.math.BigDecimal::class.java)!!),
+        )
 
         // 재시작: 새 프로세스를 조립해도 보유 종목, 미체결 보호 주문, 모의 증권사 상태가 이어지고 보호 주문이 겹쳐 걸리지 않는다.
         val restarted = engine()

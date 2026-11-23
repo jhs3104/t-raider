@@ -445,7 +445,7 @@ export interface TradingScan {
   finished: boolean;
   total: number;
   scanned: number;
-  signals: number;
+  hits: number;
   rejections: Record<string, number>;
   finishedAt: string | null;
 }

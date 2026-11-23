@@ -137,7 +137,7 @@ class BreakoutCycleTest {
         assertEquals("breakout", v["path"])
         assertEquals("RESISTANCE", v["breakoutKind"])
         assertEquals("2", v["touches"])
-        assertEquals("breakout:005930:2026-11-18", v["signalId"])
+        assertEquals("breakout:005930:2026-11-18", v["hitId"])
         assertEquals("LEVEL", v["exitPolicy"])
         assertEquals("108", v["stopPrice"]) // 지지선 110.15 - 0.5 x ATR 2.75 = 108.775 -> 108
         assertEquals("123", v["targetPrice"]) // 위에 저항선이 없어 +10%
@@ -155,7 +155,7 @@ class BreakoutCycleTest {
     }
 
     @Test
-    fun `the same signal is not bought again after the position is gone`() {
+    fun `the same hit is not bought again after the position is gone`() {
         val rig = rig()
         rig.breakoutScene()
         repeat(3) { rig.cycle.run() }
@@ -185,7 +185,7 @@ class BreakoutCycleTest {
         assertEquals(wed, scan.barDate)
         assertTrue(scan.finished)
         assertEquals(3, scan.total)
-        assertEquals(1, scan.signals)
+        assertEquals(1, scan.hits)
         // 신호를 못 낸 두 종목은 사유와 함께 센다(평평한 일봉이라 돌파가 없다).
         assertEquals(2, scan.rejections["no_breakout"])
     }
@@ -308,25 +308,25 @@ class BreakoutCycleTest {
         rig.quotes.leakFormingBar = true
         rig.price("112")
         repeat(3) { rig.cycle.run() } // 목 10:00 KST, 장중
-        assertTrue(rig.entries.isEmpty(), "today's forming bar must not produce a signal")
+        assertTrue(rig.entries.isEmpty(), "today's forming bar must not produce a hit")
         assertEquals(
             0,
             assertNotNull(
                 rig.store.status
                     .find()
                     ?.selection,
-            ).paths.first { it.id == "entry.breakout" }.scans.single().signals,
+            ).paths.first { it.id == "entry.breakout" }.scans.single().hits,
         )
 
         rig.clock.now = Instant.parse("2026-11-19T07:00:00Z") // 목 16:00 KST: 오늘 봉이 완결됐다
         rig.cycle.run()
-        val signals =
+        val hits =
             assertNotNull(
                 rig.store.status
                     .find()
                     ?.selection,
-            ).paths.first { it.id == "entry.breakout" }.scans.single().signals
-        assertEquals(1, signals)
+            ).paths.first { it.id == "entry.breakout" }.scans.single().hits
+        assertEquals(1, hits)
     }
 
     // 보호 주문 바꾸기와 추적 손절

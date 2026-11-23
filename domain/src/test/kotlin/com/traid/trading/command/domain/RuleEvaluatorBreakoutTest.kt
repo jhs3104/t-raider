@@ -39,11 +39,11 @@ class RuleEvaluatorBreakoutTest {
     ) = MarketSnapshot(now, snaps.associateBy { it.symbol }, snaps.map { it.symbol }.toSet(), bd("1400"), breakouts)
 
     /** 종가 100 근처에서 지지선 95, 저항선 없음. 종가 100을 돌파한 신호. */
-    private fun signal(
+    private fun hit(
         symbol: Symbol = sym,
         volumeRatio: Double = 2.5,
         levels: List<Double> = listOf(95.0),
-    ) = BreakoutSignal(
+    ) = BreakoutHit(
         symbol,
         Market.KR,
         "삼성전자",
@@ -83,9 +83,9 @@ class RuleEvaluatorBreakoutTest {
     // 진입
 
     @Test
-    fun `a breakout signal becomes an entry that records the path and its inputs`() {
+    fun `a breakout hit becomes an entry that records the path and its inputs`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
-        val i = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(signal()))).intents.single()
+        val i = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit()))).intents.single()
         assertEquals("entry.breakout", i.ruleId)
         assertEquals(OrderKind.ENTRY, i.kind)
         val v = i.snapshot.values
@@ -95,7 +95,7 @@ class RuleEvaluatorBreakoutTest {
         assertEquals("3", v["touches"])
         assertEquals("2.0000", v["atr"])
         assertEquals("2.5000", v["volumeRatio"])
-        assertEquals("breakout:005930:2026-11-18", v["signalId"])
+        assertEquals("breakout:005930:2026-11-18", v["hitId"])
         // 지지선 95 - 0.5 x 2 = 94는 진입가 100의 -6%라서 -2%~-8% 안이다. 목표는 저항선이 없어 +10%.
         assertEquals("94", v["levelStop"])
         assertEquals("110", v["levelTarget"])
@@ -105,7 +105,7 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `with the old exits the breakout position stays fixed but remembers its holding days`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
-        val i = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(signal()))).intents.single()
+        val i = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit()))).intents.single()
         assertEquals("FIXED", i.snapshot.values["exitPolicy"])
         assertEquals("10", i.snapshot.values["maxHoldingTradingDays"])
         assertTrue(i.snapshot.values["stopPrice"] == null)
@@ -116,7 +116,7 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `with level exits the stop target and atr are recorded and the quantity follows the risk budget`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
-        val i = eval(withLevels, snapshot, RuleInputs(emptyList(), breakouts = listOf(signal()))).intents.single()
+        val i = eval(withLevels, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit()))).intents.single()
         val v = i.snapshot.values
         assertEquals("LEVEL", v["exitPolicy"])
         assertEquals("94", v["stopPrice"])
@@ -129,7 +129,7 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `the room filter is applied again with the price at order time`() {
         // 신호 때 종가는 100이었지만 지금은 108이다. 위에 저항선 110이 있으면 108에서는 자리가 모자란다.
-        val crowded = signal(levels = listOf(95.0, 110.0))
+        val crowded = hit(levels = listOf(95.0, 110.0))
         val snapshot = market(snap(sym, "108"), breakouts = setOf(sym))
         val r = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(crowded)))
         assertTrue(r.intents.isEmpty())
@@ -150,7 +150,7 @@ class RuleEvaluatorBreakoutTest {
         val inputs =
             RuleInputs(
                 listOf(judgment(other)),
-                breakouts = listOf(signal(sym, volumeRatio = 2.0), signal(third, volumeRatio = 4.0)),
+                breakouts = listOf(hit(sym, volumeRatio = 2.0), hit(third, volumeRatio = 4.0)),
             )
         val intents = eval(base, snapshot, inputs).intents
         assertEquals(listOf("entry.judgment_sma", "entry.breakout", "entry.breakout"), intents.map { it.ruleId })
@@ -161,7 +161,7 @@ class RuleEvaluatorBreakoutTest {
     fun `a symbol the judgment path took is not bought twice by the breakout path`() {
         val snapshot =
             MarketSnapshot(now, mapOf(sym to snap(sym, "100")), setOf(sym), bd("1400"), emptySet())
-        val inputs = RuleInputs(listOf(judgment(sym)), breakouts = listOf(signal(sym)))
+        val inputs = RuleInputs(listOf(judgment(sym)), breakouts = listOf(hit(sym)))
         val r = eval(base, snapshot, inputs)
         assertEquals(listOf("entry.judgment_sma"), r.intents.map { it.ruleId })
         assertEquals(1, r.breakoutRejections[Rejection.TAKEN_BY_OTHER_PATH])
@@ -170,7 +170,7 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `each path can be switched off`() {
         val snapshot = market(snap(sym, "100"), snap(other, "100"), breakouts = setOf(sym))
-        val inputs = RuleInputs(listOf(judgment(other)), breakouts = listOf(signal(sym)))
+        val inputs = RuleInputs(listOf(judgment(other)), breakouts = listOf(hit(sym)))
         val noBreakout = eval(base.copy(breakout = BreakoutRule(enabled = false)), snapshot, inputs).intents
         assertEquals(listOf("entry.judgment_sma"), noBreakout.map { it.ruleId })
         val noJudgment = eval(base.copy(entry = base.entry.copy(enabled = false)), snapshot, inputs).intents
@@ -178,10 +178,10 @@ class RuleEvaluatorBreakoutTest {
     }
 
     @Test
-    fun `the same signal is not used twice`() {
+    fun `the same hit is not used twice`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
         val used = Portfolio(usedJudgmentIds = setOf("breakout:005930:2026-11-18"))
-        val r = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(signal())), used)
+        val r = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit())), used)
         assertTrue(r.intents.isEmpty())
         assertEquals(1, r.breakoutRejections[Rejection.JUDGMENT_USED])
     }

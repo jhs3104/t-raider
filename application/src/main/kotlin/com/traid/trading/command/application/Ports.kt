@@ -293,7 +293,7 @@ data class ScanStatus(
     /** 훑을 종목 수(상한 적용 뒤), 지금까지 훑은 수, 신호 수. */
     val total: Int,
     val scanned: Int,
-    val signals: Int,
+    val hits: Int,
     val rejections: Map<String, Int>,
     val finishedAt: Instant?,
 )

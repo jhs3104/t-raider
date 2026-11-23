@@ -423,14 +423,14 @@ object RuleEvaluator {
             rejections[reason] = (rejections[reason] ?: 0) + 1
         }
         val rule = rules.breakout
-        val signals =
+        val hits =
             inputs.breakouts
                 .distinctBy { it.market to it.symbol }
-                .sortedWith(compareByDescending<BreakoutSignal> { it.volumeRatio }.thenBy { it.symbol.value })
+                .sortedWith(compareByDescending<BreakoutHit> { it.volumeRatio }.thenBy { it.symbol.value })
         val out = mutableListOf<OrderIntent>()
-        for (signal in signals) {
-            val symbol = signal.symbol
-            val market = signal.market
+        for (hit in hits) {
+            val symbol = hit.symbol
+            val market = hit.market
             if (symbol in taken) {
                 reject(Rejection.TAKEN_BY_OTHER_PATH)
                 continue
@@ -456,7 +456,7 @@ object RuleEvaluator {
                 reject(Rejection.ALREADY_HELD_OR_OPEN)
                 continue
             }
-            if (signal.id in portfolio.usedJudgmentIds) {
+            if (hit.id in portfolio.usedJudgmentIds) {
                 reject(Rejection.JUDGMENT_USED)
                 continue
             }
@@ -474,7 +474,7 @@ object RuleEvaluator {
                 snap.lastPrice
                     .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
                     .roundTo(market, RoundingMode.UP)
-            val plan = LevelPlanner.plan(rules.levelExits, market, limit, signal.atr, signal.levels)
+            val plan = LevelPlanner.plan(rules.levelExits, market, limit, hit.atr, hit.levels)
             if (!LevelPlanner.hasRoom(plan, rule)) {
                 reject(Rejection.NO_ROOM)
                 continue
@@ -493,14 +493,14 @@ object RuleEvaluator {
             val values =
                 sortedMapOf(
                     PlanKeys.PATH to "breakout",
-                    PlanKeys.SIGNAL_ID to signal.id,
-                    "barDate" to signal.barDate.toString(),
-                    "breakoutKind" to signal.kind.name,
-                    "levelPrice" to signal.levelPrice.fmt(),
-                    "touches" to signal.touches.toString(),
-                    "barClose" to signal.close.fmt(),
-                    "volumeRatio" to signal.volumeRatio.fmt(),
-                    "sma${rule.smaDays}" to signal.sma.fmt(),
+                    PlanKeys.HIT_ID to hit.id,
+                    "barDate" to hit.barDate.toString(),
+                    "breakoutKind" to hit.kind.name,
+                    "levelPrice" to hit.levelPrice.fmt(),
+                    "touches" to hit.touches.toString(),
+                    "barClose" to hit.close.fmt(),
+                    "volumeRatio" to hit.volumeRatio.fmt(),
+                    "sma${rule.smaDays}" to hit.sma.fmt(),
                     "lastPrice" to snap.lastPrice.toPlainString(),
                     "minTouches" to rule.minTouches.toString(),
                     "breakoutAtr" to rule.breakoutAtr.toPlainString(),
@@ -512,7 +512,7 @@ object RuleEvaluator {
                     "ruleSetVersion" to rules.version,
                 )
             // 새 정책이 꺼져 있어도 계획한 손절과 목표는 기록한다(손익비 거름망이 쓴 값). 청산은 옛 고정 규칙이 맡는다.
-            putPlan(values, rules, plan, signal.atr, rule.maxHoldingTradingDays)
+            putPlan(values, rules, plan, hit.atr, rule.maxHoldingTradingDays)
             out +=
                 OrderIntent(
                     ruleId = rule.id,

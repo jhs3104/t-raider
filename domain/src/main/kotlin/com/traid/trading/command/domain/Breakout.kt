@@ -39,7 +39,7 @@ enum class BreakoutKind { RESISTANCE, TRENDLINE }
  * 돌파 신호 하나: 한 종목의 마지막 완결된 일봉([barDate])에서 낸 것. 가격만으로 정한다(AI 판단이 아니다).
  * 주문을 낼 때는 이 값이 아니라 그때의 가격으로 손절과 목표를 다시 계획하고, 계획에 쓸 선은 [levels]에서 가져온다.
  */
-data class BreakoutSignal(
+data class BreakoutHit(
     val symbol: Symbol,
     val market: Market,
     val name: String,
@@ -63,8 +63,8 @@ data class BreakoutSignal(
 }
 
 sealed interface BreakoutResult {
-    data class Signal(
-        val signal: BreakoutSignal,
+    data class Hit(
+        val hit: BreakoutHit,
     ) : BreakoutResult
 
     data class Rejected(
@@ -117,8 +117,8 @@ object BreakoutDetector {
         if (last.close <= sma) return BreakoutResult.Rejected(Rejection.NOT_ABOVE_SMA)
 
         val kind = if (byLevel) BreakoutKind.RESISTANCE else BreakoutKind.TRENDLINE
-        val signal =
-            BreakoutSignal(
+        val hit =
+            BreakoutHit(
                 symbol = symbol,
                 market = market,
                 name = name,
@@ -133,9 +133,9 @@ object BreakoutDetector {
                 levels = full.levels.map { it.price },
             )
         // 손절을 정한 뒤 위로 남은 자리가 충분한지 본다. 신호 일봉의 종가를 진입가로 본다(주문 때는 그때의 가격으로 다시 본다).
-        val plan = LevelPlanner.plan(exits, market, BigDecimal.valueOf(signal.close), signal.atr, signal.levels)
+        val plan = LevelPlanner.plan(exits, market, BigDecimal.valueOf(hit.close), hit.atr, hit.levels)
         if (!LevelPlanner.hasRoom(plan, rule)) return BreakoutResult.Rejected(Rejection.NO_ROOM)
-        return BreakoutResult.Signal(signal)
+        return BreakoutResult.Hit(hit)
     }
 }
 
@@ -273,6 +273,6 @@ object PlanKeys {
     const val TARGET_PRICE = "targetPrice"
     const val ATR = "atr"
     const val MAX_HOLDING = "maxHoldingTradingDays"
-    const val SIGNAL_ID = "signalId"
+    const val HIT_ID = "hitId"
     const val PATH = "path"
 }

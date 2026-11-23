@@ -206,7 +206,7 @@ class TradingQueryService(
                             it.finished,
                             it.total,
                             it.scanned,
-                            it.signals,
+                            it.hits,
                             it.rejections,
                             it.finishedAt,
                         )

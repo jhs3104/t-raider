@@ -605,8 +605,8 @@ export function sampleTradingStatus(now = new Date()): TradingStatus {
           rejected: 0,
           rejections: {},
           scans: [
-            { market: "KR", barDate: now.toISOString().slice(0, 10), finished: true, total: 30, scanned: 30, signals: 3, rejections: { no_breakout: 21, volume_too_low: 4, not_above_sma: 1, not_enough_room: 1 }, finishedAt: ago(now, 60 * 5) },
-            { market: "US", barDate: now.toISOString().slice(0, 10), finished: false, total: 30, scanned: 20, signals: 1, rejections: { no_breakout: 15, volume_too_low: 4 }, finishedAt: null },
+            { market: "KR", barDate: now.toISOString().slice(0, 10), finished: true, total: 30, scanned: 30, hits: 3, rejections: { no_breakout: 21, volume_too_low: 4, not_above_sma: 1, not_enough_room: 1 }, finishedAt: ago(now, 60 * 5) },
+            { market: "US", barDate: now.toISOString().slice(0, 10), finished: false, total: 30, scanned: 20, hits: 1, rejections: { no_breakout: 15, volume_too_low: 4 }, finishedAt: null },
           ],
         },
       ],

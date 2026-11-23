@@ -112,7 +112,7 @@ data class RuleInputs(
     /** 어젯밤 나스닥 등락(%). */
     val nasdaqChangePct: IndicatorReading? = null,
     /** 돌파 경로(B)의 신호. 그 시장의 마지막 완결된 일봉에서 낸 것이고, 종목이 후보일 때만 쓴다. */
-    val breakouts: List<BreakoutSignal> = emptyList(),
+    val breakouts: List<BreakoutHit> = emptyList(),
 )
 
 data class Position(

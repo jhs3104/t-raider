@@ -83,8 +83,8 @@ describe("breakout and level exit helpers", () => {
   });
 
   it("says whether the scan is done", () => {
-    expect(scanProgressText({ finished: true, scanned: 30, total: 30, signals: 3 })).toBe("훑기 끝 · 30/30종목 · 신호 3");
-    expect(scanProgressText({ finished: false, scanned: 20, total: 30, signals: 1 })).toContain("훑는 중");
+    expect(scanProgressText({ finished: true, scanned: 30, total: 30, hits: 3 })).toBe("훑기 끝 · 30/30종목 · 신호 3");
+    expect(scanProgressText({ finished: false, scanned: 20, total: 30, hits: 1 })).toContain("훑는 중");
   });
 
   it("names the exit policy of a position", () => {

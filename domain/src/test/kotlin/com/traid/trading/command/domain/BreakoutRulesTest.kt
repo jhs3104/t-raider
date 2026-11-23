@@ -166,10 +166,10 @@ class BreakoutRulesTest {
             ),
         )
 
-    private fun signal(
+    private fun hit(
         code: String,
         ratio: Double,
-    ) = BreakoutSignal(
+    ) = BreakoutHit(
         Symbol(code),
         Market.KR,
         "n$code",
@@ -196,8 +196,8 @@ class BreakoutRulesTest {
 
     @Test
     fun `the candidate cap is shared and judgment candidates keep their place`() {
-        val signals = listOf(signal("000002", 1.6), signal("000003", 3.0), signal("000004", 2.0))
-        val merged = CandidateSelector.addBreakouts(rules, judged, signals, membership, now)
+        val hits = listOf(hit("000002", 1.6), hit("000003", 3.0), hit("000004", 2.0))
+        val merged = CandidateSelector.addBreakouts(rules, judged, hits, membership, now)
         // 상한 3: 판정 후보 1개 + 거래량 비율이 큰 신호 2개.
         assertEquals(listOf("000001", "000003", "000004"), merged.candidates.map { it.symbol.value })
         assertEquals(listOf("000003", "000004"), merged.breakouts.map { it.symbol.value })
@@ -205,10 +205,10 @@ class BreakoutRulesTest {
     }
 
     @Test
-    fun `a breakout signal needs a current index member an open market and a free symbol`() {
-        val stranger = signal("999999", 5.0)
-        val taken = signal("000001", 5.0)
-        val held = signal("000005", 5.0)
+    fun `a breakout hit needs a current index member an open market and a free symbol`() {
+        val stranger = hit("999999", 5.0)
+        val taken = hit("000001", 5.0)
+        val held = hit("000005", 5.0)
         val merged =
             CandidateSelector.addBreakouts(rules, judged, listOf(stranger, taken, held), membership, now, skip = {
                 it.symbol.value ==
@@ -218,10 +218,10 @@ class BreakoutRulesTest {
         assertEquals(1, merged.breakoutRejections[Rejection.NOT_INDEX_MEMBER])
         assertEquals(1, merged.breakoutRejections[Rejection.TAKEN_BY_OTHER_PATH])
         assertEquals(1, merged.breakoutRejections[Rejection.ALREADY_HELD_OR_OPEN])
-        val closed = CandidateSelector.addBreakouts(rules, judged, listOf(signal("000002", 2.0)), membership, now, open = setOf(Market.US))
+        val closed = CandidateSelector.addBreakouts(rules, judged, listOf(hit("000002", 2.0)), membership, now, open = setOf(Market.US))
         assertEquals(1, closed.breakoutRejections[Rejection.MARKET_CLOSED])
         // 구성 종목이 낡았으면 신호도 쓰지 않는다.
-        val stale = CandidateSelector.addBreakouts(rules, judged, listOf(signal("000002", 2.0)), membership, now.plus(Duration.ofDays(30)))
+        val stale = CandidateSelector.addBreakouts(rules, judged, listOf(hit("000002", 2.0)), membership, now.plus(Duration.ofDays(30)))
         assertEquals(1, stale.breakoutRejections[Rejection.NOT_INDEX_MEMBER])
     }
 }
