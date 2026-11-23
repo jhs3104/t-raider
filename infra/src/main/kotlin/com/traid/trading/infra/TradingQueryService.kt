@@ -7,6 +7,7 @@ import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.PortfolioAssembler
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.domain.ClosedTradeRepository
 import com.traid.trading.command.domain.DailyLedgerRepository
 import com.traid.trading.command.domain.EngineKillReport
@@ -26,10 +27,12 @@ import com.traid.trading.query.BacktestSummaryView
 import com.traid.trading.query.ClosedTradeView
 import com.traid.trading.query.EquityPointView
 import com.traid.trading.query.LimitsUsageView
+import com.traid.trading.query.MembershipView
 import com.traid.trading.query.OrderView
 import com.traid.trading.query.PaperStatsView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.RuleStatView
+import com.traid.trading.query.SelectionView
 import com.traid.trading.query.TradingQuery
 import com.traid.trading.query.TradingStatusView
 import java.math.BigDecimal
@@ -138,12 +141,40 @@ class TradingQueryService(
             rulesHash = saved?.rulesHash,
             staleInputs = saved?.staleInputs ?: emptyMap(),
             tossConfigured = saved?.tossConfigured,
-            entriesDisabledReason = saved?.entriesDisabledReason,
+            entriesDisabledReason = disabledReason(saved?.entriesDisabledReason, saved?.selection),
             lastCycleAt = saved?.lastCycleAt,
             lastCycleSummary = saved?.lastCycleSummary,
             alerts = saved?.alerts ?: emptyList(),
+            selection = saved?.selection?.let(::toView),
         )
     }
+
+    /** 구성 종목이 없거나 낡은 시장은 신규 진입을 하지 않는다. 그 이유를 엔진이 남긴 이유에 붙여서 보인다. */
+    private fun disabledReason(
+        saved: String?,
+        selection: SelectionStatus?,
+    ): String? {
+        val parts = mutableListOf<String>()
+        saved?.let { parts += it }
+        selection?.markets?.filter { !it.usable && selection.scope == "INDEX_MEMBERS" }?.forEach { m ->
+            m.reason?.let { parts += "entries disabled in ${m.market.name}: $it" }
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString("; ")
+    }
+
+    private fun toView(s: SelectionStatus) =
+        SelectionView(
+            s.scope,
+            s.at,
+            s.markets.map { MembershipView(it.market, it.usable, it.reason, it.refreshedAt, it.memberCount) },
+            s.candidates,
+            s.maxCandidates,
+            s.qualified,
+            s.passedMembership,
+            s.entered,
+            s.rejected,
+            s.rejections,
+        )
 
     override fun paperStats(): PaperStatsView {
         val all = orders.findCreatedSince(Instant.EPOCH)

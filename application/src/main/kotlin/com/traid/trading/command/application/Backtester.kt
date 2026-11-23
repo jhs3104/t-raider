@@ -6,6 +6,7 @@ import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.KillSwitchState
@@ -42,7 +43,10 @@ data class BacktestInput(
     /** 저장된 판정. 판정이 끝난 시각(decidedAt)으로만 쓰인다. */
     val judgments: List<JudgmentInput>,
     val nasdaqReadings: List<IndicatorReading> = emptyList(),
+    /** 관심 종목 범위일 때의 매매 대상. */
     val watchlist: Set<Symbol>,
+    /** 지수 구성 종목 범위일 때의 구성 종목. 시점을 되돌리지 않고 오늘 기준이다(과거 시점의 구성이 아니다). */
+    val members: IndexMembership = IndexMembership.EMPTY,
     val usdKrw: BigDecimal = BigDecimal("1400"),
     /** 있으면 이 기간의 시각만 돈다. 앞쪽 일봉은 이동평균 계산용으로 쓴다. */
     val from: LocalDate? = null,
@@ -163,6 +167,7 @@ class Backtester {
                 clock,
                 EntryGate.OPEN,
                 FxSettler(store.pendingFx, quotes, store.ledgers, store.trades, clock),
+                membership = { input.members },
             )
 
         val equity = mutableListOf<EquityPoint>()

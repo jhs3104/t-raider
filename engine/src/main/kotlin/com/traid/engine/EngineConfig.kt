@@ -1,8 +1,10 @@
 package com.traid.engine
 
+import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
+import com.traid.common.Symbol
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.Broker
 import com.traid.trading.command.application.EngineInputsProbe
@@ -31,6 +33,7 @@ import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.command.domain.TradingScope
 import com.traid.trading.infra.CompositeKillSwitch
 import com.traid.trading.infra.PendingKillState
 import com.traid.trading.infra.StopFile
@@ -39,6 +42,7 @@ import com.traid.trading.infra.TossTradingCalendar
 import com.traid.trading.infra.TradingRulesHolder
 import com.traid.trading.infra.persistence.JdbcEngineStatusStore
 import com.traid.trading.infra.rules.LoadedRules
+import com.traid.trading.infra.views.ViewIndexMembershipSource
 import com.traid.trading.infra.views.ViewIndicatorSource
 import com.traid.trading.infra.views.ViewJudgmentSource
 import com.traid.trading.infra.views.ViewWatchlistSource
@@ -51,6 +55,17 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+
+/** 이번 순환의 후보 종목. 순환 스레드가 쓰고 시세 공급자가 읽는다. */
+class CandidateTracker {
+    @Volatile private var current: List<Symbol> = emptyList()
+
+    fun set(candidates: List<Instrument>) {
+        current = candidates.map { it.symbol }
+    }
+
+    fun symbols(): List<Symbol> = current
+}
 
 /** 시작할 때 모드를 확인한다. paper 말고는 받지 않는다. 다른 값이면 엔진은 시작하지 않는다(fail closed). */
 object TradingModeGuard {
@@ -106,6 +121,14 @@ class EngineConfig {
     @Bean
     fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
 
+    /** 지수 구성 종목은 DB 계약 뷰 `trading_index_member_v`로만 읽는다 (ADR-0018 보강 5). */
+    @Bean
+    fun indexMembershipSource(jdbc: JdbcTemplate) = ViewIndexMembershipSource(jdbc)
+
+    /** 이번 순환의 후보. 시세를 한꺼번에 묶어 받기 위해 순환이 알려 준다. */
+    @Bean
+    fun candidateTracker() = CandidateTracker()
+
     @Bean
     fun tossQuotes(
         toss: ObjectProvider<TossClient>,
@@ -113,10 +136,15 @@ class EngineConfig {
         watchlist: ViewWatchlistSource,
         positions: PositionRepository,
         jdbc: JdbcTemplate,
+        tracker: CandidateTracker,
+        rules: LoadedRules,
     ) = TossQuoteSource(
         toss.ifAvailable,
         clock,
-        trackedSymbols = { (watchlist.watchlist().map { it.symbol } + positions.findAll().map { it.symbol }).distinct() },
+        trackedSymbols = {
+            val listed = if (rules.rules.scope == TradingScope.WATCHLIST) watchlist.watchlist().map { it.symbol } else emptyList()
+            (listed + tracker.symbols() + positions.findAll().map { it.symbol }).distinct()
+        },
         fallbackFx = { ViewIndicatorSource(jdbc).usdKrw() },
     )
 
@@ -279,6 +307,8 @@ class EngineConfig {
         clock: Clock,
         startup: EngineStartup,
         fxSettler: FxSettler,
+        membership: ViewIndexMembershipSource,
+        tracker: CandidateTracker,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -297,6 +327,8 @@ class EngineConfig {
         entryGate = startup,
         standingAlerts = startup::alerts,
         fxSettler = fxSettler,
+        membership = membership,
+        onCandidates = tracker::set,
     )
 
     @Bean

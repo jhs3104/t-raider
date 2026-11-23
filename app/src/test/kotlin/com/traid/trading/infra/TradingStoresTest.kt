@@ -13,10 +13,12 @@ import com.traid.trading.command.application.EngineRuntime
 import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.EquityPoint
 import com.traid.trading.command.application.FillProcessor
+import com.traid.trading.command.application.MembershipStatus
 import com.traid.trading.command.application.PaperBroker
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.application.TransactionRunner
 import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.CostAssumptions
@@ -257,6 +259,42 @@ class TradingStoresTest : DbTest() {
         assertEquals(20, s.killSwitch.source!!.length)
         assertEquals(500, s.entriesDisabledReason!!.length)
         assertEquals(2000, s.lastCycleSummary!!.length)
+    }
+
+    @Test
+    fun theSelectionStatusRoundTripsAndASaveWithoutOneKeepsTheLastValue() {
+        val status = JdbcEngineStatusStore(jdbc)
+        val sel =
+            SelectionStatus(
+                scope = "INDEX_MEMBERS",
+                at = t0,
+                markets =
+                    listOf(
+                        MembershipStatus(Market.KR, true, null, t0.minusSeconds(86400), 200),
+                        MembershipStatus(Market.US, false, "index members of US are missing", null, 0),
+                    ),
+                candidates = listOf("005930", "000660"),
+                maxCandidates = 10,
+                qualified = 5,
+                passedMembership = 3,
+                entered = 1,
+                rejected = 4,
+                rejections = linkedMapOf("not_index_member" to 2, "not_above_sma" to 1, "limit:MAX_HOLDINGS" to 1),
+            )
+        val halt = KillSwitchState(KillLevel.NONE, null, t0)
+        status.save(EngineStatus(TradingMode.PAPER, halt, t0, "s", selection = sel))
+        assertEquals(sel, assertNotNull(status.find()).selection)
+        assertEquals(
+            listOf("not_index_member", "not_above_sma", "limit:MAX_HOLDINGS"),
+            status
+                .find()!!
+                .selection!!
+                .rejections.keys
+                .toList(),
+        )
+        // 시작할 때처럼 선정 결과 없이 저장해도 마지막 값은 지워지지 않는다.
+        status.save(EngineStatus(TradingMode.PAPER, halt, t0.plusSeconds(1), "startup"))
+        assertEquals(sel, status.find()!!.selection)
     }
 
     @Test

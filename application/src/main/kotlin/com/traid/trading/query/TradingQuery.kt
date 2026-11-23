@@ -59,6 +59,34 @@ data class OrderView(
     val name: String? = null,
 )
 
+/** 한 시장의 지수 구성 종목 상태. usable이 false면 그 시장은 신규 진입을 하지 않는다(청산은 계속). */
+data class MembershipView(
+    val market: Market,
+    val usable: Boolean,
+    val reason: String?,
+    /** 구성 종목을 마지막으로 받은 시각. 없으면 null. */
+    val refreshedAt: Instant?,
+    val memberCount: Int,
+)
+
+/**
+ * 마지막 순환의 후보 선정 숫자(ADR-0018 보강 5). scope는 INDEX_MEMBERS 또는 WATCHLIST다.
+ * qualified: 진입 판정이 있는 종목 수, passedMembership: 그 가운데 매매 대상인 종목 수, entered: 주문이 나간 종목 수,
+ * rejected: 못 들어간 종목 수이고 rejections가 사유별로 센다(건수가 많은 순). 비밀값은 없다.
+ */
+data class SelectionView(
+    val scope: String,
+    val at: Instant,
+    val markets: List<MembershipView>,
+    val candidates: List<String>,
+    val maxCandidates: Int,
+    val qualified: Int,
+    val passedMembership: Int,
+    val entered: Int,
+    val rejected: Int,
+    val rejections: Map<String, Int>,
+)
+
 /** 화면용 엔진 상태. killLevel은 NONE, PAUSE_ENTRIES, HALT. source는 db, file, unreadable. */
 data class TradingStatusView(
     val mode: String,
@@ -84,6 +112,8 @@ data class TradingStatusView(
     val lastCycleSummary: String?,
     /** 풀리지 않은 UNKNOWN 주문, 반복 거절된 청산, 순환 단계 실패. 비어 있지 않으면 사람이 봐야 한다. */
     val alerts: List<String>,
+    /** 마지막 순환의 후보 선정 결과. 엔진이 아직 순환하지 않았으면 null. */
+    val selection: SelectionView? = null,
 )
 
 data class ClosedTradeView(

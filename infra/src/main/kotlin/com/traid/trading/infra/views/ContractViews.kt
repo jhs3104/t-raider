@@ -11,9 +11,14 @@ import com.traid.trading.command.application.StoredJudgmentHistory
 import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.application.ThresholdSource
 import com.traid.trading.command.application.WatchlistSource
+import com.traid.trading.command.domain.IndexMember
+import com.traid.trading.command.domain.IndexMemberSet
+import com.traid.trading.command.domain.IndexMembership
+import com.traid.trading.command.domain.IndexMembershipSource
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.SymbolForm
 import com.traid.trading.command.domain.ThresholdSample
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
@@ -229,5 +234,50 @@ class ViewIndicatorSource(
 
     companion object {
         const val USD_KRW_INDICATOR = "global:USD_KRW"
+    }
+}
+
+/**
+ * 지수 구성 종목. 읽는 곳은 DB 계약 뷰 `trading_index_member_v` 하나다 (ADR-0018 보강 5).
+ * 종목 코드는 판정과 같은 모양으로 맞춘다([SymbolForm]): 국내 6자리, 미국 클래스 구분자는 점(BRK.B).
+ * 모양이 맞지 않는 줄은 버린다. 읽지 못하면 예외를 던지고, 부르는 쪽이 "없음"으로 본다.
+ */
+class ViewIndexMembershipSource(
+    private val jdbc: JdbcTemplate,
+) : IndexMembershipSource {
+    private class Row(
+        val indexId: String,
+        val market: Market,
+        val symbol: String,
+        val name: String,
+        val weight: Double,
+        val asOf: java.time.LocalDate?,
+        val refreshedAt: Instant,
+    )
+
+    override fun read(): IndexMembership {
+        val rows =
+            jdbc.query(
+                "select index_id, market, symbol, name, weight, as_of, refreshed_at from trading_index_member_v",
+            ) { rs, _ ->
+                Row(
+                    rs.getString("index_id"),
+                    Market.valueOf(rs.getString("market")),
+                    rs.getString("symbol"),
+                    rs.getString("name") ?: "",
+                    rs.getDouble("weight"),
+                    rs.getDate("as_of")?.toLocalDate(),
+                    rs.getTimestamp("refreshed_at").toInstant(),
+                )
+            }
+        val sets =
+            rows.groupBy { it.indexId }.map { (indexId, list) ->
+                val members =
+                    list.mapNotNull { r ->
+                        SymbolForm.normalize(r.market, r.symbol)?.let { IndexMember(indexId, r.market, it, r.name, r.weight) }
+                    }
+                IndexMemberSet(indexId, list.first().market, list.minOf { it.refreshedAt }, list.first().asOf, members)
+            }
+        return IndexMembership(sets)
     }
 }

@@ -1,12 +1,15 @@
 package com.traid.trading.infra
 
+import com.traid.common.Market
 import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResult
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.MembershipStatus
 import com.traid.trading.command.application.Rig
 import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.application.bd
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
@@ -126,6 +129,57 @@ class TradingQueryServiceTest {
         assertEquals("drill", s.killSwitchReason)
         assertEquals("HALT", s.killLevel)
         assertEquals(rig.clock.now, s.lastCycleAt)
+    }
+
+    @Test
+    fun theStatusCarriesTheSelectionAndExplainsWhichMarketHasNoEntries() {
+        val rig = Rig()
+        val none = KillSwitchState(KillLevel.NONE, null, rig.clock.now)
+        val sel =
+            SelectionStatus(
+                "INDEX_MEMBERS",
+                rig.clock.now,
+                listOf(
+                    MembershipStatus(Market.KR, true, null, rig.clock.now.minusSeconds(86400), 200),
+                    MembershipStatus(
+                        Market.US,
+                        false,
+                        "index members of US are older than 14 days (refreshed x)",
+                        rig.clock.now.minusSeconds(
+                            86400L * 20,
+                        ),
+                        500,
+                    ),
+                ),
+                listOf("005930"),
+                10,
+                4,
+                2,
+                1,
+                3,
+                mapOf("not_index_member" to 2, "membership_missing_or_stale" to 1),
+            )
+        rig.store.status.save(EngineStatus(TradingMode.PAPER, none, rig.clock.now, "s", heartbeatAt = rig.clock.now, selection = sel))
+        val s = service(rig).status()
+        val view = assertNotNull(s.selection)
+        assertEquals("INDEX_MEMBERS", view.scope)
+        assertEquals(listOf("005930"), view.candidates)
+        assertEquals(4, view.qualified)
+        assertEquals(2, view.passedMembership)
+        assertEquals(1, view.entered)
+        assertEquals(3, view.rejected)
+        assertEquals(mapOf("not_index_member" to 2, "membership_missing_or_stale" to 1), view.rejections)
+        assertEquals(listOf(true, false), view.markets.map { it.usable })
+        // 낡은 시장은 신규 진입이 없다는 이유가 상태에 붙는다. 사용할 수 있는 시장은 붙지 않는다.
+        assertTrue(s.entriesDisabledReason!!.contains("US"))
+        assertTrue(!s.entriesDisabledReason!!.contains("KR"))
+    }
+
+    @Test
+    fun withoutACycleThereIsNoSelectionAndNoReason() {
+        val s = service(Rig()).status()
+        assertNull(s.selection)
+        assertNull(s.entriesDisabledReason)
     }
 
     @Test

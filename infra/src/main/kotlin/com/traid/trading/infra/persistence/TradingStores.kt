@@ -15,10 +15,12 @@ import com.traid.trading.command.application.EngineStatus
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.EquityPoint
 import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.MembershipStatus
 import com.traid.trading.command.application.PaperBrokerSnapshot
 import com.traid.trading.command.application.PaperBrokerStore
 import com.traid.trading.command.application.PaperEntrySnapshot
 import com.traid.trading.command.application.RuleStat
+import com.traid.trading.command.application.SelectionStatus
 import com.traid.trading.command.application.TransactionRunner
 import com.traid.trading.command.domain.ClosedTrade
 import com.traid.trading.command.domain.ClosedTradeRepository
@@ -477,7 +479,7 @@ class JdbcEngineStatusStore(
         ensureRow(status.mode.name)
         jdbc.update(
             """update trading_engine_status set mode = ?, kill_level = ?, kill_source = ?, kill_reason = ?, last_cycle_at = ?,
-               last_cycle_summary = ?, alerts = ? where id = 1""",
+               last_cycle_summary = ?, alerts = ?, selection_status = coalesce(?, selection_status) where id = 1""",
             status.mode.name,
             status.killSwitch.level.name,
             status.killSwitch.source?.take(KILL_SOURCE_MAX),
@@ -485,6 +487,7 @@ class JdbcEngineStatusStore(
             status.lastCycleAt?.let(::ts),
             status.lastCycleSummary?.take(SUMMARY_MAX),
             TradingJson.write(status.alerts),
+            status.selection?.let { TradingJson.write(selectionToJson(it)) },
         )
     }
 
@@ -531,9 +534,60 @@ class JdbcEngineStatusStore(
                         entriesDisabledReason = rs.getString("entries_disabled_reason"),
                         staleInputs = stale.properties().associate { it.key to it.value.asBoolean() },
                         alerts = alerts.values().map { it.asString() },
+                        selection = selectionFromJson(TradingJson.read(rs.getString("selection_status"))),
                     )
                 },
             ).firstOrNull()
+
+    private fun selectionToJson(s: SelectionStatus): Map<String, Any?> =
+        linkedMapOf(
+            "scope" to s.scope,
+            "at" to s.at.toString(),
+            "markets" to
+                s.markets.map {
+                    linkedMapOf(
+                        "market" to it.market.name,
+                        "usable" to it.usable,
+                        "reason" to it.reason,
+                        "refreshedAt" to it.refreshedAt?.toString(),
+                        "memberCount" to it.memberCount,
+                    )
+                },
+            "candidates" to s.candidates,
+            "maxCandidates" to s.maxCandidates,
+            "qualified" to s.qualified,
+            "passedMembership" to s.passedMembership,
+            "entered" to s.entered,
+            "rejected" to s.rejected,
+            "rejections" to s.rejections,
+        )
+
+    /** 저장된 JSON이 비었거나 모양이 다르면 null이다(읽는 쪽은 "아직 없음"으로 본다). */
+    private fun selectionFromJson(node: JsonNode): SelectionStatus? =
+        runCatching {
+            if (!node.has("scope")) return null
+            SelectionStatus(
+                scope = node.path("scope").asString(),
+                at = Instant.parse(node.path("at").asString()),
+                markets =
+                    node.path("markets").values().map {
+                        MembershipStatus(
+                            Market.valueOf(it.path("market").asString()),
+                            it.path("usable").asBoolean(),
+                            it.str("reason"),
+                            it.str("refreshedAt")?.let(Instant::parse),
+                            it.path("memberCount").asInt(),
+                        )
+                    },
+                candidates = node.path("candidates").values().map { it.asString() },
+                maxCandidates = node.path("maxCandidates").asInt(),
+                qualified = node.path("qualified").asInt(),
+                passedMembership = node.path("passedMembership").asInt(),
+                entered = node.path("entered").asInt(),
+                rejected = node.path("rejected").asInt(),
+                rejections = node.path("rejections").properties().associate { it.key to it.value.asInt() },
+            )
+        }.getOrNull()
 
     /** 열 길이(V17)를 넘는 글자는 저장소가 자른다. 길다고 쓰기가 실패하면 안 된다. */
     private companion object {

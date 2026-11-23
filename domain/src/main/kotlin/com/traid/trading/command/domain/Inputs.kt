@@ -72,7 +72,8 @@ object Fx {
 data class MarketSnapshot(
     val at: Instant,
     val symbols: Map<Symbol, SymbolSnapshot>,
-    val watchlist: Set<Symbol>,
+    /** 이번 순환에 진입할 수 있는 종목(후보). 관심 종목 범위면 관심 종목, 지수 구성 종목 범위면 선정한 후보다. */
+    val entryCandidates: Set<Symbol>,
     /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
     val usdKrw: BigDecimal?,
 ) {

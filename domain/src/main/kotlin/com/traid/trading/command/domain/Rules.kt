@@ -4,8 +4,12 @@ import com.traid.common.Market
 import java.math.BigDecimal
 import java.time.Duration
 
-/** 매매 대상 범위. 처음에는 관심 종목만 쓴다 (ADR-0018). */
-enum class TradingScope { WATCHLIST, }
+/**
+ * 매매 대상 범위 (ADR-0018 보강 5).
+ * [INDEX_MEMBERS]: 엔진이 직접 고른다. 진입 후보는 지수 구성 종목(코스피200, S&P500) 가운데 진입 판정이 있는 종목이다.
+ * [WATCHLIST]: 관심 종목만 쓴다(처음 규칙). 어느 쪽이든 보유 종목의 청산과 보호 주문은 범위와 무관하다.
+ */
+enum class TradingScope { INDEX_MEMBERS, WATCHLIST }
 
 /**
  * 규칙 묶음. 평범한 값이라서 YAML과 1:1로 대응한다. 퍼센트 값은 퍼센트 단위다 (-5 = -5%).
@@ -15,7 +19,7 @@ data class RuleSet(
     val version: String,
     /** 주 판정자의 모델 ID. 이 모델의 판정만 매매 입력으로 쓴다. */
     val primaryModel: String,
-    val scope: TradingScope = TradingScope.WATCHLIST,
+    val scope: TradingScope = TradingScope.INDEX_MEMBERS,
     /** 판정과 시세가 이보다 오래되면 그것에 기대는 규칙은 발동하지 않는다. 진입 주문 유효 시간도 이 값이다. */
     val staleness: Duration = Duration.ofMinutes(30),
     /** 지표(나스닥 등락)용 기준 시간. 밤새 쌓인 값을 아침에 쓰므로 판정보다 길다. */
@@ -25,8 +29,9 @@ data class RuleSet(
     val sizing: SizingOptions = SizingOptions(),
     val pricing: PricingOptions = PricingOptions(),
     val costs: CostAssumptions = CostAssumptions(),
+    val selection: SelectionOptions = SelectionOptions(),
     /**
-     * 가격만 쓰는 변형. 판정 조건을 보지 않고 관심 종목 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
+     * 가격만 쓰는 변형. 판정 조건을 보지 않고 매매 대상 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
      * 과거 일봉만으로 백테스트할 때 쓴다. 운영 엔진은 이 값을 켜지 않는다.
      */
     val priceOnly: Boolean = false,

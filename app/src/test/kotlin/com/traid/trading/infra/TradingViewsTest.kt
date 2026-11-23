@@ -1,10 +1,12 @@
 package com.traid.trading.infra
 
 import com.traid.common.Market
+import com.traid.common.Symbol
 import com.traid.support.DbTest
 import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.ThresholdSample
+import com.traid.trading.infra.views.ViewIndexMembershipSource
 import com.traid.trading.infra.views.ViewJudgmentSource
 import com.traid.trading.infra.views.ViewWatchlistSource
 import org.junit.jupiter.api.BeforeEach
@@ -16,6 +18,7 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -41,6 +44,8 @@ class TradingViewsTest : DbTest() {
         jdbc.update("delete from article")
         jdbc.update("delete from indicator_observation")
         jdbc.update("delete from watchlist_item")
+        jdbc.update("delete from index_constituent")
+        jdbc.update("delete from index_constituent_set")
     }
 
     private fun ts(s: String) = Timestamp.from(Instant.parse(s))
@@ -279,5 +284,59 @@ class TradingViewsTest : DbTest() {
         io.mockk.every { broken.query(any<String>(), any<org.springframework.jdbc.core.RowMapper<Any>>(), *anyVararg()) } throws
             IllegalStateException("db down")
         assertTrue(ViewJudgmentSource(broken, "jev").read("jev") is ThresholdRead.Failed)
+    }
+
+    private fun constituent(
+        index: String,
+        symbol: String,
+        weight: Double = 1.0,
+    ) = jdbc.update(
+        "insert into index_constituent (index_id, symbol, name, sector, weight) values (?, ?, ?, 'x', ?)",
+        index,
+        symbol,
+        "n$symbol",
+        weight,
+    )
+
+    private fun constituentSet(
+        index: String,
+        refreshedAt: String,
+    ) = jdbc.update(
+        "insert into index_constituent_set (index_id, source, as_of, refreshed_at) values (?, 'src', '2026-11-18', ?)",
+        index,
+        ts(refreshedAt),
+    )
+
+    @Test
+    fun indexMembersAreReadFromTheContractViewWithMarketsAndFreshness() {
+        constituentSet("SP500", "2026-11-17T22:40:00Z")
+        constituentSet("KOSPI200", "2026-11-18T22:40:00Z")
+        constituent("SP500", "AAPL", 6.5)
+        constituent("SP500", "BRK.B", 1.6)
+        constituent("KOSPI200", "005930", 20.0)
+        constituent("KOSPI200", "5930", 1.0) // 모양이 다른 줄도 같은 종목으로 맞춰진다
+        constituent("SP500", "BAD TICKER!", 1.0) // 코드 모양이 아니면 버린다
+        val m = ViewIndexMembershipSource(jdbc).read()
+        assertNotNull(m.member(Market.US, Symbol("AAPL")))
+        assertNotNull(m.member(Market.US, Symbol("BRK.B")))
+        assertNotNull(m.member(Market.KR, Symbol("005930")))
+        assertEquals(2, m.members(Market.US).size)
+        assertEquals(1, m.members(Market.KR).size)
+        val now = Instant.parse("2026-11-19T01:00:00Z")
+        val age = java.time.Duration.ofDays(14)
+        assertTrue(m.assess(Market.US, now, age).usable)
+        assertEquals(Instant.parse("2026-11-17T22:40:00Z"), m.assess(Market.US, now, age).refreshedAt)
+        assertFalse(m.assess(Market.US, now.plus(java.time.Duration.ofDays(30)), age).usable)
+    }
+
+    @Test
+    fun constituentsWithoutASetRowAndUnsourcedIndexesAreNotInTheView() {
+        constituent("SP500", "AAPL") // 묶음 줄 없음: 언제 받은 것인지 모른다
+        constituentSet("NASDAQ100", "2026-11-18T00:00:00Z") // 출처가 확인되지 않은 지수는 계약에 없다
+        constituent("NASDAQ100", "NVDA")
+        val m = ViewIndexMembershipSource(jdbc).read()
+        assertTrue(m.members(Market.US).isEmpty())
+        assertFalse(m.assess(Market.US, Instant.parse("2026-11-19T01:00:00Z"), java.time.Duration.ofDays(14)).usable)
+        assertEquals(0, jdbc.queryForObject("select count(*) from trading_index_member_v", Int::class.java))
     }
 }

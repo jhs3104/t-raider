@@ -18,6 +18,7 @@ import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.PendingFxRepository
 import com.traid.trading.command.domain.PositionRepository
 import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.infra.views.ViewIndexMembershipSource
 import com.traid.trading.infra.views.ViewJudgmentSource
 import com.traid.trading.infra.views.ViewWatchlistSource
 import com.traid.trading.query.GoLiveGateQuery
@@ -123,6 +124,7 @@ class TradingAppConfig {
             backtests,
             { quotes.usdKrw() },
             clock,
+            ViewIndexMembershipSource(jdbc),
         )
     })
 

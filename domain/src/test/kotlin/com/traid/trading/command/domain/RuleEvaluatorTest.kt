@@ -168,7 +168,7 @@ class RuleEvaluatorTest {
 
     @Test
     fun onlyWatchlistSymbolsEnter() {
-        val snap = snapshot().copy(watchlist = emptySet())
+        val snap = snapshot().copy(entryCandidates = emptySet())
         assertTrue(eval(snap).isEmpty())
     }
 
@@ -312,7 +312,7 @@ class RuleEvaluatorTest {
             snapshot().let {
                 it.copy(
                     symbols = it.symbols + (other to SymbolSnapshot(other, Market.KR, bd("10000"), now, closes("105"))),
-                    watchlist = it.watchlist + other,
+                    entryCandidates = it.entryCandidates + other,
                 )
             }
         val j =

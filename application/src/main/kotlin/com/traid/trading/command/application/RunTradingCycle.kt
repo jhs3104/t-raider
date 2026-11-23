@@ -5,7 +5,12 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.CandidateSelector
+import com.traid.trading.command.domain.EntrySelection
 import com.traid.trading.command.domain.Fx
+import com.traid.trading.command.domain.IndexMembership
+import com.traid.trading.command.domain.IndexMembershipSource
+import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
 import com.traid.trading.command.domain.MarketSnapshot
@@ -16,11 +21,13 @@ import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderRepository
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.Rejection
 import com.traid.trading.command.domain.Resolution
 import com.traid.trading.command.domain.RuleEvaluator
 import com.traid.trading.command.domain.RuleInputs
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.SymbolSnapshot
+import com.traid.trading.command.domain.TradingScope
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
@@ -49,6 +56,7 @@ data class CycleReport(
     /** 실패한 단계. 한 단계가 실패해도 나머지 단계는 계속 돈다. */
     val failures: List<String> = emptyList(),
     val alerts: List<String> = emptyList(),
+    val selection: SelectionStatus? = null,
 ) {
     val killSwitchStopped: Boolean get() = killLevel != KillLevel.NONE
 
@@ -72,6 +80,7 @@ class RunTradingCycle(
     private val killSwitch: KillSwitch,
     private val quotes: QuoteSource,
     private val judgmentSource: JudgmentSource,
+    /** 관심 종목 범위(`WATCHLIST`)일 때만 읽는다. */
     private val watchlist: WatchlistSource,
     private val calendar: TradingCalendar,
     private val orders: OrderRepository,
@@ -85,6 +94,10 @@ class RunTradingCycle(
     private val fxSettler: FxSettler,
     /** 순환 밖에서 이어지는 알림(시작할 때의 대사 차이 등). 해결될 때까지 순환마다 상태에 함께 쓴다. */
     private val standingAlerts: () -> List<String> = { emptyList() },
+    /** 지수 구성 종목(`INDEX_MEMBERS` 범위). DB 계약 뷰 `trading_index_member_v`로만 읽는다. */
+    private val membership: IndexMembershipSource = IndexMembershipSource { IndexMembership.EMPTY },
+    /** 이번 순환에 시세를 볼 후보. 시세 공급자가 한꺼번에 묶어 받도록 알려 준다. */
+    private val onCandidates: (List<Instrument>) -> Unit = {},
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -97,7 +110,13 @@ class RunTradingCycle(
         val protective = mutableListOf<OrderId>()
         val results = mutableListOf<IntentResult>()
         var fills = 0
+        var selection: SelectionStatus? = null
     }
+
+    private class Evaluated(
+        val selection: EntrySelection,
+        val evaluatorRejections: Map<String, Int>,
+    )
 
     private fun <T> Run.guarded(
         step: String,
@@ -144,22 +163,37 @@ class RunTradingCycle(
             r.guarded("reconcile", Unit) { reconcileOpenOrders(r, now) }
             // 3. 보호 주문. 전체 정지에서 풀린 뒤 첫 순환이 가장 먼저 빠진 보호 주문을 다시 건다.
             r.guarded("protection", Unit) { ensureProtection(r, now) }
-            // 4. 규칙 평가와 제출.
+            // 4. 후보 선정, 규칙 평가, 제출.
+            var evaluation: Evaluated? = null
             val intents =
-                r.guarded("evaluate", emptyList()) {
-                    val snapshot = buildSnapshot(r, now)
-                    val ruleInputs =
-                        RuleInputs(
-                            r.guarded("judgments", emptyList()) { judgmentSource.judgments(now.minus(rules.staleness), now) },
-                            r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) },
-                        )
-                    RuleEvaluator.evaluate(rules, snapshot, ruleInputs, portfolios.load(now), now)
+                r.guarded("evaluate", emptyList<OrderIntent>()) {
+                    val judgments = r.guarded("judgments", emptyList()) { judgmentSource.judgments(now.minus(rules.staleness), now) }
+                    val nasdaq = r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) }
+                    val portfolio = portfolios.load(now)
+                    val open = openMarkets(now)
+                    val selection = chooseCandidates(r, judgments, open, now)
+                    onCandidates(selection.candidates.map { Instrument(it.symbol, it.market, it.name) })
+                    val snapshot = buildSnapshot(r, now, open, selection)
+                    val evaluated = RuleEvaluator.evaluateDetailed(rules, snapshot, RuleInputs(selection.judgments, nasdaq), portfolio, now)
+                    evaluation = Evaluated(selection, evaluated.entryRejections)
+                    evaluated.intents
                 }
             val entriesBlocked =
                 ks.level == KillLevel.PAUSE_ENTRIES ||
                     r.guarded("entryGate", "entry gate unreadable") { entryGate.blockedReason() } != null
             val allowed = if (entriesBlocked) intents.filter { it.kind != OrderKind.ENTRY } else intents
-            for (intent in allowed) r.guarded("submit ${intent.symbol.value}", Unit) { r.results += submit(r, intent, now) }
+            val entryOutcomes = mutableListOf<IntentResult>()
+            for (intent in allowed) {
+                r.guarded("submit ${intent.symbol.value}", Unit) {
+                    val result = submit(r, intent, now)
+                    r.results += result
+                    if (intent.kind == OrderKind.ENTRY) entryOutcomes += result
+                }
+            }
+            evaluation?.let { ev ->
+                val blocked = if (entriesBlocked) intents.count { it.kind == OrderKind.ENTRY } else 0
+                r.selection = selectionStatus(ev, entryOutcomes, blocked, now)
+            }
         }
         r.guarded("alerts", Unit) { collectAlerts(r) }
         r.guarded("standingAlerts", Unit) { r.alerts += standingAlerts() }
@@ -176,8 +210,9 @@ class RunTradingCycle(
                 r.results,
                 r.failures,
                 r.alerts.distinct(),
+                r.selection,
             )
-        statusStore.save(EngineStatus(gateway.mode, ks, now, report.summary(), alerts = report.alerts))
+        statusStore.save(EngineStatus(gateway.mode, ks, now, report.summary(), alerts = report.alerts, selection = report.selection))
         return report
     }
 
@@ -315,20 +350,92 @@ class RunTradingCycle(
         }
     }
 
+    private fun openMarkets(now: Instant): Set<Market> =
+        Market.entries
+            .filter { m ->
+                MarketSessions.status(m, now) { d -> runCatching { calendar.isTradingDay(m, d) }.getOrDefault(isWeekday(d)) } ==
+                    SessionStatus.OPEN
+            }.toSet()
+
+    /** 범위에 따라 진입 후보를 고른다. 관심 종목 범위는 관심 종목이고, 지수 구성 종목 범위는 판정과 구성 종목으로 정한다. */
+    private fun chooseCandidates(
+        r: Run,
+        judgments: List<JudgmentInput>,
+        open: Set<Market>,
+        now: Instant,
+    ): EntrySelection =
+        when (rules.scope) {
+            TradingScope.WATCHLIST -> {
+                val listed = r.guarded("watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
+                CandidateSelector.selectWatchlist(rules, judgments, listed, now, open)
+            }
+            TradingScope.INDEX_MEMBERS -> {
+                // 구성 종목을 못 읽으면 없는 것으로 본다: 신규 진입만 막히고 청산은 돈다.
+                val members = r.guarded("membership", IndexMembership.EMPTY) { membership.read() }
+                if (rules.priceOnly) {
+                    CandidateSelector.selectByWeight(rules, members, now, open)
+                } else {
+                    CandidateSelector.select(rules, judgments, members, now, open)
+                }
+            }
+        }
+
+    private fun selectionStatus(
+        ev: Evaluated,
+        entryOutcomes: List<IntentResult>,
+        blocked: Int,
+        now: Instant,
+    ): SelectionStatus {
+        val sel = ev.selection
+        val reasons = linkedMapOf<String, Int>()
+
+        fun add(
+            reason: String,
+            n: Int = 1,
+        ) {
+            if (n > 0) reasons[reason] = (reasons[reason] ?: 0) + n
+        }
+        sel.rejections.forEach { (k, v) -> add(k, v) }
+        // 평가기가 보는 판정에는 후보가 아닌 종목도 있다. 그 종목은 선정 단계에서 이미 센 것이다.
+        ev.evaluatorRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> add(k, v) }
+        var entered = 0
+        for (o in entryOutcomes) {
+            when (o.outcome) {
+                "SENT" -> entered++
+                "REFUSED" -> add(Rejection.LIMIT_PREFIX + (o.detail ?: "unknown"))
+                "BROKER_REJECTED" -> add(Rejection.BROKER_REJECTED)
+                else -> add("order_" + o.outcome.lowercase())
+            }
+        }
+        add(Rejection.ENTRIES_BLOCKED, blocked)
+        val rejected = reasons.values.sum()
+        return SelectionStatus(
+            scope = rules.scope.name,
+            at = now,
+            markets = sel.markets.map { MembershipStatus(it.market, it.usable, it.reason, it.refreshedAt, it.memberCount) },
+            candidates = sel.candidates.map { it.symbol.value },
+            maxCandidates = rules.selection.maxCandidates,
+            qualified = sel.qualified,
+            passedMembership = sel.passedMembership,
+            entered = entered,
+            rejected = rejected,
+            rejections = reasons.entries.sortedByDescending { it.value }.associate { it.key to it.value },
+        )
+    }
+
+    /** 시세를 볼 종목: 후보, 보유 종목, 살아 있는 주문의 종목. 그 밖의 종목은 부르지 않는다. */
     private fun buildSnapshot(
         r: Run,
         now: Instant,
+        open: Set<Market>,
+        selection: EntrySelection,
     ): MarketSnapshot {
-        val open =
-            Market.entries
-                .filter { m ->
-                    MarketSessions.status(m, now) { d -> runCatching { calendar.isTradingDay(m, d) }.getOrDefault(isWeekday(d)) } ==
-                        SessionStatus.OPEN
-                }.toSet()
-        val listed = r.guarded("watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
+        val candidates = selection.candidates.map { Instrument(it.symbol, it.market, it.name) }
         val held = positions.findAll().map { Instrument(it.symbol, it.market, it.symbol.value) }
+        val openOrders =
+            orders.findByStatus(OrderStatus.entries.filter { it.open }.toSet()).map { Instrument(it.symbol, it.market, it.symbol.value) }
         val closesCount = maxOf(rules.entry.smaDays, (rules.exit.maxHoldingTradingDays ?: 0) + 1)
-        val targets = (listed + held).filter { it.market in open }.distinctBy { it.symbol }
+        val targets = (candidates + held + openOrders).filter { it.market in open }.distinctBy { it.symbol }
         // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 보유 중인 미국 종목(청산 평가용)만 남기고 나머지 미국 종목은 건너뛴다.
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
         // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
@@ -347,7 +454,7 @@ class RunTradingCycle(
                 symbols[inst.symbol] = SymbolSnapshot(inst.symbol, inst.market, q.price, q.at, closes)
             }
         }
-        return MarketSnapshot(now, symbols, listed.filter { it.market in open }.map { it.symbol }.toSet(), usd)
+        return MarketSnapshot(now, symbols, candidates.filter { it.market in open }.map { it.symbol }.toSet(), usd)
     }
 
     private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY

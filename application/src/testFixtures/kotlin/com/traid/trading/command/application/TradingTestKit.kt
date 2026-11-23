@@ -4,6 +4,7 @@ import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.InputSnapshot
 import com.traid.trading.command.domain.JudgmentDirection
@@ -16,6 +17,7 @@ import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.Side
 import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.command.domain.TradingScope
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -35,7 +37,13 @@ class FakeQuotes : QuoteSource {
     override fun lastPrice(
         symbol: Symbol,
         market: Market,
-    ): Quote? = prices[symbol]?.let { Quote(it, clock?.instant() ?: Instant.EPOCH) }
+    ): Quote? {
+        priceCalls += symbol
+        return prices[symbol]?.let { Quote(it, clock?.instant() ?: Instant.EPOCH) }
+    }
+
+    /** 시세를 물어본 종목. 후보와 보유 종목만 묻는지 본다. */
+    val priceCalls = mutableListOf<Symbol>()
 
     override fun dailyCloses(
         symbol: Symbol,
@@ -117,7 +125,7 @@ class SpyBroker(
 
 /** 엔진 전체를 메모리로 조립한 시험대. 2026-11-19(목) 10:00 KST에서 시작한다. */
 class Rig(
-    val rules: RuleSet = RuleSet(version = "v1", primaryModel = "jev"),
+    val rules: RuleSet = RuleSet(version = "v1", primaryModel = "jev", scope = TradingScope.WATCHLIST),
     val limits: TradingLimits = TradingLimits(),
     start: Instant = Instant.parse("2026-11-19T01:00:00Z"),
     val judgmentSource: JudgmentSource = PointInTimeJudgments(),
@@ -133,6 +141,10 @@ class Rig(
     var pauseOnly = false
     var killSwitchBroken = false
     val watch = mutableListOf(Instrument(SAMSUNG, Market.KR, "삼성전자"))
+
+    /** 지수 구성 종목(`INDEX_MEMBERS` 범위). 시험이 바꾼다. */
+    var members: IndexMembership = IndexMembership.EMPTY
+    val candidateHints = mutableListOf<List<Instrument>>()
     private var seq = 0
     val portfolios = PortfolioAssembler(store.positions, store.orders)
     private val killSwitch =
@@ -183,6 +195,8 @@ class Rig(
             clock,
             EntryGate.OPEN,
             fxSettler,
+            membership = { members },
+            onCandidates = { candidateHints += it },
         )
 
     init {

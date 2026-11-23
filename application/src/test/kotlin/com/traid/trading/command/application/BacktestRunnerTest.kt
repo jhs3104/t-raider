@@ -3,10 +3,15 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.IndexMember
+import com.traid.trading.command.domain.IndexMemberSet
+import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
+import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.command.domain.TradingScope
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Duration
@@ -20,6 +25,7 @@ import kotlin.test.assertTrue
 class BacktestRunnerTest {
     private val samsung = Symbol("005930")
     private val clock = Clock.fixed(Instant.parse("2026-11-20T00:00:00Z"), ZoneOffset.UTC)
+    private val requested = mutableListOf<Symbol>()
 
     private class Mem : BacktestResultStore {
         var saved: BacktestRecord? = null
@@ -65,17 +71,24 @@ class BacktestRunnerTest {
 
     private fun runner(
         store: Mem = Mem(),
-        history: History = History(),
+        history: History? = History(),
         watch: List<Instrument> = listOf(Instrument(samsung, Market.KR, "삼성전자")),
+        scope: TradingScope = TradingScope.WATCHLIST,
+        members: IndexMembership = IndexMembership.EMPTY,
+        stored: StoredJudgmentHistory? = null,
     ) = BacktestRunner(
-        RuleSet(version = "bt", primaryModel = "jev", staleness = Duration.ofHours(12)),
+        RuleSet(version = "bt", primaryModel = "jev", staleness = Duration.ofHours(12), scope = scope),
         TradingLimits(),
         { watch },
-        { _, _, from, to -> bars(from, to) },
-        history,
+        { sym, _, from, to ->
+            requested += sym
+            bars(from, to)
+        },
+        stored ?: history!!,
         store,
         { bd("1400") },
         clock,
+        { members },
     )
 
     @Test
@@ -127,5 +140,135 @@ class BacktestRunnerTest {
         assertFailsWith<BacktestTimedOut> { blocking.run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), false) }
         gate.countDown()
         assertFailsWith<IllegalStateException> { slow.run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), false) }
+    }
+
+    private fun members(
+        count: Int,
+        refreshedAt: Instant = Instant.parse("2026-11-18T00:00:00Z"),
+    ) = IndexMembership(
+        listOf(
+            IndexMemberSet(
+                "KOSPI200",
+                Market.KR,
+                refreshedAt,
+                null,
+                // 비중은 번호가 클수록 크다.
+                (1..count).map { IndexMember("KOSPI200", Market.KR, Symbol("%06d".format(it)), "n$it", it.toDouble()) },
+            ),
+        ),
+    )
+
+    @Test
+    fun priceOnlyWithIndexMembersTestsTheLargestMembersByWeightAndStaysWithinThirty() {
+        val record =
+            runner(scope = TradingScope.INDEX_MEMBERS, members = members(45), watch = emptyList())
+                .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = true)
+        assertTrue(record.priceOnly)
+        assertEquals(30, requested.size)
+        assertEquals(setOf("000045", "000016"), setOf(requested.first().value, requested.last().value))
+        assertTrue(requested.all { it.value.toInt() > 15 }, "the 30 largest of 45")
+        assertTrue(record.result.tradeCount + record.result.openPositions.size >= 1, "a rising series enters on price alone")
+        assertTrue(record.result.openPositions.all { it.symbol.value.toInt() > 15 })
+    }
+
+    @Test
+    fun aListedSymbolRequestOverridesTheIndexMembers() {
+        val record =
+            runner(scope = TradingScope.INDEX_MEMBERS, members = members(45), watch = emptyList())
+                .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = true, symbols = listOf("5930", "A000660"))
+        assertEquals(listOf("005930", "000660"), requested.map { it.value })
+        assertTrue(record.result.tradeCount + record.result.openPositions.size >= 1)
+    }
+
+    @Test
+    fun staleOrMissingMembersMakeAnIndexBacktestRefuse() {
+        assertFailsWith<BacktestRequestInvalid> {
+            runner(scope = TradingScope.INDEX_MEMBERS, watch = emptyList()).run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), true)
+        }
+        // 구성 종목을 받은 지 한 달이 지났다(기본 14일).
+        val old = members(5, refreshedAt = Instant.parse("2026-10-01T00:00:00Z"))
+        assertFailsWith<BacktestRequestInvalid> {
+            runner(scope = TradingScope.INDEX_MEMBERS, members = old, watch = emptyList())
+                .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), true)
+        }
+        assertEquals(emptyList(), requested)
+    }
+
+    @Test
+    fun theJudgmentVariantFetchesBarsOnlyForQualifyingMembers() {
+        val qualifying =
+            listOf(
+                JudgmentInput(
+                    "j1",
+                    Symbol("000003"),
+                    Market.KR,
+                    JudgmentDirection.POSITIVE,
+                    java.math.BigDecimal("0.9"),
+                    "jev",
+                    Instant.parse("2026-10-20T01:00:00Z"),
+                    false,
+                    false,
+                    false,
+                    true,
+                ),
+                JudgmentInput(
+                    "j2",
+                    Symbol("000004"),
+                    Market.KR,
+                    JudgmentDirection.POSITIVE,
+                    java.math.BigDecimal("0.95"),
+                    "jev",
+                    Instant.parse("2026-10-20T01:00:00Z"),
+                    false,
+                    false,
+                    false,
+                    true,
+                ),
+                // 구성 종목이 아니다.
+                JudgmentInput(
+                    "j3",
+                    Symbol("999999"),
+                    Market.KR,
+                    JudgmentDirection.POSITIVE,
+                    java.math.BigDecimal("0.99"),
+                    "jev",
+                    Instant.parse("2026-10-20T01:00:00Z"),
+                    false,
+                    false,
+                    false,
+                    true,
+                ),
+                // 확률이 낮다.
+                JudgmentInput(
+                    "j4",
+                    Symbol("000005"),
+                    Market.KR,
+                    JudgmentDirection.POSITIVE,
+                    java.math.BigDecimal("0.5"),
+                    "jev",
+                    Instant.parse("2026-10-20T01:00:00Z"),
+                    false,
+                    false,
+                    false,
+                    true,
+                ),
+            )
+        val history =
+            object : StoredJudgmentHistory {
+                override fun judgments(
+                    from: Instant,
+                    to: Instant,
+                ) = qualifying
+
+                override fun nasdaqReadings(
+                    from: Instant,
+                    to: Instant,
+                ): List<IndicatorReading> = emptyList()
+            }
+        val record =
+            runner(history = null, scope = TradingScope.INDEX_MEMBERS, members = members(10), watch = emptyList(), stored = history)
+                .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
+        assertEquals(false, record.priceOnly)
+        assertEquals(listOf("000004", "000003"), requested.map { it.value }) // 확률이 높은 순
     }
 }

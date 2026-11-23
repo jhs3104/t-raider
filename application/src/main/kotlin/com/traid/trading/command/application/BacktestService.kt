@@ -33,11 +33,12 @@ class BacktestService(
         from: LocalDate,
         to: LocalDate,
         priceOnly: Boolean,
+        symbols: List<String> = emptyList(),
     ): BacktestRecord {
         if (!running.compareAndSet(false, true)) throw BacktestBusy()
         val future =
             try {
-                executor.submit(Callable { runner().run(from, to, priceOnly) })
+                executor.submit(Callable { runner().run(from, to, priceOnly, symbols) })
             } catch (e: Exception) {
                 running.set(false)
                 throw e

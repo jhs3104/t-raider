@@ -21,16 +21,32 @@ object RuleEvaluator {
 
     private val HUNDRED = BigDecimal(100)
 
+    /** 평가 결과: 주문 의도와, 진입을 하지 못한 후보의 사유별 건수. */
+    data class Evaluation(
+        val intents: List<OrderIntent>,
+        val entryRejections: Map<String, Int>,
+    )
+
     fun evaluate(
         rules: RuleSet,
         snapshot: MarketSnapshot,
         inputs: RuleInputs,
         portfolio: Portfolio,
         now: Instant,
-    ): List<OrderIntent> {
+    ): List<OrderIntent> = evaluateDetailed(rules, snapshot, inputs, portfolio, now).intents
+
+    fun evaluateDetailed(
+        rules: RuleSet,
+        snapshot: MarketSnapshot,
+        inputs: RuleInputs,
+        portfolio: Portfolio,
+        now: Instant,
+    ): Evaluation {
         val usable = usableJudgments(rules, inputs, now)
+        val rejections = linkedMapOf<String, Int>()
         // 청산과 보호 주문은 시세만으로 돈다. 판정이 낡았으면 판정에 기대는 청산만 조용히 빠진다.
-        return exits(rules, snapshot, usable, portfolio, now) + entries(rules, snapshot, inputs, usable, portfolio, now)
+        val out = exits(rules, snapshot, usable, portfolio, now) + entries(rules, snapshot, inputs, usable, portfolio, now, rejections)
+        return Evaluation(out, rejections)
     }
 
     /** 시점 기준 입력: 주 판정자의 매매 가능 판정 중 now 이전이고 기준 시간보다 낡지 않은 것. */
@@ -166,7 +182,11 @@ object RuleEvaluator {
         usable: List<JudgmentInput>,
         portfolio: Portfolio,
         now: Instant,
+        rejections: MutableMap<String, Int>,
     ): List<OrderIntent> {
+        fun skip(reason: String) {
+            rejections[reason] = (rejections[reason] ?: 0) + 1
+        }
         val rule = rules.entry
         val best =
             if (rules.priceOnly) {
@@ -189,35 +209,65 @@ object RuleEvaluator {
         val out = mutableListOf<OrderIntent>()
         for (judgment in best) {
             val symbol = judgment.symbol
-            if (symbol !in snapshot.watchlist) continue
-            val snap = snapshot.symbols[symbol] ?: continue
-            if (snap.market != judgment.market) continue
+            if (symbol !in snapshot.entryCandidates) {
+                skip(Rejection.NOT_CANDIDATE)
+                continue
+            }
+            val snap = snapshot.symbols[symbol]
+            if (snap == null) {
+                skip(Rejection.NO_QUOTE)
+                continue
+            }
+            if (snap.market != judgment.market) {
+                skip(Rejection.MARKET_MISMATCH)
+                continue
+            }
             if (portfolio.position(symbol) != null ||
                 symbol in portfolio.openBuySymbols ||
                 symbol in portfolio.openSellSymbols ||
                 symbol in portfolio.unresolvedSymbols
             ) {
+                skip(Rejection.ALREADY_HELD_OR_OPEN)
                 continue
             }
-            if (judgment.id in portfolio.usedJudgmentIds) continue
+            if (judgment.id in portfolio.usedJudgmentIds) {
+                skip(Rejection.JUDGMENT_USED)
+                continue
+            }
             // 시세가 낡았으면 그 가격으로 지정가를 낼 수 없다.
-            if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) continue
-            if (snap.closes.size < rule.smaDays) continue
+            if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) {
+                skip(Rejection.STALE_QUOTE)
+                continue
+            }
+            if (snap.closes.size < rule.smaDays) {
+                skip(Rejection.SHORT_HISTORY)
+                continue
+            }
             val window = snap.closes.takeLast(rule.smaDays)
             val sma = window.fold(BigDecimal.ZERO) { a, c -> a.add(c.close) }.divide(BigDecimal(rule.smaDays), MathContext.DECIMAL64)
             val lastClose = snap.closes.last().close
-            if (lastClose <= sma) continue
+            if (lastClose <= sma) {
+                skip(Rejection.NOT_ABOVE_SMA)
+                continue
+            }
 
             val halved = isHalved(rules, inputs, judgment.market, now)
             val factor = if (halved) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
-            val fx = snapshot.fx(snap.market) ?: continue // 환율을 모르면 금액을 정할 수 없으므로 진입하지 않는다
+            val fx = snapshot.fx(snap.market)
+            if (fx == null) { // 환율을 모르면 금액을 정할 수 없으므로 진입하지 않는다
+                skip(Rejection.NO_FX)
+                continue
+            }
             val limit =
                 snap.lastPrice
                     .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
                     .roundTo(snap.market, RoundingMode.UP)
             val targetKrw = rules.sizing.targetAmountKrw.multiply(factor)
             val qty = targetKrw.divide(limit.multiply(fx), 0, RoundingMode.DOWN).toInt()
-            if (qty < 1) continue
+            if (qty < 1) {
+                skip(Rejection.TOO_SMALL)
+                continue
+            }
 
             out +=
                 OrderIntent(
@@ -254,12 +304,12 @@ object RuleEvaluator {
         return out
     }
 
-    /** 가격만 쓰는 변형의 진입 후보: 관심 종목마다 하루 한 번만 나오는 가짜 입력. 판정이 아니다. */
+    /** 가격만 쓰는 변형의 진입 후보: 후보 종목마다 하루 한 번만 나오는 가짜 입력. 판정이 아니다. */
     private fun priceOnlyCandidates(
         snapshot: MarketSnapshot,
         now: Instant,
     ): List<JudgmentInput> =
-        snapshot.watchlist
+        snapshot.entryCandidates
             .sortedBy { it.value }
             .mapNotNull { symbol ->
                 val snap = snapshot.symbols[symbol] ?: return@mapNotNull null

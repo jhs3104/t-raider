@@ -7,6 +7,7 @@ import com.traid.trading.command.domain.NasdaqHalving
 import com.traid.trading.command.domain.PricingOptions
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.RuleSetValidator
+import com.traid.trading.command.domain.SelectionOptions
 import com.traid.trading.command.domain.SizingOptions
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
@@ -92,6 +93,7 @@ object TradingRulesLoader {
             "sizing",
             "pricing",
             "costs",
+            "selection",
             "limits",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
@@ -107,10 +109,18 @@ object TradingRulesLoader {
         pricing?.only("buyOffsetPct", "sellOffsetPct")
         val costs = root.section("costs")
         costs?.only("roundTripKrPct", "roundTripUsPct")
+        val selection = root.section("selection")
+        selection?.only("maxCandidates", "membershipMaxAge", "backtestMembers")
         val limits = root.section("limits")
         limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
 
-        val scope = root.text("scope") ?: "WATCHLIST"
+        // 키가 있는데 비었거나 모르는 값이면 기본값으로 넘어가지 않고 실패한다(fail closed).
+        val scope =
+            if ("scope" in root.map) {
+                root.text("scope") ?: throw TradingRulesException("scope must not be empty")
+            } else {
+                TradingScope.INDEX_MEMBERS.name
+            }
         val rules =
             RuleSet(
                 version = root.required("version"),
@@ -163,6 +173,12 @@ object TradingRulesLoader {
                     PricingOptions(
                         buyOffsetPct = pricing?.decimal("buyOffsetPct") ?: defaults.pricing.buyOffsetPct,
                         sellOffsetPct = pricing?.decimal("sellOffsetPct") ?: defaults.pricing.sellOffsetPct,
+                    ),
+                selection =
+                    SelectionOptions(
+                        maxCandidates = selection?.int("maxCandidates") ?: defaults.selection.maxCandidates,
+                        membershipMaxAge = selection?.duration("membershipMaxAge") ?: defaults.selection.membershipMaxAge,
+                        backtestMembers = selection?.int("backtestMembers") ?: defaults.selection.backtestMembers,
                     ),
                 costs =
                     CostAssumptions(

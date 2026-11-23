@@ -224,6 +224,35 @@ data class EngineStatus(
     val staleInputs: Map<String, Boolean> = emptyMap(),
     /** 사람이 봐야 하는 일: 풀리지 않은 UNKNOWN 주문, 반복 거절된 청산 주문, 순환 단계 실패. */
     val alerts: List<String> = emptyList(),
+    /** 마지막 순환의 후보 선정 결과(ADR-0018 보강 5). 아직 순환이 없으면 null. */
+    val selection: SelectionStatus? = null,
+)
+
+/** 한 시장의 지수 구성 종목 상태. 시각은 구성 종목을 마지막으로 받은 시각이다. */
+data class MembershipStatus(
+    val market: Market,
+    val usable: Boolean,
+    val reason: String?,
+    val refreshedAt: Instant?,
+    val memberCount: Int,
+)
+
+/**
+ * 마지막 순환의 후보 선정 숫자. 비밀값은 없다.
+ * [qualified]는 진입 조건을 채운 판정이 있는 종목 수, [passedMembership]은 그 가운데 매매 대상(지수 구성 종목)인 종목 수,
+ * [entered]는 주문이 나간 종목 수, [rejected]는 qualified 가운데 들어가지 못한 종목 수이고 [rejections]가 사유별로 센다.
+ */
+data class SelectionStatus(
+    val scope: String,
+    val at: Instant,
+    val markets: List<MembershipStatus>,
+    val candidates: List<String>,
+    val maxCandidates: Int,
+    val qualified: Int,
+    val passedMembership: Int,
+    val entered: Int,
+    val rejected: Int,
+    val rejections: Map<String, Int>,
 )
 
 interface EngineStatusStore {

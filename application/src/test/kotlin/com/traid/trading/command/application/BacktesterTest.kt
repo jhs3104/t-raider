@@ -6,6 +6,7 @@ import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.command.domain.TradingScope
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
@@ -22,7 +23,7 @@ class BacktesterTest {
 
     // 진입일 D = 2026-11-17(화). 그 앞 20거래일 + 뒤 3거래일.
     private val d = LocalDate.of(2026, 11, 17)
-    private val rules = RuleSet(version = "bt-1", primaryModel = "jev", staleness = Duration.ofHours(12))
+    private val rules = RuleSet(version = "bt-1", primaryModel = "jev", staleness = Duration.ofHours(12), scope = TradingScope.WATCHLIST)
 
     private fun weekdaysBefore(
         end: LocalDate,

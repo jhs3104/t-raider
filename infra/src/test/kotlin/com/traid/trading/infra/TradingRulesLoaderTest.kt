@@ -23,7 +23,10 @@ class TradingRulesLoaderTest {
     fun theDefaultFileCarriesTheAdr0018Defaults() {
         val loaded = TradingRulesLoader.load(null)
         val r = loaded.rules
-        assertEquals(TradingScope.WATCHLIST, r.scope)
+        assertEquals(TradingScope.INDEX_MEMBERS, r.scope)
+        assertEquals(10, r.selection.maxCandidates)
+        assertEquals(java.time.Duration.ofDays(14), r.selection.membershipMaxAge)
+        assertEquals(30, r.selection.backtestMembers)
         assertEquals(0, r.entry.minProbability.compareTo("0.8".toBigDecimal()))
         assertEquals(20, r.entry.smaDays)
         assertEquals(0, r.exit.stopLossPct.compareTo("-5".toBigDecimal()))
@@ -72,6 +75,35 @@ class TradingRulesLoaderTest {
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "entry:\n  minProbability: abc\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "staleness: soon\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "scope: UNIVERSE\n")) }
+    }
+
+    @Test
+    fun scopeDefaultsToIndexMembersAndWatchlistStaysAllowed() {
+        assertEquals(TradingScope.INDEX_MEMBERS, TradingRulesLoader.load(file(minimal)).rules.scope)
+        assertEquals(TradingScope.WATCHLIST, TradingRulesLoader.load(file(minimal + "scope: WATCHLIST\n")).rules.scope)
+        assertEquals(TradingScope.INDEX_MEMBERS, TradingRulesLoader.load(file(minimal + "scope: INDEX_MEMBERS\n")).rules.scope)
+    }
+
+    @Test
+    fun anUnknownOrMisspelledScopeFailsClosed() {
+        for (bad in listOf("ALL", "index_members", "NASDAQ100", "\"\"", "[WATCHLIST]", "1")) {
+            assertFailsWith<TradingRulesException>("scope: $bad") { TradingRulesLoader.load(file(minimal + "scope: $bad\n")) }
+        }
+    }
+
+    @Test
+    fun theSelectionOptionsAreReadAndValidated() {
+        val r =
+            TradingRulesLoader
+                .load(file(minimal + "selection:\n  maxCandidates: 3\n  membershipMaxAge: P7D\n  backtestMembers: 12\n"))
+                .rules.selection
+        assertEquals(3, r.maxCandidates)
+        assertEquals(java.time.Duration.ofDays(7), r.membershipMaxAge)
+        assertEquals(12, r.backtestMembers)
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  maxCandidates: 0\n")) }
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  backtestMembers: 31\n")) }
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  membershipMaxAge: soon\n")) }
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  surprise: 1\n")) }
     }
 
     @Test

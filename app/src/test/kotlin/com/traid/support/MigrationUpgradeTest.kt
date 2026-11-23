@@ -113,4 +113,51 @@ class MigrationUpgradeTest {
         assertEquals(true, "withheld" in columns && "threshold" in columns)
         assertEquals(2, jdbc.queryForObject("select count(*) from trading_judgment_v", Int::class.java))
     }
+
+    /** 운영 DB는 V29까지 적용되어 있다. 구성 종목과 엔진 상태가 쌓인 V29를 올려도 그대로 남고 새 뷰와 열이 생긴다. */
+    @Test
+    fun aPopulatedV29SchemaUpgradesToTheIndexMemberViewAndKeepsTheEngineStatus() {
+        // 이 클래스의 다른 시험이 같은 서버를 쓰므로 V29로 되돌릴 수 없다. 별도의 서버를 쓴다.
+        EmbeddedPostgres.builder().start().use { own ->
+            fun flywayOn(target: String?) =
+                Flyway
+                    .configure()
+                    .dataSource(own.getPostgresDatabase())
+                    .locations("classpath:db/migration")
+                    .apply { if (target != null) target(target) }
+                    .load()
+            flywayOn("29").migrate()
+            val jdbc = JdbcTemplate(DriverManagerDataSource(own.getJdbcUrl("postgres", "postgres"), "postgres", "postgres"))
+            val t = Timestamp.from(Instant.parse("2026-11-20T00:00:00Z"))
+            jdbc.update(
+                "insert into index_constituent_set (index_id, source, as_of, refreshed_at) values ('SP500', 'SPY', '2026-11-19', ?)",
+                t,
+            )
+            jdbc.update(
+                "insert into index_constituent (index_id, symbol, name, sector, weight) values ('SP500', 'BRK.B', 'Berkshire', 'Financials', 1.6)",
+            )
+            jdbc.update(
+                "insert into index_constituent (index_id, symbol, name, sector, weight) values ('KOSPI200', '005930', '삼성전자', 'IT', 20)",
+            )
+            jdbc.update("insert into trading_engine_status (id, mode, kill_level, last_cycle_summary) values (1, 'PAPER', 'NONE', 'old')")
+
+            val result = flywayOn(null).migrate()
+            assertEquals(true, result.success)
+            assertEquals(
+                true,
+                jdbc.queryForObject("select max(version::int) >= 30 from flyway_schema_history where success", Boolean::class.java),
+            )
+
+            // 새 뷰: 묶음 줄이 있는 지수의 종목만, 시장은 지수에서 정한다. 묶음 줄이 없는 코스피200은 없는 것이다.
+            val rows = jdbc.queryForList("select index_id, market, symbol, refreshed_at from trading_index_member_v")
+            assertEquals(1, rows.size)
+            assertEquals("SP500", rows[0]["index_id"])
+            assertEquals("US", rows[0]["market"])
+            assertEquals("BRK.B", rows[0]["symbol"])
+            // 엔진 상태 줄은 그대로이고 새 열은 비어 있다.
+            val status = jdbc.queryForMap("select last_cycle_summary, selection_status from trading_engine_status where id = 1")
+            assertEquals("old", status["last_cycle_summary"])
+            assertNull(status["selection_status"])
+        }
+    }
 }

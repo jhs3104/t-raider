@@ -20,6 +20,9 @@ import com.traid.trading.command.application.TradingCalendar
 import com.traid.trading.command.application.bd
 import com.traid.trading.command.domain.DailyClose
 import com.traid.trading.command.domain.DailyLedger
+import com.traid.trading.command.domain.IndexMember
+import com.traid.trading.command.domain.IndexMemberSet
+import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.KillSwitchState
@@ -44,6 +47,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -179,11 +183,36 @@ class PaperCycleEndToEndTest {
                 clock,
                 EntryGate.OPEN,
                 FxSettler(pendingFx, quotes, ledgers, trades, clock, tx),
+                // 기본 규칙은 지수 구성 종목 범위다. 삼성전자가 코스피200 구성 종목이고 목록은 이틀 전에 받았다.
+                membership = {
+                    IndexMembership(
+                        listOf(
+                            IndexMemberSet(
+                                "KOSPI200",
+                                Market.KR,
+                                clock.now.minus(Duration.ofDays(2)),
+                                null,
+                                listOf(IndexMember("KOSPI200", Market.KR, samsung, "삼성전자", 20.0)),
+                            ),
+                        ),
+                    )
+                },
             )
         return Engine(broker, cycle, ReconcileOnStartup(broker, orders, positions))
     }
 
     private fun count(sql: String) = jdbc.queryForObject(sql, Int::class.java)!!
+
+    @Test
+    fun theSelectionOfTheCycleIsPersistedWithoutSecrets() {
+        engine().cycle.run()
+        val sel = assertNotNull(JdbcEngineStatusStore(jdbc).find()!!.selection)
+        assertEquals("INDEX_MEMBERS", sel.scope)
+        assertEquals(listOf("005930"), sel.candidates)
+        assertEquals(1, sel.entered)
+        assertEquals(0, sel.rejected)
+        assertTrue(sel.markets.single { it.market == Market.KR }.usable)
+    }
 
     @Test
     fun entryFillProtectiveOrderStopClosedTradeAndLedger() {
