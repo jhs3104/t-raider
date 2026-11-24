@@ -40,6 +40,7 @@ class DartDisclosureFeed(
     constructor(props: TraidProperties) : this(props.dart)
 
     private val client = HttpClients.restClient(config.baseUrl)
+    private val log = org.slf4j.LoggerFactory.getLogger(DartDisclosureFeed::class.java)
 
     override val sourceType = SourceType.DART
     override val enabled: Boolean get() = config.enabled
@@ -55,7 +56,10 @@ class DartDisclosureFeed(
             if (t.market != Market.KR) continue
             priorityByCode.merge(symbol.value, t.priority) { a, b -> if (a.ordinal <= b.ordinal) a else b }
         }
-        if (priorityByCode.isEmpty()) return FeedResult(emptyList(), emptyList())
+        if (priorityByCode.isEmpty()) {
+            log.info("DART: no KR targets among {} targets", targets.size)
+            return FeedResult(emptyList(), emptyList())
+        }
 
         val fromDate = from.atZone(KST).toLocalDate()
         val toDate = to.atZone(KST).toLocalDate()
@@ -63,15 +67,23 @@ class DartDisclosureFeed(
         val items = mutableListOf<RawArticle>()
         var page = 1
         var totalPages = 1
+        var rows = 0
+        var lastStatus = ""
         while (page <= totalPages && page <= MAX_PAGES) {
             val root = requestPage(fromDate, toDate, page) ?: break
-            when (val status = root.path("status").asString("")) {
+            val status = root.path("status").asString("")
+            lastStatus = status
+            when (status) {
                 "000" -> Unit
-                "013" -> return FeedResult(emptyList(), emptyList())
+                "013" -> {
+                    log.info("DART {}..{}: no filings (status 013)", fromDate, toDate)
+                    return FeedResult(emptyList(), emptyList())
+                }
                 else -> error("DART error status=$status message=${root.path("message").asString("")}")
             }
             totalPages = root.path("total_page").asInt(1)
             for (row in root.path("list")) {
+                rows++
                 val code = row.trimmedText("stock_code")
                 val priority = priorityByCode[code] ?: continue
                 val received = LocalDate.parse(row.path("rcept_dt").asString(""), DATE)
@@ -97,6 +109,17 @@ class DartDisclosureFeed(
             }
             page++
         }
+        // 값·키 없이 건수만 남긴다(수집이 늘 0건이던 원인 확인용).
+        log.info(
+            "DART {}..{}: status={} pages={} rows={} matched={} targets={}",
+            fromDate,
+            toDate,
+            lastStatus,
+            totalPages,
+            rows,
+            items.size,
+            priorityByCode.size,
+        )
         return FeedResult(items, emptyList())
     }
 
