@@ -19,7 +19,7 @@ class RuleEvaluatorBreakoutTest {
     private fun bd(s: String) = BigDecimal(s)
 
     private val base = RuleSet(version = "v2", primaryModel = "jev", breakout = BreakoutRule(enabled = true))
-    private val withLevels = base.copy(levelExits = LevelExitRules(enabled = true))
+    private val withLevels = base.withExitPolicyForAllPaths(ExitPolicy.LEVEL)
 
     private fun closes(): List<DailyClose> {
         val days = generateSequence(LocalDate.of(2026, 11, 18)) { it.minusDays(1) }.take(20).toList().reversed()
@@ -178,6 +178,25 @@ class RuleEvaluatorBreakoutTest {
     }
 
     @Test
+    fun `in one evaluation the judgment entry gets fixed exits and the breakout entry gets level exits`() {
+        val rules = base.copy(breakout = BreakoutRule(enabled = true, exitPolicy = ExitPolicy.LEVEL))
+        assertEquals(ExitPolicy.FIXED, rules.entry.exitPolicy)
+        val snapshot = market(snap(sym, "100"), snap(other, "100"), breakouts = setOf(sym))
+        val inputs = RuleInputs(listOf(judgment(other)), breakouts = listOf(hit(sym)))
+        val byRule = eval(rules, snapshot, inputs).intents.associateBy { it.ruleId }
+        val judgmentEntry = byRule.getValue("entry.judgment_sma")
+        val breakoutEntry = byRule.getValue("entry.breakout")
+        // 판정 경로: 고정 청산이라 목표 금액(300,000원 / 100원)으로 사고 손절 계획을 남기지 않는다.
+        assertNull(judgmentEntry.snapshot.values["exitPolicy"])
+        assertEquals(3000, judgmentEntry.quantity)
+        assertTrue(judgmentEntry.snapshot.values["stopPrice"] == null)
+        // 돌파 경로: 지지선 청산이라 위험 예산(15,000원 / 위험 6원 = 2,500주)으로 사고 손절과 목표를 남긴다.
+        assertEquals("LEVEL", breakoutEntry.snapshot.values["exitPolicy"])
+        assertEquals("94", breakoutEntry.snapshot.values["stopPrice"])
+        assertEquals(2500, breakoutEntry.quantity)
+    }
+
+    @Test
     fun `the same hit is not used twice`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
         val used = Portfolio(usedBreakoutHitIds = setOf("breakout:005930:2026-11-18"))
@@ -192,7 +211,7 @@ class RuleEvaluatorBreakoutTest {
 
     @Test
     fun `a judgment entry with level exits plans from its own daily candles and rejects without them`() {
-        val rules = base.copy(levelExits = LevelExitRules(enabled = true), breakout = BreakoutRule(enabled = false))
+        val rules = base.copy(entry = EntryRule(exitPolicy = ExitPolicy.LEVEL), breakout = BreakoutRule(enabled = false))
         val none = eval(rules, market(snap(other, "105")), RuleInputs(listOf(judgment(other))))
         assertTrue(none.intents.isEmpty())
         assertEquals(1, none.entryRejections[Rejection.NO_LEVEL_DATA])

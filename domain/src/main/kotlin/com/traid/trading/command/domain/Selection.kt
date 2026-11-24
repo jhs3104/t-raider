@@ -248,6 +248,9 @@ object Rejection {
  * 보유 종목의 청산과 보호 주문은 후보와 무관하다.
  */
 object CandidateSelector {
+    /** 가격만 쓰는 백테스트가 시장마다 고르는 구성 종목 수의 상한. */
+    const val BACKTEST_MAX_PER_MARKET = 100
+
     private val JUDGMENT_ORDER: Comparator<JudgmentInput> =
         compareByDescending<JudgmentInput> { it.probability }
             .thenByDescending { it.decidedAt }
@@ -405,7 +408,8 @@ object CandidateSelector {
         val live = membership.fresh(now, rules.selection.membershipMaxAge)
         // 두 지수의 비중은 서로 견줄 수 없으므로(S&P500은 SPY, 코스피200은 시가총액 몫) 시장마다 몫을 똑같이 나눈다.
         val usable = markets.filter { it.usable && it.market in open }
-        val share = if (usable.isEmpty()) 0 else maxOf(1, limit / usable.size)
+        // 시장마다 BACKTEST_MAX_PER_MARKET개를 넘기지 않는다(시장 하나만 쓸 수 있을 때도).
+        val share = if (usable.isEmpty()) 0 else minOf(BACKTEST_MAX_PER_MARKET, maxOf(1, limit / usable.size))
         val picked =
             usable
                 .flatMap { m ->
@@ -431,7 +435,7 @@ data class SelectionOptions(
     val maxCandidates: Int = 10,
     /** 구성 종목을 마지막으로 받은 뒤 이 기간이 지나면 신규 진입을 하지 않는다. 갱신은 주 1회다. */
     val membershipMaxAge: Duration = Duration.ofDays(14),
-    /** 가격만 쓰는 백테스트가 비중 순으로 고르는 구성 종목 수. */
+    /** 가격만 쓰는 백테스트가 비중 순으로 고르는 구성 종목 수(합계, 시장마다 100개까지). */
     val backtestMembers: Int = 30,
 ) {
     init {
@@ -442,6 +446,6 @@ data class SelectionOptions(
 
     companion object {
         const val MAX = 50
-        const val BACKTEST_MAX = 30
+        const val BACKTEST_MAX = 200
     }
 }

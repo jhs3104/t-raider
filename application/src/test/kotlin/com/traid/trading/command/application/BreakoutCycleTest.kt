@@ -5,6 +5,7 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.BreakoutRule
 import com.traid.trading.command.domain.DailyCandle
 import com.traid.trading.command.domain.DailyClose
+import com.traid.trading.command.domain.EntryRule
 import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.IndexMember
 import com.traid.trading.command.domain.IndexMemberSet
@@ -12,7 +13,6 @@ import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.KillLevel
 import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.LevelExitRules
 import com.traid.trading.command.domain.OrderKind
 import com.traid.trading.command.domain.OrderStatus
 import com.traid.trading.command.domain.RuleSet
@@ -36,18 +36,17 @@ class BreakoutCycleTest {
     private val kakao = Symbol("035720")
     private val lg = Symbol("051910")
 
-    private val levelRules = LevelExitRules(enabled = true)
-
+    /** 두 경로가 같은 청산 정책을 따르는 규칙(경로마다 다른 경우는 따로 시험한다). */
     private fun rules(
         breakout: BreakoutRule = BreakoutRule(enabled = true),
-        levels: LevelExitRules = levelRules,
+        policy: ExitPolicy = ExitPolicy.LEVEL,
         selection: SelectionOptions = SelectionOptions(),
     ) = RuleSet(
         version = "v2",
         primaryModel = "jev",
         scope = TradingScope.INDEX_MEMBERS,
-        breakout = breakout,
-        levelExits = levels,
+        entry = EntryRule(exitPolicy = policy),
+        breakout = breakout.copy(exitPolicy = policy),
         selection = selection,
     )
 
@@ -218,6 +217,39 @@ class BreakoutCycleTest {
     }
 
     @Test
+    fun `in one run a judgment entry gets fixed exits and a breakout entry gets level exits`() {
+        // 운영 모양: 판정 경로는 고정 청산, 돌파 경로는 지지선 청산.
+        val base = rules()
+        val rig =
+            rig(
+                base.copy(
+                    entry = base.entry.copy(exitPolicy = ExitPolicy.FIXED),
+                    breakout = base.breakout.copy(exitPolicy = ExitPolicy.LEVEL),
+                ),
+            )
+        rig.setMembers(listOf(SAMSUNG, hynix, naver))
+        rig.quotes.candles[SAMSUNG] = flatSeries(wed)
+        rig.quotes.candles[hynix] = breakoutSeries(wed)
+        rig.quotes.candles[naver] = flatSeries(wed)
+        val closes = (0 until 20).map { DailyClose(wed.minusDays((19 - it).toLong()), BigDecimal("100")) }
+        rig.quotes.closes[hynix] = closes
+        rig.quotes.closes[SAMSUNG] = closes.dropLast(1) + DailyClose(wed, BigDecimal("105"))
+        rig.price("106")
+        rig.price("112", hynix)
+        rig.judge()
+        repeat(4) { rig.cycle.run() }
+        val judged = assertNotNull(rig.store.positions.find(SAMSUNG))
+        val broke = assertNotNull(rig.store.positions.find(hynix))
+        assertEquals(listOf("entry.judgment_sma", "entry.breakout"), rig.entries.sortedBy { it.createdAt }.map { it.ruleId })
+        assertEquals(ExitPolicy.FIXED, judged.exitPolicy)
+        assertNull(judged.stopPrice)
+        assertEquals(ExitPolicy.LEVEL, broke.exitPolicy)
+        assertNotNull(broke.stopPrice)
+        assertTrue(rig.protective.any { it.ruleId == "protective.stop_loss" && it.symbol == SAMSUNG })
+        assertTrue(rig.protective.any { it.ruleId == "protective.level_stop" && it.symbol == hynix })
+    }
+
+    @Test
     fun `no entry is sent while entries are paused`() {
         val rig = rig()
         rig.breakoutScene()
@@ -261,7 +293,7 @@ class BreakoutCycleTest {
     @Test
     fun `the scan comes after exits and protective orders in a cycle`() {
         // 한 순환에 세 종목 중 하나씩만 훑게 해서, 청산이 필요한 순환에도 훑기가 아직 남아 있게 한다.
-        val rig = rig(rules(levels = LevelExitRules(enabled = false), breakout = BreakoutRule(enabled = true, scanBatchPerCycle = 1)))
+        val rig = rig(rules(policy = ExitPolicy.FIXED, breakout = BreakoutRule(enabled = true, scanBatchPerCycle = 1)))
         rig.setMembers(listOf(SAMSUNG, hynix, naver))
         listOf(SAMSUNG, hynix, naver).forEach { rig.quotes.candles[it] = flatSeries(wed) }
         days(rig)
@@ -446,7 +478,7 @@ class BreakoutCycleTest {
     @Test
     fun `an old position keeps the fixed policy and its protective order when level exits are switched on`() {
         // 옛 규칙(레벨 청산 꺼짐)으로 연 보유 종목.
-        val old = rig(rules(levels = LevelExitRules(enabled = false), breakout = BreakoutRule(enabled = false)))
+        val old = rig(rules(policy = ExitPolicy.FIXED, breakout = BreakoutRule(enabled = false)))
         old.setMembers(listOf(SAMSUNG))
         days(old)
         old.price("106")

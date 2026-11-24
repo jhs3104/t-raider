@@ -259,6 +259,20 @@ class SelectionTest {
         assertTrue(sel.candidates.all { it.market == Market.KR })
     }
 
+    @Test
+    fun priceOnlySelectionTakesAtMostOneHundredPerMarketUpToTwoHundred() {
+        val kr = (1..150).map { member("%06d".format(it), weight = it.toDouble()) }
+        val us = (1..150).map { member("US%03d".format(it), Market.US, weight = it.toDouble()) }
+        val wide = rules.copy(selection = SelectionOptions(backtestMembers = 200))
+        val both = CandidateSelector.selectByWeight(wide, membership(kr = kr, us = us), now)
+        assertEquals(200, both.candidates.size)
+        assertEquals(100, both.candidates.count { it.market == Market.KR })
+        assertEquals(100, both.candidates.count { it.market == Market.US })
+        // 시장 하나만 쓸 수 있어도 그 시장에서 100개를 넘기지 않는다.
+        val one = CandidateSelector.selectByWeight(wide, membership(kr = kr), now)
+        assertEquals(100, one.candidates.size)
+    }
+
     // --- 관심 종목 범위 ---
 
     @Test
@@ -280,7 +294,7 @@ class SelectionTest {
     fun theSelectionOptionsRejectNonsense() {
         assertTrue(runCatching { SelectionOptions(maxCandidates = 0) }.isFailure)
         assertTrue(runCatching { SelectionOptions(maxCandidates = 51) }.isFailure)
-        assertTrue(runCatching { SelectionOptions(backtestMembers = 31) }.isFailure)
+        assertTrue(runCatching { SelectionOptions(backtestMembers = 201) }.isFailure)
         assertTrue(runCatching { SelectionOptions(membershipMaxAge = Duration.ZERO) }.isFailure)
     }
 

@@ -748,5 +748,6 @@ export function sampleBacktest(now = new Date()): BacktestSummary {
     equityCurve: curve,
     entryPaths: ["entry.breakout"],
     exitPolicy: "FIXED",
+    exitByPath: { "entry.breakout": "FIXED" },
   };
 }

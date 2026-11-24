@@ -126,7 +126,10 @@ class TradingController(
         } catch (e: BacktestBusy) {
             throw ApiStatusException(HttpStatus.CONFLICT, "백테스트가 이미 돌고 있습니다")
         } catch (e: BacktestTimedOut) {
-            throw ApiStatusException(HttpStatus.SERVICE_UNAVAILABLE, "백테스트가 제한 시간 안에 끝나지 않았습니다. 기간이나 종목을 줄이세요")
+            throw ApiStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "백테스트가 제한 시간(${e.limit.toMinutes().coerceAtLeast(1)}분) 안에 끝나지 않았습니다. 기간이나 종목 수를 줄이고 다시 시도하세요",
+            )
         } catch (e: IllegalStateException) {
             // 규칙 파일을 읽지 못했거나 토스 키가 없어 일봉을 받을 수 없다. 메시지에 비밀값은 없다.
             throw ApiStatusException(HttpStatus.SERVICE_UNAVAILABLE, "백테스트를 돌릴 수 없습니다: ${e.message}")

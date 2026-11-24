@@ -787,6 +787,7 @@ class JdbcBacktestResultStore(
                         rs.getBoolean("price_only"),
                         readVariantPaths(rs.getString("result_json")),
                         readVariantPolicy(rs.getString("result_json")),
+                        readExitByPath(rs.getString("result_json")),
                     )
                 },
             ).firstOrNull()
@@ -798,6 +799,15 @@ class JdbcBacktestResultStore(
             .values()
             .mapNotNull { it.asString() }
 
+    private fun readExitByPath(text: String): Map<String, ExitPolicy> =
+        TradingJson
+            .read(text)
+            .path("exitByPath")
+            .properties()
+            .mapNotNull { (id, node) ->
+                ExitPolicy.entries.firstOrNull { it.name == node.asString() }?.let { id to it }
+            }.toMap()
+
     private fun readVariantPolicy(text: String): ExitPolicy? =
         TradingJson.read(text).str("exitPolicy")?.let { name -> ExitPolicy.entries.firstOrNull { it.name == name } }
 
@@ -808,6 +818,7 @@ class JdbcBacktestResultStore(
             mapOf(
                 "entryPaths" to record.entryPaths,
                 "exitPolicy" to record.exitPolicy?.name,
+                "exitByPath" to record.exitByPath.mapValues { it.value.name },
                 "netPnlKrw" to r.netPnlKrw.toPlainString(),
                 "maxDrawdownKrw" to r.maxDrawdownKrw.toPlainString(),
                 "winRate" to r.winRate?.toPlainString(),

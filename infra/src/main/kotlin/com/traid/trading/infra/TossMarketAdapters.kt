@@ -4,6 +4,7 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.support.toss.TossCalendar
+import com.traid.support.toss.TossCandlePage
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.BacktestBarSource
 import com.traid.trading.command.application.DailyBar
@@ -206,23 +207,31 @@ class TossTradingCalendar(
     }
 }
 
-/** 백테스트용 일봉 공급. 일봉은 따로 저장하지 않고 토스에서 받는다. 한 번에 최대 200개라서 필요하면 거슬러 올라가며 이어 받는다. */
-class TossBacktestBars(
-    private val toss: TossClient?,
+/**
+ * 백테스트용 일봉 공급. 일봉은 따로 저장하지 않고 토스에서 받는다. 한 번에 최대 200개라서 필요하면 거슬러 올라가며 이어 받는다.
+ * 요청마다 [pacer]를 먼저 지난다. 이것은 토스 클라이언트의 공유 문(약 15/s) 위에 얹는 백테스트 전용 속도다(ADR-0020).
+ */
+class TossBacktestBars internal constructor(
+    private val pacer: RequestPacer,
+    private val available: () -> Boolean,
+    private val fetch: (Symbol, java.time.OffsetDateTime?) -> TossCandlePage,
 ) : BacktestBarSource {
+    constructor(toss: TossClient?, pacer: RequestPacer) :
+        this(pacer, { toss?.enabled == true }, { symbol, before -> toss!!.candles(symbol, "1d", PAGE, before) })
+
     override fun bars(
         symbol: Symbol,
         market: Market,
         from: LocalDate,
         to: LocalDate,
     ): List<DailyBar> {
-        val client =
-            toss?.takeIf { it.enabled } ?: throw IllegalStateException("Toss credentials are not configured: no daily bars for a backtest")
+        check(available()) { "Toss credentials are not configured: no daily bars for a backtest" }
         val zone = market.zone()
         val bars = LinkedHashMap<LocalDate, DailyBar>()
         var before: java.time.OffsetDateTime? = null
         for (page in 1..MAX_PAGES) {
-            val result = client.candles(symbol, "1d", PAGE, before)
+            pacer.acquire()
+            val result = fetch(symbol, before)
             if (result.candles.isEmpty()) break
             for (c in result.candles) {
                 val d = c.timestamp.atZoneSameInstant(zone).toLocalDate()
@@ -239,7 +248,7 @@ class TossBacktestBars(
         return bars.values.sortedBy { it.date }
     }
 
-    private companion object {
+    companion object {
         const val PAGE = 200
         const val MAX_PAGES = 5
     }

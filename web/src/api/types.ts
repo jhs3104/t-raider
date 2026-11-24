@@ -606,6 +606,8 @@ export interface BacktestSummary {
   entryPaths: string[];
   /** FIXED(고정 손절·익절) 또는 LEVEL(지지선 손절·저항선 목표). 옛 기록은 null이다. */
   exitPolicy: "FIXED" | "LEVEL" | null;
+  /** 켠 진입 경로(규칙 ID)마다 새로 연 보유 종목이 따른 청산 정책. 경로마다 다르면 exitPolicy는 null이다. 옛 기록은 비어 있다. */
+  exitByPath?: Record<string, "FIXED" | "LEVEL">;
 }
 
 export interface GoLiveCriterion {

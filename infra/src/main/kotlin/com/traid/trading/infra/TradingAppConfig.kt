@@ -113,20 +113,22 @@ class TradingAppConfig {
         backtests: BacktestResultStore,
         props: TraidProperties,
         clock: Clock,
+        @Value("\${traid.backtest.candles-per-second:4}") candlesPerSecond: Double,
+        @Value("\${traid.backtest.timeout:PT5M}") timeout: java.time.Duration,
     ) = BacktestService({
         val loaded = rules.require()
         BacktestRunner(
             loaded.rules,
             loaded.limits,
             ViewWatchlistSource(jdbc),
-            TossBacktestBars(toss.ifAvailable),
+            TossBacktestBars(toss.ifAvailable, RequestPacer.perSecond(candlesPerSecond)),
             ViewJudgmentSource(jdbc, loaded.rules.primaryModel),
             backtests,
             { quotes.usdKrw() },
             clock,
             ViewIndexMembershipSource(jdbc),
         )
-    })
+    }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestService.DEFAULT_TIMEOUT))
 
     @Bean
     fun tradingGoLiveGate(

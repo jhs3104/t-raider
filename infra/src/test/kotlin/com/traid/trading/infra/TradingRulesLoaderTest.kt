@@ -1,5 +1,6 @@
 package com.traid.trading.infra
 
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.TradingScope
 import com.traid.trading.infra.rules.TradingRulesException
 import com.traid.trading.infra.rules.TradingRulesLoader
@@ -26,7 +27,7 @@ class TradingRulesLoaderTest {
         assertEquals(TradingScope.INDEX_MEMBERS, r.scope)
         assertEquals(10, r.selection.maxCandidates)
         assertEquals(java.time.Duration.ofDays(14), r.selection.membershipMaxAge)
-        assertEquals(30, r.selection.backtestMembers)
+        assertEquals(200, r.selection.backtestMembers)
         assertEquals(0, r.entry.minProbability.compareTo("0.8".toBigDecimal()))
         assertEquals(20, r.entry.smaDays)
         assertEquals(0, r.exit.stopLossPct.compareTo("-5".toBigDecimal()))
@@ -101,7 +102,7 @@ class TradingRulesLoaderTest {
         assertEquals(java.time.Duration.ofDays(7), r.membershipMaxAge)
         assertEquals(12, r.backtestMembers)
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  maxCandidates: 0\n")) }
-        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  backtestMembers: 31\n")) }
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  backtestMembers: 201\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  membershipMaxAge: soon\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "selection:\n  surprise: 1\n")) }
     }
@@ -127,8 +128,10 @@ class TradingRulesLoaderTest {
         assertEquals(0, r.breakout.minVolumeRatio.compareTo("1.5".toBigDecimal()))
         assertEquals(0, r.breakout.minRewardRisk.compareTo("1.5".toBigDecimal()))
         assertEquals(10, r.breakout.maxHoldingTradingDays)
-        assertEquals(30, r.breakout.scanMaxPerMarket)
-        assertTrue(r.levelExits.enabled)
+        assertEquals(100, r.breakout.scanMaxPerMarket)
+        assertEquals(10, r.breakout.scanBatchPerCycle)
+        assertEquals(ExitPolicy.FIXED, r.entry.exitPolicy)
+        assertEquals(ExitPolicy.LEVEL, r.breakout.exitPolicy)
         assertEquals(0, r.levelExits.stopAtr.compareTo("0.5".toBigDecimal()))
         assertEquals(0, r.levelExits.minStopPct.compareTo("2".toBigDecimal()))
         assertEquals(0, r.levelExits.maxStopPct.compareTo("8".toBigDecimal()))
@@ -137,7 +140,7 @@ class TradingRulesLoaderTest {
         assertEquals(0, r.levelExits.trailStartAtr.compareTo("1".toBigDecimal()))
         assertEquals(0, r.levelExits.trailAtr.compareTo("2".toBigDecimal()))
         assertEquals(0, r.levelExits.riskBudgetKrw.compareTo("15000".toBigDecimal()))
-        assertEquals("2026-11-24.1", r.version)
+        assertEquals("2026-11-24.2", r.version)
     }
 
     @Test
@@ -145,19 +148,76 @@ class TradingRulesLoaderTest {
         val r = TradingRulesLoader.load(file(minimal)).rules
         assertTrue(r.entry.enabled)
         assertEquals(false, r.breakout.enabled)
-        assertEquals(false, r.levelExits.enabled)
+        assertEquals(ExitPolicy.FIXED, r.entry.exitPolicy)
+        assertEquals(ExitPolicy.FIXED, r.breakout.exitPolicy)
+        assertEquals(false, r.usesLevelExits)
     }
 
     @Test
-    fun eachPathAndThePolicyCanBeSwitchedOff() {
+    fun eachPathAndItsPolicyAreSetSeparately() {
         val off =
             TradingRulesLoader
                 .load(
-                    file(minimal + "entry:\n  enabled: false\nbreakout:\n  enabled: false\nexits:\n  enabled: false\n"),
+                    file(minimal + "entry:\n  enabled: false\n  exitPolicy: FIXED\nbreakout:\n  enabled: false\n  exitPolicy: FIXED\n"),
                 ).rules
         assertEquals(false, off.entry.enabled)
         assertEquals(false, off.breakout.enabled)
-        assertEquals(false, off.levelExits.enabled)
+        assertEquals(false, off.usesLevelExits)
+        val mixed =
+            TradingRulesLoader
+                .load(
+                    file(
+                        minimal +
+                            "entry:\n  exitPolicy: FIXED\nbreakout:\n  enabled: true\n  exitPolicy: LEVEL\nexits:\n  riskBudgetKrw: 12000\n",
+                    ),
+                ).rules
+        assertEquals(ExitPolicy.FIXED, mixed.entry.exitPolicy)
+        assertEquals(ExitPolicy.LEVEL, mixed.breakout.exitPolicy)
+        assertEquals(0, mixed.levelExits.riskBudgetKrw.compareTo("12000".toBigDecimal()))
+    }
+
+    @Test
+    fun theOldExitsEnabledShapeStillLoadsAndMapsToTheSamePolicyForBothPaths() {
+        val on =
+            TradingRulesLoader
+                .load(
+                    file(minimal + "breakout:\n  enabled: true\nexits:\n  enabled: true\n  riskBudgetKrw: 9000\n"),
+                ).rules
+        assertEquals(ExitPolicy.LEVEL, on.entry.exitPolicy)
+        assertEquals(ExitPolicy.LEVEL, on.breakout.exitPolicy)
+        assertEquals(0, on.levelExits.riskBudgetKrw.compareTo("9000".toBigDecimal()))
+        val off = TradingRulesLoader.load(file(minimal + "breakout:\n  enabled: true\nexits:\n  enabled: false\n")).rules
+        assertEquals(ExitPolicy.FIXED, off.entry.exitPolicy)
+        assertEquals(ExitPolicy.FIXED, off.breakout.exitPolicy)
+        // 경로에 적은 정책이 옛 키보다 먼저다.
+        val both =
+            TradingRulesLoader
+                .load(
+                    file(minimal + "breakout:\n  enabled: true\n  exitPolicy: FIXED\nexits:\n  enabled: true\n"),
+                ).rules
+        assertEquals(ExitPolicy.LEVEL, both.entry.exitPolicy)
+        assertEquals(ExitPolicy.FIXED, both.breakout.exitPolicy)
+    }
+
+    @Test
+    fun anUnknownPolicyAndALevelPolicyWithoutAnExitsSectionFailClosed() {
+        for (
+        text in
+        listOf(
+            "entry:\n  exitPolicy: TRAILING\n",
+            "breakout:\n  exitPolicy: level\n",
+            "breakout:\n  exitPolicy: \"\"\n",
+            "breakout:\n  exitPolicy: 5\n",
+            // LEVEL인데 exits 절이 없다.
+            "breakout:\n  exitPolicy: LEVEL\n",
+            "entry:\n  exitPolicy: LEVEL\n",
+            // LEVEL인데 exits 절의 값이 틀리다.
+            "breakout:\n  exitPolicy: LEVEL\nexits:\n  trailAtr: 0\n",
+            "entry:\n  exitPolicy: LEVEL\nexits:\n  riskBudgetKrw: 40000\n",
+        )
+        ) {
+            assertFailsWith<TradingRulesException>(text) { TradingRulesLoader.load(file(minimal + text)) }
+        }
     }
 
     @Test
@@ -198,7 +258,7 @@ class TradingRulesLoaderTest {
         // 위험 예산이 하루 손실 한도보다 크다(한 번 손절로 한도를 넘는다).
         val e =
             assertFailsWith<TradingRulesException> {
-                TradingRulesLoader.load(file(minimal + "exits:\n  enabled: true\n  riskBudgetKrw: 40000\n"))
+                TradingRulesLoader.load(file(minimal + "breakout:\n  exitPolicy: LEVEL\nexits:\n  riskBudgetKrw: 40000\n"))
             }
         assertTrue(e.message!!.contains("riskBudgetKrw"))
         // 돌파 경로는 지수 구성 종목이 대상이라 관심 종목 범위와 함께 쓸 수 없다.

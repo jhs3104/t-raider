@@ -3,6 +3,7 @@ package com.traid.trading.infra.rules
 import com.traid.trading.command.domain.BreakoutRule
 import com.traid.trading.command.domain.CostAssumptions
 import com.traid.trading.command.domain.EntryRule
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.ExitRules
 import com.traid.trading.command.domain.LevelExitRules
 import com.traid.trading.command.domain.NasdaqHalving
@@ -13,6 +14,7 @@ import com.traid.trading.command.domain.SelectionOptions
 import com.traid.trading.command.domain.SizingOptions
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
+import org.slf4j.LoggerFactory
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
@@ -22,6 +24,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 규칙 파일이 없거나 잘못됐다. 엔진은 시작하지 않는다(fail closed). */
 class TradingRulesException(
@@ -45,6 +48,9 @@ data class LoadedRules(
  */
 object TradingRulesLoader {
     const val DEFAULT_RESOURCE = "trading-rules.yml"
+
+    private val log = LoggerFactory.getLogger(TradingRulesLoader::class.java)
+    private val legacyWarned = AtomicBoolean(false)
 
     fun load(externalPath: String?): LoadedRules {
         val (text, source) = readText(externalPath)
@@ -102,7 +108,7 @@ object TradingRulesLoader {
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
-        entry?.only("enabled", "id", "minProbability", "smaDays")
+        entry?.only("enabled", "id", "minProbability", "smaDays", "exitPolicy")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays")
         val sizing = root.section("sizing")
@@ -128,9 +134,11 @@ object TradingRulesLoader {
             "lookbackBars",
             "scanMaxPerMarket",
             "scanBatchPerCycle",
+            "exitPolicy",
         )
         val exits = root.section("exits")
         exits?.only(
+            // `enabled`는 옛 모양(경로마다 정책을 고르기 전)이다. 있으면 두 경로에 같은 정책으로 옮기고 경고한다.
             "enabled",
             "stopAtr",
             "minStopPct",
@@ -143,6 +151,22 @@ object TradingRulesLoader {
         )
         val limits = root.section("limits")
         limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
+
+        // 경로의 정책: 경로에 적은 값이 먼저, 없으면 옛 `exits.enabled`, 그것도 없으면 고정 청산(FIXED). 모르는 값은 실패한다.
+        val legacyEnabled = exits?.bool("enabled")
+        if (legacyEnabled != null && legacyWarned.compareAndSet(false, true)) {
+            log.warn(
+                "trading rules: 'exits.enabled' is the old shape; mapped to exitPolicy {} for both entry paths. " +
+                    "Use entry.exitPolicy and breakout.exitPolicy instead.",
+                if (legacyEnabled) "LEVEL" else "FIXED",
+            )
+        }
+        val legacyPolicy = legacyEnabled?.let { if (it) ExitPolicy.LEVEL else ExitPolicy.FIXED }
+        val entryPolicy = entry?.policy() ?: legacyPolicy ?: defaults.entry.exitPolicy
+        val breakoutPolicy = breakout?.policy() ?: legacyPolicy ?: defaults.breakout.exitPolicy
+        if ((entryPolicy == ExitPolicy.LEVEL || breakoutPolicy == ExitPolicy.LEVEL) && exits == null) {
+            throw TradingRulesException("exitPolicy LEVEL requires an 'exits' section with the level parameters")
+        }
 
         // 키가 있는데 비었거나 모르는 값이면 기본값으로 넘어가지 않고 실패한다(fail closed).
         val scope =
@@ -169,6 +193,7 @@ object TradingRulesLoader {
                         id = entry?.text("id") ?: defaults.entry.id,
                         minProbability = entry?.decimal("minProbability") ?: defaults.entry.minProbability,
                         smaDays = entry?.int("smaDays") ?: defaults.entry.smaDays,
+                        exitPolicy = entryPolicy,
                     ),
                 exit =
                     ExitRules(
@@ -224,10 +249,10 @@ object TradingRulesLoader {
                         lookbackBars = breakout?.int("lookbackBars") ?: defaults.breakout.lookbackBars,
                         scanMaxPerMarket = breakout?.int("scanMaxPerMarket") ?: defaults.breakout.scanMaxPerMarket,
                         scanBatchPerCycle = breakout?.int("scanBatchPerCycle") ?: defaults.breakout.scanBatchPerCycle,
+                        exitPolicy = breakoutPolicy,
                     ),
                 levelExits =
                     LevelExitRules(
-                        enabled = exits?.bool("enabled") ?: defaults.levelExits.enabled,
                         stopAtr = exits?.decimal("stopAtr") ?: defaults.levelExits.stopAtr,
                         minStopPct = exits?.decimal("minStopPct") ?: defaults.levelExits.minStopPct,
                         maxStopPct = exits?.decimal("maxStopPct") ?: defaults.levelExits.maxStopPct,
@@ -299,6 +324,15 @@ object TradingRulesLoader {
             map[key]?.let {
                 (it as? Number)?.toInt()?.takeIf { n -> n.toDouble() == it.toDouble() }
                     ?: throw TradingRulesException("'$key' must be an integer")
+            }
+
+        fun policy(): ExitPolicy? =
+            if ("exitPolicy" in map) {
+                val value = text("exitPolicy") ?: throw TradingRulesException("'${this.name}.exitPolicy' must not be empty")
+                ExitPolicy.entries.firstOrNull { it.name == value }
+                    ?: throw TradingRulesException("'${this.name}.exitPolicy' must be FIXED or LEVEL, got '${value.take(20)}'")
+            } else {
+                null
             }
 
         fun bool(key: String): Boolean? = map[key]?.let { it as? Boolean ?: throw TradingRulesException("'$key' must be true or false") }

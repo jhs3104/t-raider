@@ -393,12 +393,12 @@ object RuleEvaluator {
                     .roundTo(snap.market, RoundingMode.UP)
             // 지지선 손절 정책이 켜져 있으면 일봉으로 손절과 목표를 계획하고 수량을 위험 예산에 맞춘다. 일봉이 모자라면 계획할 수 없으므로 진입하지 않는다.
             val planned =
-                if (rules.levelExits.enabled) {
+                if (rules.entry.exitPolicy == ExitPolicy.LEVEL) {
                     LevelPlanner.planFromCandles(rules.levelExits, snap.market, limit, snap.candles)
                 } else {
                     null
                 }
-            if (rules.levelExits.enabled && planned == null) {
+            if (rules.entry.exitPolicy == ExitPolicy.LEVEL && planned == null) {
                 reject(Rejection.NO_LEVEL_DATA)
                 continue
             }
@@ -430,7 +430,7 @@ object RuleEvaluator {
                 )
             if (planned != null) {
                 values[PlanKeys.PATH] = "judgment"
-                putPlan(values, rules, planned.first, planned.second, rules.exit.maxHoldingTradingDays)
+                putPlan(values, rules, ExitPolicy.LEVEL, planned.first, planned.second, rules.exit.maxHoldingTradingDays)
             }
             out +=
                 OrderIntent(
@@ -522,7 +522,7 @@ object RuleEvaluator {
             }
             val targetKrw = rules.sizing.targetAmountKrw.multiply(factor)
             val qty =
-                if (rules.levelExits.enabled) {
+                if (rules.breakout.exitPolicy == ExitPolicy.LEVEL) {
                     LevelPlanner.quantity(rules.levelExits, limits, plan, fx, factor)
                 } else {
                     targetKrw.divide(limit.multiply(fx), 0, RoundingMode.DOWN).toInt()
@@ -553,7 +553,7 @@ object RuleEvaluator {
                     "ruleSetVersion" to rules.version,
                 )
             // 새 정책이 꺼져 있어도 계획한 손절과 목표는 기록한다(손익비 거름망이 쓴 값). 청산은 옛 고정 규칙이 맡는다.
-            putPlan(values, rules, plan, hit.atr, rule.maxHoldingTradingDays)
+            putPlan(values, rules, rule.exitPolicy, plan, hit.atr, rule.maxHoldingTradingDays)
             out +=
                 OrderIntent(
                     ruleId = rule.id,
@@ -578,11 +578,12 @@ object RuleEvaluator {
     private fun putPlan(
         values: MutableMap<String, String>,
         rules: RuleSet,
+        policy: ExitPolicy,
         plan: LevelPlan,
         atr: Double,
         maxHolding: Int?,
     ) {
-        val on = rules.levelExits.enabled
+        val on = policy == ExitPolicy.LEVEL
         values[PlanKeys.EXIT_POLICY] = if (on) ExitPolicy.LEVEL.name else ExitPolicy.FIXED.name
         values[if (on) PlanKeys.STOP_PRICE else "levelStop"] = plan.stop.toPlainString()
         values[if (on) PlanKeys.TARGET_PRICE else "levelTarget"] = plan.target.toPlainString()

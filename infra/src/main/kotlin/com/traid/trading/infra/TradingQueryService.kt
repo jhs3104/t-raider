@@ -284,17 +284,24 @@ class TradingQueryService(
                 r.result.equityCurve.map { EquityPointView(it.at, it.pnlKrw) },
                 r.entryPaths,
                 r.exitPolicy?.name,
+                r.exitByPath.mapValues { it.value.name },
             )
         }
 
     /** 이 실행이 쓴 진입 경로와 청산 방식. 판정 경로는 가격만 볼 때 "종가 > 이동평균"이 된다. 변형 기능 이전의 기록은 덧붙일 것이 없다. */
     private fun variantNote(r: BacktestRecord): String {
-        if (r.entryPaths.isEmpty() && r.exitPolicy == null) return ""
-        val exit =
-            when (r.exitPolicy) {
+        if (r.entryPaths.isEmpty() && r.exitPolicy == null && r.exitByPath.isEmpty()) return ""
+
+        fun label(p: ExitPolicy) =
+            when (p) {
                 ExitPolicy.LEVEL -> "level exits (support stop, trailing stop, resistance target)"
                 ExitPolicy.FIXED -> "fixed stop-loss and take-profit"
-                null -> "unknown"
+            }
+        val exit =
+            when {
+                r.exitPolicy != null -> label(r.exitPolicy!!)
+                r.exitByPath.isNotEmpty() -> r.exitByPath.entries.joinToString("; ") { "${it.key}: ${label(it.value)}" }
+                else -> "unknown"
             }
         return " Entry paths: ${r.entryPaths.joinToString(", ").ifEmpty { "none" }}. Exit policy: $exit."
     }

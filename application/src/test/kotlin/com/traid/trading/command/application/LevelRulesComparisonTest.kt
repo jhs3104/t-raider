@@ -3,12 +3,12 @@ package com.traid.trading.command.application
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.BreakoutRule
+import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.IndexMember
 import com.traid.trading.command.domain.IndexMemberSet
 import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.LevelExitRules
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
@@ -180,25 +180,21 @@ class LevelRulesComparisonTest {
         base.copy(
             entry = base.entry.copy(enabled = true),
             breakout = BreakoutRule(enabled = false),
-            levelExits = LevelExitRules(enabled = false),
         )
     private val b =
         base.copy(
             entry = base.entry.copy(enabled = false),
             breakout = BreakoutRule(enabled = true),
-            levelExits = LevelExitRules(enabled = false),
         )
     private val c =
         base.copy(
             entry = base.entry.copy(enabled = false),
-            breakout = BreakoutRule(enabled = true),
-            levelExits = LevelExitRules(enabled = true),
+            breakout = BreakoutRule(enabled = true, exitPolicy = ExitPolicy.LEVEL),
         )
     private val d =
         base.copy(
-            entry = base.entry.copy(enabled = true),
+            entry = base.entry.copy(enabled = true, exitPolicy = ExitPolicy.LEVEL),
             breakout = BreakoutRule(enabled = false),
-            levelExits = LevelExitRules(enabled = true),
         )
 
     private fun row(
@@ -249,9 +245,8 @@ class LevelRulesComparisonTest {
 
     private val live =
         base.copy(
-            entry = base.entry.copy(enabled = true),
-            breakout = BreakoutRule(enabled = true),
-            levelExits = LevelExitRules(enabled = false),
+            entry = base.entry.copy(enabled = true, exitPolicy = ExitPolicy.FIXED),
+            breakout = BreakoutRule(enabled = true, exitPolicy = ExitPolicy.LEVEL),
         )
     private val judgmentId = live.entry.id
     private val breakoutId = live.breakout.id
@@ -293,9 +288,36 @@ class LevelRulesComparisonTest {
         // 둘 다 적으면 두 경로가 모두 켜진다. 적지 않으면 규칙 파일대로다.
         val both = r.run(from, to, true, entryPaths = listOf(judgmentId, breakoutId))
         assertEquals(listOf(judgmentId, breakoutId), both.entryPaths)
-        assertEquals(com.traid.trading.command.domain.ExitPolicy.FIXED, both.exitPolicy)
+        assertEquals(null, both.exitPolicy, "the two paths follow different policies")
+        assertEquals(mapOf(judgmentId to ExitPolicy.FIXED, breakoutId to ExitPolicy.LEVEL), both.exitByPath)
         val asConfigured = r.run(from, to, true)
         assertEquals(listOf(judgmentId, breakoutId), asConfigured.entryPaths)
+    }
+
+    @Test
+    fun `without an override each path keeps its own exit policy in the same run`() {
+        val r = runner(live).run(from, to, true)
+        assertEquals(null, r.exitPolicy, "mixed policies have no single value")
+        assertEquals(mapOf(judgmentId to ExitPolicy.FIXED, breakoutId to ExitPolicy.LEVEL), r.exitByPath)
+        val judgmentTrades = r.result.trades.filter { it.entryRuleId == judgmentId }
+        val breakoutTrades = r.result.trades.filter { it.entryRuleId == breakoutId }
+        // 두 경로가 한 실행에서 함께 사는 장면은 BreakoutCycleTest가 따로 못 박는다. 여기서는 어느 쪽 거래든 자기 경로의 청산만 쓴다.
+        assertTrue(judgmentTrades.isNotEmpty() || breakoutTrades.isNotEmpty())
+        assertTrue(judgmentTrades.none { it.exitRuleId in levelExitIds }, "judgment-path positions use the fixed exits")
+        assertTrue(breakoutTrades.none { it.exitRuleId in fixedExitIds }, "breakout-path positions use the level exits")
+    }
+
+    @Test
+    fun `the exit policy switch overrides every path for that run only`() {
+        val r = runner(live)
+        val fixed = r.run(from, to, true, exitPolicy = "FIXED")
+        assertEquals(ExitPolicy.FIXED, fixed.exitPolicy)
+        assertTrue(fixed.result.trades.none { it.exitRuleId in levelExitIds })
+        val level = r.run(from, to, true, exitPolicy = "LEVEL")
+        assertEquals(mapOf(judgmentId to ExitPolicy.LEVEL, breakoutId to ExitPolicy.LEVEL), level.exitByPath)
+        assertTrue(level.result.trades.none { it.exitRuleId in fixedExitIds })
+        assertEquals(ExitPolicy.FIXED, live.entry.exitPolicy)
+        assertEquals(ExitPolicy.LEVEL, live.breakout.exitPolicy)
     }
 
     @Test
@@ -307,7 +329,7 @@ class LevelRulesComparisonTest {
             service.run(from, to, true, emptyList(), listOf(breakoutId), "LEVEL")
         }
         assertEquals(before, live)
-        assertEquals(false, live.levelExits.enabled)
+        assertEquals(ExitPolicy.FIXED, live.entry.exitPolicy)
         assertEquals(true, live.entry.enabled)
     }
 

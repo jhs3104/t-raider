@@ -33,7 +33,10 @@ data class RuleSet(
     val selection: SelectionOptions = SelectionOptions(),
     /** 진입 경로 B: 돌파 매수 (ADR-0020). 기본은 꺼짐이라서 이 절이 없는 옛 규칙 파일은 그대로 돈다. */
     val breakout: BreakoutRule = BreakoutRule(),
-    /** 새로 연 보유 종목의 지지선 손절·추적 손절·저항선 목표 (ADR-0020). 기본은 꺼짐이다. */
+    /**
+     * 지지선 손절·추적 손절·저항선 목표의 값 (ADR-0020). 어느 경로가 이 정책을 쓰는지는 경로마다 `exitPolicy`가 정한다
+     * ([EntryRule.exitPolicy], [BreakoutRule.exitPolicy]). 쓰는 경로가 없으면 이 값은 쓰이지 않는다.
+     */
     val levelExits: LevelExitRules = LevelExitRules(),
     /**
      * 가격만 쓰는 변형. 판정 조건을 보지 않고 매매 대상 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
@@ -49,6 +52,17 @@ data class RuleSet(
         // 진입마다 손절 보호 주문을 짝으로 만들므로 손절은 필수다.
         require(exit.stopLossPct.signum() < 0) { "exit.stopLossPct must be negative (protective stop is mandatory)" }
     }
+
+    /** 이 규칙 묶음에서 경로 하나가 새로 연 보유 종목에 줄 청산 정책. 보유 종목은 열 때 이 값을 저장하고 다시 계획하지 않는다. */
+    val judgmentExitPolicy: ExitPolicy get() = entry.exitPolicy
+    val breakoutExitPolicy: ExitPolicy get() = breakout.exitPolicy
+
+    /** 어느 경로든 지지선 청산을 쓰면 true. 이때만 [levelExits]의 값이 쓰인다. */
+    val usesLevelExits: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL || breakout.exitPolicy == ExitPolicy.LEVEL
+
+    /** 백테스트 변형: 모든 경로의 청산 정책을 한 가지로 덮어쓴 사본. */
+    fun withExitPolicyForAllPaths(policy: ExitPolicy): RuleSet =
+        copy(entry = entry.copy(exitPolicy = policy), breakout = breakout.copy(exitPolicy = policy))
 }
 
 /**
@@ -60,6 +74,8 @@ data class EntryRule(
     val id: String = "entry.judgment_sma",
     val minProbability: BigDecimal = BigDecimal("0.8"),
     val smaDays: Int = 20,
+    /** 이 경로로 연 보유 종목의 청산 정책. 판정 경로의 기본은 고정 손절·익절이다(ADR-0020). */
+    val exitPolicy: ExitPolicy = ExitPolicy.FIXED,
 ) {
     init {
         require(smaDays >= 1) { "smaDays" }
@@ -99,9 +115,11 @@ data class BreakoutRule(
     /** 저항선·ATR 계산에 쓰는 일봉 수. */
     val lookbackBars: Int = 90,
     /** 시장마다 하루 한 번 훑는 구성 종목 수(비중이 큰 순). 토스 호출 제한 위에 얹는 상한이다. */
-    val scanMaxPerMarket: Int = 30,
+    val scanMaxPerMarket: Int = 100,
     /** 한 순환에서 일봉을 받는 종목 수. 청산과 보호 주문이 훑기를 기다리지 않게 나눠서 한다. */
     val scanBatchPerCycle: Int = 10,
+    /** 이 경로로 연 보유 종목의 청산 정책. 지지선 청산은 이 경로에만 쓰는 것이 운영 기본이다(ADR-0020). */
+    val exitPolicy: ExitPolicy = ExitPolicy.FIXED,
 ) {
     init {
         require(id.isNotBlank()) { "breakout.id" }
@@ -130,14 +148,13 @@ data class BreakoutRule(
 enum class ExitPolicy { FIXED, LEVEL }
 
 /**
- * 지지선 손절·추적 손절·저항선 목표 (ADR-0020). [enabled]이면 이 규칙으로 새로 연 모든 보유 종목(어느 진입 경로든)이 [ExitPolicy.LEVEL]을 따른다.
+ * 지지선 손절·추적 손절·저항선 목표의 값 (ADR-0020). 경로의 `exitPolicy`가 [ExitPolicy.LEVEL]이면 그 경로로 새로 연 보유 종목이 이 값을 따른다.
  * 초기 손절 = 진입가 아래 가장 가까운 지지선 - [stopAtr] x ATR, 진입가에서 [minStopPct]~[maxStopPct]% 아래로 맞춘다. 지지선이 없으면 [fallbackStopPct]%.
  * 목표 = 진입가 위 다음 저항선, 없으면 +[fallbackTargetPct]%.
  * 추적 손절 = 종가가 진입가 + [trailStartAtr] x ATR 이상이 된 뒤, 진입 이후 최고 종가 - [trailAtr] x ATR로 손절을 올린다(내리지 않는다).
  * 수량 = min(종목당 한도로 살 수 있는 수량, [riskBudgetKrw] / (진입가 - 손절)).
  */
 data class LevelExitRules(
-    val enabled: Boolean = false,
     val stopAtr: BigDecimal = BigDecimal("0.5"),
     val minStopPct: BigDecimal = BigDecimal("2"),
     val maxStopPct: BigDecimal = BigDecimal("8"),
@@ -242,10 +259,10 @@ object RuleSetValidator {
         if (rules.breakout.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
             out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout candidates are index members)"
         }
-        if (rules.levelExits.enabled && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
+        if (rules.usesLevelExits && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
             out += "exits.riskBudgetKrw exceeds limits.dailyLossKrw (one stop-out would breach the daily loss limit)"
         }
-        if (rules.levelExits.enabled && rules.levelExits.riskBudgetKrw > limits.perSymbolMaxKrw) {
+        if (rules.usesLevelExits && rules.levelExits.riskBudgetKrw > limits.perSymbolMaxKrw) {
             out += "exits.riskBudgetKrw exceeds limits.perSymbolMaxKrw"
         }
         return out

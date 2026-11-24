@@ -129,7 +129,11 @@ class PaperCycleEndToEndTest {
         val reconcile: ReconcileOnStartup,
     )
 
+    // 출고 규칙은 판정 경로가 고정 청산이다. 이 시험은 지지선 청산의 저장과 재시작을 보려고 판정 경로도 지지선으로 돌린다.
+    private val rules = loaded.rules.withExitPolicyForAllPaths(com.traid.trading.command.domain.ExitPolicy.LEVEL)
+
     /** 프로세스 하나를 새로 조립한다. 저장소는 같은 DB를 가리키므로 다시 만들면 재시작이다. */
+
     private fun engine(source: JudgmentSource = judgments): Engine {
         val orders = JdbcOrderRepository(jdbc) { fingerprint }
         val positions = JdbcPositionRepository(jdbc)
@@ -173,7 +177,7 @@ class PaperCycleEndToEndTest {
         val calendar = TradingCalendar { _, d -> d.dayOfWeek.value in 1..5 }
         val cycle =
             RunTradingCycle(
-                loaded.rules,
+                rules,
                 broker,
                 gateway,
                 fills,

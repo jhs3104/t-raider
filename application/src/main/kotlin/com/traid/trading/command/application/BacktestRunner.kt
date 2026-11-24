@@ -50,13 +50,13 @@ class BacktestRequestInvalid(
 ) : IllegalArgumentException(message)
 
 /**
- * 저장된 입력으로 [Backtester]를 돌리고 결과를 저장한다. 범위는 [MAX_DAYS]일, 종목은 [MAX_SYMBOLS]개로 제한한다.
+ * 저장된 입력으로 [Backtester]를 돌리고 결과를 저장한다. 범위는 [MAX_DAYS]일, 종목은 직접 적으면 [MAX_SYMBOLS]개, 지수 구성 종목이면 [MAX_MEMBER_SYMBOLS]개로 제한한다.
  * [priceOnly]가 켜지면 판정 조건을 보지 않고 일봉만 쓰며, 결과에 그 사실을 남긴다.
  *
  * 대상 종목은 규칙의 범위(scope)를 따른다 (ADR-0018 보강 5).
  * - 요청이 종목을 직접 적으면 그 종목만 쓴다(관심 종목 범위와 같은 방식).
- * - `INDEX_MEMBERS`, 가격만: 지수 구성 종목 가운데 비중이 큰 [RuleSet.selection]의 `backtestMembers`개(상한 [MAX_SYMBOLS]).
- * - `INDEX_MEMBERS`, 판정 포함: 저장된 판정 가운데 진입 조건을 채운 종목 중 구성 종목인 것(확률 순, 상한 [MAX_SYMBOLS]).
+ * - `INDEX_MEMBERS`, 가격만: 지수 구성 종목 가운데 비중이 큰 [RuleSet.selection]의 `backtestMembers`개(상한 [MAX_MEMBER_SYMBOLS], 시장마다 [MAX_MEMBERS_PER_MARKET]).
+ * - `INDEX_MEMBERS`, 판정 포함: 저장된 판정 가운데 진입 조건을 채운 종목 중 구성 종목인 것(확률 순, 상한 [MAX_MEMBER_SYMBOLS]).
  * 구성 종목은 오늘 기준이다. 과거 시점의 구성이 아니라서 그 기간에 지수를 떠났거나 들어온 종목은 반영하지 못한다(시점 한계).
  * - `WATCHLIST`: 관심 종목.
  */
@@ -90,7 +90,7 @@ class BacktestRunner(
         val judgments = if (priceOnly) emptyList() else history.judgments(windowStart, windowEnd)
 
         // 종목을 직접 적은 요청도 상한을 먼저 본다(모두 해석하기 전에).
-        if (symbols.size > MAX_SYMBOLS) throw BacktestRequestInvalid("a backtest is limited to $MAX_SYMBOLS symbols")
+        if (symbols.size > MAX_SYMBOLS) throw BacktestRequestInvalid("a backtest with explicit symbols is limited to $MAX_SYMBOLS symbols")
         val explicit = symbols.map { parse(it) }.distinctBy { it.market to it.symbol }
         val useMembers = explicit.isEmpty() && rules.scope == TradingScope.INDEX_MEMBERS
         // 구성 종목의 최신성은 실행 시각(오늘) 기준으로 시장마다 본다. 쓸 수 있는 시장이 없으면 거절한다. 낡은 시장의 종목은 쓰지 않는다.
@@ -119,7 +119,9 @@ class BacktestRunner(
                 if (useMembers) "no index members to test (no qualifying judgments among current members)" else "watchlist is empty",
             )
         }
-        if (targets.size > MAX_SYMBOLS) throw BacktestRequestInvalid("a backtest is limited to $MAX_SYMBOLS symbols")
+        // 지수 구성 종목으로 고르면 시장마다 100개(합계 200개)까지, 직접 적은 종목과 관심 종목은 30개까지다.
+        val cap = if (useMembers) MAX_MEMBER_SYMBOLS else MAX_SYMBOLS
+        if (targets.size > cap) throw BacktestRequestInvalid("a backtest is limited to $cap symbols")
 
         // 종목을 직접 적었으면 그 종목이 곧 매매 대상이다(구성 종목 여부를 따지지 않는다).
         val effective =
@@ -132,7 +134,9 @@ class BacktestRunner(
             rejectProblems(RuleSetValidator.problems(effective, limits))
         }
         // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
-        val warmup = if (effective.breakout.enabled || effective.levelExits.enabled) LEVEL_WARMUP_DAYS else WARMUP_DAYS
+        val needsLevels =
+            effective.breakout.enabled || (effective.entry.enabled && effective.entry.exitPolicy == ExitPolicy.LEVEL)
+        val warmup = if (needsLevels) LEVEL_WARMUP_DAYS else WARMUP_DAYS
         val warmupFrom = from.minusDays(warmup)
         val series =
             targets.mapNotNull { inst ->
@@ -155,6 +159,7 @@ class BacktestRunner(
                     to = to,
                 ),
             )
+        val byPath = exitPolicyByPath(effective)
         val record =
             BacktestRecord(
                 clock.instant(),
@@ -164,14 +169,16 @@ class BacktestRunner(
                 result,
                 priceOnly,
                 entryPaths = enabledPaths(effective),
-                exitPolicy = if (effective.levelExits.enabled) ExitPolicy.LEVEL else ExitPolicy.FIXED,
+                exitPolicy = uniformPolicy(byPath),
+                exitByPath = byPath,
             )
         store.save(record)
         return record
     }
 
     /**
-     * 요청한 진입 경로와 청산 방식을 적용한 규칙 사본. 적지 않은 경로는 끄고 적은 경로는 켠다. 청산 방식만 `exits.enabled`를 바꾼다.
+     * 요청한 진입 경로와 청산 방식을 적용한 규칙 사본. 적지 않은 경로는 끄고 적은 경로는 켠다.
+     * 청산 방식을 적으면 이 실행의 모든 경로가 그 정책을 따른다(규칙 파일의 경로별 정책을 덮어쓴다). 적지 않으면 경로마다 규칙 파일대로다.
      * 모르는 경로, 빈 목록, 모르는 청산 방식은 거절한다. 검증기가 거절하는 조합도 거절한다.
      */
     private fun variantOf(
@@ -199,7 +206,8 @@ class BacktestRunner(
             val policy =
                 ExitPolicy.entries.firstOrNull { it.name == exitPolicy.trim().uppercase() }
                     ?: throw BacktestRequestInvalid("알 수 없는 매도 방식입니다: '${exitPolicy.take(20)}' (FIXED 또는 LEVEL)")
-            copy = copy.copy(levelExits = copy.levelExits.copy(enabled = policy == ExitPolicy.LEVEL))
+            // 이 실행에서는 모든 경로가 같은 청산 정책을 따른다(규칙 파일의 경로별 정책을 덮어쓴다).
+            copy = copy.withExitPolicyForAllPaths(policy)
         }
         if (copy !== liveRules) {
             rejectProblems(RuleSetValidator.problems(copy, limits))
@@ -214,6 +222,16 @@ class BacktestRunner(
                 problems.joinToString("; ") { if (it.startsWith("breakout.enabled requires scope")) BREAKOUT_NEEDS_MEMBERS else it },
         )
     }
+
+    /** 켠 경로마다 새로 연 보유 종목이 따르는 청산 정책. 변형으로 덮어쓰지 않았으면 규칙 파일의 경로별 정책이다. */
+    private fun exitPolicyByPath(r: RuleSet): Map<String, ExitPolicy> =
+        buildMap {
+            if (r.entry.enabled) put(r.entry.id, r.entry.exitPolicy)
+            if (r.breakout.enabled) put(r.breakout.id, r.breakout.exitPolicy)
+        }
+
+    /** 켠 경로가 모두 같은 정책이면 그 정책, 경로마다 다르면 null(경로별 값은 [BacktestRecord.exitByPath]에 있다). */
+    private fun uniformPolicy(byPath: Map<String, ExitPolicy>): ExitPolicy? = byPath.values.distinct().singleOrNull()
 
     private fun enabledPaths(r: RuleSet): List<String> =
         listOfNotNull(r.entry.id.takeIf { r.entry.enabled }, r.breakout.id.takeIf { r.breakout.enabled })
@@ -234,7 +252,7 @@ class BacktestRunner(
         // 판정 경로를 껐으면 판정으로 고를 종목이 없으므로 비중 순으로 고른다(돌파 경로는 가격만 본다).
         if (priceOnly || !rules.entry.enabled) {
             return CandidateSelector
-                .selectByWeight(rules, members, now, limit = minOf(rules.selection.backtestMembers, MAX_SYMBOLS))
+                .selectByWeight(rules, members, now, limit = minOf(rules.selection.backtestMembers, MAX_MEMBER_SYMBOLS))
                 .candidates
                 .map { Instrument(it.symbol, it.market, it.name) }
         }
@@ -244,13 +262,19 @@ class BacktestRunner(
             .qualifiedAnyTime(rules, CandidateSelector.normalize(judgments))
             .mapNotNull { j -> members.member(j.market, j.symbol)?.let { Instrument(it.symbol, it.market, it.name) } }
             .distinctBy { it.market to it.symbol }
-            .take(MAX_SYMBOLS)
+            .take(MAX_MEMBER_SYMBOLS)
     }
 
     companion object {
         const val BREAKOUT_NEEDS_MEMBERS = "돌파 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
         const val MAX_DAYS = 120L
+
+        /** 종목을 직접 적거나 관심 종목을 쓸 때의 상한. */
         const val MAX_SYMBOLS = 30
+
+        /** 지수 구성 종목으로 고를 때의 상한: 시장마다 [MAX_MEMBERS_PER_MARKET]개, 합계 200개. */
+        const val MAX_MEMBERS_PER_MARKET = CandidateSelector.BACKTEST_MAX_PER_MARKET
+        const val MAX_MEMBER_SYMBOLS = MAX_MEMBERS_PER_MARKET * 2
         const val WARMUP_DAYS = 45L
         const val LEVEL_WARMUP_DAYS = 150L
     }

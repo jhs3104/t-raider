@@ -65,16 +65,22 @@ class BreakoutRulesTest {
             RuleSet(
                 version = "v",
                 primaryModel = "jev",
-                breakout = BreakoutRule(enabled = true),
-                levelExits = LevelExitRules(enabled = true),
+                breakout = BreakoutRule(enabled = true, exitPolicy = ExitPolicy.LEVEL),
             )
         assertTrue(RuleSetValidator.problems(ok, limits).isEmpty())
         val watchlist = ok.copy(scope = TradingScope.WATCHLIST)
         assertTrue(RuleSetValidator.problems(watchlist, limits).any { "breakout.enabled requires scope" in it })
-        val rich = ok.copy(levelExits = LevelExitRules(enabled = true, riskBudgetKrw = bd("40000")))
+        val rich = ok.copy(levelExits = LevelExitRules(riskBudgetKrw = bd("40000")))
         assertTrue(RuleSetValidator.problems(rich, limits).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it })
-        // 꺼져 있으면 값이 서로 어긋나도 막지 않는다(쓰지 않는 값이다).
-        assertTrue(RuleSetValidator.problems(rich.copy(levelExits = rich.levelExits.copy(enabled = false)), limits).isEmpty())
+        // 지지선 청산을 쓰는 경로가 없으면 값이 서로 어긋나도 막지 않는다(쓰지 않는 값이다).
+        assertTrue(RuleSetValidator.problems(rich.copy(breakout = rich.breakout.copy(exitPolicy = ExitPolicy.FIXED)), limits).isEmpty())
+        // 판정 경로만 지지선 청산을 써도 같은 검사가 걸린다.
+        val viaJudgment =
+            rich.copy(
+                breakout = rich.breakout.copy(exitPolicy = ExitPolicy.FIXED),
+                entry = rich.entry.copy(exitPolicy = ExitPolicy.LEVEL),
+            )
+        assertTrue(RuleSetValidator.problems(viaJudgment, limits).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it })
     }
 
     // 체결로 정책을 옮긴다

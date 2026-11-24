@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class BacktestBusy : RuntimeException("a backtest is already running")
 
 class BacktestTimedOut(
-    limit: Duration,
+    val limit: Duration,
 ) : RuntimeException("the backtest did not finish within ${limit.seconds}s")
 
 /**
@@ -21,7 +21,7 @@ class BacktestTimedOut(
  */
 class BacktestService(
     private val runner: () -> BacktestRunner,
-    private val timeout: Duration = Duration.ofSeconds(90),
+    private val timeout: Duration = DEFAULT_TIMEOUT,
 ) {
     private val running = AtomicBoolean(false)
     private val executor =
@@ -56,5 +56,13 @@ class BacktestService(
             // 취소한 작업이 아직 끝나지 않았어도 다음 요청을 받는다. 같은 스레드가 이어서 처리한다.
             running.set(false)
         }
+    }
+
+    companion object {
+        /**
+         * 지수 구성 종목 200개(시장마다 100개)의 일봉을 받는 데 걸리는 시간(요청 사이 간격 때문에 약 1.5~2분)에 여유를 둔 상한이다.
+         * 무한정 기다리지 않는다: 넘기면 작업을 중단하고 503을 낸다.
+         */
+        val DEFAULT_TIMEOUT: Duration = Duration.ofMinutes(5)
     }
 }

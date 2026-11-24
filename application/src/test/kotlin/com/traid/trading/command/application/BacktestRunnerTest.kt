@@ -10,6 +10,7 @@ import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.SelectionOptions
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
 import org.junit.jupiter.api.Test
@@ -76,8 +77,9 @@ class BacktestRunnerTest {
         scope: TradingScope = TradingScope.WATCHLIST,
         members: IndexMembership = IndexMembership.EMPTY,
         stored: StoredJudgmentHistory? = null,
+        selection: SelectionOptions = SelectionOptions(),
     ) = BacktestRunner(
-        RuleSet(version = "bt", primaryModel = "jev", staleness = Duration.ofHours(12), scope = scope),
+        RuleSet(version = "bt", primaryModel = "jev", staleness = Duration.ofHours(12), scope = scope, selection = selection),
         TradingLimits(),
         { watch },
         { sym, _, from, to ->
@@ -169,6 +171,48 @@ class BacktestRunnerTest {
         assertTrue(requested.all { it.value.toInt() > 15 }, "the 30 largest of 45")
         assertTrue(record.result.tradeCount + record.result.openPositions.size >= 1, "a rising series enters on price alone")
         assertTrue(record.result.openPositions.all { it.symbol.value.toInt() > 15 })
+    }
+
+    @Test
+    fun indexMemberSelectionTakesUpToOneHundredPerMarketButAnExplicitListStaysAtThirty() {
+        val kr =
+            IndexMemberSet(
+                "KOSPI200",
+                Market.KR,
+                Instant.parse("2026-11-18T00:00:00Z"),
+                null,
+                (1..130).map {
+                    IndexMember("KOSPI200", Market.KR, Symbol("%06d".format(it)), "k$it", it.toDouble())
+                },
+            )
+        val us =
+            IndexMemberSet(
+                "SP500",
+                Market.US,
+                Instant.parse("2026-11-18T00:00:00Z"),
+                null,
+                (1..130).map {
+                    IndexMember("SP500", Market.US, Symbol("US%03d".format(it)), "u$it", it.toDouble())
+                },
+            )
+        val wide = SelectionOptions(backtestMembers = 200)
+        val run =
+            runner(scope = TradingScope.INDEX_MEMBERS, members = IndexMembership(listOf(kr, us)), watch = emptyList(), selection = wide)
+        run.run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = true)
+        assertEquals(200, requested.size)
+        assertEquals(100, requested.count { it.value.startsWith("US") })
+        assertEquals(100, requested.count { !it.value.startsWith("US") })
+        assertEquals(200, requested.toSet().size)
+
+        // 종목을 직접 적으면 31개부터 거절한다(구성 종목 범위에서도 마찬가지).
+        requested.clear()
+        val thirtyOne = (1..31).map { "%06d".format(it) }
+        assertFailsWith<BacktestRequestInvalid> {
+            run.run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = true, symbols = thirtyOne)
+        }
+        assertEquals(emptyList(), requested, "rejected before any candle request")
+        run.run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = true, symbols = thirtyOne.take(30))
+        assertEquals(30, requested.size)
     }
 
     @Test

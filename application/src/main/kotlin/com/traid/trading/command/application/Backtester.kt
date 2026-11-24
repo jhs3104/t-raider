@@ -103,8 +103,10 @@ data class BacktestRecord(
     val priceOnly: Boolean = false,
     /** 이 실행에서 켠 진입 경로의 규칙 ID. 옛 기록은 비어 있다. */
     val entryPaths: List<String> = emptyList(),
-    /** 이 실행의 청산 방식. 옛 기록은 null이다. */
+    /** 이 실행의 청산 방식. 켠 경로가 모두 같으면 그 값, 경로마다 다르면 null, 옛 기록도 null이다. */
     val exitPolicy: com.traid.trading.command.domain.ExitPolicy? = null,
+    /** 켠 경로마다 새로 연 보유 종목이 따른 청산 정책(규칙 ID -> 정책). 경로마다 다르면 [exitPolicy]는 null이다. 옛 기록은 비어 있다. */
+    val exitByPath: Map<String, com.traid.trading.command.domain.ExitPolicy> = emptyMap(),
 )
 
 interface BacktestResultStore {

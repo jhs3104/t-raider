@@ -850,9 +850,14 @@ function backtestPathsText(ids: string[] | undefined): string {
   return ids.map((id) => BACKTEST_ENTRY_PATHS.find((p) => p.id === id)?.label.split(" (")[0] ?? id).join(" + ");
 }
 
-function backtestExitText(policy: "FIXED" | "LEVEL" | null | undefined): string {
+function backtestExitText(policy: "FIXED" | "LEVEL" | null | undefined, byPath?: Record<string, "FIXED" | "LEVEL">): string {
   if (policy === "FIXED") return "고정 손절·익절";
   if (policy === "LEVEL") return "지지선 손절·저항선 목표";
+  // 경로마다 다르면(규칙대로) 경로별로 적는다.
+  const entries = Object.entries(byPath ?? {});
+  if (entries.length > 0) {
+    return entries.map(([id, p]) => `${backtestPathsText([id])}: ${p === "LEVEL" ? "지지선" : "고정"}`).join(" · ");
+  }
   return "기록 없음";
 }
 
@@ -922,7 +927,7 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
         <label>
           <span>매도 방식</span>
           <select className="field" value={exitPolicy} onChange={(e) => setExitPolicy(e.target.value as "" | "FIXED" | "LEVEL")}>
-            <option value="">규칙대로</option>
+            <option value="">규칙대로 (경로마다)</option>
             <option value="FIXED">고정 손절·익절</option>
             <option value="LEVEL">지지선 손절·저항선 목표</option>
           </select>
@@ -933,9 +938,11 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
       </form>
       <p className="source-note">
         판정에 기댄 규칙은 운영을 시작한 뒤 저장된 판정으로만 백테스트할 수 있습니다. 과거 구간 전체를 돌리려면 가격만 쓰기를 켜 두세요. 실제 주문은 나가지 않습니다.
+        매도 방식을 고르면 이 실행의 모든 진입 경로에 같게 적용하고, 고르지 않으면 규칙 파일의 경로별 방식(판정 경로 고정, 돌파 경로 지지선)대로 돕니다.
+        가격만 쓰면 지수 구성 종목을 시장마다 최대 100개(합계 200개) 돌리므로 몇 분 걸릴 수 있습니다(최대 5분).
       </p>
       <div role="status" aria-live="polite">
-        {busy ? <p className="muted">일봉을 받아 돌리는 중입니다. 시간이 걸릴 수 있습니다.</p> : null}
+        {busy ? <p className="muted">일봉을 받아 돌리는 중입니다. 몇 분 걸릴 수 있습니다. 이 창을 닫지 말고 기다리세요(한 번에 하나만 돕니다).</p> : null}
       </div>
       {error ? <p className="error-box" role="alert">{error}</p> : null}
       {latest.error ? <ErrorBox message={latest.error} onRetry={latest.reload} /> : null}
@@ -952,7 +959,7 @@ function BacktestPanel({ latest, names, sample }: { latest: ApiState<BacktestSum
             <div><dt>승률</dt><dd className="num">{formatRatio(result.winRate)}</dd></div>
             <div><dt>규칙 버전</dt><dd className="id">{result.ruleSetVersion}</dd></div>
             <div><dt>진입 경로</dt><dd>{backtestPathsText(result.entryPaths)}</dd></div>
-            <div><dt>매도 방식</dt><dd>{backtestExitText(result.exitPolicy)}</dd></div>
+            <div><dt>매도 방식</dt><dd>{backtestExitText(result.exitPolicy, result.exitByPath)}</dd></div>
           </dl>
           <p className="tr-banner__line tr-warn">
             {result.priceOnly ? "가격만 쓴 백테스트: 판정 조건 없이 돌렸으므로 판정에 기댄 규칙의 성적이 아닙니다. " : ""}

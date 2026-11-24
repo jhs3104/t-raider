@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class LevelPlannerTest {
     // 수량 시험은 위험 예산 6,000원 기준의 계산이다(기본값 15,000원과 무관하게 값을 못 박는다).
-    private val exits = LevelExitRules(enabled = true, riskBudgetKrw = BigDecimal("6000"))
+    private val exits = LevelExitRules(riskBudgetKrw = BigDecimal("6000"))
 
     private fun bd(s: String) = BigDecimal(s)
 
@@ -188,7 +188,7 @@ class LevelPlannerTest {
 
     @Test
     fun `an old position keeps its fixed protective price whatever the new rules say`() {
-        val rules = RuleSet(version = "v", primaryModel = "jev", levelExits = LevelExitRules(enabled = true))
+        val rules = RuleSet(version = "v", primaryModel = "jev", entry = EntryRule(exitPolicy = ExitPolicy.LEVEL))
         val old =
             Position(Symbol("BBB"), Market.US, 5, bd("100"), BigDecimal.ZERO, Instant.EPOCH, "entry.judgment_sma", OrderId("o"))
         assertEquals(bd("95.00"), RuleEvaluator.protectiveOrderPrice(rules, old))

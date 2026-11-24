@@ -644,9 +644,9 @@ class RunTradingCycle(
                         "closes ${inst.symbol.value}",
                         emptyList(),
                     ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
-                // 지지선 손절 정책이 켜져 있으면 판정 경로의 후보는 손절·목표를 계획할 일봉(시가·고가·저가·종가·거래량)이 필요하다.
+                // 판정 경로의 청산 정책이 지지선(LEVEL)이면 그 경로의 후보는 손절·목표를 계획할 일봉(시가·고가·저가·종가·거래량)이 필요하다.
                 val candles =
-                    if (rules.levelExits.enabled && inst.symbol in judgmentSymbols) {
+                    if (rules.entry.exitPolicy == ExitPolicy.LEVEL && inst.symbol in judgmentSymbols) {
                         r.guarded("candles ${inst.symbol.value}", emptyList()) {
                             quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
                         }
