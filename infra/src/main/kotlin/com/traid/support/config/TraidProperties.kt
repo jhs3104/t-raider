@@ -171,6 +171,13 @@ data class TraidProperties(
         val disclosure: AgentDisclosure = AgentDisclosure(),
         val mood: AgentMood = AgentMood(),
         val opinion: AgentOpinion = AgentOpinion(),
+        val deliberation: AgentDeliberation = AgentDeliberation(),
+    )
+
+    /** 협의 (ADR-0022). 1단계(그림자)에서는 한 번짜리 의견과 따로 돌고 엔진은 쓰지 않는다. */
+    data class AgentDeliberation(
+        val enabled: Boolean = true,
+        val maxPerCycle: Int = 3,
     )
 
     data class AgentDisclosure(

@@ -7,6 +7,7 @@ import com.traid.agent.query.AgentMessageQuery
 import com.traid.agent.query.AgentMessageView
 import com.traid.agent.query.AgentStatsView
 import com.traid.agent.query.AgentSummaryView
+import com.traid.agent.query.DeliberationStepView
 import com.traid.agent.query.InputKindView
 import com.traid.agent.query.OpinionActionView
 import com.traid.agent.query.OpinionQueueView
@@ -291,6 +292,56 @@ class AgentControllerTest {
             jsonPath("$.orders.length()") { value(1) }
             jsonPath("$.orders[0].id") { value("o-1") }
             jsonPath("$.ordersScanned") { value(2) }
+        }
+    }
+
+    @Test
+    fun flowShowsADeliberationAsOneChainWithTheOneShotOpinion() {
+        val deliberationId = UUID.fromString("00000000-0000-0000-0000-0000000000e1")
+        val draftId = UUID.fromString("00000000-0000-0000-0000-0000000000e2")
+        val reviewId = UUID.fromString("00000000-0000-0000-0000-0000000000e3")
+        val finalId = UUID.fromString("00000000-0000-0000-0000-0000000000e4")
+        val followUp = mapOf("request" to "LONGER_CHART", "status" to "done", "skipped" to emptyList<String>())
+        val draft =
+            message(draftId, AgentKindView.TRADE_OPINION, "buy")
+                .copy(promptVersion = "opinion-v3", deliberationId = deliberationId, step = DeliberationStepView.DRAFT)
+        val review =
+            message(reviewId, AgentKindView.OPINION_REVIEW, "challenge")
+                .copy(
+                    promptVersion = "review-v1",
+                    triggerClusterId = clusterId,
+                    deliberationId = deliberationId,
+                    step = DeliberationStepView.REVIEW,
+                )
+        val final =
+            message(finalId, AgentKindView.TRADE_OPINION, "buy").copy(
+                promptVersion = "opinion-v3",
+                deliberationId = deliberationId,
+                step = DeliberationStepView.FINAL,
+                stepInput = mapOf("followUp" to followUp, "draft" to mapOf("action" to "buy")),
+            )
+        val oneShot = message(opinionId, AgentKindView.TRADE_OPINION, "buy").copy(promptVersion = "opinion-v2")
+        every { messages.byIds(listOf(finalId)) } returns listOf(final)
+        every { messages.byIds(emptyList()) } returns emptyList()
+        every { messages.inputs(finalId) } returns listOf(AgentInputView(InputKindView.REPLY_TO, reviewId.toString()))
+        every { messages.usingInput(InputKindView.MESSAGE, finalId.toString()) } returns emptyList()
+        every { judgments.byIds(any()) } returns emptyList()
+        every { clusters.clusters(any()) } returns emptyList()
+        every { trading.orders(500) } returns emptyList()
+        every { messages.deliberation(deliberationId) } returns listOf(draft, review, final)
+        every { messages.byTriggerCluster(clusterId) } returns listOf(oneShot, draft, review, final)
+
+        mvc.get("/api/agents/messages/$finalId/flow").andExpect {
+            status { isOk() }
+            jsonPath("$.message.step") { value("FINAL") }
+            jsonPath("$.deliberation.id") { value(deliberationId.toString()) }
+            jsonPath("$.deliberation.complete") { value(true) }
+            jsonPath("$.deliberation.steps.length()") { value(3) }
+            jsonPath("$.deliberation.steps[1].agent") { value("OPINION_REVIEW") }
+            jsonPath("$.deliberation.steps[1].promptVersion") { value("review-v1") }
+            jsonPath("$.deliberation.followUp.request") { value("LONGER_CHART") }
+            jsonPath("$.deliberation.oneShot.id") { value(opinionId.toString()) }
+            jsonPath("$.deliberation.oneShot.promptVersion") { value("opinion-v2") }
         }
     }
 

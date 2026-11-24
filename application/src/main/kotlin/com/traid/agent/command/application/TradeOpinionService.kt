@@ -8,17 +8,7 @@ import com.traid.agent.command.domain.AgentPrompts
 import com.traid.agent.command.domain.AgentRejectionRepository
 import com.traid.agent.command.domain.CanonicalJson
 import com.traid.agent.command.domain.DisclosureAssessment
-import com.traid.agent.command.domain.DisclosureFacts
-import com.traid.agent.command.domain.EventFacts
 import com.traid.agent.command.domain.EventKind
-import com.traid.agent.command.domain.EventRole
-import com.traid.agent.command.domain.HoldingExitPolicy
-import com.traid.agent.command.domain.HoldingFacts
-import com.traid.agent.command.domain.JudgmentCounts
-import com.traid.agent.command.domain.JudgmentDirection
-import com.traid.agent.command.domain.JudgmentFacts
-import com.traid.agent.command.domain.MoodFacts
-import com.traid.agent.command.domain.MoodState
 import com.traid.agent.command.domain.OpinionInputSnapshot
 import com.traid.agent.command.domain.OpinionJob
 import com.traid.agent.command.domain.OpinionTriggerPolicy
@@ -30,24 +20,18 @@ import com.traid.agent.command.domain.TriggerDisclosure
 import com.traid.agent.command.domain.TriggerJudgment
 import com.traid.agent.command.domain.TriggerPlan
 import com.traid.common.Market
-import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
-import com.traid.judgment.query.VerdictView
 import com.traid.market.query.IndexConstituentQuery
-import com.traid.market.query.MarketQuery
 import com.traid.news.query.ClusterKindView
-import com.traid.news.query.ClusterRoleView
 import com.traid.news.query.EventClusterQuery
-import com.traid.news.query.EventClusterView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.TradingQuery
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -67,14 +51,12 @@ class TradeOpinionService(
     private val llm: AgentLlm,
     private val clusters: EventClusterQuery,
     private val judgments: JudgmentQuery,
-    private val market: MarketQuery,
-    private val names: () -> Map<Symbol, String>,
+    private val snapshots: OpinionSnapshotBuilder,
     private val account: AccountQuery,
     private val trading: TradingQuery,
     private val index: IndexConstituentQuery,
     private val messages: AgentMessageRepository,
     private val rejections: AgentRejectionRepository,
-    private val calendar: MarketCalendar,
     private val settings: AgentSettings,
     private val clock: Clock,
     private val status: AgentStatusBoard = AgentStatusBoard(),
@@ -125,13 +107,9 @@ class TradeOpinionService(
 
     /** 훑기 한 번에 쓰는 사실. 순서: 묶음, 소비 여부, 판정, 공시 판정, 우선순위, 다시 한 횟수, 최근 의견 시각. */
     private inner class Context(
-        val now: Instant,
-        val primaryModel: String,
         val candidates: List<TriggerCandidate>,
         val lastOpinionAt: Map<Pair<Market, Symbol>, Instant>,
-        val positions: List<PositionView>,
-        val primaryJudgments5d: List<JudgmentView>,
-        val repeatPairs: Set<Pair<UUID, Symbol>>,
+        val facts: OpinionSnapshotBuilder.Facts,
     )
 
     private fun context(now: Instant): Context {
@@ -148,7 +126,8 @@ class TradeOpinionService(
         val assessed = if (disclosureFirst.isEmpty()) emptyList() else messages.disclosuresFor(disclosureFirst)
         val positions = runCatching { trading.positions() }.getOrDefault(emptyList())
         val priorities = priorities(positions)
-        val attempts = if (fresh.isEmpty()) emptyMap() else rejections.attempts(AgentKind.TRADE_OPINION, fresh.map { it.id.toString() })
+        // 다시 한 횟수는 이 프롬프트 버전의 것만 센다(그림자 협의가 버린 출력은 한 번짜리 의견의 횟수를 쓰지 않는다).
+        val attempts = if (fresh.isEmpty()) emptyMap() else rejections.attemptsFor(setOf(prompt.version), fresh.map { it.id.toString() })
         val candidates =
             fresh.map { c ->
                 val symbol = c.symbol!!
@@ -161,21 +140,13 @@ class TradeOpinionService(
                     firstPublishedAt = c.firstPublishedAt,
                     backfill = c.firstBackfill,
                     priority = priorities[c.market to symbol],
-                    judgment = primaryJudgment(judged[c.firstArticleId], primary, c)?.let(::triggerJudgment),
-                    disclosure = disclosureOf(assessed, c)?.let(::triggerDisclosure),
+                    judgment = snapshots.primaryJudgment(judged[c.firstArticleId], primary, c)?.let(::triggerJudgment),
+                    disclosure = snapshots.disclosureOf(assessed, c)?.let(::triggerDisclosure),
                     attempts = attempts[c.id.toString()] ?: 0,
                 )
             }
         val last = messages.latestOpinionAt(candidates.map { it.market to it.symbol }.distinct())
-        val since5d = now.minus(Duration.ofDays(RECENT_JUDGMENT_CALENDAR_DAYS))
-        val recent = runCatching { judgments.primaryStockJudgmentsSince(since5d, now) }.getOrDefault(emptyList())
-        val repeats =
-            runCatching { clusters.membershipsOf(recent.map { it.articleId }.distinct()) }
-                .getOrDefault(emptyList())
-                .filter { it.role == ClusterRoleView.REPEAT && it.symbol != null }
-                .map { it.articleId to it.symbol!! }
-                .toSet()
-        return Context(now, primary, candidates, last, positions, recent, repeats)
+        return Context(candidates, last, snapshots.facts(now, positions))
     }
 
     /** 우선순위 등급: 모의 보유 > 계좌 보유 > 관심 종목 > 지수 구성 종목. 읽지 못한 출처는 비어 있는 것으로 본다. */
@@ -199,37 +170,12 @@ class TradeOpinionService(
         return out
     }
 
-    private fun primaryJudgment(
-        list: List<JudgmentView>?,
-        primary: String,
-        c: EventClusterView,
-    ): JudgmentView? =
-        list
-            ?.filter { it.modelId == primary && it.targetSymbol == c.symbol && it.targetMarket == c.market }
-            ?.maxWithOrNull(compareBy<JudgmentView> { it.judgedAt }.thenBy { it.id })
-
-    private fun disclosureOf(
-        assessed: List<AgentMessage>,
-        c: EventClusterView,
-    ): AgentMessage? =
-        assessed
-            .filter {
-                it.subjectArticleId == c.firstArticleId && it.symbol == c.symbol && it.market == c.market && it.modelId == llm.modelId
-            }.maxWithOrNull(compareBy<AgentMessage> { it.createdAt }.thenBy { it.id })
-
-    private fun triggerJudgment(j: JudgmentView) = TriggerJudgment(j.id, direction(j.verdict), j.probability, j.withheld, j.late)
+    private fun triggerJudgment(j: JudgmentView) = TriggerJudgment(j.id, snapshots.direction(j.verdict), j.probability, j.withheld, j.late)
 
     private fun triggerDisclosure(m: AgentMessage): TriggerDisclosure? {
         val d = DisclosureAssessment.fromPayload(m.payload) ?: return null
         return TriggerDisclosure(m.id, m.probability, m.withheld, d.materiality)
     }
-
-    private fun direction(v: VerdictView) =
-        when (v) {
-            VerdictView.POSITIVE -> JudgmentDirection.POSITIVE
-            VerdictView.NEGATIVE -> JudgmentDirection.NEGATIVE
-            VerdictView.NEUTRAL -> JudgmentDirection.NEUTRAL
-        }
 
     /** 의견 하나를 만든다. 저장했으면 true. */
     private fun runJob(
@@ -281,180 +227,11 @@ class TradeOpinionService(
     private fun snapshot(
         job: OpinionJob,
         ctx: Context,
-    ): OpinionInputSnapshot {
-        val now = ctx.now
-        val symbol = job.symbol
-        val m = job.market
-        val jobIds = job.clusters.map { it.clusterId }.toSet()
-        val recent =
-            runCatching {
-                clusters.recentForSymbol(
-                    symbol,
-                    m,
-                    now.minus(OpinionInputSnapshot.EVENTS_WINDOW),
-                    OpinionInputSnapshot.MAX_EVENTS,
-                )
-            }.getOrDefault(emptyList())
-        val jobClusters = clusters.clusters(jobIds)
-        val all =
-            (jobClusters + recent.filter { it.id !in jobIds })
-                .distinctBy { it.id }
-                .take(OpinionInputSnapshot.MAX_EVENTS)
-        val newsFirst = all.filter { it.kind == ClusterKindView.NEWS }.map { it.firstArticleId }
-        val judged = if (newsFirst.isEmpty()) emptyMap() else judgments.forArticles(newsFirst)
-        val disclosureFirst = all.filter { it.kind == ClusterKindView.DISCLOSURE }.map { it.firstArticleId }
-        val assessed = if (disclosureFirst.isEmpty()) emptyList() else messages.disclosuresFor(disclosureFirst)
-        val events =
-            all
-                .map { c ->
-                    val role =
-                        when (c.id) {
-                            job.trigger.clusterId -> EventRole.TRIGGER
-                            in jobIds -> EventRole.PENDING
-                            else -> EventRole.RECENT
-                        }
-                    if (c.kind == ClusterKindView.NEWS) {
-                        val j = primaryJudgment(judged[c.firstArticleId], ctx.primaryModel, c)
-                        EventFacts(c.id, EventKind.NEWS, role, c.firstPublishedAt, c.articleCount, judgment = j?.let(::judgmentFacts))
-                    } else {
-                        val d = disclosureOf(assessed, c)
-                        EventFacts(
-                            c.id,
-                            EventKind.DISCLOSURE,
-                            role,
-                            c.firstPublishedAt,
-                            c.articleCount,
-                            disclosure = d?.let(::disclosureFacts),
-                        )
-                    }
-                }.sortedWith(compareBy<EventFacts> { it.role.ordinal }.thenByDescending { it.firstPublishedAt })
-        return OpinionInputSnapshot(
-            symbol = symbol,
-            market = m,
-            name = nameOf(symbol),
-            asOf = now,
-            holding = holding(ctx.positions, symbol, m, now),
-            events = events,
-            recentJudgments5d = recentCounts(ctx, symbol, m, now),
-            chart = chart(symbol, m, now),
-            mood = mood(m, now),
-        )
-    }
-
-    private fun judgmentFacts(j: JudgmentView) =
-        JudgmentFacts(
-            j.id,
-            if (j.withheld) null else direction(j.verdict),
-            if (j.withheld) null else j.probability.toDouble(),
-            j.withheld,
-            j.modelId,
-        )
-
-    private fun disclosureFacts(m: AgentMessage): DisclosureFacts? {
-        val d = DisclosureAssessment.fromPayload(m.payload) ?: return null
-        return DisclosureFacts(
-            m.id,
-            if (m.withheld) null else d.impact,
-            if (m.withheld) null else m.probability.toDouble(),
-            d.category,
-            d.materiality,
-            m.withheld,
-        )
-    }
-
-    private fun nameOf(symbol: Symbol): String {
-        val n = runCatching { names()[symbol] }.getOrNull()?.trim()
-        return (if (n.isNullOrEmpty()) symbol.value else n).take(OpinionInputSnapshot.NAME_MAX)
-    }
-
-    /** 모의 보유 종목이 기준이다. 계좌(토스) 보유는 우선순위에만 쓴다. */
-    private fun holding(
-        positions: List<PositionView>,
-        symbol: Symbol,
-        m: Market,
-        now: Instant,
-    ): HoldingFacts {
-        val p = positions.firstOrNull { it.market == m && it.symbol == symbol.value } ?: return HoldingFacts(false)
-        val entry = MarketSessions.tradingDateOf(m, p.openedAt)
-        val today = MarketSessions.tradingDateOf(m, now)
-        var days = 0
-        var d = entry.plusDays(1)
-        while (!d.isAfter(today) && days < MAX_HELD_COUNT) {
-            if (runCatching { calendar.isTradingDay(m, d) }.getOrDefault(true)) days++
-            d = d.plusDays(1)
-        }
-        return HoldingFacts(
-            true,
-            days,
-            p.returnPct?.toDouble(),
-            if (p.exitPolicy == "LEVEL") HoldingExitPolicy.LEVEL else HoldingExitPolicy.FIXED,
-        )
-    }
-
-    /** 최근 5거래일 동안 그 종목에 대한 주 판정자의 판정 수(반복 기사 제외, 소급 제외). */
-    private fun recentCounts(
-        ctx: Context,
-        symbol: Symbol,
-        m: Market,
-        now: Instant,
-    ): JudgmentCounts {
-        val from = fiveTradingDaysAgo(m, now)
-        val list =
-            ctx.primaryJudgments5d.filter {
-                it.targetSymbol == symbol &&
-                    it.targetMarket == m &&
-                    !it.backfill &&
-                    !MarketSessions.tradingDateOf(m, it.publishedAt).isBefore(from) &&
-                    (it.articleId to symbol) !in ctx.repeatPairs
-            }
-        val decided = list.filter { !it.withheld }
-        return JudgmentCounts(
-            decided.count { it.verdict == VerdictView.POSITIVE },
-            decided.count { it.verdict == VerdictView.NEGATIVE },
-            decided.count { it.verdict == VerdictView.NEUTRAL },
-            list.count { it.withheld },
-        )
-    }
-
-    private fun fiveTradingDaysAgo(
-        m: Market,
-        now: Instant,
-    ): LocalDate {
-        var d = MarketSessions.tradingDateOf(m, now)
-        var counted = 0
-        var guard = 0
-        while (counted < RECENT_TRADING_DAYS - 1 && guard < RECENT_JUDGMENT_CALENDAR_DAYS) {
-            d = d.minusDays(1)
-            guard++
-            if (runCatching { calendar.isTradingDay(m, d) }.getOrDefault(true)) counted++
-        }
-        return d
-    }
-
-    private fun chart(
-        symbol: Symbol,
-        m: Market,
-        now: Instant,
-    ) = runCatching {
-        val today = MarketSessions.tradingDateOf(m, now)
-        ChartFactsCalculator.compute(m, market.dailyBars(symbol, m, today.minusDays(CHART_CALENDAR_DAYS), today), now)
-    }.getOrNull()
-
-    private fun mood(
-        m: Market,
-        now: Instant,
-    ): MoodFacts? {
-        val msg = runCatching { messages.latestMood(m, now) }.getOrNull() ?: return null
-        val state = MoodState.fromWire(msg.label) ?: return null
-        return MoodFacts(msg.id, state, msg.probability.toDouble(), msg.sessionDate ?: return null)
-    }
+    ): OpinionInputSnapshot =
+        snapshots.build(job.symbol, job.market, job.trigger.clusterId, job.clusters.map { it.clusterId }.toSet(), ctx.facts)
 
     companion object {
         /** 대기열 후보를 찾는 기간. 늦음 기준(6시간)보다 넉넉하게 두고, 늦은 것은 정책이 센다. */
         val CANDIDATE_WINDOW: Duration = Duration.ofHours(24)
-        private const val RECENT_TRADING_DAYS = 5
-        private const val RECENT_JUDGMENT_CALENDAR_DAYS = 14L
-        private const val CHART_CALENDAR_DAYS = 120L
-        private const val MAX_HELD_COUNT = 400
     }
 }

@@ -83,13 +83,23 @@ data class AgentSettings(
     val disclosureLookback: Duration = Duration.ofHours(24),
     val disclosureMaxPerRun: Int = 10,
     val disclosureMaxAttempts: Int = 2,
-)
+    /** 그림자 협의(ADR-0022 8절 1단계)를 돌리는가. 끄면 한 번짜리 의견만 나온다. */
+    val deliberationEnabled: Boolean = true,
+    /** 한 순환에 여는 협의의 상한(ADR-0022 6절). 한 번짜리 의견의 상한(`trigger.maxPerCycle`)과 따로다. */
+    val deliberationMaxPerCycle: Int = 3,
+) {
+    init {
+        require(deliberationMaxPerCycle >= 1) { "deliberation max-per-cycle" }
+    }
+}
 
 /** 한 번 부르고 검증한 결과. 실패는 이미 버린 출력으로 남겼다. */
 sealed interface AgentCall {
     data class Ok(
         val valid: Validation.Valid,
         val latencyMs: Int,
+        /** 받은 글자 그대로(코드가 한 번 더 검사해 버릴 때 앞 500자를 남긴다). */
+        val raw: String = "",
     ) : AgentCall
 
     data class Rejected(
@@ -129,7 +139,7 @@ class AgentCaller(
             }
             is LlmReply.Answered ->
                 when (val v = prompt.schema.validate(reply.parsed)) {
-                    is Validation.Valid -> AgentCall.Ok(v, reply.latencyMs)
+                    is Validation.Valid -> AgentCall.Ok(v, reply.latencyMs, reply.raw)
                     is Validation.Invalid -> {
                         reject(agent, prompt, market, symbol, triggerRef, inputHash, v.reason, reply.raw)
                         AgentCall.Rejected(v.reason)
@@ -203,6 +213,24 @@ class AgentStatusBoard {
     }
 
     fun lastScan(): OpinionScan? = lastScan.get()
+
+    /** 그림자 협의 훑기 한 번(ADR-0022). [waiting]은 협의를 기다리는 한 번짜리 의견 수, [givenUp]은 다시 할 횟수를 다 쓴 것. */
+    data class DeliberationScan(
+        val at: Instant,
+        val enabled: Boolean,
+        val waiting: Int,
+        val started: Int,
+        val completed: Int,
+        val closed: Int,
+        val givenUp: Int,
+        val failure: String?,
+    )
+
+    private val lastDeliberation = AtomicReference<DeliberationScan?>(null)
+
+    fun record(scan: DeliberationScan) = lastDeliberation.set(scan)
+
+    fun lastDeliberation(): DeliberationScan? = lastDeliberation.get()
 
     fun totals(): Totals = totals.get()
 }

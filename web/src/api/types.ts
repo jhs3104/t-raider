@@ -627,7 +627,10 @@ export interface GoLiveGate {
 
 // ---- 에이전트 팀 (ADR-0021) ----
 
-export type AgentKind = "DISCLOSURE" | "MARKET_MOOD" | "TRADE_OPINION";
+export type AgentKind = "DISCLOSURE" | "MARKET_MOOD" | "TRADE_OPINION" | "OPINION_REVIEW";
+
+/** 협의의 단계(ADR-0022). 협의 밖의 메시지(옛 한 번짜리 의견 포함)는 null. */
+export type DeliberationStep = "DRAFT" | "REVIEW" | "FINAL";
 
 export interface AgentStats {
   agent: AgentKind;
@@ -697,6 +700,36 @@ export interface AgentMessage {
   triggerKind: string;
   latencyMs: number | null;
   createdAt: string;
+  /** 협의 ID. 협의 밖의 메시지는 null. */
+  deliberationId: string | null;
+  step: DeliberationStep | null;
+  /** 검토가 반박하지 않아 초안을 그대로 최종으로 삼았다(최종 단계만 true일 수 있다). */
+  copiedFromDraft: boolean;
+}
+
+export type FollowUpRequestCode = "DISCLOSURE_CHECK" | "LONGER_CHART" | "SECTOR_MOVE";
+
+/** 되묻기로 코드가 가져온 사실. 숫자와 enum뿐이다. */
+export interface FollowUpFacts {
+  request: FollowUpRequestCode;
+  status: "done" | "nothing_found" | "unavailable";
+  /** 요청했지만 예산(협의당 1번) 때문에 돌리지 않은 코드. */
+  skipped: string[];
+  disclosure?: { impact?: string; probability?: number; category: string; materiality: string; withheld?: boolean } | null;
+  chart60?: { asOfBar: string; bars: number; return60dPct: number; smaGapPct60: number; fromHigh60Pct: number; fromLow60Pct: number } | null;
+  sector?: { scope: "sector" | "index"; peers: number; peerMeanExcess5dPct: number; symbolExcess5dPct: number | null } | null;
+}
+
+export interface DeliberationFlow {
+  id: string;
+  /** 최종이 있으면 true. false는 검토나 최종 단계가 실패해 최종 없이 닫힌 협의(엔진은 쓰지 않는다). */
+  complete: boolean;
+  /** DRAFT, REVIEW, FINAL 순서. 있는 것만. */
+  steps: AgentMessage[];
+  /** 검토와 최종 사이에 코드가 가져온 사실. 요청이 없었거나 최종을 초안에서 옮겼으면 null. */
+  followUp: FollowUpFacts | null;
+  /** 같은 사건 묶음의 한 번짜리 의견(opinion-v2). 1단계(그림자)에서 엔진이 쓰는 것. */
+  oneShot: AgentMessage | null;
 }
 
 export interface FlowArticle {
@@ -763,11 +796,13 @@ export interface AgentFlow {
   orders: FlowOrder[];
   /** 주문을 찾으려고 훑은 최근 주문 수. */
   ordersScanned: number;
+  /** 고른 메시지가 협의의 단계이면 그 협의 전체. */
+  deliberation: DeliberationFlow | null;
 }
 
 export interface AgentAccuracyRow {
   agent: AgentKind;
-  /** main, combined, numeric, llm */
+  /** main, combined, numeric, llm, draft(협의 초안) */
   variant: string;
   modelId: string;
   promptVersion: string;
@@ -819,5 +854,42 @@ export interface AgentAccuracy {
   comparisonSince: string | null;
   independent: PathSample[];
   sameEvent: SameEventCell[];
+  notes: string[];
+  deliberation: DeliberationComparison;
+}
+
+/** 협의의 초안과 최종을 같은 짝으로 비교한 줄(ADR-0022 4절). */
+export interface DeliberationPairRow {
+  /** all: 완료된 협의 전체, review: key challenged|unchallenged, challenge: key = 반박 코드, followUp: key = 되묻기 코드 */
+  group: "all" | "review" | "challenge" | "followUp";
+  key: string;
+  /** 초안과 최종이 모두 5거래일로 채점된 짝(늦음 제외). */
+  n: number;
+  draftHits: number;
+  finalHits: number;
+  draftHitRate: number | null;
+  finalHitRate: number | null;
+  /** 최종은 맞고 초안은 틀린 짝. */
+  finalBetter: number;
+  /** 초안은 맞고 최종은 틀린 짝. */
+  finalWorse: number;
+  finalBetterRate: number | null;
+}
+
+/** 검토 에이전트 자체의 적중. */
+export interface ReviewHits {
+  challengedN: number;
+  /** 반박한 협의 가운데 초안이 틀렸던 수(반박이 맞았다). */
+  challengeRight: number;
+  challengeRightRate: number | null;
+  unchallengedN: number;
+  /** 반박하지 않은 협의 가운데 초안이 맞았던 수. */
+  noChallengeRight: number;
+  noChallengeRightRate: number | null;
+}
+
+export interface DeliberationComparison {
+  rows: DeliberationPairRow[];
+  review: ReviewHits;
   notes: string[];
 }

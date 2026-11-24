@@ -1,24 +1,47 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { api } from "../api/client";
 import { sampleAgentAccuracy, sampleAgentFlow, sampleAgentMessages, sampleAgentSummary } from "../api/sample";
-import type { AgentAccuracy, AgentAccuracyRow, AgentFlow, AgentKind, AgentMessage, AgentSummary, FlowJudgment, MoodBaseline, SameEventCell } from "../api/types";
+import type {
+  AgentAccuracy,
+  AgentAccuracyRow,
+  AgentFlow,
+  AgentKind,
+  AgentMessage,
+  AgentSummary,
+  DeliberationComparison,
+  DeliberationFlow,
+  FlowJudgment,
+  MoodBaseline,
+  SameEventCell,
+} from "../api/types";
 import { ChipGroup, Empty, ErrorBox, PageHead, Panel, Segmented, Skeleton } from "../components/ui";
 import {
   AGENT_LABEL,
   AGENT_ORDER,
   JUDGMENT_CELL_LABEL,
+  STEP_LABEL,
   VARIANT_LABEL,
+  challengeLabel,
   detailTags,
   flowStages,
+  followUpView,
   formatExcess,
   formatHits,
   formatLatency,
+  formatSignedP,
+  groupPairRows,
+  isDeliberationEmpty,
   isRejectedRateHigh,
   messageLabel,
   moodNumbers,
   notEligibleLabel,
+  pairRowLabel,
+  probabilityPath,
   rejectionReasonLabel,
+  requestLabel,
+  reviewDetails,
   type FlowStage,
+  type FollowUpView,
 } from "../lib/agents";
 import { combineDisconnected } from "../lib/apiState";
 import { formatClock, formatNumber, formatPrice, formatRatio, formatRelativeTime, formatShortDateTime, verdictTone, type Tone } from "../lib/format";
@@ -92,7 +115,7 @@ export function Agents() {
         />
       </PageHead>
       <p className="page-head__meta">
-        로컬 LLM이 역할마다 다른 프롬프트로 낸 메시지(공시 판정, 시장 분위기, 매매 의견)와 그 적중률. AI 판단은 판단 재료이고 주문은 규칙이 정합니다.
+        로컬 LLM이 역할마다 다른 프롬프트로 낸 메시지(공시 판정, 시장 분위기, 매매 의견과 그 협의의 검토)와 그 적중률. AI 판단은 판단 재료이고 주문은 규칙이 정합니다.
       </p>
 
       {summary.error ? <ErrorBox message={summary.error} onRetry={summary.reload} /> : null}
@@ -162,7 +185,7 @@ function StatusSection({ s }: { s: AgentSummary }) {
           }
         >
           {!s.llmEnabled ? (
-            <p className="source-note tr-warn">로컬 LLM 설정(OLLAMA_BASE_URL, OLLAMA_MODEL)이 비어 세 에이전트가 꺼져 있습니다. 분위기는 숫자 점수만 냅니다.</p>
+            <p className="source-note tr-warn">로컬 LLM 설정(OLLAMA_BASE_URL, OLLAMA_MODEL)이 비어 에이전트가 모두 꺼져 있습니다. 분위기는 숫자 점수만 냅니다.</p>
           ) : null}
           <div className="table-wrap">
             <table className="table">
@@ -304,8 +327,9 @@ function MessageList({ list, loading, selected, onSelect }: { list: AgentMessage
           <li key={m.id}>
             <button type="button" className="ag-item" aria-pressed={m.id === selected} onClick={() => onSelect(m.id)}>
               <span className="ag-item__top">
-                <Badge text={l.text} tone={l.tone} p={m.probability} withheld={m.withheld} />
-                <span className="ag-item__who">{AGENT_LABEL[m.agent]}</span>
+                <Badge text={l.text} tone={l.tone} p={m.probability} withheld={m.withheld} pLabel={pLabelOf(m)} />
+                <span className="ag-item__who">{AGENT_LABEL[m.agent] ?? m.agent}</span>
+                {m.step ? <span className="ag-step">협의 {STEP_LABEL[m.step]}</span> : null}
                 <span className="ag-item__time num">{formatRelativeTime(m.createdAt, now)}</span>
               </span>
               <span className="ag-item__subject">{subjectText(m)}</span>
@@ -328,11 +352,14 @@ function subjectText(m: AgentMessage): string {
   return `${MARKET_LABEL[m.market] ?? m.market} 시장 전체${m.sessionDate ? ` · ${m.sessionDate} 매매일` : ""}`;
 }
 
-function Badge({ text, tone, p, withheld }: { text: string; tone: Tone; p: number; withheld: boolean }) {
+/** 검토 메시지의 확률은 검토가 제안한 확률(초안 + 조정)이다. */
+const pLabelOf = (m: AgentMessage): string => (m.agent === "OPINION_REVIEW" ? "검토가 제안한 확률" : "확률");
+
+function Badge({ text, tone, p, withheld, pLabel = "확률" }: { text: string; tone: Tone; p: number; withheld: boolean; pLabel?: string }) {
   const cls = withheld ? "verdict--withheld" : `verdict--${tone}`;
   const ps = p.toFixed(2);
   return (
-    <span className={`verdict ${cls}`} aria-label={`${text}${withheld ? " (판단 보류)" : ""}, 확률 ${ps}`}>
+    <span className={`verdict ${cls}`} aria-label={`${text}${withheld ? " (판단 보류)" : ""}, ${pLabel} ${ps}`}>
       <span aria-hidden="true">{text}</span>
       <span className="verdict__p num" aria-hidden="true">
         {ps}
@@ -428,8 +455,16 @@ function StageBody({ stage, selectedId, onSelect, ordersScanned }: { stage: Flow
           ))}
         </>
       );
-    case "mood":
     case "opinion":
+      return (
+        <>
+          {stage.deliberation ? <DeliberationChain d={stage.deliberation} selectedId={selectedId} onSelect={onSelect} /> : null}
+          {stage.messages.map((msg) => (
+            <MessageCard key={msg.id} m={msg} selected={msg.id === selectedId} onSelect={onSelect} />
+          ))}
+        </>
+      );
+    case "mood":
       return (
         <>
           {stage.messages.map((msg) => (
@@ -486,17 +521,35 @@ function JudgmentCard({ j }: { j: FlowJudgment }) {
   );
 }
 
-function MessageCard({ m, selected, onSelect }: { m: AgentMessage; selected: boolean; onSelect: (id: string) => void }) {
+function MessageCard({
+  m,
+  selected,
+  onSelect,
+  inChain = false,
+  draftP = null,
+  note = null,
+}: {
+  m: AgentMessage;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  /** 협의 줄 안의 카드. 단계 이름이 왼쪽에 있으므로 종목과 단계를 다시 적지 않는다. */
+  inChain?: boolean;
+  /** 검토 카드에 "초안 0.81 → 제안 0.71"을 적을 초안 확률. */
+  draftP?: number | null;
+  note?: string | null;
+}) {
   const l = messageLabel(m.label);
-  const tags = detailTags(m.details);
+  const review = m.agent === "OPINION_REVIEW" ? reviewDetails(m.details) : null;
+  const tags = review ? [] : detailTags(m.details);
   const mood = m.agent === "MARKET_MOOD" ? moodNumbers(m.details) : null;
   return (
     <div className={`ag-card ag-card--ai${selected ? " is-selected" : ""}`}>
       <div className="ag-card__head">
-        <Badge text={l.text} tone={l.tone} p={m.probability} withheld={m.withheld} />
+        <Badge text={l.text} tone={l.tone} p={m.probability} withheld={m.withheld} pLabel={pLabelOf(m)} />
         <span className="ag-card__what">
-          {AGENT_LABEL[m.agent]}
-          {m.symbol ? ` · ${m.name ?? m.symbol}` : ""}
+          {AGENT_LABEL[m.agent] ?? m.agent}
+          {!inChain && m.step ? ` · 협의 ${STEP_LABEL[m.step]}` : ""}
+          {!inChain && m.symbol ? ` · ${m.name ?? m.symbol}` : ""}
         </span>
         <ModelLine modelId={m.modelId} promptVersion={m.promptVersion} />
         {selected ? (
@@ -507,6 +560,7 @@ function MessageCard({ m, selected, onSelect }: { m: AgentMessage; selected: boo
           </button>
         )}
       </div>
+      {note ? <p className="ag-card__note">{note}</p> : null}
       <span className="ag-card__meta">
         <span className="num">{formatShortDateTime(m.createdAt)}</span>
         <span className="num">기준값 {m.threshold.toFixed(2)}</span>
@@ -528,6 +582,7 @@ function MessageCard({ m, selected, onSelect }: { m: AgentMessage; selected: boo
           {mood.combinedScore != null ? <span className="num">합친 점수 {mood.combinedScore.toFixed(2)}</span> : null}
         </p>
       ) : null}
+      {review ? <ReviewFields r={review} p={m.probability} draftP={draftP} /> : null}
       {m.reasons.length > 0 ? (
         <div className="ai-note">
           <span className="ai-note__by">모델이 쓴 근거 · {m.modelId}</span>
@@ -538,6 +593,177 @@ function MessageCard({ m, selected, onSelect }: { m: AgentMessage; selected: boo
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// ---------- 협의 (ADR-0022) ----------
+
+/** 협의 한 벌: 초안 → 검토 → 되묻기 결과(사실) → 최종. 단계마다 사실/AI 모양을 흐름 단계와 같게 둔다. */
+function DeliberationChain({ d, selectedId, onSelect }: { d: DeliberationFlow; selectedId: string; onSelect: (id: string) => void }) {
+  const step = (s: "DRAFT" | "REVIEW" | "FINAL") => d.steps.find((m) => m.step === s) ?? null;
+  const draft = step("DRAFT");
+  const review = step("REVIEW");
+  const final = step("FINAL");
+  const requests = review ? reviewDetails(review.details).requests : [];
+  const path = probabilityPath(d);
+  return (
+    <div className="ag-delib">
+      <div className="ag-delib__pathrow">
+        <span className="ag-delib__pathlabel" id={`delib-path-${d.id}`}>
+          확률 흐름
+        </span>
+        <ol className="ag-delib__path num" aria-labelledby={`delib-path-${d.id}`}>
+          {path.points.map((pt) => (
+            <li key={pt.key}>
+              {pt.label} <b>{pt.p == null ? "없음" : pt.p.toFixed(2)}</b>
+            </li>
+          ))}
+        </ol>
+        {final?.copiedFromDraft ? (
+          <span className="ag-delib__change">초안 그대로</span>
+        ) : path.change != null ? (
+          <span className="ag-delib__change num">초안보다 {formatSignedP(path.change)}</span>
+        ) : null}
+      </div>
+      <ol className="ag-delib__steps" aria-label="협의 단계">
+        <DelibStep name="초안" kind="ai">
+          {draft ? <MessageCard m={draft} inChain selected={draft.id === selectedId} onSelect={onSelect} /> : <p className="source-note">초안 메시지를 찾지 못했습니다.</p>}
+        </DelibStep>
+        {review ? (
+          <DelibStep name="검토" kind="ai">
+            <MessageCard m={review} inChain draftP={draft?.probability ?? null} selected={review.id === selectedId} onSelect={onSelect} />
+          </DelibStep>
+        ) : null}
+        {d.followUp ? (
+          <DelibStep name="되묻기 결과" kind="fact">
+            <FollowUpCard v={followUpView(d.followUp)} />
+          </DelibStep>
+        ) : requests.length > 0 ? (
+          <DelibStep name="되묻기 결과" kind="fact">
+            <p className="source-note">되묻기 결과가 없습니다 (요청: {requests.map(requestLabel).join(", ")}).</p>
+          </DelibStep>
+        ) : null}
+        <DelibStep name="최종" kind="ai">
+          {final ? (
+            <MessageCard
+              m={final}
+              inChain
+              selected={final.id === selectedId}
+              onSelect={onSelect}
+              note={final.copiedFromDraft ? "검토가 반박하지 않아 초안을 그대로 최종으로 삼았습니다." : null}
+            />
+          ) : (
+            <p className="ag-delib__closed">최종 없음. 협의가 닫혔습니다(엔진은 쓰지 않습니다). 검토나 최종 단계가 실패하면 최종 의견을 만들지 않습니다.</p>
+          )}
+        </DelibStep>
+      </ol>
+      {d.oneShot ? <OneShotNote m={d.oneShot} selected={d.oneShot.id === selectedId} onSelect={onSelect} /> : null}
+    </div>
+  );
+}
+
+function DelibStep({ name, kind, children }: { name: string; kind: "ai" | "fact"; children: ReactNode }) {
+  return (
+    <li className={`ag-delib__step ag-delib__step--${kind}`}>
+      <span className="ag-delib__name">
+        {name}
+        <span className="sr-only">{kind === "ai" ? " (AI 판단)" : " (사실)"}</span>
+      </span>
+      <div className="ag-delib__body">{children}</div>
+    </li>
+  );
+}
+
+function ReviewFields({ r, p, draftP }: { r: ReturnType<typeof reviewDetails>; p: number; draftP: number | null }) {
+  return (
+    <dl className="ag-review">
+      <div>
+        <dt>반박 코드</dt>
+        <dd>
+          {r.challenges.length === 0 ? (
+            <span className="muted">반박 없음</span>
+          ) : (
+            r.challenges.map((c) => (
+              <span key={c} className="ag-code">
+                {challengeLabel(c)}
+              </span>
+            ))
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>되묻기 요청</dt>
+        <dd>
+          {r.requests.length === 0 ? (
+            <span className="muted">없음</span>
+          ) : (
+            r.requests.map((q) => (
+              <span key={q} className="ag-code">
+                {requestLabel(q)}
+              </span>
+            ))
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>확률 조정</dt>
+        <dd className="num">
+          <b>{formatSignedP(r.adjustment)}</b>
+          {draftP != null ? (
+            <span className="muted">
+              {" "}
+              초안 {draftP.toFixed(2)} → 제안 {p.toFixed(2)}
+            </span>
+          ) : null}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function FollowUpCard({ v }: { v: FollowUpView }) {
+  return (
+    <div className="ag-card ag-card--fact">
+      <div className="ag-card__head">
+        <span className="ag-card__what">{v.title}</span>
+        <span className="ag-card__meta">
+          <span>{v.status}</span>
+          <span>코드가 가져온 값</span>
+        </span>
+      </div>
+      {v.rows.length > 0 ? (
+        <dl className="ag-facts">
+          {v.rows.map((r) => (
+            <div key={r.label} className={r.ai ? "is-ai" : undefined}>
+              <dt>
+                {r.label}
+                {r.ai ? <span className="ag-facts__ai"> AI 판단</span> : null}
+              </dt>
+              <dd className="num">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {v.skipped.length > 0 ? <p className="ag-card__meta">되묻기는 협의당 한 번이라 돌리지 않은 요청: {v.skipped.join(", ")}</p> : null}
+    </div>
+  );
+}
+
+function OneShotNote({ m, selected, onSelect }: { m: AgentMessage; selected: boolean; onSelect: (id: string) => void }) {
+  const l = messageLabel(m.label);
+  return (
+    <div className={`ag-delib__oneshot${selected ? " is-selected" : ""}`}>
+      <span className="ag-delib__oneshot-title">같은 사건의 한 번짜리 의견(엔진이 쓰는 것)</span>
+      <Badge text={l.text} tone={l.tone} p={m.probability} withheld={m.withheld} />
+      <ModelLine modelId={m.modelId} promptVersion={m.promptVersion} />
+      {selected ? (
+        <span className="ag-card__here">고른 메시지</span>
+      ) : (
+        <button type="button" className="ag-card__go" onClick={() => onSelect(m.id)}>
+          이 메시지의 흐름
+        </button>
+      )}
     </div>
   );
 }
@@ -587,7 +813,105 @@ function AccuracySection({ a, loadedAt }: { a: AgentAccuracy; loadedAt: Date | n
           </ul>
         ) : null}
       </Panel>
+      <Panel title="협의: 초안 vs 최종" meta="같은 협의의 초안과 최종을 짝으로 · 5거래일">
+        <DeliberationSection c={a.deliberation ?? null} />
+      </Panel>
     </>
+  );
+}
+
+function DeliberationSection({ c }: { c: DeliberationComparison | null }) {
+  if (!c || isDeliberationEmpty(c)) {
+    return (
+      <>
+        <Empty title="아직 채점된 협의가 없습니다">초안과 최종이 모두 5거래일 지나 채점되어야 첫 짝이 나옵니다. 최종 없이 닫힌 협의는 짝이 없습니다.</Empty>
+        {c ? <Notes notes={c.notes} /> : null}
+      </>
+    );
+  }
+  const groups = groupPairRows(c.rows);
+  const r = c.review;
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="table ag-pairs">
+          <thead>
+            <tr>
+              <th scope="col">묶음</th>
+              <th scope="col" className="r">
+                짝
+              </th>
+              <th scope="col" className="r">
+                초안 적중률
+              </th>
+              <th scope="col" className="r">
+                최종 적중률
+              </th>
+              <th scope="col" className="r">
+                최종이 나았던 비율
+              </th>
+              <th scope="col" className="r">
+                나빠진 수
+              </th>
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g.group}>
+              {g.group !== "all" ? (
+                <tr className="ag-pairs__group">
+                  <th scope="colgroup" colSpan={6}>
+                    {g.title}
+                  </th>
+                </tr>
+              ) : null}
+              {g.rows.map((row) => (
+                <tr key={`${row.group}-${row.key}`} className={row.n === 0 ? "is-quiet" : undefined}>
+                  <th scope="row" className="ag-rowhead">
+                    {pairRowLabel(row)}
+                  </th>
+                  <td className="r num">{row.n}</td>
+                  <td className="r num">
+                    {formatRatio(row.draftHitRate)} <span className="muted">{formatHits(row.draftHits, row.n)}</span>
+                  </td>
+                  <td className="r num">
+                    <span className="ag-strong">{formatRatio(row.finalHitRate)}</span> <span className="muted">{formatHits(row.finalHits, row.n)}</span>
+                  </td>
+                  <td className="r num">
+                    {formatRatio(row.finalBetterRate)} <span className="muted">{formatHits(row.finalBetter, row.n)}</span>
+                  </td>
+                  <td className={`r num${row.finalWorse > 0 ? "" : " muted"}`}>{row.finalWorse}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="ag-baseline">
+        <span className="ag-baseline__title">검토 에이전트 적중</span>
+        <span className="num">
+          반박이 맞은 비율 {formatRatio(r.challengeRightRate)} <span className="muted">({formatHits(r.challengeRight, r.challengedN)})</span>
+        </span>
+        <span className="num">
+          반박 없음이 맞은 비율 {formatRatio(r.noChallengeRightRate)} <span className="muted">({formatHits(r.noChallengeRight, r.unchallengedN)})</span>
+        </span>
+        <span className="muted">반박이 맞음: 반박한 협의에서 초안이 틀렸다. 반박 없음이 맞음: 반박하지 않은 협의에서 초안이 맞았다.</span>
+      </p>
+      <p className="source-note ag-note">
+        짝은 같은 협의의 초안과 최종이 모두 5거래일 초과수익으로 채점된 것만 셉니다(늦음 제외). 최종이 나았던 비율은 최종은 맞고 초안은 틀린 짝 / 짝, 나빠진 수는 초안은 맞고 최종은 틀린 짝입니다.
+      </p>
+      <Notes notes={c.notes} />
+    </>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <ul className="ag-notes">
+      {notes.map((n) => (
+        <li key={n}>{n}</li>
+      ))}
+    </ul>
   );
 }
 

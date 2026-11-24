@@ -9,7 +9,10 @@ import java.util.UUID
 
 // agent 컨텍스트가 다른 컨텍스트와 화면에 내놓는 조회 (ADR-0021 1절). 형은 JDK·Kotlin 타입, common 타입, ...View 타입뿐이다.
 
-enum class AgentKindView { DISCLOSURE, MARKET_MOOD, TRADE_OPINION }
+enum class AgentKindView { DISCLOSURE, MARKET_MOOD, TRADE_OPINION, OPINION_REVIEW }
+
+/** 협의의 단계(ADR-0022). 한 번짜리 의견과 다른 에이전트는 null이다. */
+enum class DeliberationStepView { DRAFT, REVIEW, FINAL }
 
 enum class OpinionActionView { BUY, SELL, HOLD }
 
@@ -17,7 +20,7 @@ enum class MoodStateView { RISK_ON, NEUTRAL, RISK_OFF, UNKNOWN }
 
 enum class ImpactView { POSITIVE, NEGATIVE, NEUTRAL }
 
-enum class InputKindView { ARTICLE, JUDGMENT, CLUSTER, TRIGGER_CLUSTER, MESSAGE, INDICATOR }
+enum class InputKindView { ARTICLE, JUDGMENT, CLUSTER, TRIGGER_CLUSTER, MESSAGE, INDICATOR, REPLY_TO }
 
 /** 입력 링크 한 줄. 지표는 `<indicator_id>@<observed_at ISO>`, 나머지는 UUID 문자열이다. */
 data class AgentInputView(
@@ -53,6 +56,11 @@ data class AgentMessageView(
     val triggerKind: String,
     val latencyMs: Int?,
     val createdAt: Instant,
+    val deliberationId: UUID? = null,
+    val step: DeliberationStepView? = null,
+    val copiedFromDraft: Boolean = false,
+    /** 협의 단계의 입력 스냅샷(정해진 필드만). 최종이면 초안 필드, 반박 코드, 되묻기 결과(`followUp`)가 들어 있다. 나머지는 빈 Map. */
+    val stepInput: Map<String, Any?> = emptyMap(),
 )
 
 data class AgentMessageFilter(
@@ -100,6 +108,23 @@ data class OpinionQueueView(
     val opinionsSinceStart: Long,
 )
 
+/** 그림자 협의의 마지막 훑기(메모리, ADR-0022). */
+data class DeliberationQueueView(
+    val at: Instant?,
+    val enabled: Boolean,
+    val waiting: Int,
+    val started: Int,
+    val completed: Int,
+    val closed: Int,
+    val givenUp: Int,
+    val lastFailure: String?,
+    /** 기간 안에 저장한 협의 단계 메시지(초안, 검토, 최종) 수, 그 가운데 최종 수, 협의에서 버린 출력(`opinion-v3`, `review-v1`). */
+    val messages: Int = 0,
+    val finals: Int = 0,
+    val rejected: Int = 0,
+    val rejectedRate: BigDecimal? = null,
+)
+
 data class AgentSummaryView(
     val since: Instant,
     val llmModelId: String,
@@ -108,6 +133,7 @@ data class AgentSummaryView(
     val rejections: List<RejectionCountView>,
     val opinionQueue: OpinionQueueView,
     val alerts: List<String>,
+    val deliberationQueue: DeliberationQueueView? = null,
 )
 
 /** 메시지와 입력 링크와 흐름(기사에서 메시지를 거꾸로 찾기)을 읽는다. */
@@ -134,6 +160,12 @@ interface AgentMessageQuery {
     ): AgentMessageView?
 
     fun summary(since: Instant): AgentSummaryView
+
+    /** 협의 하나의 단계 메시지, 초안 → 검토 → 최종 순서. */
+    fun deliberation(deliberationId: UUID): List<AgentMessageView>
+
+    /** 이 묶음이 부른 의견과 협의 단계 전부(한 번짜리 의견과 협의를 짝으로 보인다), 오래된 것부터. */
+    fun byTriggerCluster(clusterId: UUID): List<AgentMessageView>
 }
 
 /**
@@ -163,6 +195,25 @@ data class AgentScoringItemView(
     /** 의견을 부른 묶음(같은 사건 비교용). 다른 에이전트는 null. */
     val triggerClusterId: UUID?,
     val createdAt: Instant,
+    /** 협의 단계면 협의 ID와 단계(ADR-0022). 초안은 `draft` 변형으로, 최종은 주 값으로 채점한다. 검토는 방향이 없어 채점하지 않는다. */
+    val deliberationId: UUID? = null,
+    val step: DeliberationStepView? = null,
+)
+
+/**
+ * 협의 하나의 채점용 요약 (ADR-0022 4절). 반박 코드와 요청은 저장한 값(`MOOD_AGAINST` 등)이고, [followUpRequest]는 실제로 실행한 되묻기다.
+ * 닫힌 협의는 [finalMessageId]가 null이다.
+ */
+data class DeliberationScoringView(
+    val deliberationId: UUID,
+    val draftMessageId: UUID?,
+    val reviewMessageId: UUID?,
+    val finalMessageId: UUID?,
+    val copiedFromDraft: Boolean,
+    val challenges: List<String>,
+    val requests: List<String>,
+    val followUpRequest: String?,
+    val probabilityAdjustment: BigDecimal?,
 )
 
 interface AgentScoringQuery {
@@ -174,4 +225,7 @@ interface AgentScoringQuery {
     ): List<AgentScoringItemView>
 
     fun scoringItems(ids: Collection<UUID>): List<AgentScoringItemView>
+
+    /** 이 협의들의 단계 요약. */
+    fun deliberations(deliberationIds: Collection<UUID>): List<DeliberationScoringView>
 }

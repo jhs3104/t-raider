@@ -9,10 +9,13 @@ import com.traid.agent.command.domain.AgentMessageRepository
 import com.traid.agent.command.domain.AgentRejection
 import com.traid.agent.command.domain.AgentRejectionRepository
 import com.traid.agent.command.domain.CanonicalJson
+import com.traid.agent.command.domain.DeliberatedOpinion
+import com.traid.agent.command.domain.DeliberationStep
 import com.traid.agent.command.domain.Impact
 import com.traid.agent.command.domain.InputKind
 import com.traid.agent.command.domain.MoodState
 import com.traid.agent.command.domain.OpinionAction
+import com.traid.agent.command.domain.OpinionReview
 import com.traid.agent.command.domain.TriggerKind
 import com.traid.agent.query.AgentInputView
 import com.traid.agent.query.AgentKindView
@@ -23,6 +26,9 @@ import com.traid.agent.query.AgentScoringItemView
 import com.traid.agent.query.AgentScoringQuery
 import com.traid.agent.query.AgentStatsView
 import com.traid.agent.query.AgentSummaryView
+import com.traid.agent.query.DeliberationQueueView
+import com.traid.agent.query.DeliberationScoringView
+import com.traid.agent.query.DeliberationStepView
 import com.traid.agent.query.ImpactView
 import com.traid.agent.query.InputKindView
 import com.traid.agent.query.MoodStateView
@@ -126,26 +132,47 @@ class JdbcAgentMessageStore(
                         Date.valueOf(m.sessionDate),
                         m.promptVersion,
                     )
-                AgentKind.TRADE_OPINION -> {
-                    val refs = m.inputs.filter { it.kind == InputKind.TRIGGER_CLUSTER }.map { it.ref }
-                    jdbc.queryForObject(
-                        "select count(*) from agent_message_input where input_kind = 'TRIGGER_CLUSTER' and input_ref in (${placeholders(
-                            refs.size,
-                        )})",
-                        Int::class.java,
-                        *refs.toTypedArray(),
-                    )
-                }
+                AgentKind.TRADE_OPINION, AgentKind.OPINION_REVIEW ->
+                    if (m.step != null) deliberationDuplicates(m) else oneShotDuplicates(m)
             }
         return (same ?: 0) > 0
+    }
+
+    /** 협의 안의 단계는 하나이고, 묶음마다 최종은 프롬프트 버전마다 하나다(PostgreSQL에서는 유일 인덱스가 같은 일을 한다). */
+    private fun deliberationDuplicates(m: AgentMessage): Int? {
+        val sameStep =
+            jdbc.queryForObject(
+                "select count(*) from agent_message where deliberation_id = ? and step = ?",
+                Int::class.java,
+                m.deliberationId,
+                m.step!!.name,
+            ) ?: 0
+        if (sameStep > 0 || m.step != DeliberationStep.FINAL) return sameStep
+        return jdbc.queryForObject(
+            """select count(*) from agent_message where agent = 'TRADE_OPINION' and (step is null or step = 'FINAL')
+               and trigger_cluster_id = ? and prompt_version = ?""",
+            Int::class.java,
+            m.triggerClusterId,
+            m.promptVersion,
+        )
+    }
+
+    /** 한 번짜리 의견: 한 묶음은 의견을 딱 한 번 부른다(`ux_agent_input_trigger`). */
+    private fun oneShotDuplicates(m: AgentMessage): Int? {
+        val refs = m.inputs.filter { it.kind == InputKind.TRIGGER_CLUSTER }.map { it.ref }
+        return jdbc.queryForObject(
+            "select count(*) from agent_message_input where input_kind = 'TRIGGER_CLUSTER' and input_ref in (${placeholders(refs.size)})",
+            Int::class.java,
+            *refs.toTypedArray(),
+        )
     }
 
     private fun write(m: AgentMessage) {
         jdbc.update(
             """insert into agent_message (id, agent, model_id, prompt_version, rule_version, market, symbol, session_date, subject_article_id,
                    trigger_cluster_id, label, probability, threshold, withheld, late, payload, input_snapshot, input_hash, trigger_kind,
-                   latency_ms, created_at)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $json, $json, ?, ?, ?, ?)""",
+                   latency_ms, created_at, deliberation_id, step, copied_from_draft)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $json, $json, ?, ?, ?, ?, ?, ?, ?)""",
             m.id,
             m.agent.name,
             m.modelId,
@@ -167,6 +194,9 @@ class JdbcAgentMessageStore(
             m.triggerKind.name,
             m.latencyMs,
             Timestamp.from(m.createdAt),
+            m.deliberationId,
+            m.step?.name,
+            m.copiedFromDraft,
         )
         for (input in m.inputs.distinct()) {
             jdbc.update(
@@ -182,7 +212,8 @@ class JdbcAgentMessageStore(
 
     private val select =
         """select id, agent, model_id, prompt_version, rule_version, market, symbol, session_date, subject_article_id, trigger_cluster_id,
-                  label, probability, threshold, withheld, late, payload, input_snapshot, trigger_kind, latency_ms, created_at
+                  label, probability, threshold, withheld, late, payload, input_snapshot, trigger_kind, latency_ms, created_at,
+                  deliberation_id, step, copied_from_draft
            from agent_message"""
 
     private class Row(
@@ -206,6 +237,9 @@ class JdbcAgentMessageStore(
         val triggerKind: TriggerKind,
         val latencyMs: Int?,
         val createdAt: Instant,
+        val deliberationId: UUID?,
+        val step: DeliberationStep?,
+        val copiedFromDraft: Boolean,
     )
 
     private fun row(rs: ResultSet) =
@@ -230,6 +264,9 @@ class JdbcAgentMessageStore(
             triggerKind = TriggerKind.valueOf(rs.getString("trigger_kind")),
             latencyMs = rs.getObject("latency_ms")?.let { rs.getInt("latency_ms") },
             createdAt = rs.getTimestamp("created_at").toInstant(),
+            deliberationId = rs.getObject("deliberation_id", UUID::class.java),
+            step = rs.getString("step")?.let(DeliberationStep::valueOf),
+            copiedFromDraft = rs.getBoolean("copied_from_draft"),
         )
 
     private fun rows(
@@ -279,6 +316,9 @@ class JdbcAgentMessageStore(
                     r.latencyMs,
                     r.createdAt,
                     inputs[r.id].orEmpty(),
+                    r.deliberationId,
+                    r.step,
+                    r.copiedFromDraft,
                 )
             }.getOrNull()
         }
@@ -354,13 +394,32 @@ class JdbcAgentMessageStore(
             .inChunks(targets.map { it.second.value }) { chunk ->
                 jdbc.query(
                     """select market, symbol, max(created_at) from agent_message
-                       where agent = 'TRADE_OPINION' and symbol in (${placeholders(chunk.size)}) group by market, symbol""",
+                       where agent = 'TRADE_OPINION' and step is null and symbol in (${placeholders(
+                        chunk.size,
+                    )}) group by market, symbol""",
                     { rs, _ -> (Market.valueOf(rs.getString(1)) to Symbol(rs.getString(2))) to rs.getTimestamp(3).toInstant() },
                     *chunk.toTypedArray(),
                 )
             }.filter { it.first in wanted }
             .toMap()
     }
+
+    override fun awaitingDeliberation(
+        since: Instant,
+        oneShotPromptVersion: String,
+        deliberationPromptVersion: String,
+    ): List<AgentMessage> =
+        messages(
+            rows(
+                """agent = 'TRADE_OPINION' and step is null and prompt_version = ? and created_at >= ?
+                   and not exists (select 1 from agent_message f where f.agent = 'TRADE_OPINION' and f.step = 'FINAL'
+                                   and f.prompt_version = ? and f.trigger_cluster_id = agent_message.trigger_cluster_id)
+                   order by created_at, id""",
+                oneShotPromptVersion,
+                Timestamp.from(since),
+                deliberationPromptVersion,
+            ),
+        )
 
     // ---- 공개 조회 (agent.query) ----
 
@@ -396,6 +455,10 @@ class JdbcAgentMessageStore(
             triggerKind = r.triggerKind.name,
             latencyMs = r.latencyMs,
             createdAt = r.createdAt,
+            deliberationId = r.deliberationId,
+            step = r.step?.let { DeliberationStepView.valueOf(it.name) },
+            copiedFromDraft = r.copiedFromDraft,
+            stepInput = if (r.step != null) r.inputSnapshot else emptyMap(),
         )
 
     private fun reasonsOf(r: Row): List<String> {
@@ -475,13 +538,40 @@ class JdbcAgentMessageStore(
         val t = Timestamp.from(since)
         val stats =
             jdbc.query(
-                "select agent, withheld, late, latency_ms from agent_message where created_at >= ?",
+                "select agent, withheld, late, latency_ms from agent_message where created_at >= ? and deliberation_id is null",
                 {
                     rs,
                     _,
                     ->
                     Triple(AgentKind.valueOf(rs.getString(1)), rs.getBoolean(2) to rs.getBoolean(3), rs.getObject(4)?.let { rs.getInt(4) })
                 },
+                t,
+            )
+        // 협의 단계(그림자)는 한 번짜리 의견의 줄과 따로 센다. 검토 에이전트의 줄에는 검토 메시지만 든다.
+        val steps =
+            jdbc.query(
+                "select agent, step, latency_ms, withheld, late from agent_message where created_at >= ? and deliberation_id is not null",
+                {
+                    rs,
+                    _,
+                    ->
+                    DeliberationRow(
+                        AgentKind.valueOf(rs.getString(1)),
+                        rs.getString(2),
+                        rs.getObject(3)?.let {
+                            rs.getInt(3)
+                        },
+                        rs.getBoolean(4),
+                        rs.getBoolean(5),
+                    )
+                },
+                t,
+            )
+        val deliberationVersions = setOf(DeliberatedOpinion.PROMPT_VERSION, OpinionReview.PROMPT_VERSION)
+        val rejectedByVersion =
+            jdbc.query(
+                "select agent, prompt_version, count(*) from agent_rejection where created_at >= ? group by agent, prompt_version",
+                { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getInt(3)) },
                 t,
             )
         val rejections =
@@ -492,9 +582,17 @@ class JdbcAgentMessageStore(
             )
         val agents =
             AgentKind.entries.map { kind ->
-                val mine = stats.filter { it.first == kind }
+                val mine =
+                    stats.filter { it.first == kind } +
+                        steps
+                            .filter { it.agent == AgentKind.OPINION_REVIEW && kind == AgentKind.OPINION_REVIEW }
+                            .map { Triple(it.agent, it.withheld to it.late, it.latencyMs) }
                 val latencies = mine.mapNotNull { it.third }.sorted()
-                val rejected = rejections.filter { it.agent.name == kind.name }.sumOf { it.count }
+                // 한 번짜리 의견의 버린 출력에 협의(opinion-v3)의 것은 넣지 않는다. 경고가 엔진이 쓰는 의견만 보게 한다.
+                val rejected =
+                    rejectedByVersion
+                        .filter { it.first == kind.name && (kind != AgentKind.TRADE_OPINION || it.second !in deliberationVersions) }
+                        .sumOf { it.third }
                 AgentStatsView(
                     agent = AgentKindView.valueOf(kind.name),
                     messages = mine.size,
@@ -524,6 +622,23 @@ class JdbcAgentMessageStore(
                 lastFailure = scan?.failure,
                 opinionsSinceStart = board.totals().opinions,
             )
+        val dScan = board.lastDeliberation()
+        val dRejected = rejectedByVersion.filter { it.second in deliberationVersions }.sumOf { it.third }
+        val deliberationQueue =
+            DeliberationQueueView(
+                at = dScan?.at,
+                enabled = dScan?.enabled ?: llm.enabled,
+                waiting = dScan?.waiting ?: 0,
+                started = dScan?.started ?: 0,
+                completed = dScan?.completed ?: 0,
+                closed = dScan?.closed ?: 0,
+                givenUp = dScan?.givenUp ?: 0,
+                lastFailure = dScan?.failure,
+                messages = steps.size,
+                finals = steps.count { it.step == DeliberationStep.FINAL.name },
+                rejected = dRejected,
+                rejectedRate = rate(dRejected, steps.size + dRejected),
+            )
         val alerts = mutableListOf<String>()
         if (!llm.enabled) alerts += "로컬 LLM(OLLAMA_BASE_URL, OLLAMA_MODEL)이 꺼져 있어 공시 판정과 매매 의견이 생기지 않습니다. 분위기는 숫자만으로 만듭니다"
         agents.filter { (it.rejectedRate ?: BigDecimal.ZERO) > ALERT_REJECTED }.forEach {
@@ -535,8 +650,19 @@ class JdbcAgentMessageStore(
         ) {
             alerts += "의견 대기열에서 버린 작업이 10%를 넘었습니다(${plan.droppedQueueFull}건)"
         }
-        return AgentSummaryView(since, llm.modelId, llm.enabled, agents, rejections, queue, alerts)
+        if ((deliberationQueue.rejectedRate ?: BigDecimal.ZERO) > ALERT_REJECTED) {
+            alerts += "협의(그림자): 버린 출력이 5%를 넘었습니다(${deliberationQueue.rejected}건). 엔진에는 영향이 없고 traid.agent.deliberation.enabled로 끌 수 있습니다"
+        }
+        return AgentSummaryView(since, llm.modelId, llm.enabled, agents, rejections, queue, alerts, deliberationQueue)
     }
+
+    private class DeliberationRow(
+        val agent: AgentKind,
+        val step: String?,
+        val latencyMs: Int?,
+        val withheld: Boolean,
+        val late: Boolean,
+    )
 
     private fun rate(
         n: Int,
@@ -579,6 +705,8 @@ class JdbcAgentMessageStore(
             publishedAt = (r.inputSnapshot["published_at"] as? String)?.let { runCatching { Instant.parse(it) }.getOrNull() },
             triggerClusterId = r.triggerClusterId,
             createdAt = r.createdAt,
+            deliberationId = r.deliberationId,
+            step = r.step?.let { DeliberationStepView.valueOf(it.name) },
         )
 
     override fun after(
@@ -607,6 +735,37 @@ class JdbcAgentMessageStore(
         jdbc
             .inChunks(ids.map { it as Any }) { chunk -> rows("id in (${placeholders(chunk.size)})", *chunk.toTypedArray()) }
             .map(::scoring)
+
+    override fun deliberations(deliberationIds: Collection<UUID>): List<DeliberationScoringView> =
+        jdbc
+            .inChunks(deliberationIds.map { it as Any }) { chunk ->
+                rows("deliberation_id in (${placeholders(chunk.size)})", *chunk.toTypedArray())
+            }.groupBy { it.deliberationId!! }
+            .map { (id, steps) ->
+                val byStep = steps.associateBy { it.step }
+                val review = byStep[DeliberationStep.REVIEW]
+                val final = byStep[DeliberationStep.FINAL]
+                val followUp = final?.inputSnapshot?.get("followUp") as? Map<*, *>
+                DeliberationScoringView(
+                    deliberationId = id,
+                    draftMessageId = byStep[DeliberationStep.DRAFT]?.id,
+                    reviewMessageId = review?.id,
+                    finalMessageId = final?.id,
+                    copiedFromDraft = final?.copiedFromDraft ?: false,
+                    challenges = (review?.payload?.get("challenges") as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+                    requests = (review?.payload?.get("requests") as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+                    followUpRequest = followUp?.get("request") as? String,
+                    probabilityAdjustment = review?.payload?.get("probabilityAdjustment") as? BigDecimal,
+                )
+            }
+
+    override fun deliberation(deliberationId: UUID): List<AgentMessageView> =
+        rows("deliberation_id = ? order by created_at, id", deliberationId)
+            .sortedWith(compareBy({ it.step?.ordinal ?: Int.MAX_VALUE }, { it.createdAt }))
+            .map(::view)
+
+    override fun byTriggerCluster(clusterId: UUID): List<AgentMessageView> =
+        rows("agent in ('TRADE_OPINION', 'OPINION_REVIEW') and trigger_cluster_id = ? order by created_at, id", clusterId).map(::view)
 
     companion object {
         const val MAX_LIMIT = 500
@@ -651,6 +810,26 @@ class JdbcAgentRejectionStore(
                     *chunk.toTypedArray(),
                 )
             }.toMap()
+
+    override fun attemptsFor(
+        promptVersions: Collection<String>,
+        triggerRefs: Collection<String>,
+    ): Map<String, Int> {
+        if (promptVersions.isEmpty()) return emptyMap()
+        val versions = promptVersions.distinct()
+        return jdbc
+            .inChunks(triggerRefs.toList()) { chunk ->
+                jdbc.query(
+                    """select trigger_ref, count(*) from agent_rejection
+                       where prompt_version in (${placeholders(versions.size)}) and trigger_ref in (${placeholders(chunk.size)})
+                       group by trigger_ref""",
+                    { rs, _ -> rs.getString(1) to rs.getInt(2) },
+                    *versions.toTypedArray(),
+                    *chunk.toTypedArray(),
+                )
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { it.value.sum() }
+    }
 
     override fun purgeOlderThan(before: Instant): Int =
         jdbc.update("delete from agent_rejection where created_at < ?", Timestamp.from(before))

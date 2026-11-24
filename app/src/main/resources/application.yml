@@ -95,6 +95,10 @@ traid:
       max-attempts: 2
       symbol-cooldown: PT2H
       late-after: PT6H
+    # 협의(ADR-0022) 1단계 그림자: 같은 묶음의 한 번짜리 의견마다 초안 → 검토 → 되묻기 → 최종을 따로 만들고 채점한다. 엔진은 쓰지 않는다.
+    deliberation:
+      enabled: true
+      max-per-cycle: 3
   trading:
     # 비상 정지 파일 경로. 엔진과 같은 환경변수를 읽는다. 비어 있으면 ${user.home}/.t-raider/STOP
     stop-file: ${TRADING_STOP_FILE:}

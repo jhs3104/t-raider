@@ -334,6 +334,210 @@
   font-weight: 700;
 }
 
+/* 협의(ADR-0022): 의견 단계 안의 작은 흐름. 점·선·칸 모양은 바깥 단계와 같은 규칙을 따른다. */
+.ag-step {
+  padding: 0 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-tag);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ag-delib {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.ag-delib__pathrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--s3);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+.ag-delib__pathlabel {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.ag-delib__path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.ag-delib__path li + li::before {
+  content: "→" / "";
+  margin-right: 8px;
+  color: var(--muted);
+}
+.ag-delib__path b {
+  font-weight: 700;
+  color: var(--text);
+}
+.ag-delib__change {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.ag-delib__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ag-delib__step {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--s2);
+  position: relative;
+  padding-bottom: var(--s2);
+}
+.ag-delib__step::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 16px;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.ag-delib__step:last-child {
+  padding-bottom: 0;
+}
+.ag-delib__step:last-child::before {
+  display: none;
+}
+.ag-delib__name {
+  position: relative;
+  padding: 6px 0 0 14px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ag-delib__name::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  background: var(--muted);
+}
+.ag-delib__step--ai .ag-delib__name::before {
+  background: var(--panel);
+  border-style: dashed;
+}
+.ag-delib__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+.ag-delib__closed {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-control);
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+.ag-delib__oneshot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-control);
+  font-size: var(--fs-label);
+}
+.ag-delib__oneshot.is-selected {
+  border-style: solid;
+  border-color: var(--accent);
+}
+.ag-delib__oneshot-title {
+  color: var(--text-2);
+}
+.ag-card__note {
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+.ag-review,
+.ag-facts {
+  margin: 0;
+  display: grid;
+  gap: 4px var(--s4);
+  font-size: var(--fs-label);
+}
+.ag-review > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: baseline;
+}
+.ag-review dt,
+.ag-facts dt {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.ag-review dd,
+.ag-facts dd {
+  margin: 0;
+  color: var(--text-2);
+}
+.ag-review dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+.ag-review b {
+  font-weight: 700;
+  color: var(--text);
+}
+.ag-code {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-tag);
+  font-size: var(--fs-meta);
+  color: var(--text);
+}
+.ag-facts {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.ag-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s2);
+}
+.ag-facts dd {
+  color: var(--text);
+}
+/* 사실 칸 안에 들어온 다른 에이전트의 판단(공시 판정)은 점선으로 따로 표시한다. */
+.ag-facts .is-ai dd {
+  border-bottom: 1px dashed var(--line-strong);
+}
+.ag-facts__ai {
+  margin-left: 4px;
+  color: var(--muted);
+}
+.ag-pairs {
+  max-width: 920px;
+}
+.table tr.ag-pairs__group th {
+  padding: var(--s3) 0 4px;
+  text-align: left;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* 적중률 */
 .ag-baseline {
   margin: var(--s3) 0 0;
@@ -398,9 +602,13 @@
   }
 }
 @media (max-width: 640px) {
-  .ag-stage {
+  .ag-stage,
+  .ag-delib__step {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s2);
+  }
+  .ag-delib__step::before {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,8 @@ package com.traid.evaluation.infra
 import com.traid.agent.query.AgentScoringQuery
 import com.traid.evaluation.command.domain.AgentOutcome
 import com.traid.evaluation.command.domain.AgentOutcomeRepository
+import com.traid.evaluation.command.domain.DeliberationComparison
+import com.traid.evaluation.command.domain.DeliberationPair
 import com.traid.evaluation.command.domain.PathComparisonPolicy
 import com.traid.evaluation.command.domain.SampleStats
 import com.traid.evaluation.command.domain.ScoredVariant
@@ -10,8 +12,11 @@ import com.traid.evaluation.query.AgentAccuracyQuery
 import com.traid.evaluation.query.AgentAccuracyRowView
 import com.traid.evaluation.query.AgentAccuracyView
 import com.traid.evaluation.query.ComparisonCosts
+import com.traid.evaluation.query.DeliberationComparisonView
+import com.traid.evaluation.query.DeliberationPairRowView
 import com.traid.evaluation.query.MoodBaselineView
 import com.traid.evaluation.query.PathSampleView
+import com.traid.evaluation.query.ReviewHitsView
 import com.traid.evaluation.query.SameEventCellView
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.VerdictView
@@ -173,17 +178,24 @@ class JdbcAgentAccuracyQuery(
                     MoodBaselineView(market, days.size, up, rate(up, days.size))
                 }.sortedBy { it.market }
 
-        val opinions5 = all.filter { it.agent == "TRADE_OPINION" && it.variant == ScoredVariant.MAIN.wire && it.horizon == 5 }
+        val mainOpinions5 = all.filter { it.agent == "TRADE_OPINION" && it.variant == ScoredVariant.MAIN.wire && it.horizon == 5 }
+        val items =
+            mainOpinions5
+                .map { it.messageId }
+                .chunked(IN_CHUNK)
+                .flatMap { scoring.scoringItems(it) }
+                .associateBy { it.messageId }
+        // 판정 경로와의 비교는 한 번짜리 의견만 쓴다. 협의의 최종은 같은 사건의 짝이라 넣으면 두 번 센다(협의는 아래 표가 따로 잰다).
+        val opinions5 = mainOpinions5.filter { items[it.messageId]?.step == null }
         // 비교 기간: 의견 opinion-v1을 처음 저장한 날부터(채점된 의견 가운데 가장 이른 것).
         val since =
             opinions5
                 .filter { it.promptVersion == PathComparisonPolicy.FIRST_OPINION_PROMPT_VERSION }
-                .map { it.messageId }
-                .chunked(IN_CHUNK)
-                .flatMap { scoring.scoringItems(it) }
-                .minOfOrNull { it.createdAt }
+                .mapNotNull { items[it.messageId]?.createdAt }
+                .minOrNull()
         val independent = if (since == null) emptyList() else independent(opinions5, since, costKrPct, costUsPct)
         val sameEvent = sameEvent(opinions5)
+        val deliberation = deliberation(all, mainOpinions5)
         return AgentAccuracyView(
             rows = table,
             moodBaseline = baseline,
@@ -195,6 +207,69 @@ class JdbcAgentAccuracyQuery(
                     "판정은 기사 발행 시각의 가격으로, 의견은 의견 시각의 가격으로 잽니다. 같은 사건에서 판정이 의견보다 유리한 가격에 채점됩니다.",
                     "미국 분위기는 나스닥 전날 종가에서 그날 종가까지 잽니다(FRED 시가를 믿을 수 없어 장 시작의 갭을 포함합니다).",
                     "판단 보류·unknown과 늦은 메시지는 적중률에서 빼고 수만 셉니다.",
+                ),
+            deliberation = deliberation,
+        )
+    }
+
+    /**
+     * 협의의 초안 vs 최종 (ADR-0022 4절). 같은 협의의 초안(`draft`)과 최종(`main`)을 둘 다 5거래일로 채점한 짝만 센다. 늦은 것은 뺀다.
+     * 판단 보류는 방향이 있으므로 짝에 넣는다(최종이 확률을 내려 보류가 된 경우를 빼면 검토의 효과가 가려진다).
+     */
+    private fun deliberation(
+        all: List<Row>,
+        mainOpinions5: List<Row>,
+    ): DeliberationComparisonView {
+        val drafts = all.filter { it.agent == "TRADE_OPINION" && it.variant == ScoredVariant.DRAFT.wire && it.horizon == 5 }
+        if (drafts.isEmpty()) return DeliberationComparisonView.EMPTY
+        val draftItems =
+            drafts
+                .map { it.messageId }
+                .chunked(IN_CHUNK)
+                .flatMap { scoring.scoringItems(it) }
+                .associateBy { it.messageId }
+        val deliberationIds = draftItems.values.mapNotNull { it.deliberationId }.distinct()
+        val summaries = deliberationIds.chunked(IN_CHUNK).flatMap { scoring.deliberations(it) }
+        val draftById = drafts.associateBy { it.messageId }
+        val finalById = mainOpinions5.associateBy { it.messageId }
+        val pairs =
+            summaries.mapNotNull { d ->
+                val draft = d.draftMessageId?.let { draftById[it] } ?: return@mapNotNull null
+                val final = d.finalMessageId?.let { finalById[it] } ?: return@mapNotNull null
+                if (draft.late || final.late || draft.hit == null || final.hit == null) return@mapNotNull null
+                DeliberationPair(d.challenges, d.followUpRequest, draft.hit, final.hit)
+            }
+        val review = DeliberationComparison.review(pairs)
+        return DeliberationComparisonView(
+            rows =
+                DeliberationComparison.rows(pairs).map {
+                    DeliberationPairRowView(
+                        group = it.group,
+                        key = it.key,
+                        n = it.n,
+                        draftHits = it.draftHits,
+                        finalHits = it.finalHits,
+                        draftHitRate = rate(it.draftHits, it.n),
+                        finalHitRate = rate(it.finalHits, it.n),
+                        finalBetter = it.finalBetter,
+                        finalWorse = it.finalWorse,
+                        finalBetterRate = rate(it.finalBetter, it.n),
+                    )
+                },
+            review =
+                ReviewHitsView(
+                    challengedN = review.challengedN,
+                    challengeRight = review.challengeRight,
+                    challengeRightRate = rate(review.challengeRight, review.challengedN),
+                    unchallengedN = review.unchallengedN,
+                    noChallengeRight = review.noChallengeRight,
+                    noChallengeRightRate = rate(review.noChallengeRight, review.unchallengedN),
+                ),
+            notes =
+                listOf(
+                    "초안과 최종은 같은 사건을 같은 방법(5거래일 초과수익)으로 잰 짝입니다. 늦은 협의와 닫힌 협의(최종 없음)는 뺍니다.",
+                    "검토가 반박하지 않아 초안을 그대로 옮긴 최종은 초안과 결과가 같습니다.",
+                    "1단계(그림자)에서 엔진은 협의의 최종을 쓰지 않고 한 번짜리 의견(opinion-v2)을 씁니다.",
                 ),
         )
     }

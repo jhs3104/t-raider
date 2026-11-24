@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * 에이전트 하나(와 변형, 모델, 프롬프트 버전, 지평)의 적중률 (ADR-0021 9절). 판단 보류·unknown과 늦은 메시지는 적중률에서 빼고 수만 센다.
- * [agent]는 DISCLOSURE, MARKET_MOOD, TRADE_OPINION, [variant]는 main, combined, numeric, llm이다. 수익률은 소수 비율이다.
+ * [agent]는 DISCLOSURE, MARKET_MOOD, TRADE_OPINION, [variant]는 main, combined, numeric, llm, draft(협의의 초안)이다. 수익률은 소수 비율이다.
  */
 data class AgentAccuracyRowView(
     val agent: String,
@@ -60,6 +60,44 @@ data class SameEventCellView(
     val opinionHits: Int,
 )
 
+/**
+ * 협의의 초안과 최종 짝 한 줄 (ADR-0022 4절). 같은 협의, 같은 사건의 초안과 최종을 둘 다 5거래일로 채점한 짝만 센다(늦은 것 제외).
+ * [group]은 all(완료된 협의 전부), review(key challenged·unchallenged), challenge(key = 반박 코드), followUp(key = 실행한 되묻기)이다.
+ * [finalBetter]는 최종만 적중한 짝, [finalWorse]는 초안만 적중한 짝이다.
+ */
+data class DeliberationPairRowView(
+    val group: String,
+    val key: String,
+    val n: Int,
+    val draftHits: Int,
+    val finalHits: Int,
+    val draftHitRate: BigDecimal?,
+    val finalHitRate: BigDecimal?,
+    val finalBetter: Int,
+    val finalWorse: Int,
+    val finalBetterRate: BigDecimal?,
+)
+
+/** 검토 에이전트 자체의 적중: 반박이 있었던 협의에서 초안이 틀린 비율(반박이 맞음), 반박이 없었던 협의에서 초안이 맞은 비율. */
+data class ReviewHitsView(
+    val challengedN: Int,
+    val challengeRight: Int,
+    val challengeRightRate: BigDecimal?,
+    val unchallengedN: Int,
+    val noChallengeRight: Int,
+    val noChallengeRightRate: BigDecimal?,
+)
+
+data class DeliberationComparisonView(
+    val rows: List<DeliberationPairRowView>,
+    val review: ReviewHitsView,
+    val notes: List<String>,
+) {
+    companion object {
+        val EMPTY = DeliberationComparisonView(emptyList(), ReviewHitsView(0, 0, null, 0, 0, null), emptyList())
+    }
+}
+
 data class AgentAccuracyView(
     val rows: List<AgentAccuracyRowView>,
     val moodBaseline: List<MoodBaselineView>,
@@ -69,6 +107,8 @@ data class AgentAccuracyView(
     val sameEvent: List<SameEventCellView>,
     /** 비교 화면에 적을 한계. */
     val notes: List<String>,
+    /** 협의의 초안 vs 최종 (ADR-0022 4절). */
+    val deliberation: DeliberationComparisonView = DeliberationComparisonView.EMPTY,
 )
 
 interface AgentAccuracyQuery {

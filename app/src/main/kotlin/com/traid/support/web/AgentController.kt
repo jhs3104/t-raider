@@ -6,6 +6,7 @@ import com.traid.agent.query.AgentMessageFilter
 import com.traid.agent.query.AgentMessageQuery
 import com.traid.agent.query.AgentMessageView
 import com.traid.agent.query.AgentSummaryView
+import com.traid.agent.query.DeliberationStepView
 import com.traid.agent.query.InputKindView
 import com.traid.common.Market
 import com.traid.common.Symbol
@@ -49,6 +50,22 @@ data class AgentMessageDto(
     val triggerKind: String,
     val latencyMs: Int?,
     val createdAt: Instant,
+    /** 협의(ADR-0022). 한 번짜리 의견과 다른 에이전트는 null·null·false. */
+    val deliberationId: String?,
+    val step: String?,
+    val copiedFromDraft: Boolean,
+)
+
+/**
+ * 협의 하나(ADR-0022 7절): 초안 → 검토 → 최종을 한 줄로. [followUp]은 코드가 가져온 사실(최종의 입력에 든 것)이고,
+ * [oneShot]은 같은 부른 묶음의 한 번짜리 의견(1단계에서 엔진이 쓰는 것)이다. [complete]가 false면 최종 없이 닫힌 협의다.
+ */
+data class DeliberationFlowDto(
+    val id: String,
+    val complete: Boolean,
+    val steps: List<AgentMessageDto>,
+    val followUp: Map<String, Any?>?,
+    val oneShot: AgentMessageDto?,
 )
 
 data class AgentInputDto(
@@ -131,6 +148,7 @@ data class AgentFlowDto(
     val indicators: List<FlowIndicatorDto>,
     val orders: List<FlowOrderDto>,
     val ordersScanned: Int,
+    val deliberation: DeliberationFlowDto?,
 )
 
 /**
@@ -275,6 +293,30 @@ class AgentController(
                     )
                 },
             ordersScanned = recentOrders.size,
+            deliberation = message.deliberationId?.let(::deliberationOf),
+        )
+    }
+
+    private fun deliberationOf(id: UUID): DeliberationFlowDto? {
+        val steps = messages.deliberation(id)
+        if (steps.isEmpty()) return null
+        val final = steps.firstOrNull { it.step == DeliberationStepView.FINAL }
+
+        @Suppress("UNCHECKED_CAST")
+        val followUp = final?.stepInput?.get("followUp") as? Map<String, Any?>
+        val oneShot =
+            steps
+                .firstNotNullOfOrNull { it.triggerClusterId }
+                ?.let { messages.byTriggerCluster(it) }
+                ?.filter { it.agent == AgentKindView.TRADE_OPINION && it.step == null }
+                ?.maxByOrNull { it.createdAt }
+        val dtos = toDtos(steps + listOfNotNull(oneShot))
+        return DeliberationFlowDto(
+            id = id.toString(),
+            complete = final != null,
+            steps = dtos.take(steps.size),
+            followUp = followUp,
+            oneShot = if (oneShot != null) dtos.last() else null,
         )
     }
 
@@ -309,6 +351,9 @@ class AgentController(
             triggerKind,
             latencyMs,
             createdAt,
+            deliberationId?.toString(),
+            step?.name,
+            copiedFromDraft,
         )
 
     private fun List<AgentInputView>.uuids(kind: InputKindView): List<UUID> =
@@ -316,7 +361,7 @@ class AgentController(
 
     private fun parseAgent(value: String): AgentKindView =
         AgentKindView.entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
-            ?: throw BadRequestException("agent는 DISCLOSURE, MARKET_MOOD, TRADE_OPINION 중 하나여야 합니다")
+            ?: throw BadRequestException("agent는 DISCLOSURE, MARKET_MOOD, TRADE_OPINION, OPINION_REVIEW 중 하나여야 합니다")
 
     private fun parseMarket(value: String): Market =
         Market.entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }

@@ -35,7 +35,10 @@ sealed interface FieldSpec {
         val min: BigDecimal,
         val max: BigDecimal,
     ) : FieldSpec {
-        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "number", "minimum" to min.toInt(), "maximum" to max.toInt())
+        // 정수 경계(0, 1)는 지금까지처럼 정수로 쓴다(고정한 프롬프트 지문이 바뀌지 않게). 소수 경계(-0.3, 0.1)만 소수로 쓴다.
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "number", "minimum" to bound(min), "maximum" to bound(max))
+
+        private fun bound(b: BigDecimal): Any = if (b.stripTrailingZeros().scale() <= 0) b.toInt() else b
     }
 
     data class EnumArray(
@@ -52,6 +55,24 @@ sealed interface FieldSpec {
                 put("maxItems", maxItems)
                 if (unique) put("uniqueItems", true)
             }
+    }
+
+    /**
+     * 켜고 끄는 칸 묶음(ADR-0022 2절의 `basis`). 모든 칸이 있어야 하고 켜진 칸 수가 [minTrue]..[maxTrue]다.
+     * 배열과 달리 같은 값을 두 번 쓸 수 없다.
+     */
+    data class FlagObject(
+        val names: List<String>,
+        val minTrue: Int,
+        val maxTrue: Int,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> =
+            mapOf(
+                "type" to "object",
+                "properties" to names.associateWith { mapOf("type" to "boolean") },
+                "required" to names,
+                "additionalProperties" to false,
+            )
     }
 
     data class TextArray(
@@ -107,6 +128,7 @@ class OutputSchema(
                     is FieldSpec.NumberRange -> v is Number
                     is FieldSpec.EnumArray -> v is List<*> && v.all { it is String }
                     is FieldSpec.TextArray -> v is List<*> && v.all { it is String }
+                    is FieldSpec.FlagObject -> v is Map<*, *> && v.keys.all { it is String } && v.values.all { it is Boolean }
                 }
             if (!ok) return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "wrong type for $name")
         }
@@ -145,6 +167,28 @@ class OutputSchema(
                     if (list.size > spec.maxItems) return Validation.Invalid(RejectionReason.TOO_LONG, "$name has too many items")
                     if (list.any { (it as String).codePointCount(0, it.length) > spec.maxLength }) {
                         return Validation.Invalid(RejectionReason.TOO_LONG, "$name item too long")
+                    }
+                }
+                is FieldSpec.FlagObject -> {
+                    val flags = values[name] as Map<*, *>
+                    if (spec.names.any { it !in flags }) {
+                        return Validation.Invalid(
+                            RejectionReason.SCHEMA_INVALID,
+                            "$name is missing a flag",
+                        )
+                    }
+                    if (flags.keys.any { it !in spec.names }) {
+                        return Validation.Invalid(
+                            RejectionReason.SCHEMA_INVALID,
+                            "$name has an unknown flag",
+                        )
+                    }
+                    val on = flags.values.count { it == true }
+                    if (on < spec.minTrue || on > spec.maxTrue) {
+                        return Validation.Invalid(
+                            RejectionReason.SCHEMA_INVALID,
+                            "$name must have ${spec.minTrue} to ${spec.maxTrue} flags on",
+                        )
                     }
                 }
                 else -> Unit
@@ -202,6 +246,24 @@ class OutputSchema(
                 "probability" to FieldSpec.NumberRange(ZERO, ONE),
                 "drivers" to
                     FieldSpec.EnumArray(listOf("rates", "fx", "conflict", "trade", "oil", "policy", "earnings", "other"), null, 3, true),
+                "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
+            )
+
+        /** 매매 의견 `opinion-v3`(협의의 초안과 최종, ADR-0022 2절). `basis`는 다섯 칸을 켜고 끄며 1~3개가 켜진다. */
+        val OPINION_V3: OutputSchema =
+            schema(
+                "action" to FieldSpec.EnumValue(listOf("buy", "sell", "hold")),
+                "probability" to FieldSpec.NumberRange(ZERO, ONE),
+                "basis" to FieldSpec.FlagObject(OpinionBasis.entries.map { it.wire }, 1, 3),
+                "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
+            )
+
+        /** 검토 `review-v1` (ADR-0022 2절). 반박 코드 0~3개, 되묻기 요청 0~2개(겹치면 버림), 확률 조정 -0.30~+0.10. */
+        val REVIEW: OutputSchema =
+            schema(
+                "challenges" to FieldSpec.EnumArray(ReviewChallenge.entries.map { it.name }, null, 3, true),
+                "requests" to FieldSpec.EnumArray(FollowUpRequest.entries.map { it.name }, null, 2, true),
+                "probabilityAdjustment" to FieldSpec.NumberRange(OpinionReview.MIN_ADJUSTMENT, OpinionReview.MAX_ADJUSTMENT),
                 "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
             )
 

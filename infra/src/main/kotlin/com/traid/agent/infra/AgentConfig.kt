@@ -5,8 +5,11 @@ import com.traid.agent.command.application.AgentLlm
 import com.traid.agent.command.application.AgentSettings
 import com.traid.agent.command.application.AgentStatusBoard
 import com.traid.agent.command.application.AssessDisclosuresService
+import com.traid.agent.command.application.DeliberationFollowUps
+import com.traid.agent.command.application.DeliberationService
 import com.traid.agent.command.application.MarketCalendar
 import com.traid.agent.command.application.MarketMoodService
+import com.traid.agent.command.application.OpinionSnapshotBuilder
 import com.traid.agent.command.application.TradeOpinionService
 import com.traid.agent.command.domain.AgentRejectionRepository
 import com.traid.agent.command.domain.OpinionTriggerConfig
@@ -70,6 +73,8 @@ class AgentConfig {
                     lateAfter = a.opinion.lateAfter,
                 ),
             disclosureMaxAttempts = a.opinion.maxAttempts,
+            deliberationEnabled = a.deliberation.enabled,
+            deliberationMaxPerCycle = a.deliberation.maxPerCycle,
         )
     }
 
@@ -95,33 +100,65 @@ class AgentConfig {
     ): MarketCalendar = IndexBoardCalendar(market, clock)
 
     @Bean
-    fun tradeOpinionService(
+    fun opinionSnapshotBuilder(
         llm: AgentLlm,
         clusters: EventClusterQuery,
         judgments: JudgmentQuery,
         market: MarketQuery,
         listed: ListedStockQuery,
         account: AccountQuery,
-        trading: TradingQuery,
-        index: IndexConstituentQuery,
         store: JdbcAgentMessageStore,
-        rejections: AgentRejectionRepository,
         calendar: MarketCalendar,
-        settings: AgentSettings,
-        clock: Clock,
-        board: AgentStatusBoard,
-    ) = TradeOpinionService(
-        llm,
+    ) = OpinionSnapshotBuilder(
         clusters,
         judgments,
         market,
         { runCatching { account.instrumentNames() }.getOrDefault(emptyMap()) + listed.names() },
+        store,
+        calendar,
+    ) { llm.modelId }
+
+    @Bean
+    fun tradeOpinionService(
+        llm: AgentLlm,
+        clusters: EventClusterQuery,
+        judgments: JudgmentQuery,
+        snapshots: OpinionSnapshotBuilder,
+        account: AccountQuery,
+        trading: TradingQuery,
+        index: IndexConstituentQuery,
+        store: JdbcAgentMessageStore,
+        rejections: AgentRejectionRepository,
+        settings: AgentSettings,
+        clock: Clock,
+        board: AgentStatusBoard,
+    ) = TradeOpinionService(llm, clusters, judgments, snapshots, account, trading, index, store, rejections, settings, clock, board)
+
+    /** 협의 1단계(그림자, ADR-0022). 엔진은 이 결과를 쓰지 않는다(규칙 파일이 opinion-v2를 고정한다). */
+    @Bean
+    fun deliberationService(
+        llm: AgentLlm,
+        snapshots: OpinionSnapshotBuilder,
+        market: MarketQuery,
+        clusters: EventClusterQuery,
+        index: IndexConstituentQuery,
+        account: AccountQuery,
+        trading: TradingQuery,
+        store: JdbcAgentMessageStore,
+        rejections: AgentRejectionRepository,
+        disclosures: AssessDisclosuresService,
+        settings: AgentSettings,
+        clock: Clock,
+        board: AgentStatusBoard,
+    ) = DeliberationService(
+        llm,
+        snapshots,
+        DeliberationFollowUps(market, clusters, index, store, disclosures) { llm.modelId },
+        clusters,
         account,
         trading,
-        index,
         store,
         rejections,
-        calendar,
         settings,
         clock,
         board,
@@ -222,6 +259,7 @@ class AgentScheduler(
     private val mood: MarketMoodService,
     private val disclosures: AssessDisclosuresService,
     private val opinions: TradeOpinionService,
+    private val deliberations: DeliberationService,
     private val rejections: AgentRejectionRepository,
     private val clock: Clock,
 ) {
@@ -259,6 +297,20 @@ class AgentScheduler(
             if (r.saved + r.rejected > 0) log.info("Trade opinions: saved={} rejected={} plan={}", r.saved, r.rejected, r.plan)
         } catch (e: Exception) {
             log.error("Trade opinion scan failed", e)
+        }
+    }
+
+    /**
+     * 그림자 협의(ADR-0022 1단계). 한 번짜리 의견 훑기와 다른 스케줄이라 협의가 길어져도(한 순환 최대 3건 x LLM 3~4번)
+     * 다음 한 번짜리 의견 훑기를 미루지 않는다. 실패해도 한 번짜리 의견과 엔진에는 영향이 없다.
+     */
+    @Scheduled(initialDelayString = "PT80S", fixedDelayString = "\${traid.agent.opinion.scan-interval:PT1M}")
+    fun shadowDeliberations() {
+        try {
+            val r = deliberations.scan()
+            if (r.started > 0) log.info("Deliberations (shadow): {}", r)
+        } catch (e: Exception) {
+            log.error("Deliberation scan failed", e)
         }
     }
 

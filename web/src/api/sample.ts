@@ -6,6 +6,9 @@ import type {
   AgentKind,
   AgentMessage,
   AgentSummary,
+  DeliberationFlow,
+  DeliberationPairRow,
+  DeliberationStep,
   BacktestSummary,
   ClosedTrade,
   GoLiveGate,
@@ -772,11 +775,195 @@ const AID = {
   opinion1: "d0000000-0000-4000-8000-000000000003",
   opinion2: "d0000000-0000-4000-8000-000000000004",
   disclosure2: "d0000000-0000-4000-8000-000000000005",
+  // 협의(ADR-0022) 세 벌: 반박·되묻기를 거친 것, 초안을 그대로 옮긴 것, 최종 없이 닫힌 것
+  cluster3: "c0000000-0000-4000-8000-000000000003",
+  cluster4: "c0000000-0000-4000-8000-000000000004",
+  cluster5: "c0000000-0000-4000-8000-000000000005",
+  article4: "a0000000-0000-4000-8000-000000000004",
+  judgment4: "b0000000-0000-4000-8000-000000000004",
+  delib1: "e0000000-0000-4000-8000-000000000001",
+  delib2: "e0000000-0000-4000-8000-000000000002",
+  delib3: "e0000000-0000-4000-8000-000000000003",
+  oneShot1: "d0000000-0000-4000-8000-000000000011",
+  draft1: "d0000000-0000-4000-8000-000000000012",
+  review1: "d0000000-0000-4000-8000-000000000013",
+  final1: "d0000000-0000-4000-8000-000000000014",
+  draft2: "d0000000-0000-4000-8000-000000000021",
+  review2: "d0000000-0000-4000-8000-000000000022",
+  final2: "d0000000-0000-4000-8000-000000000023",
+  oneShot3: "d0000000-0000-4000-8000-000000000031",
+  draft3: "d0000000-0000-4000-8000-000000000032",
+  review3: "d0000000-0000-4000-8000-000000000033",
 };
 
+/** 표본 메시지 ID(테스트가 특정 메시지의 흐름을 고를 때 쓴다). */
+export const SAMPLE_AGENT_IDS = AID;
+
 function sampleAgentMessageList(now: Date): AgentMessage[] {
-  const base = { market: "KR" as const, ruleVersion: null, sessionDate: null, subjectArticleId: null, triggerClusterId: null, threshold: 0.6, late: false, triggerKind: "EVENT" };
+  const base = {
+    market: "KR" as const,
+    ruleVersion: null,
+    sessionDate: null,
+    subjectArticleId: null,
+    triggerClusterId: null,
+    threshold: 0.6,
+    late: false,
+    triggerKind: "EVENT",
+    deliberationId: null as string | null,
+    step: null as DeliberationStep | null,
+    copiedFromDraft: false,
+  };
+  const hanwha = { ...base, modelId: SAMPLE_LLM, symbol: "012450", name: "한화에어로스페이스", triggerClusterId: AID.cluster3 };
+  const kia = { ...base, modelId: SAMPLE_LLM, symbol: "000270", name: "기아", triggerClusterId: AID.cluster4 };
+  const ecopro = { ...base, modelId: SAMPLE_LLM, symbol: "247540", name: "에코프로비엠", triggerClusterId: AID.cluster5 };
   return [
+    {
+      ...hanwha,
+      id: AID.final1,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v3",
+      deliberationId: AID.delib1,
+      step: "FINAL",
+      label: "buy",
+      probability: 0.74,
+      withheld: false,
+      reasons: ["수주 호재는 그대로지만 60일 수익률이 이미 커서 확률을 낮춤", "분위기 반대는 하루치라 매수 방향은 유지"],
+      details: { action: "buy", probability: 0.74, basis: { news: true, disclosure: false, chart: true, mood: true, holding: false }, reasons: [] },
+      latencyMs: 3870,
+      createdAt: ago(now, 6),
+    },
+    {
+      ...hanwha,
+      id: AID.review1,
+      agent: "OPINION_REVIEW",
+      promptVersion: "review-v1",
+      deliberationId: AID.delib1,
+      step: "REVIEW",
+      label: "challenge",
+      probability: 0.71,
+      withheld: false,
+      reasons: ["시장 분위기가 위험 회피인데 매수 의견", "종가가 20일선보다 12% 위, 직전 고점과 가까움"],
+      details: { challenges: ["MOOD_AGAINST", "CHART_EXTENDED"], requests: ["LONGER_CHART"], probabilityAdjustment: -0.1, reasons: [] },
+      latencyMs: 3120,
+      createdAt: ago(now, 7),
+    },
+    {
+      ...hanwha,
+      id: AID.draft1,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v3",
+      deliberationId: AID.delib1,
+      step: "DRAFT",
+      label: "buy",
+      probability: 0.81,
+      withheld: false,
+      reasons: ["대규모 수출 계약 호재 판정", "종가가 20일선 위에서 거래량 증가"],
+      details: { action: "buy", probability: 0.81, basis: { news: true, disclosure: false, chart: true, mood: false, holding: false }, reasons: [] },
+      latencyMs: 2960,
+      createdAt: ago(now, 8),
+    },
+    {
+      ...hanwha,
+      id: AID.oneShot1,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v2",
+      label: "buy",
+      probability: 0.83,
+      withheld: false,
+      reasons: ["수출 계약 호재 판정과 차트 추세가 같은 방향"],
+      details: { action: "buy", probability: 0.83, basis: ["news", "chart"] },
+      latencyMs: 2710,
+      createdAt: ago(now, 8),
+    },
+    {
+      ...kia,
+      id: AID.final2,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v3",
+      deliberationId: AID.delib2,
+      step: "FINAL",
+      copiedFromDraft: true,
+      label: "buy",
+      probability: 0.78,
+      withheld: false,
+      reasons: ["자사주 소각 공시와 호재 판정이 같은 방향", "분위기 위험 선호"],
+      details: { action: "buy", probability: 0.78, basis: { news: true, disclosure: true, chart: false, mood: true, holding: false }, reasons: [] },
+      latencyMs: null,
+      createdAt: ago(now, 22),
+    },
+    {
+      ...kia,
+      id: AID.review2,
+      agent: "OPINION_REVIEW",
+      promptVersion: "review-v1",
+      deliberationId: AID.delib2,
+      step: "REVIEW",
+      label: "none",
+      probability: 0.78,
+      withheld: false,
+      reasons: ["근거 셋이 같은 방향이고 차트·분위기와 어긋나지 않음"],
+      details: { challenges: ["NONE"], requests: [], probabilityAdjustment: 0, reasons: [] },
+      latencyMs: 2840,
+      createdAt: ago(now, 22),
+    },
+    {
+      ...kia,
+      id: AID.draft2,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v3",
+      deliberationId: AID.delib2,
+      step: "DRAFT",
+      label: "buy",
+      probability: 0.78,
+      withheld: false,
+      reasons: ["자사주 소각 공시와 호재 판정이 같은 방향", "분위기 위험 선호"],
+      details: { action: "buy", probability: 0.78, basis: { news: true, disclosure: true, chart: false, mood: true, holding: false }, reasons: [] },
+      latencyMs: 3010,
+      createdAt: ago(now, 23),
+    },
+    {
+      ...ecopro,
+      id: AID.review3,
+      agent: "OPINION_REVIEW",
+      promptVersion: "review-v1",
+      deliberationId: AID.delib3,
+      step: "REVIEW",
+      label: "challenge",
+      probability: 0.62,
+      withheld: false,
+      reasons: ["악재 근거가 판정 하나뿐", "같은 날 공시 판정이 아직 없음"],
+      details: { challenges: ["THIN_EVIDENCE"], requests: ["DISCLOSURE_CHECK"], probabilityAdjustment: -0.1, reasons: [] },
+      latencyMs: 2650,
+      createdAt: ago(now, 27),
+    },
+    {
+      ...ecopro,
+      id: AID.draft3,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v3",
+      deliberationId: AID.delib3,
+      step: "DRAFT",
+      label: "sell",
+      probability: 0.72,
+      withheld: false,
+      reasons: ["양극재 단가 하락 악재 판정", "보유 중 손실이 커지는 중"],
+      details: { action: "sell", probability: 0.72, basis: { news: true, disclosure: false, chart: false, mood: false, holding: true }, reasons: [] },
+      latencyMs: 2790,
+      createdAt: ago(now, 28),
+    },
+    {
+      ...ecopro,
+      id: AID.oneShot3,
+      agent: "TRADE_OPINION",
+      promptVersion: "opinion-v2",
+      label: "sell",
+      probability: 0.7,
+      withheld: false,
+      reasons: ["악재 판정, 보유 손실 확대"],
+      details: { action: "sell", probability: 0.7, basis: ["news", "holding"] },
+      latencyMs: 2480,
+      createdAt: ago(now, 28),
+    },
     {
       ...base,
       id: AID.opinion1,
@@ -889,6 +1076,7 @@ export function sampleAgentSummary(sinceHours = 24, now = new Date()): AgentSumm
       { agent: "DISCLOSURE", messages: 18, withheld: 3, late: 1, withheldRate: 0.1667, latencyP50Ms: 1520, latencyP95Ms: 3880, rejected: 0, rejectedRate: 0 },
       { agent: "MARKET_MOOD", messages: 2, withheld: 0, late: 0, withheldRate: 0, latencyP50Ms: 2950, latencyP95Ms: 3020, rejected: 0, rejectedRate: 0 },
       { agent: "TRADE_OPINION", messages: 23, withheld: 9, late: 2, withheldRate: 0.3913, latencyP50Ms: 2180, latencyP95Ms: 6400, rejected: 2, rejectedRate: 0.08 },
+      { agent: "OPINION_REVIEW", messages: 11, withheld: 0, late: 0, withheldRate: 0, latencyP50Ms: 2870, latencyP95Ms: 4310, rejected: 0, rejectedRate: 0 },
     ],
     rejections: [
       { agent: "TRADE_OPINION", reason: "schema_invalid", count: 1 },
@@ -918,7 +1106,58 @@ export function sampleAgentFlow(id: string, now = new Date()): AgentFlow {
   const message = list.find((m) => m.id === id) ?? byId(AID.opinion1);
   const article1 = { id: AID.article1, title: "삼성전자, 북미 고객사와 HBM 공급 협상 막바지", url: "https://example.com/news/1", sourceType: "KIS_NEWS_KR", publisher: "예시 통신", publishedAt: ago(now, 58) };
   const article2 = { id: AID.article2, title: "[삼성전자] 단일판매ㆍ공급계약체결", url: "https://example.com/dart/2", sourceType: "DART", publisher: "DART", publishedAt: ago(now, 45) };
-  const empty = { inputs: [], upstream: [], downstream: [], articles: [], judgments: [], clusters: [], indicators: [], orders: [], ordersScanned: 4 };
+  const empty = { inputs: [], upstream: [], downstream: [], articles: [], judgments: [], clusters: [], indicators: [], orders: [], ordersScanned: 4, deliberation: null };
+  const deliberations: DeliberationFlow[] = [
+    {
+      id: AID.delib1,
+      complete: true,
+      steps: [byId(AID.draft1), byId(AID.review1), byId(AID.final1)],
+      followUp: {
+        request: "LONGER_CHART",
+        status: "done",
+        skipped: [],
+        chart60: { asOfBar: "2026-11-24", bars: 60, return60dPct: 38.4, smaGapPct60: 17.2, fromHigh60Pct: -2.1, fromLow60Pct: 41.5 },
+      },
+      oneShot: byId(AID.oneShot1),
+    },
+    { id: AID.delib2, complete: true, steps: [byId(AID.draft2), byId(AID.review2), byId(AID.final2)], followUp: null, oneShot: null },
+    { id: AID.delib3, complete: false, steps: [byId(AID.draft3), byId(AID.review3)], followUp: null, oneShot: byId(AID.oneShot3) },
+  ];
+  const deliberation = deliberations.find((d) => d.id === message.deliberationId || d.oneShot?.id === message.id) ?? null;
+  if (deliberation) {
+    // 협의의 단계(또는 같은 묶음의 한 번짜리 의견)를 고르면 그 협의 전체와 사건 묶음·판정·분위기를 함께 낸다.
+    const article4 = { id: AID.article4, title: `${message.name} 관련 사건 묶음의 첫 기사 (예시)`, url: "https://example.com/news/4", sourceType: "KIS_NEWS_KR", publisher: "예시 통신", publishedAt: ago(now, 40) };
+    const cluster = { id: message.triggerClusterId ?? AID.cluster3, kind: "NEWS" as const, market: "KR" as const, symbol: message.symbol, firstArticleId: AID.article4, firstPublishedAt: ago(now, 40), articleCount: 2, algorithmVersion: "cluster-v1", trigger: true };
+    const positive = message.label !== "sell";
+    return {
+      ...empty,
+      message,
+      inputs: [
+        { kind: "TRIGGER_CLUSTER", ref: cluster.id },
+        { kind: "JUDGMENT", ref: AID.judgment4 },
+        { kind: "MESSAGE", ref: AID.mood1 },
+      ],
+      upstream: [byId(AID.mood1)],
+      articles: [article4],
+      clusters: [cluster],
+      judgments: [
+        {
+          id: AID.judgment4,
+          articleId: AID.article4,
+          modelId: "jev",
+          promptVersion: "impact-v3",
+          verdict: positive ? "POSITIVE" : "NEGATIVE",
+          label: positive ? "호재" : "악재",
+          probability: 0.84,
+          withheld: false,
+          late: false,
+          reason: positive ? "대규모 계약으로 매출 증가 기대" : "제품 단가 하락으로 이익 감소 우려",
+          judgedAt: ago(now, 36),
+        },
+      ],
+      deliberation,
+    };
+  }
   const order = {
     id: "ord-sample-1",
     mode: "PAPER",
@@ -1009,6 +1248,8 @@ export function sampleAgentAccuracy(now = new Date()): AgentAccuracy {
       { agent: "MARKET_MOOD", variant: "numeric", modelId: SAMPLE_LLM, promptVersion: "mood-v1", horizonDays: 1, judged: 15, hits: 8, hitRate: 0.5333, withheld: 0, late: 0, meanExcess: null },
       { agent: "MARKET_MOOD", variant: "llm", modelId: SAMPLE_LLM, promptVersion: "mood-v1", horizonDays: 1, judged: 13, hits: 7, hitRate: 0.5385, withheld: 2, late: 0, meanExcess: null },
       { agent: "TRADE_OPINION", variant: "main", modelId: SAMPLE_LLM, promptVersion: "opinion-v1", horizonDays: 5, judged: 41, hits: 22, hitRate: 0.5366, withheld: 17, late: 3, meanExcess: 0.0042 },
+      { agent: "TRADE_OPINION", variant: "main", modelId: SAMPLE_LLM, promptVersion: "opinion-v3", horizonDays: 5, judged: 9, hits: 6, hitRate: 0.6667, withheld: 2, late: 0, meanExcess: 0.0051 },
+      { agent: "TRADE_OPINION", variant: "draft", modelId: SAMPLE_LLM, promptVersion: "opinion-v3", horizonDays: 5, judged: 10, hits: 5, hitRate: 0.5, withheld: 1, late: 0, meanExcess: 0.0023 },
     ],
     moodBaseline: [
       { market: "KR", days: 8, upDays: 5, upRate: 0.625 },
@@ -1034,5 +1275,28 @@ export function sampleAgentAccuracy(now = new Date()): AgentAccuracy {
       "비용 가정(왕복): 국내 0.3%, 미국 0.5%. 비용을 뺀 평균과 95% 신뢰구간 하한은 매수 쪽(호재·buy)에만 냅니다.",
       "미국 분위기는 전날 종가에서 그날 종가까지 잽니다(장 시작 갭 포함).",
     ],
+    deliberation: {
+      rows: [
+        pair("all", "all", 9, 5, 6, 2, 1),
+        pair("review", "challenged", 6, 3, 4, 2, 1),
+        pair("review", "unchallenged", 3, 2, 2, 0, 0),
+        pair("challenge", "CHART_EXTENDED", 4, 2, 3, 2, 1),
+        pair("challenge", "MOOD_AGAINST", 3, 1, 2, 1, 0),
+        pair("challenge", "THIN_EVIDENCE", 2, 1, 1, 0, 0),
+        pair("followUp", "LONGER_CHART", 3, 1, 2, 1, 0),
+        pair("followUp", "DISCLOSURE_CHECK", 2, 1, 1, 1, 1),
+      ],
+      review: { challengedN: 6, challengeRight: 3, challengeRightRate: 0.5, unchallengedN: 3, noChallengeRight: 2, noChallengeRightRate: 0.6667 },
+      notes: [
+        "최종 없이 닫힌 협의는 짝이 없어 이 표에 들어가지 않습니다.",
+        "반박 없이 초안을 옮긴 최종은 초안과 같으므로 반박 없음 줄에서는 최종이 나아질 수 없습니다.",
+        "1단계(그림자) 동안 엔진은 opinion-v2 한 번짜리 의견을 씁니다. 통과 기준 2b는 opinion-v3 최종 의견만 셉니다.",
+      ],
+    },
   };
+}
+
+function pair(group: DeliberationPairRow["group"], key: string, n: number, draftHits: number, finalHits: number, finalBetter: number, finalWorse: number): DeliberationPairRow {
+  const rate = (x: number) => (n === 0 ? null : Number((x / n).toFixed(4)));
+  return { group, key, n, draftHits, finalHits, draftHitRate: rate(draftHits), finalHitRate: rate(finalHits), finalBetter, finalWorse, finalBetterRate: rate(finalBetter) };
 }

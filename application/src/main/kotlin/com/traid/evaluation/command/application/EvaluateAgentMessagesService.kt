@@ -3,6 +3,7 @@ package com.traid.evaluation.command.application
 import com.traid.agent.query.AgentKindView
 import com.traid.agent.query.AgentScoringItemView
 import com.traid.agent.query.AgentScoringQuery
+import com.traid.agent.query.DeliberationStepView
 import com.traid.agent.query.ImpactView
 import com.traid.agent.query.MoodStateView
 import com.traid.agent.query.OpinionActionView
@@ -87,10 +88,17 @@ class EvaluateAgentMessagesService(
         return AgentEvaluationReport(items.size, saved, failed)
     }
 
-    /** 채점할 (변형, 지평). */
+    /** 채점할 (변형, 지평). 협의의 초안은 `draft`로 같은 방법으로 재고, 검토는 방향이 없어 재지 않는다(ADR-0022 4절). */
     private fun wanted(item: AgentScoringItemView): List<Pair<ScoredVariant, Int>> =
         when (item.agent) {
-            AgentKindView.DISCLOSURE, AgentKindView.TRADE_OPINION -> listOf(ScoredVariant.MAIN to 1, ScoredVariant.MAIN to 5)
+            AgentKindView.DISCLOSURE -> listOf(ScoredVariant.MAIN to 1, ScoredVariant.MAIN to 5)
+            AgentKindView.TRADE_OPINION ->
+                if (item.step == DeliberationStepView.DRAFT) {
+                    listOf(ScoredVariant.DRAFT to 1, ScoredVariant.DRAFT to 5)
+                } else {
+                    listOf(ScoredVariant.MAIN to 1, ScoredVariant.MAIN to 5)
+                }
+            AgentKindView.OPINION_REVIEW -> emptyList()
             AgentKindView.MARKET_MOOD ->
                 listOfNotNull(
                     ScoredVariant.COMBINED to 1,
@@ -116,6 +124,7 @@ class EvaluateAgentMessagesService(
                 val action = item.opinionAction ?: return emptyList()
                 scoreStock(item, wanted, bars, item.createdAt, direction(action), item.label, now)
             }
+            AgentKindView.OPINION_REVIEW -> emptyList()
         }
 
     private fun direction(i: ImpactView) =
@@ -207,7 +216,7 @@ class EvaluateAgentMessagesService(
                     ScoredVariant.COMBINED -> item.moodState
                     ScoredVariant.NUMERIC -> item.numericState
                     ScoredVariant.LLM -> item.llmState
-                    ScoredVariant.MAIN -> null
+                    ScoredVariant.MAIN, ScoredVariant.DRAFT -> null
                 } ?: return@mapNotNull null
             val mood = mood(state)
             AgentOutcome(
