@@ -19,6 +19,9 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+    # app과 engine이 같은 목록을 써야 한다(같은 DB의 이력을 서로 검증한다). {vendor}는 postgresql 또는 h2(fake)다.
+    # 에이전트 메시지(V34)와 그 계약 뷰(V36)는 jsonb·트리거·조건부 인덱스를 써서 DB마다 판이 따로 있다(ADR-0021).
+    locations: classpath:db/migration,classpath:db/vendor/{vendor}
 
 management:
   endpoints:
@@ -80,6 +83,18 @@ traid:
         type: ollama
         base-url: ${OLLAMA_BASE_URL:}
         monthly-call-limit: 50000
+  # 에이전트 팀 (ADR-0021 8절). 로컬 LLM은 위의 ollama 설정을 쓰고, 비면 공시 판정·분위기의 LLM 부분·매매 의견이 꺼진다.
+  agent:
+    disclosure: { threshold: 0.6 }
+    mood: { threshold: 0.6, kr-at: "08:30", us-before-open: PT60M, llm-deadline-before-open: PT10M }
+    opinion:
+      threshold: 0.6
+      scan-interval: PT1M
+      max-per-cycle: 5
+      max-queue: 200
+      max-attempts: 2
+      symbol-cooldown: PT2H
+      late-after: PT6H
   trading:
     # 비상 정지 파일 경로. 엔진과 같은 환경변수를 읽는다. 비어 있으면 ${user.home}/.t-raider/STOP
     stop-file: ${TRADING_STOP_FILE:}

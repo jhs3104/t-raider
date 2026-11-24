@@ -22,6 +22,7 @@ data class TraidProperties(
     val ollama: Ollama = Ollama(),
     val collection: Collection = Collection(),
     val evaluation: Evaluation = Evaluation(),
+    val agent: Agent = Agent(),
 ) {
     data class Toss(
         val clientId: String = "",
@@ -163,6 +164,34 @@ data class TraidProperties(
         val lookback: Duration = Duration.ofDays(30),
         /** 판정 모델 확인 관문(ADR-0019): 시장마다 정답을 붙일 목표 건수. */
         val modelCheckTargetPerMarket: Int = 100,
+    )
+
+    /** 에이전트 팀 (ADR-0021 8절). 기본값은 application.yml에도 적는다. */
+    data class Agent(
+        val disclosure: AgentDisclosure = AgentDisclosure(),
+        val mood: AgentMood = AgentMood(),
+        val opinion: AgentOpinion = AgentOpinion(),
+    )
+
+    data class AgentDisclosure(
+        val threshold: BigDecimal = BigDecimal("0.6"),
+    )
+
+    data class AgentMood(
+        val threshold: BigDecimal = BigDecimal("0.6"),
+        val krAt: java.time.LocalTime = java.time.LocalTime.of(8, 30),
+        val usBeforeOpen: Duration = Duration.ofMinutes(60),
+        val llmDeadlineBeforeOpen: Duration = Duration.ofMinutes(10),
+    )
+
+    data class AgentOpinion(
+        val threshold: BigDecimal = BigDecimal("0.6"),
+        val scanInterval: Duration = Duration.ofMinutes(1),
+        val maxPerCycle: Int = 5,
+        val maxQueue: Int = 200,
+        val maxAttempts: Int = 2,
+        val symbolCooldown: Duration = Duration.ofHours(2),
+        val lateAfter: Duration = Duration.ofHours(6),
     )
 }
 

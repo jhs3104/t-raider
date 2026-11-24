@@ -12,6 +12,7 @@ import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
+import com.traid.support.ollama.LocalLlmGate
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
@@ -24,7 +25,10 @@ import java.time.Clock
 class ChartJudgmentConfig {
     /** OLLAMA_BASE_URL·OLLAMA_MODEL이 비면 꺼진 모델이다. 앱은 그대로 뜬다. */
     @Bean
-    fun chartJudgmentModel(props: TraidProperties): ChartJudgmentModel = OllamaChartJudgmentModel(props.ollama.baseUrl, props.ollama.model)
+    fun chartJudgmentModel(
+        props: TraidProperties,
+        gate: LocalLlmGate,
+    ): ChartJudgmentModel = OllamaChartJudgmentModel(props.ollama.baseUrl, props.ollama.model, gate = gate)
 
     @Bean
     fun judgeChartService(

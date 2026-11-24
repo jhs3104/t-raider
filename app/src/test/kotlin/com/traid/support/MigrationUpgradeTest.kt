@@ -32,7 +32,7 @@ class MigrationUpgradeTest {
         Flyway
             .configure()
             .dataSource(pg.getPostgresDatabase())
-            .locations("classpath:db/migration")
+            .locations("classpath:db/migration", "classpath:db/vendor/postgresql")
             .apply { if (target != null) target(target) }
             .load()
 
@@ -123,7 +123,7 @@ class MigrationUpgradeTest {
                 Flyway
                     .configure()
                     .dataSource(own.getPostgresDatabase())
-                    .locations("classpath:db/migration")
+                    .locations("classpath:db/migration", "classpath:db/vendor/postgresql")
                     .apply { if (target != null) target(target) }
                     .load()
             flywayOn("29").migrate()

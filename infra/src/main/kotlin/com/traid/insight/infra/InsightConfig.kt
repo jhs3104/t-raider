@@ -13,6 +13,7 @@ import com.traid.insight.command.domain.ThemeCandidateRepository
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
+import com.traid.support.ollama.LocalLlmGate
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
@@ -22,7 +23,10 @@ import java.time.Clock
 class InsightConfig {
     @Bean
     @Profile("!fake")
-    fun themeClassifier(props: TraidProperties): ThemeClassifier = OllamaThemeClassifier(props.ollama.baseUrl, props.ollama.model)
+    fun themeClassifier(
+        props: TraidProperties,
+        gate: LocalLlmGate,
+    ): ThemeClassifier = OllamaThemeClassifier(props.ollama.baseUrl, props.ollama.model, gate = gate)
 
     @Bean
     @Profile("fake")
@@ -33,7 +37,8 @@ class InsightConfig {
     fun briefingWriter(
         props: TraidProperties,
         clock: Clock,
-    ): BriefingWriter = OllamaBriefingWriter(props.ollama.baseUrl, props.ollama.model, clock)
+        gate: LocalLlmGate,
+    ): BriefingWriter = OllamaBriefingWriter(props.ollama.baseUrl, props.ollama.model, clock, gate = gate)
 
     @Bean
     @Profile("fake")

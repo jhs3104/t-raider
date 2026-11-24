@@ -89,8 +89,21 @@ class ArchitectureTest {
             .check(classes)
     }
 
+    // 에이전트는 주문을 정하지 않는다 (ADR-0005, 0021). agent는 trading의 command(규칙, 주문, 한도)와 토스 클라이언트를 모른다.
+    @ArchTest
+    fun agentDoesNotReachTradingCommandOrToss(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("com.traid.agent..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("com.traid.trading.command..", "com.traid.support.toss..")
+            .allowEmptyShould(false)
+            .check(classes)
+    }
+
     private companion object {
-        val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account", "trading")
+        val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account", "trading", "agent")
     }
 }
 

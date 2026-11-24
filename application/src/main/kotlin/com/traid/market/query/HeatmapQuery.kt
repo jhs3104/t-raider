@@ -53,8 +53,22 @@ data class ConstituentView(
     val weight: Double,
 )
 
+/** 지수 구성 종목 한 줄 (매매 대상 판단용). 엔진의 `trading_index_member_v`와 같은 출처(코스피200, S&P500, 나스닥100)다. */
+data class IndexMemberView(
+    val indexId: String,
+    val market: Market,
+    val symbol: Symbol,
+    val name: String,
+)
+
 interface IndexConstituentQuery {
     fun find(index: String): ConstituentSetView?
+
+    /**
+     * 엔진이 신규 진입을 고를 수 있는 지수의 구성 종목 (ADR-0021 8절의 우선순위 등급). 묶음 줄(받은 시각)이 있는 지수만 낸다.
+     * 기본 구현은 비어 있다(구성 종목을 모르면 그 등급의 종목은 없다).
+     */
+    fun tradableMembers(): List<IndexMemberView> = emptyList()
 }
 
 /** 구성 종목의 전일 대비 등락률(소수 비율)과 시장 상태. 받지 못한 종목은 changeRates에 없다. 키가 없으면 changeRates가 비어 있다. */

@@ -4,6 +4,7 @@ import com.traid.judgment.command.application.DecisionModel
 import com.traid.judgment.infra.ollama.OllamaDecisionModel
 import com.traid.judgment.infra.systemone.SystemOneDecisionModel
 import com.traid.support.config.TraidProperties
+import com.traid.support.ollama.LocalLlmGate
 import java.math.BigDecimal
 import java.time.Duration
 
@@ -31,6 +32,8 @@ class DecisionModelRegistry(
         fun from(
             props: TraidProperties,
             systemOneTimeout: Duration = SystemOneDecisionModel.DEFAULT_TIMEOUT,
+            /** 로컬 LLM 판정이 지나는 문(ADR-0021 12절). */
+            gate: LocalLlmGate = LocalLlmGate(),
         ): DecisionModelRegistry {
             val models = mutableListOf<DecisionModel>()
             val limits = linkedMapOf<String, Int>()
@@ -44,6 +47,7 @@ class DecisionModelRegistry(
                             OllamaDecisionModel(
                                 entry.baseUrl.ifBlank { props.ollama.baseUrl },
                                 props.ollama.model,
+                                gate = gate,
                             )
                         else -> throw IllegalArgumentException("unknown model type '${entry.type}' for '$key'")
                     }

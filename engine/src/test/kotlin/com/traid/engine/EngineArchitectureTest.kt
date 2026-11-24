@@ -45,6 +45,6 @@ class EngineArchitectureTest {
             .resideInAnyPackage(*forbidden.map { "com.traid.$it.." }.toTypedArray())
 
     private companion object {
-        val OTHER_CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account")
+        val OTHER_CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account", "agent")
     }
 }

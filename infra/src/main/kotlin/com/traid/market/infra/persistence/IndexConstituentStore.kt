@@ -1,5 +1,6 @@
 package com.traid.market.infra.persistence
 
+import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.domain.HeatmapIndex
 import com.traid.market.command.domain.IndexConstituent
@@ -8,6 +9,7 @@ import com.traid.market.command.domain.IndexConstituents
 import com.traid.market.query.ConstituentSetView
 import com.traid.market.query.ConstituentView
 import com.traid.market.query.IndexConstituentQuery
+import com.traid.market.query.IndexMemberView
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
@@ -103,5 +105,22 @@ class IndexConstituentStore(
         )
     }
 
+    @Transactional(readOnly = true)
+    override fun tradableMembers(): List<IndexMemberView> =
+        TRADABLE.flatMap { (id, market) ->
+            if (!sets.existsById(id)) {
+                emptyList()
+            } else {
+                items.findByIndexId(id).mapNotNull { e ->
+                    runCatching { IndexMemberView(id, market, Symbol(e.symbol), e.name) }.getOrNull()
+                }
+            }
+        }
+
     private fun IndexConstituent.toEntity(indexId: String) = IndexConstituentEntity(indexId, symbol.value, name, sector, weight)
+
+    private companion object {
+        /** `trading_index_member_v`와 같은 지수와 시장. */
+        val TRADABLE = listOf("KOSPI200" to Market.KR, "SP500" to Market.US, "NASDAQ100" to Market.US)
+    }
 }

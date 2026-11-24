@@ -11,6 +11,8 @@ import com.traid.judgment.infra.persistence.JudgmentThresholdStore
 import com.traid.market.query.ListedStockQuery
 import com.traid.news.query.ArticleQuery
 import com.traid.support.config.TraidProperties
+import com.traid.support.ollama.LocalLlmGate
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
@@ -21,7 +23,10 @@ import java.time.Clock
 class JudgmentConfig {
     @Bean
     @Profile("!fake")
-    fun decisionModelRegistry(props: TraidProperties) = DecisionModelRegistry.from(props)
+    fun decisionModelRegistry(
+        props: TraidProperties,
+        gate: LocalLlmGate,
+    ) = DecisionModelRegistry.from(props, gate = gate)
 
     @Bean
     @Profile("fake")
@@ -51,6 +56,7 @@ class JudgmentConfig {
         props: TraidProperties,
         clock: Clock,
         thresholds: ThresholdPolicy,
+        events: ApplicationEventPublisher,
     ) = JudgeArticlesService(
         registry.models,
         articles,
@@ -62,6 +68,7 @@ class JudgmentConfig {
         props.judgment.lateAfter,
         clock,
         thresholds,
+        SpringJudgmentSavedPublisher(events),
     )
 
     /** 시작할 때 기준값을 발행하고, 실패하면 [JudgmentThresholdRetry]가 다시 시도한다. */

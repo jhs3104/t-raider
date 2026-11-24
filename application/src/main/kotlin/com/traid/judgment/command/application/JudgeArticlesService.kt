@@ -8,6 +8,7 @@ import com.traid.judgment.command.domain.JudgmentRepository
 import com.traid.judgment.command.domain.JudgmentTarget
 import com.traid.judgment.command.domain.LatePolicy
 import com.traid.judgment.command.domain.ThresholdPolicy
+import com.traid.judgment.query.JudgmentSaved
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.namesWithAccount
 import com.traid.news.query.ArticleQuery
@@ -26,7 +27,21 @@ data class JudgeReport(
     val skippedDisabled: List<String>,
     /** 연속 실패가 MAX_CONSECUTIVE_FAILURES번 나서 이번 실행에서 멈춘 모델. 다음 실행에서 다시 시도한다. */
     val stoppedAfterFailures: List<String> = emptyList(),
+    /** 로컬 LLM 문이 밀려서(매매에 가까운 일이 오래 기다림) 이번 실행에서 미룬 모델. 다음 실행에서 다시 한다(ADR-0021 12절). */
+    val deferredBacklog: List<String> = emptyList(),
 )
+
+/**
+ * 판정을 저장한 뒤 알린다 (ADR-0021 8절). 구현은 infra가 같은 프로세스 안의 이벤트로 한다.
+ * 알림이 실패해도 판정은 이미 저장됐다. 받는 쪽(매매 의견)은 1분마다 도는 조회로 다시 확인한다.
+ */
+fun interface JudgmentSavedPublisher {
+    fun publish(event: JudgmentSaved)
+
+    companion object {
+        val NONE = JudgmentSavedPublisher { }
+    }
+}
 
 class JudgeArticlesService(
     private val models: List<DecisionModel>,
@@ -42,12 +57,17 @@ class JudgeArticlesService(
     private val clock: Clock,
     /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
     private val thresholds: ThresholdPolicy,
+    private val saved: JudgmentSavedPublisher = JudgmentSavedPublisher.NONE,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     private enum class Outcome { SAVED, FAILED }
 
-    fun judgePending(batchSize: Int = 50): JudgeReport {
+    /** [defer]가 true인 모델(모델 ID)은 이번 실행에서 부르지 않는다. 어느 모델을 미룰지는 infra가 정한다. */
+    fun judgePending(
+        batchSize: Int = 50,
+        defer: (String) -> Boolean = { false },
+    ): JudgeReport {
         val now = clock.instant()
         // 설계 8절: 판정 처리량이 모자라면 보유 → 관심 → 지수 구성 종목 → 시장 키워드 순서, 같은 순위면 최신 기사부터.
         val candidates =
@@ -60,10 +80,15 @@ class JudgeArticlesService(
         val skippedBudget = mutableListOf<String>()
         val skippedDisabled = mutableListOf<String>()
         val stopped = mutableListOf<String>()
+        val deferred = mutableListOf<String>()
 
         for (model in models) {
             if (!model.enabled) {
                 skippedDisabled += model.modelId
+                continue
+            }
+            if (defer(model.modelId)) {
+                deferred += model.modelId
                 continue
             }
             val judged = judgments.judgedPairs(candidates.map { it.id }, model.modelId, model.promptVersion)
@@ -95,7 +120,7 @@ class JudgeArticlesService(
             }
             if (budgetHit) skippedBudget += model.modelId
         }
-        return JudgeReport(saved, failed, skippedBudget, skippedDisabled, stopped)
+        return JudgeReport(saved, failed, skippedBudget, skippedDisabled, stopped, deferred)
     }
 
     private fun judgeOne(
@@ -132,7 +157,7 @@ class JudgeArticlesService(
             val probability =
                 requireNotNull(answer.probabilities[answer.verdict]) { "answer lacks probability for chosen verdict" }
             val judgedAt = clock.instant()
-            judgments.save(
+            val judgment =
                 Judgment(
                     id = UUID.randomUUID(),
                     articleId = article.id,
@@ -147,13 +172,34 @@ class JudgeArticlesService(
                     judgedAt = judgedAt,
                     late = LatePolicy.isLate(article.publishedAt, judgedAt, lateAfter),
                     backfill = article.backfill,
-                ).decidedWith(thresholds),
-            )
+                ).decidedWith(thresholds)
+            judgments.save(judgment)
+            notifySaved(judgment, target)
             Outcome.SAVED
         } catch (e: Exception) {
             // 저장하지 않았으므로 다음 실행에서 다시 시도한다.
             log.warn("judgment failed model={} article={} cause={}", model.modelId, article.id, e.javaClass.simpleName)
             Outcome.FAILED
+        }
+    }
+
+    private fun notifySaved(
+        judgment: Judgment,
+        target: JudgmentTarget,
+    ) {
+        try {
+            saved.publish(
+                JudgmentSaved(
+                    judgmentId = judgment.id,
+                    articleId = judgment.articleId,
+                    symbol = (target as? JudgmentTarget.Stock)?.symbol,
+                    market = if (target is JudgmentTarget.Stock) target.market else (target as JudgmentTarget.MarketWide).market,
+                    modelId = judgment.modelId,
+                ),
+            )
+        } catch (e: Exception) {
+            // 판정은 저장됐다. 받는 쪽은 주기 조회로 다시 찾는다.
+            log.warn("judgment saved notification failed: {}", e.javaClass.simpleName)
         }
     }
 

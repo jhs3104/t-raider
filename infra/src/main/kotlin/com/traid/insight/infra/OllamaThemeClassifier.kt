@@ -4,6 +4,8 @@ import com.traid.insight.command.application.ThemeClassification
 import com.traid.insight.command.application.ThemeClassifier
 import com.traid.insight.command.domain.Theme
 import com.traid.news.query.ArticleView
+import com.traid.support.ollama.LlmPriority
+import com.traid.support.ollama.LocalLlmGate
 import com.traid.support.ollama.OllamaChat
 import tools.jackson.databind.JsonNode
 import java.time.Duration
@@ -13,6 +15,8 @@ class OllamaThemeClassifier(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
+    /** 로컬 LLM 호출이 모두 지나는 문. 테마 분류는 P5다(ADR-0021 12절). */
+    private val gate: LocalLlmGate = LocalLlmGate(),
 ) : ThemeClassifier {
     override val promptVersion: String = PROMPT_VERSION
     override val enabled: Boolean get() = baseUrl.isNotBlank() && modelName.isNotBlank()
@@ -30,7 +34,7 @@ class OllamaThemeClassifier(
                 "publisher" to article.publisher,
                 "published_at" to article.publishedAt.toString(),
             )
-        val node = OllamaChat.call(client, modelName, systemPrompt(catalog), user, format(catalog))
+        val node = OllamaChat.call(client, modelName, systemPrompt(catalog), user, format(catalog), gate, LlmPriority.P5)
         return parse(node, catalog.map { it.id }.toSet())
     }
 

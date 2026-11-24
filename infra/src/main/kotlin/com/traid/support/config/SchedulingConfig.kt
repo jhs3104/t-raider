@@ -13,11 +13,14 @@ import java.time.Clock
 @EnableScheduling
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class SchedulingConfig {
-    /** 수집·판정·평가가 한 스레드를 나눠 쓰며 서로 막지 않도록 작은 풀을 둔다. */
+    /**
+     * 수집·판정·평가·에이전트가 서로 막지 않도록 작은 풀을 둔다. 에이전트(분위기, 공시 판정·의견)는 로컬 LLM 문에서 오래 기다릴 수 있어서
+     * 그 둘이 자리를 잡고 있어도 수집과 판정이 돌게 둘을 더했다(ADR-0021).
+     */
     @Bean
     fun taskScheduler() =
         ThreadPoolTaskScheduler().apply {
-            poolSize = 3
+            poolSize = 5
             setThreadNamePrefix("traid-sched-")
         }
 

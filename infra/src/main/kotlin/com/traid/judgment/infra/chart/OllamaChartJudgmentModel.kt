@@ -6,6 +6,8 @@ import com.traid.judgment.command.application.InvalidModelOutputException
 import com.traid.judgment.command.application.ModelUnreachableException
 import com.traid.judgment.command.domain.ChartDirection
 import com.traid.support.http.HttpClients
+import com.traid.support.ollama.LlmPriority
+import com.traid.support.ollama.LocalLlmGate
 import com.traid.support.ollama.OllamaChat
 import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
@@ -20,6 +22,8 @@ class OllamaChartJudgmentModel(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
+    /** 로컬 LLM 호출이 모두 지나는 문. 차트 판정은 비교용 판정과 같은 P4로 둔다(ADR-0021 12절의 표에 없는 일). */
+    private val gate: LocalLlmGate = LocalLlmGate(),
 ) : ChartJudgmentModel {
     override val modelId: String = "ollama:$modelName"
     override val promptVersion: String = PROMPT_VERSION
@@ -30,7 +34,7 @@ class OllamaChartJudgmentModel(
     override fun judge(snapshotJson: String): ChartAnswer {
         val node =
             try {
-                OllamaChat.call(client, modelName, SYSTEM_PROMPT, HttpClients.json.readTree(snapshotJson), FORMAT)
+                OllamaChat.call(client, modelName, SYSTEM_PROMPT, HttpClients.json.readTree(snapshotJson), FORMAT, gate, LlmPriority.P4)
             } catch (e: ResourceAccessException) {
                 throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
             } catch (e: tools.jackson.core.JacksonException) {

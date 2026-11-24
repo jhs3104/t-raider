@@ -5,6 +5,8 @@ import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
 import com.traid.judgment.command.application.ModelUnreachableException
 import com.traid.judgment.command.domain.Verdict
+import com.traid.support.ollama.LlmPriority
+import com.traid.support.ollama.LocalLlmGate
 import com.traid.support.ollama.OllamaChat
 import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
@@ -17,6 +19,8 @@ class OllamaDecisionModel(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = DEFAULT_TIMEOUT,
+    /** 로컬 LLM 호출이 모두 지나는 문. 비교용 로컬 판정은 P4다(ADR-0021 12절). */
+    private val gate: LocalLlmGate = LocalLlmGate(),
 ) : DecisionModel {
     override val modelId: String = "ollama:$modelName"
     override val promptVersion: String = PROMPT_VERSION
@@ -27,7 +31,7 @@ class OllamaDecisionModel(
     override fun judge(input: JudgmentInput): ModelAnswer {
         val answer =
             try {
-                OllamaChat.call(client, modelName, SYSTEM_PROMPT, userPayload(input), FORMAT)
+                OllamaChat.call(client, modelName, SYSTEM_PROMPT, userPayload(input), FORMAT, gate, LlmPriority.P4)
             } catch (e: ResourceAccessException) {
                 // 연결 거부·타임아웃: 응답을 받지 못했다.
                 throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")

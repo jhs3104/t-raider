@@ -5,6 +5,8 @@ import com.traid.insight.command.domain.GeopoliticsBriefing
 import com.traid.insight.command.domain.GeopoliticsCategory
 import com.traid.insight.command.domain.ImpactDirection
 import com.traid.news.query.ArticleView
+import com.traid.support.ollama.LlmPriority
+import com.traid.support.ollama.LocalLlmGate
 import com.traid.support.ollama.OllamaChat
 import tools.jackson.databind.JsonNode
 import java.time.Clock
@@ -16,6 +18,8 @@ class OllamaBriefingWriter(
     private val modelName: String,
     private val clock: Clock,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
+    /** 로컬 LLM 호출이 모두 지나는 문. 국제 정세는 P6이다(ADR-0021 12절). */
+    private val gate: LocalLlmGate = LocalLlmGate(),
 ) : BriefingWriter {
     override val enabled: Boolean get() = baseUrl.isNotBlank() && modelName.isNotBlank()
 
@@ -39,7 +43,7 @@ class OllamaBriefingWriter(
                         )
                     },
             )
-        val node = OllamaChat.call(client, modelName, SYSTEM_PROMPT, user, FORMAT)
+        val node = OllamaChat.call(client, modelName, SYSTEM_PROMPT, user, FORMAT, gate, LlmPriority.P6)
         val summary = node.get("summary")
         check(summary != null && summary.isString) { "summary is not a string" }
         val text = summary.asString().trim()
