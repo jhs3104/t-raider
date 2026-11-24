@@ -2,7 +2,7 @@
 
 ## 상태
 
-제안 (사용자 결정 2026-11-24, 문서만 썼고 코드는 없다). 모의 모드에만 적용한다. ADR-0005(규칙이 결정한다)는 그대로이고, ADR-0016의 둘째 조건을 바꾼다(아래 "통과 기준의 표본").
+승인됨 (2026-11-24, 사용자 결정 반영). 1단계(그림자)와 2단계(모의에 연결)를 함께 구현한다. 모의 모드에만 적용한다. ADR-0005(규칙이 결정한다)는 그대로이고, ADR-0016의 둘째 조건을 바꾼다(아래 "통과 기준의 표본").
 
 ## 맥락
 
@@ -37,9 +37,9 @@
 | 컨텍스트 | 새로 갖는 것 | 공개하는 조회(`query`) |
 |---|---|---|
 | news | 사건 묶음 `EventCluster`, 묶음 구성 `EventClusterMember`, 묶기 서비스 `ClusterArticlesService`(`cluster-v1`) | `EventClusterQuery`: 기사·대상의 묶음과 역할(`ClusterRoleView.NEW`/`REPEAT`), 종목의 최근 묶음 |
-| judgment | 없음. 조회만 넓힌다 | `JudgmentQuery`에 "이 시각 뒤에 저장된 주 판정자의 종목 판정" 조회를 더한다 |
-| agent (새로 만든다) | `AgentMessage`(공시 판정 `DisclosureJudgment`, 시장 분위기 `MarketMood`, 매매 의견 `TradeOpinion`), 분위기 점수 공식 `MoodScore`, 의견 트리거 정책 `OpinionTriggerPolicy`, 출력 검증, 실행 서비스와 스케줄러 | `AgentMessageQuery`(메시지, 입력 링크, 흐름), 상태(지연, 버린 출력, 대기열) |
-| evaluation | 에이전트 결과 `AgentOutcome`, 채점 서비스 `EvaluateAgentMessagesService`, 분위기 적중 규칙 `MoodHitRule` | `AgentAccuracyQuery`, `GoLiveSampleQuery`의 의견 표본 |
+| judgment | 판정 저장 알림 포트 `JudgmentSavedPublisher`(`command/application`, 구현은 infra) | `JudgmentQuery`에 "이 시각 뒤에 저장된 주 판정자의 종목 판정" 조회를 더한다. 이벤트 형 `JudgmentSaved`(`judgment.query`) |
+| agent (새로 만든다) | `AgentMessage`(공시 판정 `DisclosureAssessment`, 시장 분위기 `MarketMood`, 매매 의견 `TradeOpinion`), 분위기 점수 공식 `MoodScore`, 의견 트리거 정책 `OpinionTriggerPolicy`, 출력 검증, 실행 서비스와 스케줄러 | `AgentMessageQuery`(메시지, 입력 링크, 흐름), `AgentScoringQuery`(채점용, 아래), 상태(지연, 버린 출력, 대기열) |
+| evaluation | 에이전트 결과 `AgentOutcome`, 채점 서비스 `EvaluateAgentMessagesService`, 분위기 적중 규칙 `MoodHitRule`. 에이전트 종류와 라벨은 evaluation 자기 enum(`ScoredAgent`, `ScoredLabel`)이나 문자열로 둔다 | `AgentAccuracyQuery`, `GoLiveSampleQuery`의 의견 표본 |
 | trading | 규칙 절 `opinion`, `moodGate`, 입력 `OpinionInput`, `MoodInput`, 분위기 관문 `MoodGatePolicy`, 계약 뷰 두 개 | 기존 조회에 경로 `entry.opinion`과 분위기 관문 사유가 더해진다 |
 | insight | 바뀌지 않는다 | - |
 
@@ -48,7 +48,9 @@
 - agent는 다른 컨텍스트를 `query` 패키지로만 읽는다: `news.query`(기사, 묶음), `judgment.query`(판정), `market.query`(지표 이력 `IndicatorHistoryQuery`, 차트 선 `ChartLevelsView`, 상장 종목 이름), `account.query`(관심 종목, 계좌 보유), `trading.query`(모의 보유 종목 `TradingQuery.positions`). `command` 패키지는 import하지 않는다.
 - agent의 `query`가 내놓는 타입은 JDK·Kotlin 타입, `common` 타입, `...View` 타입뿐이다. 의견 방향은 `OpinionActionView`, 분위기는 `MoodStateView`로 옮겨서 내놓는다.
 - **trading(엔진)은 에이전트 메시지를 새 계약 뷰 `trading_opinion_v`, `trading_mood_v`로만 읽는다.** `agent` 패키지를 import하지 않는다. 엔진의 ArchUnit 금지 목록(`EngineArchitectureTest`)에 `agent`를 더한다. trading은 자기 enum(`OpinionAction`, `MoodState`)을 따로 두고 뷰의 문자열을 infra에서 바꾼다.
-- agent는 trading의 `command`를 모르고 주문 포트를 갖지 않는다. ArchUnit 규칙: `com.traid.agent..`는 `com.traid.trading.command..`와 `com.traid.support.toss..`에 의존하지 않는다.
+- agent는 trading의 `command`를 모르고 주문 포트를 갖지 않는다. **새 ArchUnit 규칙:** `com.traid.agent..`는 `com.traid.trading.command..`와 `com.traid.support.toss..`에 의존하지 않는다.
+- **경계 검사의 목록에 `agent`를 더한다.** 앱 쪽 `ArchitectureTest.CONTEXTS`(지금 `market`, `news`, `judgment`, `insight`, `evaluation`, `account`, `trading`)에 더해서 `contextsDoNotReachIntoOtherContextsCommand`가 agent와 다른 컨텍스트 사이의 `command` import를 양쪽으로 막게 하고, 엔진 쪽 `EngineArchitectureTest.OTHER_CONTEXTS`에도 더해서 엔진이 agent의 어떤 패키지에도 기대지 않게 한다. 편집 훅의 컨텍스트 목록도 같이 고친다.
+- **채점은 `AgentScoringQuery`(`agent.query`)로만 읽는다.** evaluation은 agent의 표나 `command`를 읽지 않는다. 이 조회는 커서(저장 시각, 메시지 ID) 뒤의 메시지를 돌려주고, 채점 여부는 evaluation이 자기 표(`agent_outcome`)로 판단한다. 돌려주는 형은 `AgentScoringItemView(messageId, agent: AgentKindView, modelId, promptVersion, market, symbol, label: String, opinionAction: OpinionActionView?, moodState: MoodStateView?, numericState: MoodStateView?, llmState: MoodStateView?, disclosureImpact: ImpactView?, probability, withheld, late, sessionDate: LocalDate?, subjectArticleId: UUID?, publishedAt: Instant?, createdAt)`이고 JDK·Kotlin 타입, `common` 타입, `...View` 타입만 쓴다. `agent_outcome`의 `agent`와 `label` 열은 evaluation이 자기 enum이나 문자열로 정한다(agent의 enum을 가져오지 않는다).
 - 패키지 `com.traid.agent`는 각 모듈에 같은 계층으로 둔다(domain: `command/domain`, application: `command/application`과 `query`, infra: `infra`). 화면 API는 `com.traid.support.web`에 둔다. CLAUDE.md의 컨텍스트 목록에는 패키지를 만드는 단계에서 `agent/` 한 줄을 더한다.
 
 ### 2. 에이전트와 흐름
@@ -294,7 +296,7 @@ LLM을 쓰지 않는다. 이유: (1) 같은 입력에 같은 결과가 나와야
 
 ### 8. 매매 의견의 트리거
 
-**이벤트로 시작하고 조회로 확인한다.** 판정이나 공시 판정이 저장되면 같은 프로세스 안의 이벤트가 의견 작업자를 깨운다. 그러나 기준은 1분마다 도는 조회다: "아직 의견을 부르지 않은 `NEW` 묶음 중 트리거 조건을 채운 것". 대기열은 DB 상태에서 다시 만들 수 있어서 별도 표가 없고, 재시작해도 잃지 않는다. 중복은 유일 인덱스(`ux_agent_input_trigger`)가 막는다.
+**이벤트로 시작하고 조회로 확인한다.** 판정이나 공시 판정이 저장되면 같은 프로세스 안의 이벤트가 의견 작업자를 깨운다. 판정 쪽 이벤트는 `JudgmentSaved(judgmentId, articleId, symbol, market, modelId)`이고 형은 `judgment.query`에 둔다(공개 형이라 `common`이 아니라 판정의 공개 조회 패키지다). judgment는 자기 `command/application`의 포트 `JudgmentSavedPublisher`로 저장 뒤에 이 이벤트를 내고, infra가 Spring 애플리케이션 이벤트로 구현한다. agent의 수신기(infra)는 `judgment.query`만 import하고 `judgment.command..`는 import하지 않는다(`ArchitectureTest.contextsDoNotReachIntoOtherContextsCommand`). 공시 판정의 저장 알림은 agent 안의 일이다. 그러나 기준은 1분마다 도는 조회다: "아직 의견을 부르지 않은 `NEW` 묶음 중 트리거 조건을 채운 것". 대기열은 DB 상태에서 다시 만들 수 있어서 별도 표가 없고, 재시작해도 잃지 않는다. 중복은 유일 인덱스(`ux_agent_input_trigger`)가 막는다.
 
 **트리거 조건 (묶음 c, 종목 s).** 모두 맞아야 한다.
 
@@ -361,7 +363,7 @@ traid:
 ```yaml
 # 진입 경로 C: 매매 의견 (ADR-0021). 지정한 모델·프롬프트 버전의 buy 의견만 쓴다.
 opinion:
-  enabled: false            # 코드 기본값과 1단계 출고 값. 2단계에서 출고 파일만 true로 바꾼다
+  enabled: true             # 출고 파일 값. 코드 기본값은 false(이 절이 없는 옛 파일은 그대로 돈다)
   id: entry.opinion
   model: "ollama:qwen3:30b"  # 의견 메시지의 model_id와 같아야 한다
   promptVersion: opinion-v1  # 고정한다. 새 버전을 쓰려면 규칙 version을 올린다
@@ -371,7 +373,7 @@ opinion:
 
 # 분위기 관문 (ADR-0021). 고른 진입 경로의 신규 매수만 막거나 줄인다. 청산과 보호 주문은 보지 않는다.
 moodGate:
-  enabled: false
+  enabled: true             # 출고 파일 값. 코드 기본값은 false
   paths: [entry.opinion]
   promptVersion: mood-v1
   neutralFactor: 0.5
@@ -434,7 +436,7 @@ where m.agent = 'MARKET_MOOD';
 
 엔진의 읽기 어댑터(`ContractViews.kt`에 `ViewOpinionSource`, `ViewMoodSource`)는 시점 기준이다(`decided_at ≤ asOf`). 백테스트도 같은 뷰를 시점 기준으로 읽는다. 의견과 분위기는 운영 시작 뒤 것만 있으므로 의견 경로는 판정 경로처럼 오래 되돌려 볼 수 없다(가격만 쓰는 변형 `priceOnly`에서 의견 경로는 꺼진다).
 
-**규칙 version.** 두 절을 더한 규칙 파일은 구현하는 날짜의 새 version을 쓰고(지금 `2026-11-24.2`), 바꾸기 전 성적을 남긴다(ADR-0018).
+**규칙 version.** 두 절을 더하고 켠 규칙 파일은 구현하는 날짜의 새 version을 쓰고(지금 `2026-11-24.2`), 바꾸기 전 성적을 남긴다(ADR-0018).
 
 ### 11. 통과 기준의 표본 (ADR-0016 조건 2를 바꾼다)
 
@@ -463,12 +465,12 @@ where m.agent = 'MARKET_MOOD';
 
 주 판정자(Jev)는 원격이라 로컬 LLM을 쓰지 않는다. 반복 기사는 의견을 부르지 않으므로 새 호출은 기사 수가 아니라 사건 수에 비례한다.
 
-**지연.** `qwen3:30b`(30B-A3B)의 이 기계에서의 실제 지연은 **재지 않았다(확인 필요).** 설계는 의견 1건을 입력 약 1,500토큰, 출력 약 150토큰으로 보고, 읽기 제한은 지금 판정과 같은 60초다. 메시지마다 `latency_ms`를 저장하고 상태 화면에 p50·p95를 보인다. 하루 기사 수와 사건 수도 지금 재지 않았으므로 1단계(그림자) 첫 주에 잰 값으로 `max-per-cycle`을 다시 정한다.
+**지연.** `qwen3:30b`(30B-A3B)의 이 기계에서의 실제 지연은 **재지 않았다(확인 필요).** 설계는 의견 1건을 입력 약 1,500토큰, 출력 약 150토큰으로 보고, 읽기 제한은 지금 판정과 같은 60초다. 메시지마다 `latency_ms`를 저장하고 상태 화면에 p50·p95를 보인다. 하루 기사 수와 사건 수도 지금 재지 않았으므로 운영 첫 주에 잰 값으로 `max-per-cycle`을 다시 정한다.
 
 **밀림 다루기.**
 
-- 로컬 LLM 호출은 모두 한 문(`LocalLlmGate`, `support/ollama`)을 지난다. 동시에 하나만 부르고(같은 모델 하나를 쓰므로 모델을 바꿔 올리는 일은 없다, `keep_alive` 30분), 기다리는 호출은 우선순위 순서로 들어간다: 분위기 > 의견(보유 종목) > 공시 판정 > 의견(나머지) > 비교용 로컬 판정 > 테마 분류 > 국제 정세. 지금의 Ollama 호출(판정, 테마, 정세)도 이 문을 지나게 바꾼다.
-- 문에서 기다린 시간이 길어지면(의견 대기열의 가장 오래된 작업이 30분 넘게 기다림) 비교용 로컬 판정, 테마 분류, 정세는 그 실행을 건너뛰고 다음 실행에 다시 한다. 매매에 가까운 일이 먼저다.
+- 로컬 LLM 호출은 모두 한 문(`LocalLlmGate`, `support/ollama`)을 지난다. 동시에 하나만 부르고(같은 모델 하나를 쓰므로 모델을 바꿔 올리는 일은 없다, `keep_alive` 30분), 기다리는 호출은 우선순위 순서로 들어간다. 문은 기술 코드라 컨텍스트의 말을 모른다: 자기 우선순위 형 `LlmPriority`(`P0`가 가장 높고 `P6`까지)와 기다린 시간·대기 수 조회(`backlog()`)만 갖는다. 어느 일이 어느 등급인지는 각 호출자의 infra가 정한다: 분위기 `P0`, 의견(보유 종목) `P1`, 공시 판정 `P2`, 의견(나머지) `P3`, 비교용 로컬 판정 `P4`, 테마 분류 `P5`, 국제 정세 `P6`. 지금의 Ollama 호출(판정, 테마, 정세)도 이 문을 지나게 바꾼다.
+- 밀렸을 때 건너뛸지는 각 호출자의 infra(judgment, insight, agent)가 정한다. judgment와 insight의 스케줄러는 문의 `backlog()`에서 가장 오래 기다린 높은 등급(`P0`~`P3`) 호출이 30분을 넘으면 그 실행을 건너뛰고 다음 실행에 다시 한다. 문은 건너뛰기를 정하지 않는다. 매매에 가까운 일이 먼저다.
 - 의견 대기열은 위의 상한과 늦은 작업 버리기로 끝없이 자라지 않는다. 버린 수는 상태에 남는다.
 - 분위기는 하루 두 번이고 마감 시각이 있어서 맨 앞에 선다.
 
@@ -498,11 +500,14 @@ where m.agent = 'MARKET_MOOD';
 
 ### 15. 단계와 재는 것
 
-| 단계 | 하는 일 | 엔진 | 재는 것 | 다음 단계로 가는 조건 |
-|---|---|---|---|---|
-| 1. 그림자 | 묶기, 공시 판정, 분위기, 의견을 만들고 저장하고 채점한다. 화면 | 바뀌지 않는다 | 지연, 버린 출력 비율, 대기열 밀림, 묶음 통계, 에이전트별 적중률, 의견과 판정 경로의 비교(9절) | 2주 이상 돌았고, 버린 출력이 5% 미만, 대기열에서 버린 작업이 10% 미만, 채점된 의견 100건 이상. 사용자가 확인한다 |
-| 2. 모의에 연결 | 규칙 절 `opinion`, `moodGate`를 코드에 넣고 출고 파일에서 `opinion.enabled: true`, `moodGate.enabled: true`(대상 `entry.opinion`). 판정 경로와 돌파 경로는 그대로 켜 둔다 | 의견 경로가 모의 주문을 낸다 | 경로별 모의 성적(`entry.opinion` / `entry.judgment_sma` / `entry.breakout`), 관문이 막거나 줄인 매수 수와 그 후보의 사후 5거래일 초과수익, 통과 기준 2a·2b | 사용자가 정한다 |
-| 3. 뉴스 경로 바꾸기 (선택) | 의견 경로를 뉴스 기반의 주 경로로 두고 판정 경로를 끈다. 새 규칙 version | 판정 경로 꺼짐 | 통과 기준 2b가 조건 2가 된다. 판정은 계속 만들어지고 채점된다 | - |
+**1단계와 2단계를 함께 낸다 (사용자 목표, 2026-11-24).** 규칙 엔진이 모의 매매에서 분위기(살지 말지와 크기)와 의견(어느 종목)을 지금 실제로 써야 하므로, 그림자 채점과 모의 연결을 한 번에 구현한다. 출고 규칙 파일은 `opinion.enabled: true`, `moodGate.enabled: true`(대상 `entry.opinion`)이고 코드 기본값은 둘 다 false다. 실제 주문은 여전히 불가능하다(ADR-0016의 통과 기준과 `TossOrderPathGuard`는 그대로 힘을 가진다).
+
+| 단계 | 하는 일 | 엔진 | 재는 것 |
+|---|---|---|---|
+| 1+2. 그림자 채점과 모의 연결 (함께) | 묶기, 공시 판정, 분위기, 의견을 만들고 저장하고 채점한다. 화면. 규칙 절 `opinion`, `moodGate`를 코드에 넣고 출고 파일에서 켠다. 판정 경로와 돌파 경로는 그대로 켜 둔다 | 의견 경로가 모의 주문을 내고, 분위기 관문이 의견 경로의 신규 매수를 막거나 줄인다 | 지연, 버린 출력 비율, 대기열 밀림, 묶음 통계, 에이전트별 적중률, 의견과 판정 경로의 비교(9절), 경로별 모의 성적(`entry.opinion` / `entry.judgment_sma` / `entry.breakout`), 관문이 막거나 줄인 매수 수와 그 후보의 사후 5거래일 초과수익, 통과 기준 2a·2b |
+| 3. 뉴스 경로 바꾸기 (선택) | 의견 경로를 뉴스 기반의 주 경로로 두고 판정 경로를 끈다. 새 규칙 version. 사용자가 1+2단계 결과를 보고 정한다 | 판정 경로 꺼짐 | 통과 기준 2b가 조건 2가 된다. 판정은 계속 만들어지고 채점된다 |
+
+1+2단계를 돌리는 동안 버린 출력이 5%를 넘거나 대기열에서 버린 작업이 10%를 넘으면 상태 화면에 경고하고, 사용자가 출고 파일에서 `opinion.enabled`를 끌 수 있다(규칙 version을 올린다).
 
 어느 단계에서든 실제 주문 코드는 없다. 토스 주문 경로 차단(`TossOrderPathGuard`)과 모의 증권사 하나뿐인 구조는 그대로다.
 
@@ -520,14 +525,21 @@ where m.agent = 'MARKET_MOOD';
 - 같은 사건의 기사가 여러 건이어도 매매 의견은 한 번이고, 그 의견 ID로는 한 번만 산다. 반복 기사로 다시 사는 길이 닫힌다. 대신 묶기가 틀려 다른 사건을 같은 사건으로 치면 그 사건으로는 사지 못한다(놓치는 쪽으로 틀린다).
 - 의견의 입력이 enum과 숫자뿐이라, 의견은 "판정 + 차트 + 분위기 + 보유"를 LLM이 무게를 달아 합친 것이다. 같은 재료를 규칙으로 합칠 수도 있었다. 그래서 의견이 판정 경로를 이기는지는 측정으로만 답한다. 이기지 못하면 "측정해 보고 쓰지 않기로 했다"도 받아들일 결과다(ADR-0016과 같은 태도).
 - 의견은 기사 발행보다 늦은 가격으로 채점되므로 같은 사건에서 판정보다 불리하게 보인다. 실제로 살 수 있는 시각의 가격이라 매매에는 이쪽이 맞는 비교다.
-- 분위기 공식의 숫자(가중치, 나눔 값 2%·1.5%·10·1%, 문턱 0.25, 0.7/0.3)는 과거 데이터에 맞춘 값이 아니라 정한 시작값이다. 바꾸려면 `mood-score-v2`를 쓰고 바꾸기 전 성적을 남긴다. 숫자만, LLM만, 합친 상태를 따로 채점하므로 LLM이 보태는 것이 없으면 드러난다.
-- 로컬 LLM 일이 늘어난다. 문 하나와 우선순위로 매매에 가까운 일을 먼저 하고, 비교용 판정과 테마 분류가 밀릴 수 있다. 실제 지연과 하루 사건 수는 1단계에서 잰다.
+- **초기값.** 분위기 공식의 숫자(가중치, 나눔 값 2%·1.5%·10·1%, 문턱 0.25, 0.7/0.3), 묶기의 문턱(0.5, 0.3, 48시간·12시간·6시간), 의견의 쉬는 시간(2시간)과 순환 상한(5건)은 과거 데이터에 맞춘 값이 아니라 정한 초기값이고, 1단계 데이터로 다시 본다. 바꾸려면 `mood-score-v2`를 쓰고 바꾸기 전 성적을 남긴다. 숫자만, LLM만, 합친 상태를 따로 채점하므로 LLM이 보태는 것이 없으면 드러난다.
+- 로컬 LLM 일이 늘어난다. 문 하나와 우선순위로 매매에 가까운 일을 먼저 하고, 비교용 판정과 테마 분류가 밀릴 수 있다. 실제 지연과 하루 사건 수는 운영 첫 주에 잰다.
 - 통과 기준 조건 2가 경로마다로 바뀌어 실거래가 더 멀어질 수 있다. 의견 경로를 켜면 의견 표본 300건이 새로 필요하고, 프롬프트 버전을 바꾸면 다시 센다.
-- 새 컨텍스트가 하나 늘어 경계 검사(ArchUnit, 편집 훅)의 컨텍스트 목록에 `agent`를 더해야 한다. 구현할 때 DDD 경계는 `ddd-reviewer`, 규칙·한도·계약 뷰는 `trading-safety-reviewer`로 검토한다.
+- 새 컨텍스트가 하나 늘어 경계 검사의 컨텍스트 목록에 `agent`를 더해야 한다: `ArchitectureTest.CONTEXTS`, `EngineArchitectureTest.OTHER_CONTEXTS`, 편집 훅. 새 규칙 "`agent..`는 `trading.command..`와 `support.toss..`에 의존하지 않는다"를 더한다. 구현할 때 DDD 경계는 `ddd-reviewer`, 규칙·한도·계약 뷰는 `trading-safety-reviewer`로 검토한다.
 - 마이그레이션은 news(`event_cluster`, `event_cluster_member`), agent(`agent_message`, `agent_message_input`, `agent_rejection`, 불변 트리거), evaluation(`agent_outcome`), trading 계약 뷰(`trading_opinion_v`, `trading_mood_v`) 순서로 V33부터 번호를 이어 쓴다.
 
-## 아직 정하지 못한 것
+## 정한 것 (2026-11-24, 처음 열어 둔 질문)
 
-- 의견의 뉴스 재료를 주 판정자(지금 Jev)의 판정으로 할지, 팀 전체를 로컬로 두려고 로컬 판정(`ollama-impact-v2`)으로 할지. 이 ADR은 주 판정자로 적었다(판정 모델 확인 관문이 고른 모델을 쓰는 것이 ADR-0006과 맞다).
-- 장 시작 전에 밤사이 의견을 다시 만들지. 지금은 의견이 30분 지나면 쓰지 않아서 밤사이 뉴스의 의견은 다음 장에 쓰이지 않는다(판정 경로와 같은 한계).
+- 의견의 뉴스 재료는 주 판정자(지금 Jev)의 판정이다(ADR-0006과 맞다). 로컬 판정(`ollama-impact-v2`)은 비교용으로 남는다.
+- 분위기 관문은 의견 경로에만 건다.
+- 의견은 판정처럼 30분이 지나면 쓰지 않는다. 이 단계에서는 장 시작 전에 다시 만들지 않는다.
+- 위의 숫자는 초기값으로 두고 1단계 데이터로 다시 본다.
+
+## 나중에 볼 것
+
+- 장 시작 전에 밤사이 의견을 다시 만들기(밤사이 뉴스의 의견이 다음 장에 쓰이지 않는 한계, 판정 경로와 같다).
+- 분위기 관문을 판정 경로와 돌파 경로에 걸기(새 규칙 version).
 - 야간선물 `change_rate`의 기준과 단위(한투 실키로 확인 필요), Ollama `format`이 강제하는 JSON Schema 범위(확인 필요).

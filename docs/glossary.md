@@ -4,7 +4,7 @@
 
 | 용어 | 뜻 | 코드 이름 | 쓰지 않는 말 |
 |---|---|---|---|
-| 판정 | 기사 1건과 대상(종목이나 시장)에 대해 모델이 내놓은 호재/악재/중립 결과와 확률. 저장하면 고치지 않는다 | `Judgment` | 분석, 예측, 시그널 |
+| 판정 | 기사 1건과 대상(종목이나 시장)에 대해 모델이 내놓은 호재/악재/중립 결과와 확률. 저장하면 고치지 않는다. 공시 판정(`DisclosureAssessment`)은 이것과 따로 agent 컨텍스트가 갖는 기록이다(ADR-0021) | `Judgment` | 분석, 예측, 시그널 |
 | 호재 | 대상에 좋은 소식이라는 판정. 화면에서는 빨강 | `POSITIVE` | 긍정, 매수 신호 |
 | 악재 | 대상에 나쁜 소식이라는 판정. 화면에서는 파랑 | `NEGATIVE` | 부정, 매도 신호 |
 | 중립 | 어느 쪽도 아니라는 판정 | `NEUTRAL` | 보통, 무관 |
@@ -48,13 +48,13 @@
 | 지지선 손절 | 새로 연 보유 종목의 초기 손절. 진입가 아래 가장 가까운 지지선에서 ATR의 0.5배를 뺀 가격이고 진입가의 -2%~-8% 안이다. 지지선이 없으면 -5%. 보호 주문 가격이 되고 목표는 다음 저항선(없으면 +10%)이다. 돌파 경로(`breakout.exitPolicy: LEVEL`)로 연 종목만 따른다. 판정 경로로 연 종목과 이 변경 전에 연 종목은 고정 손절·익절(`FIXED`, -5%/+10%)이고, 정책은 보유 종목이 열릴 때 저장한다(`entry.exitPolicy`, `breakout.exitPolicy`) | `exit.level_stop`, `protective.level_stop`, `ExitPolicy.LEVEL`, `LevelExitRules`, `LevelPlanner` | 동적 손절, 스톱 라인, ATR 손절 |
 | 추적 손절 | 종가가 진입가 + ATR의 1배 이상이 되면 시작해, 손절을 진입 이후 최고 종가 - ATR의 2배로 올리는 일. 손절은 내려가지 않고, 올릴 때 새 보호 주문을 먼저 내고 옛 주문을 나중에 취소한다 | `exit.trailing_stop`, `protective.trailing_stop`, `TrailingStop`, `Position.trailing` | 트레일링 스톱(화면 표기만), 이익 보호선 |
 | 손익비 | (다음 저항선 - 진입가) / (진입가 - 손절). 돌파 매수는 1.5 이상일 때만 산다. 위에 저항선이 없으면 통과한다 | `rewardRisk`, `minRewardRisk`, `LevelPlan` | 리스크 리워드, R배수 |
-| 에이전트 | 로컬 LLM 하나에 역할마다 다른 프롬프트를 준 팀의 구성원(ADR-0021): 뉴스 판정, 사건 묶기, 공시 판정, 시장 분위기, 매매 의견. 사건 묶기는 LLM 없는 결정적 코드다. 주문을 정하지 않는다 | `AgentRole`(`NEWS_JUDGMENT`, `EVENT_CLUSTER`, `DISCLOSURE`, `MARKET_MOOD`, `TRADE_OPINION`) | 봇, AI 비서, 트레이더, 뉴스 분석·공시 분석(판정이라 부른다) |
+| 에이전트 | 로컬 LLM 하나에 역할마다 다른 프롬프트를 준 팀의 구성원(ADR-0021). 팀은 뉴스 판정, 사건 묶기, 공시 판정, 시장 분위기, 매매 의견의 다섯 역할이다(화면에 보이는 목록이고 코드 enum이 아니다). 뉴스 판정은 judgment의 판정, 사건 묶기는 news의 결정적 코드이고, agent 컨텍스트가 갖는 메시지 종류는 나머지 셋뿐이다. 주문을 정하지 않는다 | `AgentKind`(`DISCLOSURE`, `MARKET_MOOD`, `TRADE_OPINION`, `agent_message.agent`의 CHECK와 같다) | 봇, AI 비서, 트레이더, 뉴스 분석·공시 분석(판정이라 부른다) |
 | 에이전트 메시지 | 에이전트 하나가 낸 고정 필드 출력 한 건. 보낸 에이전트, 모델 ID, 프롬프트 버전, 입력(기사·판정·묶음·메시지·지표의 ID), 출력, 시각을 갖는다. 넣기만 하고 고치지 않는다. 뉴스 판정은 메시지 표에 사본을 만들지 않고 판정 행을 ID로 가리킨다 | `AgentMessage`(`agent_message`) | 채팅, 대화, 로그, 신호 |
 | 입력 링크 | 에이전트 메시지가 무엇을 보고 나왔는지를 ID로 남긴 줄. 흐름 화면이 주문에서 기사까지 거슬러 올라가는 길이다 | `AgentMessageInput`(`agent_message_input`), `input_kind` | 출처, 참조 로그 |
 | 근거 | 에이전트가 쓴 짧은 자유 글(`reasons`). 화면에만 보이고 다른 에이전트의 프롬프트에는 절대 넣지 않는다(프롬프트 주입 방어) | `reasons` | 설명, 분석 내용 |
 | 사건 묶음 | 같은 대상(종목이나 시장 전체)의 같은 사건을 다룬 기사들. 제목 유사도와 시간 창으로 코드가 정한다(`cluster-v1`). 뉴스는 뉴스끼리, 공시는 공시끼리만 묶는다 | `EventCluster`, `EventClusterMember` | 토픽, 이슈, 클러스터(화면 표기만), 중복 묶음 |
 | 반복 기사 | 이미 있는 사건 묶음에 든 (기사, 대상). 판정은 하고 채점도 하지만 매매 의견을 부르지 않는다. 묶음을 연 첫 기사는 새 기사(`NEW`)다. "중복"은 외부 키가 같은 기사(수집 때 버림)만 뜻한다 | `ClusterRole.REPEAT`(`NEW`의 반대) | 중복 기사, 재탕 기사 |
-| 공시 판정 | DART·EDGAR 공시 1건과 종목에 대해 로컬 LLM이 낸 영향(호재/악재/중립), 확률, 종류, 중요도. 기사 판정과 따로 저장하고 채점한다 | `DisclosureJudgment`(`agent = DISCLOSURE`, `disclosure-v1`) | 공시 분석, 공시 요약 |
+| 공시 판정 | DART·EDGAR 공시 1건과 종목에 대해 로컬 LLM이 낸 영향(호재/악재/중립), 확률, 종류, 중요도. 기사 판정과 따로 저장하고 채점한다 | `DisclosureAssessment`(`agent = DISCLOSURE`, `disclosure-v1`) | 공시 분석, 공시 요약, `DisclosureJudgment`(판정과 헷갈림) |
 | 시장 분위기 | 시장마다 매매일 하루 한 번 내는 위험 선호(`risk_on`), 중립, 위험 회피(`risk_off`)와 확률. 분위기 점수(규칙)와 시장 전체 뉴스에 대한 LLM 해석을 정한 공식으로 합친다. 지표가 모자라면 `unknown`이다. 그 매매일의 지수 방향으로 채점한다 | `MarketMood`, `MoodState`(`agent = MARKET_MOOD`, `mood-v1`) | 센티먼트, 시황, 장세 판단, 공포 지수 |
 | 분위기 점수 | 나스닥, 코스피200 야간선물, VIX, 원/달러 이력으로 코드가 계산한 -1~1의 숫자(`mood-score-v1`). AI 판단이 아니다 | `MoodScore`, `numericScore` | 지표 점수, 리스크 지수 |
 | 분위기 관문 | 규칙이 시장 분위기로 신규 매수를 막거나(위험 회피, `unknown`, 없음) 크기를 줄이는(중립 0.5배) 일. 늘리지는 않고 청산과 보호 주문은 보지 않는다. 고른 진입 경로에만 건다 | `moodGate`, `MoodGatePolicy`, 사유 `mood_risk_off`·`mood_unavailable` | 분위기 필터, 리스크 필터, 시장 필터 |
