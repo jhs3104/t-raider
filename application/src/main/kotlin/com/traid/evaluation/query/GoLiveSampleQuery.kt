@@ -26,4 +26,16 @@ interface GoLiveSampleQuery {
         costKrPct: BigDecimal,
         costUsPct: BigDecimal,
     ): GoLiveSampleView
+
+    /**
+     * 조건 2b의 표본 (ADR-0021 11절): 그 모델·프롬프트 버전의 채점된 buy 의견(5거래일), 확률 기준 이상, 판단 보류·늦음 아님.
+     * 한 사건 묶음에 의견 하나라서 따로 거르지 않는다. `agent_outcome`에서 센다. 기본 구현은 표본이 없다.
+     */
+    fun opinionSample(
+        modelId: String,
+        promptVersion: String,
+        minProbability: BigDecimal,
+        costKrPct: BigDecimal,
+        costUsPct: BigDecimal,
+    ): GoLiveSampleView = GoLiveSampleView(0, null, null, 0, 0)
 }

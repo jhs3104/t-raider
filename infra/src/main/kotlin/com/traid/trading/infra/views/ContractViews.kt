@@ -7,6 +7,8 @@ import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.trading.command.application.IndexMembershipSource
 import com.traid.trading.command.application.JudgmentSource
+import com.traid.trading.command.application.MoodSource
+import com.traid.trading.command.application.OpinionSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.StoredJudgmentHistory
 import com.traid.trading.command.application.ThresholdRead
@@ -18,6 +20,10 @@ import com.traid.trading.command.domain.IndexMembership
 import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentDirection
 import com.traid.trading.command.domain.JudgmentInput
+import com.traid.trading.command.domain.MoodInput
+import com.traid.trading.command.domain.MoodState
+import com.traid.trading.command.domain.OpinionAction
+import com.traid.trading.command.domain.OpinionInput
 import com.traid.trading.command.domain.SymbolForm
 import com.traid.trading.command.domain.ThresholdSample
 import org.springframework.jdbc.core.JdbcTemplate
@@ -279,5 +285,102 @@ class ViewIndexMembershipSource(
                 IndexMemberSet(indexId, list.first().market, list.minOf { it.refreshedAt }, list.first().asOf, members)
             }
         return IndexMembership(sets)
+    }
+}
+
+/**
+ * 매매 의견. 읽는 곳은 DB 계약 뷰 `trading_opinion_v` 하나다 (ADR-0021 10절). agent 패키지를 import하지 않고 뷰의 문자열을
+ * trading의 enum([OpinionAction])으로 바꾼다. 시점 기준이다: 의견 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
+ * 모르는 방향(새 값)은 버린다: 매수로 읽힐 수 있는 것은 정확히 `buy`뿐이다.
+ */
+class ViewOpinionSource(
+    private val jdbc: JdbcTemplate,
+) : OpinionSource {
+    override fun opinions(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<OpinionInput> =
+        jdbc
+            .query(
+                """select message_id, symbol, market, model_id, prompt_version, action, probability, threshold, withheld, late, decided_at,
+                          trigger_cluster_id
+                   from trading_opinion_v
+                   where decided_at >= ? and decided_at <= ?
+                   order by decided_at, message_id""",
+                { rs, _ ->
+                    val action =
+                        when (rs.getString("action")) {
+                            "buy" -> OpinionAction.BUY
+                            "sell" -> OpinionAction.SELL
+                            "hold" -> OpinionAction.HOLD
+                            else -> null
+                        }
+                    val symbol = runCatching { Symbol(rs.getString("symbol")) }.getOrNull()
+                    val market = runCatching { Market.valueOf(rs.getString("market")) }.getOrNull()
+                    if (action == null || symbol == null || market == null) {
+                        null
+                    } else {
+                        OpinionInput(
+                            id = rs.getString("message_id"),
+                            symbol = symbol,
+                            market = market,
+                            modelId = rs.getString("model_id"),
+                            promptVersion = rs.getString("prompt_version"),
+                            action = action,
+                            probability = rs.getBigDecimal("probability"),
+                            threshold = rs.getBigDecimal("threshold"),
+                            withheld = rs.getBoolean("withheld"),
+                            late = rs.getBoolean("late"),
+                            decidedAt = rs.getTimestamp("decided_at").toInstant(),
+                            triggerClusterId = rs.getString("trigger_cluster_id"),
+                        )
+                    }
+                },
+                Timestamp.from(notBefore),
+                Timestamp.from(asOf),
+            ).filterNotNull()
+}
+
+/**
+ * 시장 분위기. 읽는 곳은 DB 계약 뷰 `trading_mood_v` 하나다 (ADR-0021 10절). 시점 기준이다(decided_at <= asOf).
+ * 지금 매매일 근처(두 시장의 날짜 중 이른 날의 전날부터)의 분위기를 낸다. 어느 것을 쓸지(오늘 매매일, 프롬프트 버전)는 도메인의 관문이 정한다.
+ * 모르는 상태는 unknown으로 읽는다(관문에서 `mood_unavailable`).
+ */
+class ViewMoodSource(
+    private val jdbc: JdbcTemplate,
+) : MoodSource {
+    override fun moods(asOf: Instant): List<MoodInput> {
+        val from = Market.entries.minOf { MarketSessions.tradingDateOf(it, asOf) }.minusDays(1)
+        return jdbc
+            .query(
+                """select message_id, market, session_date, prompt_version, state, late, decided_at
+                   from trading_mood_v
+                   where decided_at <= ? and session_date >= ?
+                   order by decided_at, message_id""",
+                { rs, _ ->
+                    val market = runCatching { Market.valueOf(rs.getString("market")) }.getOrNull()
+                    if (market == null) {
+                        null
+                    } else {
+                        MoodInput(
+                            id = rs.getString("message_id"),
+                            market = market,
+                            sessionDate = rs.getDate("session_date").toLocalDate(),
+                            promptVersion = rs.getString("prompt_version"),
+                            state =
+                                when (rs.getString("state")) {
+                                    "risk_on" -> MoodState.RISK_ON
+                                    "neutral" -> MoodState.NEUTRAL
+                                    "risk_off" -> MoodState.RISK_OFF
+                                    else -> MoodState.UNKNOWN
+                                },
+                            late = rs.getBoolean("late"),
+                            decidedAt = rs.getTimestamp("decided_at").toInstant(),
+                        )
+                    }
+                },
+                Timestamp.from(asOf),
+                java.sql.Date.valueOf(from),
+            ).filterNotNull()
     }
 }

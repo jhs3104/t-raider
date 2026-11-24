@@ -624,3 +624,200 @@ export interface GoLiveGate {
   criteria: GoLiveCriterion[];
   allMet: boolean;
 }
+
+// ---- 에이전트 팀 (ADR-0021) ----
+
+export type AgentKind = "DISCLOSURE" | "MARKET_MOOD" | "TRADE_OPINION";
+
+export interface AgentStats {
+  agent: AgentKind;
+  messages: number;
+  withheld: number;
+  late: number;
+  withheldRate: number | null;
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
+  rejected: number;
+  /** 버린 출력 / (메시지 + 버린 출력). 0.05를 넘으면 경고한다. */
+  rejectedRate: number | null;
+}
+
+export interface RejectionCount {
+  agent: AgentKind;
+  reason: string;
+  count: number;
+}
+
+/** 의견 대기열의 마지막 상태(서버 메모리). 켜진 뒤 한 번도 훑지 않았으면 at이 null. */
+export interface OpinionQueue {
+  at: string | null;
+  enabled: boolean;
+  queued: number;
+  running: number;
+  waitingCooldown: number;
+  deferred: number;
+  skippedLate: number;
+  droppedQueueFull: number;
+  givenUp: number;
+  notEligible: Record<string, number>;
+  lastFailure: string | null;
+  opinionsSinceStart: number;
+}
+
+export interface AgentSummary {
+  since: string;
+  llmModelId: string;
+  llmEnabled: boolean;
+  agents: AgentStats[];
+  rejections: RejectionCount[];
+  opinionQueue: OpinionQueue;
+  alerts: string[];
+}
+
+/** 에이전트 메시지 한 건. label은 저장한 주 값(positive, risk_off, buy 등), reasons는 모델이 쓴 근거(표시용). */
+export interface AgentMessage {
+  id: string;
+  agent: AgentKind;
+  modelId: string;
+  promptVersion: string;
+  ruleVersion: string | null;
+  market: MarketCode;
+  symbol: string | null;
+  name: string | null;
+  sessionDate: string | null;
+  subjectArticleId: string | null;
+  triggerClusterId: string | null;
+  label: string;
+  probability: number;
+  threshold: number;
+  withheld: boolean;
+  late: boolean;
+  reasons: string[];
+  details: Record<string, unknown>;
+  triggerKind: string;
+  latencyMs: number | null;
+  createdAt: string;
+}
+
+export interface FlowArticle {
+  id: string;
+  title: string;
+  url: string;
+  sourceType: string;
+  publisher: string | null;
+  publishedAt: string;
+}
+
+export interface FlowJudgment {
+  id: string;
+  articleId: string;
+  modelId: string;
+  promptVersion: string;
+  verdict: Verdict;
+  label: string;
+  probability: number;
+  withheld: boolean;
+  late: boolean;
+  reason: string | null;
+  judgedAt: string;
+}
+
+export interface FlowCluster {
+  id: string;
+  kind: "NEWS" | "DISCLOSURE";
+  market: MarketCode;
+  symbol: string | null;
+  firstArticleId: string;
+  firstPublishedAt: string;
+  articleCount: number;
+  algorithmVersion: string;
+  /** 이 메시지를 부른 묶음. */
+  trigger: boolean;
+}
+
+export interface FlowOrder {
+  id: string;
+  mode: string;
+  status: string;
+  ruleId: string;
+  side: string;
+  symbol: string;
+  market: MarketCode;
+  quantity: number;
+  limitPrice: number;
+  fillPrice: number | null;
+  createdAt: string;
+  agentMessageIds: string[];
+}
+
+/** 메시지 하나의 흐름. upstream은 이 메시지가 입력으로 쓴 메시지, downstream은 이 메시지를 입력으로 쓴 메시지. */
+export interface AgentFlow {
+  message: AgentMessage;
+  inputs: { kind: string; ref: string }[];
+  upstream: AgentMessage[];
+  downstream: AgentMessage[];
+  articles: FlowArticle[];
+  judgments: FlowJudgment[];
+  clusters: FlowCluster[];
+  indicators: { id: string; observedAt: string | null }[];
+  orders: FlowOrder[];
+  /** 주문을 찾으려고 훑은 최근 주문 수. */
+  ordersScanned: number;
+}
+
+export interface AgentAccuracyRow {
+  agent: AgentKind;
+  /** main, combined, numeric, llm */
+  variant: string;
+  modelId: string;
+  promptVersion: string;
+  horizonDays: number;
+  judged: number;
+  hits: number;
+  hitRate: number | null;
+  withheld: number;
+  late: number;
+  meanExcess: number | null;
+}
+
+export interface MoodBaseline {
+  market: MarketCode;
+  days: number;
+  upDays: number;
+  upRate: number | null;
+}
+
+export interface PathSample {
+  /** judgment 또는 opinion */
+  path: string;
+  /** positive·negative(판정), buy·sell(의견) */
+  label: string;
+  n: number;
+  hitRate: number | null;
+  meanExcess: number | null;
+  meanNetExcess: number | null;
+  ci95LowerNetExcess: number | null;
+  symbols: number;
+  days: number;
+}
+
+export interface SameEventCell {
+  /** positive, negative, neutral, withheld, none */
+  judgment: string;
+  /** buy, sell, hold */
+  opinion: string;
+  pairs: number;
+  judgmentScored: number;
+  judgmentHits: number;
+  opinionScored: number;
+  opinionHits: number;
+}
+
+export interface AgentAccuracy {
+  rows: AgentAccuracyRow[];
+  moodBaseline: MoodBaseline[];
+  comparisonSince: string | null;
+  independent: PathSample[];
+  sameEvent: SameEventCell[];
+  notes: string[];
+}

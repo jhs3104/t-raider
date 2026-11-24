@@ -59,6 +59,41 @@ class GoLiveSampleQueryJdbc(
         )
     }
 
+    /**
+     * 조건 2b의 표본 (ADR-0021 11절): 채점된 buy 의견(5거래일, main), 그 모델·프롬프트 버전, 확률 기준 이상, 판단 보류·늦음 아님.
+     * evaluation 자기 표(`agent_outcome`)에서 센다. 프롬프트 버전이 바뀌면 다른 버전의 줄은 세지 않는다(처음부터 다시 센다).
+     */
+    override fun opinionSample(
+        modelId: String,
+        promptVersion: String,
+        minProbability: BigDecimal,
+        costKrPct: BigDecimal,
+        costUsPct: BigDecimal,
+    ): GoLiveSampleView {
+        val rows =
+            jdbc.query(
+                """select market, symbol, excess, reference_day from agent_outcome
+                   where agent = 'TRADE_OPINION' and variant = 'main' and horizon_days = 5 and label = 'buy'
+                     and model_id = ? and prompt_version = ? and probability >= ? and withheld = false and late = false
+                     and excess is not null""",
+                { rs, _ -> OpinionRow(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getDate(4).toLocalDate()) },
+                modelId,
+                promptVersion,
+                minProbability,
+            )
+        if (rows.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
+        val net = rows.map { SampleStats.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
+        val s = SampleStats.summarize(net)
+        return GoLiveSampleView(s.n, s.mean, s.ci95Lower, rows.map { it.symbol }.distinct().size, rows.map { it.day }.distinct().size)
+    }
+
+    private class OpinionRow(
+        val market: String,
+        val symbol: String,
+        val excess: BigDecimal,
+        val day: LocalDate,
+    )
+
     /** 판정 컨텍스트의 공개 조회로 판정 ID의 판정을 찾는다. */
     private fun viewsOf(ids: Set<UUID>) = judgments.byIds(ids).associateBy { it.id }
 }

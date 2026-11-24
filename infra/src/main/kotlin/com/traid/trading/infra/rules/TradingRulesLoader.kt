@@ -6,7 +6,9 @@ import com.traid.trading.command.domain.EntryRule
 import com.traid.trading.command.domain.ExitPolicy
 import com.traid.trading.command.domain.ExitRules
 import com.traid.trading.command.domain.LevelExitRules
+import com.traid.trading.command.domain.MoodGate
 import com.traid.trading.command.domain.NasdaqHalving
+import com.traid.trading.command.domain.OpinionRule
 import com.traid.trading.command.domain.PricingOptions
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.RuleSetValidator
@@ -116,6 +118,8 @@ object TradingRulesLoader {
             "breakout",
             "exits",
             "limits",
+            "opinion",
+            "moodGate",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
@@ -162,6 +166,11 @@ object TradingRulesLoader {
         )
         val limits = root.section("limits")
         limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
+        // 의견 경로(C)와 분위기 관문 (ADR-0021). 두 절이 없는 옛 규칙 파일은 지금과 똑같이 돈다(코드 기본값은 꺼짐).
+        val opinion = root.section("opinion")
+        opinion?.only("enabled", "id", "model", "promptVersion", "minProbability", "smaDays", "exitPolicy")
+        val moodGate = root.section("moodGate")
+        moodGate?.only("enabled", "paths", "promptVersion", "neutralFactor")
 
         // 경로의 정책: 경로에 적은 값이 먼저, 없으면 옛 `exits.enabled`, 그것도 없으면 고정 청산(FIXED). 모르는 값은 실패한다.
         val legacyEnabled = exits?.bool("enabled")
@@ -175,7 +184,12 @@ object TradingRulesLoader {
         val legacyPolicy = legacyEnabled?.let { if (it) ExitPolicy.LEVEL else ExitPolicy.FIXED }
         val entryPolicy = entry?.policy() ?: legacyPolicy ?: defaults.entry.exitPolicy
         val breakoutPolicy = breakout?.policy() ?: legacyPolicy ?: defaults.breakout.exitPolicy
-        if ((entryPolicy == ExitPolicy.LEVEL || breakoutPolicy == ExitPolicy.LEVEL) && exits == null) {
+        // 의견 경로는 옛 `exits.enabled`를 따르지 않는다(그 모양이 쓰이던 때 이 경로는 없었다).
+        val opinionPolicy = opinion?.policy() ?: defaults.opinion.exitPolicy
+        val opinionEnabled = opinion?.bool("enabled") ?: defaults.opinion.enabled
+        val anyLevel =
+            entryPolicy == ExitPolicy.LEVEL || breakoutPolicy == ExitPolicy.LEVEL || (opinionEnabled && opinionPolicy == ExitPolicy.LEVEL)
+        if (anyLevel && exits == null) {
             throw TradingRulesException("exitPolicy LEVEL requires an 'exits' section with the level parameters")
         }
 
@@ -278,6 +292,23 @@ object TradingRulesLoader {
                         roundTripKrPct = costs?.decimal("roundTripKrPct") ?: defaults.costs.roundTripKrPct,
                         roundTripUsPct = costs?.decimal("roundTripUsPct") ?: defaults.costs.roundTripUsPct,
                     ),
+                opinion =
+                    OpinionRule(
+                        enabled = opinionEnabled,
+                        id = opinion.textOrFail("id") ?: defaults.opinion.id,
+                        model = opinion.textOrFail("model") ?: defaults.opinion.model,
+                        promptVersion = opinion.textOrFail("promptVersion") ?: defaults.opinion.promptVersion,
+                        minProbability = opinion?.decimal("minProbability") ?: defaults.opinion.minProbability,
+                        smaDays = opinion?.int("smaDays") ?: defaults.opinion.smaDays,
+                        exitPolicy = opinionPolicy,
+                    ),
+                moodGate =
+                    MoodGate(
+                        enabled = moodGate?.bool("enabled") ?: defaults.moodGate.enabled,
+                        paths = moodGate?.textList("paths") ?: defaults.moodGate.paths,
+                        promptVersion = moodGate.textOrFail("promptVersion") ?: defaults.moodGate.promptVersion,
+                        neutralFactor = moodGate?.decimal("neutralFactor") ?: defaults.moodGate.neutralFactor,
+                    ),
             )
         val d = TradingLimits()
         val lim =
@@ -292,6 +323,12 @@ object TradingRulesLoader {
     }
 
     private fun Section?.has(key: String) = this != null && key in map
+
+    /** 키가 있는데 비었으면 기본값으로 넘어가지 않고 실패한다(fail closed). 키가 없으면 null(기본값). */
+    private fun Section?.textOrFail(key: String): String? {
+        if (this == null || key !in map) return null
+        return text(key) ?: throw TradingRulesException("'$name.$key' must not be empty")
+    }
 
     private fun sha256(text: String): String {
         val normalized = text.replace("\r\n", "\n").trim()
@@ -347,6 +384,16 @@ object TradingRulesLoader {
             }
 
         fun bool(key: String): Boolean? = map[key]?.let { it as? Boolean ?: throw TradingRulesException("'$key' must be true or false") }
+
+        /** 문자열 목록. 목록이 아니거나 빈 글자가 섞이면 실패한다. 빈 목록은 그대로 돌려주고 검증(RuleSetValidator)이 거절한다. */
+        fun textList(key: String): List<String>? =
+            map[key]?.let { v ->
+                val list = v as? List<*> ?: throw TradingRulesException("'$name.$key' must be a list")
+                list.map { item ->
+                    item?.toString()?.trim()?.takeIf { it.isNotEmpty() && item !is Map<*, *> && item !is List<*> }
+                        ?: throw TradingRulesException("'$name.$key' must be a list of rule ids")
+                }
+            }
 
         fun duration(key: String): Duration? =
             text(key)?.let {

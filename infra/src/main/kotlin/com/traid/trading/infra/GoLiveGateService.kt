@@ -5,6 +5,8 @@ import com.traid.evaluation.query.ModelCheckGateQuery
 import com.traid.trading.command.domain.GoLiveGate
 import com.traid.trading.command.domain.JudgmentSampleFacts
 import com.traid.trading.command.domain.ModelCheckFacts
+import com.traid.trading.command.domain.NewsPaths
+import com.traid.trading.command.domain.OpinionSampleFacts
 import com.traid.trading.command.domain.PaperFacts
 import com.traid.trading.query.GoLiveCriterionView
 import com.traid.trading.query.GoLiveGateQuery
@@ -26,6 +28,9 @@ class GoLiveGateService(
     private val costKrPct: () -> BigDecimal,
     private val costUsPct: () -> BigDecimal,
     private val clock: Clock,
+    /** 매매에 켠 뉴스 기반 진입 경로와 의견 경로가 고정한 모델·프롬프트 버전. 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다. */
+    private val newsPaths: () -> NewsPaths = { NewsPaths.BOTH },
+    private val opinionModel: () -> Pair<String, String>? = { null },
 ) : GoLiveGateQuery {
     override fun gate(): GoLiveGateView {
         val check =
@@ -59,9 +64,27 @@ class GoLiveGateService(
                 pendingFxSettlements = stats.pendingFxSettlements,
             )
 
-        val criteria = GoLiveGate.evaluate(check, sampleFacts, paper)
+        val pinned = runCatching { opinionModel() }.getOrNull()
+        val opinion =
+            pinned?.let { (modelId, promptVersion) ->
+                val s =
+                    runCatching {
+                        samples.opinionSample(modelId, promptVersion, GoLiveGate.MIN_PROBABILITY, costKrPct(), costUsPct())
+                    }.getOrNull()
+                OpinionSampleFacts(
+                    modelId,
+                    promptVersion,
+                    s?.scored ?: 0,
+                    s?.meanNetExcess5d,
+                    s?.ci95LowerNetExcess5d,
+                    s?.distinctSymbols ?: 0,
+                    s?.distinctDays ?: 0,
+                )
+            }
+        val paths = runCatching { newsPaths() }.getOrDefault(NewsPaths.BOTH)
+        val criteria = GoLiveGate.evaluate(check, sampleFacts, paper, opinion, paths)
         return GoLiveGateView(
-            criteria.map { GoLiveCriterionView(it.id, it.title, it.current, it.target, it.unit, it.met, it.note) },
+            criteria.map { GoLiveCriterionView(it.id, it.title, it.current, it.target, it.unit, it.met, it.note, it.required) },
             GoLiveGate.allMet(criteria),
         )
     }

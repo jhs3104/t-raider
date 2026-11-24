@@ -213,6 +213,10 @@ data class EntrySelection(
     val breakouts: List<BreakoutHit> = emptyList(),
     /** 돌파 신호가 후보가 되지 못한 사유별 건수. */
     val breakoutRejections: Map<String, Int> = emptyMap(),
+    /** 후보로 합쳐진 매수 의견(경로 C). 후보 목록의 맨 뒷부분이다. */
+    val opinions: List<OpinionInput> = emptyList(),
+    /** 매수 의견이 후보가 되지 못한 사유별 건수. */
+    val opinionRejections: Map<String, Int> = emptyMap(),
 )
 
 /** 탈락 사유 이름. 상태와 화면이 같은 이름을 쓴다. */
@@ -239,6 +243,16 @@ object Rejection {
     const val STALE_BAR = "no_completed_bar"
     const val SCAN_ERROR = "scan_error"
     const val TAKEN_BY_OTHER_PATH = "taken_by_judgment_path"
+
+    /** 의견 경로(C): 앞의 경로(판정, 돌파)가 이미 고른 종목 (ADR-0021 10절). */
+    const val TAKEN_BY_EARLIER_PATH = "taken_by_other_path"
+    const val MOOD_RISK_OFF = "mood_risk_off"
+    const val MOOD_UNAVAILABLE = "mood_unavailable"
+    const val OPINION_USED = "opinion_already_used"
+
+    /** 의견의 판단 보류 기준값이 의견 경로의 진입 확률 기준보다 높다(실행 중 확인, 그 경로만 끈다). */
+    const val OPINION_THRESHOLD = "opinion_threshold_above_min_probability"
+    const val OPINION_NOT_USABLE = "opinion_not_usable"
 }
 
 /**
@@ -331,6 +345,106 @@ object CandidateSelector {
             candidates = selection.candidates + added,
             breakouts = kept.map { it.first },
             breakoutRejections = rejections,
+        )
+    }
+
+    /**
+     * 의견 경로(C)가 쓸 수 있는 매수 의견 (ADR-0021 10절 1번): 지정한 모델·프롬프트 버전, buy, 판단 보류·늦음 아님, 확률 기준 이상,
+     * 의견 시각이 지금 이전이고 기준 시간(staleness) 안. 종목마다 확률이 가장 높은 것 하나(같으면 최신), 확률이 높은 순.
+     * 매도·보유 의견은 규칙에 쓰지 않는다.
+     */
+    fun usableOpinions(
+        rules: RuleSet,
+        opinions: List<OpinionInput>,
+        now: Instant,
+    ): List<OpinionInput> {
+        val o = rules.opinion
+        val order = compareByDescending<OpinionInput> { it.probability }.thenByDescending { it.decidedAt }.thenBy { it.id }
+        return opinions
+            .mapNotNull { op ->
+                SymbolForm.normalize(op.market, op.symbol.value)?.let {
+                    if (it ==
+                        op.symbol
+                    ) {
+                        op
+                    } else {
+                        op.copy(symbol = it)
+                    }
+                }
+            }.filter {
+                it.modelId == o.model &&
+                    it.promptVersion == o.promptVersion &&
+                    it.action == OpinionAction.BUY &&
+                    !it.withheld &&
+                    !it.late &&
+                    it.probability >= o.minProbability &&
+                    !it.decidedAt.isAfter(now) &&
+                    java.time.Duration.between(it.decidedAt, now) <= rules.staleness
+            }.groupBy { it.market to it.symbol }
+            .values
+            .map { it.sortedWith(order).first() }
+            .sortedWith(order)
+    }
+
+    /**
+     * 매수 의견(경로 C)을 후보에 합친다 (ADR-0021 10절). 후보 상한은 세 경로가 함께 쓰고 의견 경로는 맨 뒤에 채운다:
+     * 켜도 한 순환 안에서 판정 경로와 돌파 경로가 고르는 종목은 바뀌지 않는다. 앞의 경로가 이미 고른 종목은 `taken_by_other_path`다.
+     * 지수 구성 종목 범위면 지금도 구성 종목이고 그 시장이 열려 있어야 하고, 관심 종목 범위면 관심 종목이어야 한다(상한 없음).
+     */
+    fun addOpinions(
+        rules: RuleSet,
+        selection: EntrySelection,
+        usable: List<OpinionInput>,
+        membership: IndexMembership,
+        watchlist: Collection<Instrument>,
+        now: Instant,
+        open: Set<Market> = Market.entries.toSet(),
+        skip: (OpinionInput) -> Boolean = { false },
+    ): EntrySelection {
+        val rejections = linkedMapOf<String, Int>()
+
+        fun reject(reason: String) {
+            rejections[reason] = (rejections[reason] ?: 0) + 1
+        }
+        val have = selection.candidates.map { it.market to it.symbol }.toMutableSet()
+        val live = membership.fresh(now, rules.selection.membershipMaxAge)
+        val listed = watchlist.associateBy { it.market to (SymbolForm.normalize(it.market, it.symbol.value) ?: it.symbol) }
+        val kept = mutableListOf<Pair<OpinionInput, String>>()
+        var added = 0
+        for (op in usable) {
+            val key = op.market to op.symbol
+            val name =
+                when (rules.scope) {
+                    TradingScope.INDEX_MEMBERS -> live.member(op.market, op.symbol)?.name
+                    TradingScope.WATCHLIST -> listed[key]?.name
+                }
+            val alreadyCandidate = key in have
+            when {
+                op.market !in open -> reject(Rejection.MARKET_CLOSED)
+                rules.scope == TradingScope.INDEX_MEMBERS && name == null -> reject(Rejection.NOT_INDEX_MEMBER)
+                rules.scope == TradingScope.WATCHLIST && name == null -> reject(Rejection.NOT_CANDIDATE)
+                // 관심 종목 범위의 후보 목록에는 관심 종목이 모두 있으므로, 앞의 경로가 이 종목으로 주문을 냈는지는 평가에서 본다.
+                rules.scope == TradingScope.INDEX_MEMBERS && alreadyCandidate -> reject(Rejection.TAKEN_BY_EARLIER_PATH)
+                skip(op) -> reject(Rejection.ALREADY_HELD_OR_OPEN)
+                rules.scope == TradingScope.INDEX_MEMBERS && selection.candidates.size + added >= rules.selection.maxCandidates ->
+                    reject(Rejection.OVER_CAP)
+                else -> {
+                    kept += op to (name ?: op.symbol.value)
+                    if (!alreadyCandidate) {
+                        added++
+                        have += key
+                    }
+                }
+            }
+        }
+        val newCandidates =
+            kept
+                .filter { (op, _) -> selection.candidates.none { it.market == op.market && it.symbol == op.symbol } }
+                .map { (op, name) -> EntryCandidate(op.symbol, op.market, name, null, op.probability, op.decidedAt) }
+        return selection.copy(
+            candidates = selection.candidates + newCandidates,
+            opinions = kept.map { it.first },
+            opinionRejections = rejections,
         )
     }
 

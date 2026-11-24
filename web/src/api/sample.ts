@@ -1,6 +1,11 @@
 // 서버가 꺼져 있을 때 화면을 채우는 예시 데이터. 숫자와 기사는 승인된 시안의 예시 값이다.
 // 실제 데이터가 아니므로 이 데이터를 쓰는 화면에는 항상 "예시 데이터" 배지가 붙는다.
 import type {
+  AgentAccuracy,
+  AgentFlow,
+  AgentKind,
+  AgentMessage,
+  AgentSummary,
   BacktestSummary,
   ClosedTrade,
   GoLiveGate,
@@ -749,5 +754,285 @@ export function sampleBacktest(now = new Date()): BacktestSummary {
     entryPaths: ["entry.breakout"],
     exitPolicy: "FIXED",
     exitByPath: { "entry.breakout": "FIXED" },
+  };
+}
+
+// ---- 에이전트 팀 (ADR-0021). 기사·판정·묶음·메시지·주문이 서로 ID로 이어진 예시 한 벌 ----
+
+const SAMPLE_LLM = "ollama:qwen3:30b";
+const AID = {
+  article1: "a0000000-0000-4000-8000-000000000001",
+  article2: "a0000000-0000-4000-8000-000000000002",
+  article3: "a0000000-0000-4000-8000-000000000003",
+  judgment1: "b0000000-0000-4000-8000-000000000001",
+  cluster1: "c0000000-0000-4000-8000-000000000001",
+  cluster2: "c0000000-0000-4000-8000-000000000002",
+  disclosure1: "d0000000-0000-4000-8000-000000000001",
+  mood1: "d0000000-0000-4000-8000-000000000002",
+  opinion1: "d0000000-0000-4000-8000-000000000003",
+  opinion2: "d0000000-0000-4000-8000-000000000004",
+  disclosure2: "d0000000-0000-4000-8000-000000000005",
+};
+
+function sampleAgentMessageList(now: Date): AgentMessage[] {
+  const base = { market: "KR" as const, ruleVersion: null, sessionDate: null, subjectArticleId: null, triggerClusterId: null, threshold: 0.6, late: false, triggerKind: "EVENT" };
+  return [
+    {
+      ...base,
+      id: AID.opinion1,
+      agent: "TRADE_OPINION",
+      modelId: SAMPLE_LLM,
+      promptVersion: "opinion-v1",
+      symbol: "005930",
+      name: "삼성전자",
+      triggerClusterId: AID.cluster1,
+      label: "buy",
+      probability: 0.84,
+      withheld: false,
+      reasons: ["호재 판정과 공급 계약 공시가 같은 방향", "종가가 20일선 위, 분위기 중립"],
+      details: { action: "buy", probability: 0.84, basis: ["news", "disclosure", "chart"] },
+      latencyMs: 2140,
+      createdAt: ago(now, 32),
+    },
+    {
+      ...base,
+      id: AID.disclosure1,
+      agent: "DISCLOSURE",
+      modelId: SAMPLE_LLM,
+      promptVersion: "disclosure-v1",
+      symbol: "005930",
+      name: "삼성전자",
+      subjectArticleId: AID.article2,
+      label: "positive",
+      probability: 0.81,
+      withheld: false,
+      reasons: ["단일판매·공급계약 체결, 최근 매출 대비 규모가 큼"],
+      details: { impact: "positive", probability: 0.81, category: "contract", materiality: "high" },
+      latencyMs: 1630,
+      createdAt: ago(now, 41),
+    },
+    {
+      ...base,
+      id: AID.opinion2,
+      agent: "TRADE_OPINION",
+      modelId: SAMPLE_LLM,
+      promptVersion: "opinion-v1",
+      symbol: "000660",
+      name: "SK하이닉스",
+      triggerClusterId: AID.cluster2,
+      label: "hold",
+      probability: 0.52,
+      withheld: true,
+      reasons: ["판정은 호재지만 저항선까지 거리가 짧음"],
+      details: { action: "hold", probability: 0.52, basis: ["news", "chart"] },
+      latencyMs: 2410,
+      createdAt: ago(now, 75),
+    },
+    {
+      ...base,
+      id: AID.disclosure2,
+      agent: "DISCLOSURE",
+      modelId: SAMPLE_LLM,
+      promptVersion: "disclosure-v1",
+      symbol: "035420",
+      name: "NAVER",
+      subjectArticleId: AID.article3,
+      label: "neutral",
+      probability: 0.73,
+      withheld: false,
+      reasons: ["정기 임원 지분 변동 보고"],
+      details: { impact: "neutral", probability: 0.73, category: "ownership_change", materiality: "low" },
+      latencyMs: 1290,
+      createdAt: ago(now, 130),
+    },
+    {
+      ...base,
+      id: AID.mood1,
+      agent: "MARKET_MOOD",
+      modelId: SAMPLE_LLM,
+      promptVersion: "mood-v1",
+      ruleVersion: "mood-score-v1",
+      symbol: null,
+      name: null,
+      sessionDate: new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10),
+      label: "neutral",
+      probability: 0.64,
+      withheld: false,
+      reasons: ["밤사이 나스닥 소폭 상승, 원/달러 상승이 상쇄"],
+      details: {
+        state: "neutral",
+        probability: 0.64,
+        numericScore: 0.12,
+        numericState: "neutral",
+        llmState: "risk_on",
+        combinedScore: 0.21,
+        llm: { direction: "risk_on", probability: 0.58, drivers: ["rates", "fx"] },
+      },
+      triggerKind: "SCHEDULE",
+      latencyMs: 3020,
+      createdAt: ago(now, 60 * 9),
+    },
+  ];
+}
+
+export function sampleAgentMessages(agent?: AgentKind, now = new Date()): AgentMessage[] {
+  const list = sampleAgentMessageList(now);
+  return agent ? list.filter((m) => m.agent === agent) : list;
+}
+
+export function sampleAgentSummary(sinceHours = 24, now = new Date()): AgentSummary {
+  return {
+    since: ago(now, sinceHours * 60),
+    llmModelId: SAMPLE_LLM,
+    llmEnabled: true,
+    agents: [
+      { agent: "DISCLOSURE", messages: 18, withheld: 3, late: 1, withheldRate: 0.1667, latencyP50Ms: 1520, latencyP95Ms: 3880, rejected: 0, rejectedRate: 0 },
+      { agent: "MARKET_MOOD", messages: 2, withheld: 0, late: 0, withheldRate: 0, latencyP50Ms: 2950, latencyP95Ms: 3020, rejected: 0, rejectedRate: 0 },
+      { agent: "TRADE_OPINION", messages: 23, withheld: 9, late: 2, withheldRate: 0.3913, latencyP50Ms: 2180, latencyP95Ms: 6400, rejected: 2, rejectedRate: 0.08 },
+    ],
+    rejections: [
+      { agent: "TRADE_OPINION", reason: "schema_invalid", count: 1 },
+      { agent: "TRADE_OPINION", reason: "timeout", count: 1 },
+    ],
+    opinionQueue: {
+      at: ago(now, 1),
+      enabled: true,
+      queued: 2,
+      running: 1,
+      waitingCooldown: 3,
+      deferred: 0,
+      skippedLate: 1,
+      droppedQueueFull: 0,
+      givenUp: 0,
+      notEligible: { judgment_neutral: 14, judgment_withheld: 6 },
+      lastFailure: null,
+      opinionsSinceStart: 23,
+    },
+    alerts: ["매매 의견의 버린 출력이 8.0%로 5%를 넘었습니다"],
+  };
+}
+
+export function sampleAgentFlow(id: string, now = new Date()): AgentFlow {
+  const list = sampleAgentMessageList(now);
+  const byId = (x: string) => list.find((m) => m.id === x)!;
+  const message = list.find((m) => m.id === id) ?? byId(AID.opinion1);
+  const article1 = { id: AID.article1, title: "삼성전자, 북미 고객사와 HBM 공급 협상 막바지", url: "https://example.com/news/1", sourceType: "KIS_NEWS_KR", publisher: "예시 통신", publishedAt: ago(now, 58) };
+  const article2 = { id: AID.article2, title: "[삼성전자] 단일판매ㆍ공급계약체결", url: "https://example.com/dart/2", sourceType: "DART", publisher: "DART", publishedAt: ago(now, 45) };
+  const empty = { inputs: [], upstream: [], downstream: [], articles: [], judgments: [], clusters: [], indicators: [], orders: [], ordersScanned: 4 };
+  const order = {
+    id: "ord-sample-1",
+    mode: "PAPER",
+    status: "FILLED",
+    ruleId: "entry.opinion",
+    side: "BUY",
+    symbol: "005930",
+    market: "KR" as const,
+    quantity: 4,
+    limitPrice: 61200,
+    fillPrice: 61200,
+    createdAt: ago(now, 31),
+    agentMessageIds: [AID.opinion1, AID.mood1],
+  };
+  switch (message.id) {
+    case AID.disclosure1:
+      return {
+        ...empty,
+        message,
+        inputs: [
+          { kind: "ARTICLE", ref: AID.article2 },
+          { kind: "CLUSTER", ref: "c0000000-0000-4000-8000-000000000009" },
+        ],
+        downstream: [byId(AID.opinion1)],
+        articles: [article2],
+        orders: [order],
+      };
+    case AID.mood1:
+      return {
+        ...empty,
+        message,
+        inputs: [
+          { kind: "INDICATOR", ref: `NASDAQ@${ago(now, 60 * 10)}` },
+          { kind: "INDICATOR", ref: `KOSPI200_NIGHT@${ago(now, 60 * 9 + 20)}` },
+        ],
+        downstream: [byId(AID.opinion1)],
+        indicators: [
+          { id: "NASDAQ", observedAt: ago(now, 60 * 10) },
+          { id: "KOSPI200_NIGHT", observedAt: ago(now, 60 * 9 + 20) },
+          { id: "VIX", observedAt: ago(now, 60 * 10) },
+          { id: "USDKRW", observedAt: ago(now, 60 * 9 + 5) },
+        ],
+        orders: [order],
+      };
+    case AID.opinion1:
+      return {
+        ...empty,
+        message,
+        inputs: [
+          { kind: "TRIGGER_CLUSTER", ref: AID.cluster1 },
+          { kind: "JUDGMENT", ref: AID.judgment1 },
+          { kind: "MESSAGE", ref: AID.disclosure1 },
+          { kind: "MESSAGE", ref: AID.mood1 },
+        ],
+        upstream: [byId(AID.mood1), byId(AID.disclosure1)],
+        articles: [article1, article2],
+        judgments: [
+          {
+            id: AID.judgment1,
+            articleId: AID.article1,
+            modelId: "jev",
+            promptVersion: "impact-v3",
+            verdict: "POSITIVE",
+            label: "호재",
+            probability: 0.86,
+            withheld: false,
+            late: false,
+            reason: "대형 고객사 공급 확대 기대",
+            judgedAt: ago(now, 55),
+          },
+        ],
+        clusters: [
+          { id: AID.cluster1, kind: "NEWS", market: "KR", symbol: "005930", firstArticleId: AID.article1, firstPublishedAt: ago(now, 58), articleCount: 3, algorithmVersion: "cluster-v1", trigger: true },
+        ],
+        orders: [order],
+      };
+    default:
+      return { ...empty, message };
+  }
+}
+
+export function sampleAgentAccuracy(now = new Date()): AgentAccuracy {
+  return {
+    rows: [
+      { agent: "DISCLOSURE", variant: "main", modelId: SAMPLE_LLM, promptVersion: "disclosure-v1", horizonDays: 1, judged: 31, hits: 18, hitRate: 0.5806, withheld: 5, late: 2, meanExcess: 0.0031 },
+      { agent: "DISCLOSURE", variant: "main", modelId: SAMPLE_LLM, promptVersion: "disclosure-v1", horizonDays: 5, judged: 24, hits: 13, hitRate: 0.5417, withheld: 4, late: 2, meanExcess: 0.0058 },
+      { agent: "MARKET_MOOD", variant: "combined", modelId: SAMPLE_LLM, promptVersion: "mood-v1", horizonDays: 1, judged: 14, hits: 8, hitRate: 0.5714, withheld: 1, late: 0, meanExcess: null },
+      { agent: "MARKET_MOOD", variant: "numeric", modelId: SAMPLE_LLM, promptVersion: "mood-v1", horizonDays: 1, judged: 15, hits: 8, hitRate: 0.5333, withheld: 0, late: 0, meanExcess: null },
+      { agent: "MARKET_MOOD", variant: "llm", modelId: SAMPLE_LLM, promptVersion: "mood-v1", horizonDays: 1, judged: 13, hits: 7, hitRate: 0.5385, withheld: 2, late: 0, meanExcess: null },
+      { agent: "TRADE_OPINION", variant: "main", modelId: SAMPLE_LLM, promptVersion: "opinion-v1", horizonDays: 5, judged: 41, hits: 22, hitRate: 0.5366, withheld: 17, late: 3, meanExcess: 0.0042 },
+    ],
+    moodBaseline: [
+      { market: "KR", days: 8, upDays: 5, upRate: 0.625 },
+      { market: "US", days: 7, upDays: 4, upRate: 0.5714 },
+    ],
+    comparisonSince: ago(now, 60 * 24 * 12),
+    independent: [
+      { path: "judgment", label: "positive", n: 112, hitRate: 0.5625, meanExcess: 0.0071, meanNetExcess: 0.0041, ci95LowerNetExcess: -0.0022, symbols: 38, days: 9 },
+      { path: "opinion", label: "buy", n: 19, hitRate: 0.5789, meanExcess: 0.0063, meanNetExcess: 0.0033, ci95LowerNetExcess: -0.0081, symbols: 11, days: 8 },
+      { path: "judgment", label: "negative", n: 47, hitRate: 0.5106, meanExcess: -0.0012, meanNetExcess: null, ci95LowerNetExcess: null, symbols: 21, days: 9 },
+      { path: "opinion", label: "sell", n: 6, hitRate: 0.5, meanExcess: -0.0008, meanNetExcess: null, ci95LowerNetExcess: null, symbols: 5, days: 5 },
+    ],
+    sameEvent: [
+      { judgment: "positive", opinion: "buy", pairs: 17, judgmentScored: 15, judgmentHits: 9, opinionScored: 15, opinionHits: 9 },
+      { judgment: "positive", opinion: "hold", pairs: 12, judgmentScored: 10, judgmentHits: 5, opinionScored: 10, opinionHits: 4 },
+      { judgment: "negative", opinion: "sell", pairs: 4, judgmentScored: 4, judgmentHits: 2, opinionScored: 4, opinionHits: 2 },
+      { judgment: "negative", opinion: "hold", pairs: 5, judgmentScored: 5, judgmentHits: 3, opinionScored: 5, opinionHits: 2 },
+      { judgment: "withheld", opinion: "hold", pairs: 6, judgmentScored: 0, judgmentHits: 0, opinionScored: 6, opinionHits: 3 },
+      { judgment: "none", opinion: "buy", pairs: 2, judgmentScored: 0, judgmentHits: 0, opinionScored: 2, opinionHits: 1 },
+    ],
+    notes: [
+      "판정은 기사 발행 시각의 가격으로, 의견은 의견 시각의 가격으로 잽니다. 같은 사건에서 판정이 더 유리한 가격에 채점됩니다.",
+      "비용 가정(왕복): 국내 0.3%, 미국 0.5%. 비용을 뺀 평균과 95% 신뢰구간 하한은 매수 쪽(호재·buy)에만 냅니다.",
+      "미국 분위기는 전날 종가에서 그날 종가까지 잽니다(장 시작 갭 포함).",
+    ],
   };
 }

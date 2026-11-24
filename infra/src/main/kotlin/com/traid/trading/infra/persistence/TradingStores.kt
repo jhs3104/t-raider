@@ -16,6 +16,7 @@ import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.EquityPoint
 import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.MembershipStatus
+import com.traid.trading.command.application.MoodStatus
 import com.traid.trading.command.application.PaperBrokerSnapshot
 import com.traid.trading.command.application.PaperBrokerStore
 import com.traid.trading.command.application.PaperEntrySnapshot
@@ -171,7 +172,9 @@ class JdbcOrderRepository(
             ).firstOrNull()
 
     private fun snapshotJson(s: InputSnapshot) =
-        TradingJson.write(mapOf("at" to s.at.toString(), "values" to s.values, "judgmentIds" to s.judgmentIds))
+        TradingJson.write(
+            mapOf("at" to s.at.toString(), "values" to s.values, "judgmentIds" to s.judgmentIds, "agentMessageIds" to s.agentMessageIds),
+        )
 
     private fun limitsJson(s: LimitsState) =
         TradingJson.write(
@@ -234,6 +237,8 @@ class JdbcOrderRepository(
                             Instant.parse(snap.str("at")),
                             snap.path("values").properties().associate { it.key to it.value.asString() },
                             snap.path("judgmentIds").values().map { it.asString() },
+                            // 옛 주문에는 없다(빈 목록으로 읽는다).
+                            snap.path("agentMessageIds").values().map { it.asString() },
                         ),
                     limitsState =
                         LimitsState(
@@ -612,6 +617,17 @@ class JdbcEngineStatusStore(
                             },
                     )
                 },
+            "moods" to
+                s.moods.map {
+                    linkedMapOf(
+                        "market" to it.market.name,
+                        "state" to it.state,
+                        "sessionDate" to it.sessionDate?.toString(),
+                        "messageId" to it.messageId,
+                        "factor" to it.factor.toPlainString(),
+                        "blockedReason" to it.blockedReason,
+                    )
+                },
         )
 
     /** 저장된 JSON이 비었거나 모양이 다르면 null이다(읽는 쪽은 "아직 없음"으로 본다). */
@@ -661,6 +677,18 @@ class JdbcEngineStatusStore(
                                     c.str("finishedAt")?.let(Instant::parse),
                                 )
                             },
+                        )
+                    },
+                // 옛 JSON에는 moods가 없다(빈 목록으로 읽는다).
+                moods =
+                    node.path("moods").values().map {
+                        MoodStatus(
+                            Market.valueOf(it.path("market").asString()),
+                            it.path("state").asString(),
+                            it.str("sessionDate")?.let(LocalDate::parse),
+                            it.str("messageId"),
+                            java.math.BigDecimal(it.path("factor").asString("0")),
+                            it.str("blockedReason"),
                         )
                     },
             )

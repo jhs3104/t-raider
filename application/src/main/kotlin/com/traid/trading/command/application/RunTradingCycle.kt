@@ -109,6 +109,10 @@ class RunTradingCycle(
     private val limits: TradingLimits = TradingLimits(),
     /** 돌파 경로(B)의 하루 한 번 훑기(ADR-0020). 경로가 꺼져 있으면 없다. */
     private val breakoutScanner: BreakoutScanner? = if (rules.breakout.enabled) BreakoutScanner(rules, quotes, calendar) else null,
+    /** 의견 경로(C)의 매매 의견. DB 계약 뷰 `trading_opinion_v`로만 읽는다(ADR-0021). */
+    private val opinionSource: OpinionSource = OpinionSource.NONE,
+    /** 분위기 관문의 시장 분위기. DB 계약 뷰 `trading_mood_v`로만 읽는다(ADR-0021). */
+    private val moodSource: MoodSource = MoodSource.NONE,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -116,6 +120,7 @@ class RunTradingCycle(
     private val closesCount =
         maxOf(
             rules.entry.smaDays,
+            if (rules.opinion.enabled) rules.opinion.smaDays else 0,
             (rules.exit.maxHoldingTradingDays ?: 0) + 1,
             if (rules.breakout.enabled) {
                 rules.breakout.maxHoldingTradingDays +
@@ -145,6 +150,11 @@ class RunTradingCycle(
         val selection: EntrySelection,
         val evaluatorRejections: Map<String, Int>,
         val breakoutRejections: Map<String, Int>,
+        val opinionRejections: Map<String, Int> = emptyMap(),
+        val moodDecisions: Map<Market, com.traid.trading.command.domain.MoodDecision> = emptyMap(),
+        /** 의견 경로가 켜졌는데 의견이나 분위기를 읽지 못했다. */
+        val opinionReadFailed: Boolean = false,
+        val moods: List<com.traid.trading.command.domain.MoodInput> = emptyList(),
     )
 
     private fun <T> Run.guarded(
@@ -202,12 +212,43 @@ class RunTradingCycle(
                     val nasdaq = r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) }
                     val portfolio = portfolios.load(now)
                     val open = openMarkets(now)
-                    val selection = withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now)
+                    // 의견과 분위기는 의견 경로(C)가 켜졌을 때만 읽는다. 읽지 못하면 "없음"이다: 의견 경로만 사지 않고 나머지는 그대로 돈다.
+                    val opinionsOn = rules.opinion.enabled && !rules.priceOnly
+                    val opinionFailures = r.failures.size
+                    val opinions =
+                        if (opinionsOn) {
+                            r.guarded(
+                                "opinions",
+                                emptyList(),
+                            ) { opinionSource.opinions(now.minus(rules.staleness), now) }
+                        } else {
+                            emptyList()
+                        }
+                    val moods =
+                        if (opinionsOn &&
+                            rules.moodGate.enabled
+                        ) {
+                            r.guarded("moods", emptyList()) { moodSource.moods(now) }
+                        } else {
+                            emptyList()
+                        }
+                    val readFailed = r.failures.size > opinionFailures
+                    val base = withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now)
+                    val selection = if (opinionsOn) withOpinions(r, base, opinions, portfolio, open, now) else base
                     onCandidates(selection.candidates.map { Instrument(it.symbol, it.market, it.name) })
-                    val snapshot = buildSnapshot(r, now, open, selection)
-                    val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts)
+                    val snapshot = buildSnapshot(r, now, open, selection, base)
+                    val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts, selection.opinions, moods)
                     val evaluated = RuleEvaluator.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
-                    evaluation = Evaluated(selection, evaluated.entryRejections, evaluated.breakoutRejections)
+                    evaluation =
+                        Evaluated(
+                            selection,
+                            evaluated.entryRejections,
+                            evaluated.breakoutRejections,
+                            evaluated.opinionRejections,
+                            evaluated.moodDecisions,
+                            readFailed,
+                            moods,
+                        )
                     evaluated.intents
                 }
             val entriesBlocked =
@@ -520,6 +561,52 @@ class RunTradingCycle(
         }
     }
 
+    /**
+     * 의견 경로(C)의 매수 의견을 후보에 합친다 (ADR-0021 10절). 후보 상한은 세 경로가 같이 쓰고 의견 경로는 맨 뒤에 채운다.
+     * 관심 종목 범위면 관심 종목만이다(판정 경로가 꺼져 있어도 의견 경로를 위해 관심 종목을 읽는다).
+     */
+    private fun withOpinions(
+        r: Run,
+        selection: EntrySelection,
+        opinions: List<com.traid.trading.command.domain.OpinionInput>,
+        portfolio: Portfolio,
+        open: Set<Market>,
+        now: Instant,
+    ): EntrySelection {
+        val usable = CandidateSelector.usableOpinions(rules, opinions, now)
+        if (usable.isEmpty()) return selection
+        val listed =
+            if (rules.scope ==
+                TradingScope.WATCHLIST
+            ) {
+                r.guarded("watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
+            } else {
+                emptyList()
+            }
+        val withList =
+            if (rules.scope == TradingScope.WATCHLIST && !rules.entry.enabled) {
+                // 판정 경로가 꺼져 있으면 관심 종목 후보가 비어 있다. 의견 경로의 후보가 될 수 있게 관심 종목을 올린다(상한 없음).
+                selection.copy(
+                    candidates =
+                        listed
+                            .filter { it.market in open }
+                            .sortedBy { it.symbol.value }
+                            .map {
+                                com.traid.trading.command.domain
+                                    .EntryCandidate(it.symbol, it.market, it.name, null, null, null)
+                            },
+                )
+            } else {
+                selection
+            }
+        return CandidateSelector.addOpinions(rules, withList, usable, r.members, listed, now, open) {
+            portfolio.position(it.market, it.symbol) != null ||
+                portfolio.hasOpenBuy(it.market, it.symbol) ||
+                portfolio.hasOpenSell(it.market, it.symbol) ||
+                portfolio.isUnresolved(it.market, it.symbol)
+        }
+    }
+
     /** 돌파 경로(B)의 신호를 후보에 합친다. 후보 상한은 판정 경로와 함께 쓴다. */
     private fun withBreakouts(
         r: Run,
@@ -548,18 +635,26 @@ class RunTradingCycle(
     ): SelectionStatus {
         val sel = ev.selection
         val breakoutId = rules.breakout.id
-        // 위의 숫자는 판정 경로(A)의 것이다. 돌파 경로(B)는 paths에 따로 센다.
-        val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId }
+        val opinionId = rules.opinion.id
+        // 위의 숫자는 판정 경로(A)의 것이다. 돌파 경로(B)와 의견 경로(C)는 paths에 따로 센다.
+        val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId && it.ruleId != opinionId }
         val breakoutOutcomes = entryOutcomes.filter { it.ruleId == breakoutId }
+        val opinionOutcomes = entryOutcomes.filter { it.ruleId == opinionId }
         val reasons = linkedMapOf<String, Int>()
         sel.rejections.forEach { (k, v) -> reasons.add(k, v) }
         // 평가기가 보는 판정에는 후보가 아닌 종목도 있다. 그 종목은 선정 단계에서 이미 센 것이다.
         ev.evaluatorRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
         val entered = reasons.addOutcomes(judgmentOutcomes)
-        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId != breakoutId })
+        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId != breakoutId && it.ruleId != opinionId })
         val rejected = reasons.values.sum()
 
-        val judgmentCandidates = sel.candidates.size - sel.breakouts.size
+        val opinionOnly =
+            sel.candidates.count { c ->
+                sel.opinions.any { it.symbol == c.symbol } &&
+                    sel.breakouts.none { it.symbol == c.symbol }
+            }
+        val judgmentCandidates =
+            sel.candidates.size - sel.breakouts.size - if (rules.scope == TradingScope.INDEX_MEMBERS) opinionOnly else 0
         val judgmentPath =
             PathStatus(rules.entry.id, rules.entry.enabled, judgmentCandidates, entered, rejected, reasons.sorted())
         val breakoutReasons = linkedMapOf<String, Int>()
@@ -577,6 +672,21 @@ class RunTradingCycle(
                 breakoutReasons.sorted(),
                 breakoutScanner?.status().orEmpty(),
             )
+        val opinionReasons = linkedMapOf<String, Int>()
+        sel.opinionRejections.forEach { (k, v) -> opinionReasons.add(k, v) }
+        ev.opinionRejections.forEach { (k, v) -> opinionReasons.add(k, v) }
+        if (ev.opinionReadFailed) opinionReasons.add(StatusReason.OPINION_INPUT_UNREADABLE)
+        val opinionEntered = opinionReasons.addOutcomes(opinionOutcomes)
+        opinionReasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId == opinionId })
+        val opinionPath =
+            PathStatus(
+                opinionId,
+                rules.opinion.enabled,
+                sel.opinions.size,
+                opinionEntered,
+                opinionReasons.values.sum(),
+                opinionReasons.sorted(),
+            )
         return SelectionStatus(
             scope = rules.scope.name,
             at = now,
@@ -588,8 +698,31 @@ class RunTradingCycle(
             entered = entered,
             rejected = rejected,
             rejections = reasons.sorted(),
-            paths = listOf(judgmentPath, breakoutPath),
+            paths = listOf(judgmentPath, breakoutPath, opinionPath),
+            moods = moodStatuses(ev, now),
         )
+    }
+
+    /** 시장별 오늘 분위기와 관문 결과. 관문이 꺼져 있거나 의견 경로가 꺼져 있으면 비어 있다. */
+    private fun moodStatuses(
+        ev: Evaluated,
+        now: Instant,
+    ): List<MoodStatus> {
+        if (!rules.moodGate.enabled || !rules.opinion.enabled) return emptyList()
+        return Market.entries.map { m ->
+            val d =
+                ev.moodDecisions[m]
+                    ?: com.traid.trading.command.domain.MoodGatePolicy
+                        .decide(rules.moodGate, rules.opinion.id, m, ev.moods, now)
+            MoodStatus(
+                market = m,
+                state = d.mood?.state?.name ?: "UNAVAILABLE",
+                sessionDate = d.mood?.sessionDate,
+                messageId = d.mood?.id,
+                factor = d.factor,
+                blockedReason = d.reason,
+            )
+        }
     }
 
     private fun MutableMap<String, Int>.add(
@@ -621,6 +754,8 @@ class RunTradingCycle(
         now: Instant,
         open: Set<Market>,
         selection: EntrySelection,
+        /** 의견 경로를 합치기 전의 선정. 의견 경로만이 올린 종목을 가른다. */
+        beforeOpinions: EntrySelection = selection,
     ): MarketSnapshot {
         val candidates = selection.candidates.map { Instrument(it.symbol, it.market, it.name) }
         val held = positions.findAll().map { Instrument(it.symbol, it.market, it.symbol.value) }
@@ -632,7 +767,9 @@ class RunTradingCycle(
         // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
         val heldSymbols = held.map { it.symbol }.toSet()
         val breakoutSymbols = selection.breakouts.map { it.symbol }.toSet()
-        val judgmentSymbols = candidates.map { it.symbol }.toSet() - breakoutSymbols
+        val opinionOnlySymbols = candidates.map { it.symbol }.toSet() - beforeOpinions.candidates.map { it.symbol }.toSet()
+        val opinionSymbols = selection.opinions.map { it.symbol }.toSet()
+        val judgmentSymbols = candidates.map { it.symbol }.toSet() - breakoutSymbols - opinionOnlySymbols
         val symbols = LinkedHashMap<Symbol, SymbolSnapshot>()
         for (inst in targets) {
             if (inst.market == Market.US && usd == null && inst.symbol !in heldSymbols) continue
@@ -646,7 +783,9 @@ class RunTradingCycle(
                     ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
                 // 판정 경로의 청산 정책이 지지선(LEVEL)이면 그 경로의 후보는 손절·목표를 계획할 일봉(시가·고가·저가·종가·거래량)이 필요하다.
                 val candles =
-                    if (rules.judgmentNeedsCandles && inst.symbol in judgmentSymbols) {
+                    if ((rules.judgmentNeedsCandles && inst.symbol in judgmentSymbols) ||
+                        (rules.opinionNeedsCandles && inst.symbol in opinionSymbols)
+                    ) {
                         r.guarded("candles ${inst.symbol.value}", emptyList()) {
                             quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
                         }
@@ -656,7 +795,14 @@ class RunTradingCycle(
                 symbols[inst.symbol] = SymbolSnapshot(inst.symbol, inst.market, q.price, q.at, closes, candles)
             }
         }
-        return MarketSnapshot(now, symbols, candidates.filter { it.market in open }.map { it.symbol }.toSet(), usd, breakoutSymbols)
+        return MarketSnapshot(
+            now,
+            symbols,
+            candidates.filter { it.market in open }.map { it.symbol }.toSet(),
+            usd,
+            breakoutSymbols,
+            opinionOnlySymbols,
+        )
     }
 
     private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY

@@ -6,6 +6,7 @@ import { Sidebar } from "./layout/Sidebar";
 import { useRoute, type Route } from "./lib/router";
 import { useApi } from "./lib/useApi";
 import { Accuracy } from "./pages/Accuracy";
+import { Agents } from "./pages/Agents";
 import { GlobalIndicators } from "./pages/GlobalIndicators";
 import { Insight } from "./pages/Insight";
 import { ModelCheck } from "./pages/ModelCheck";
@@ -25,6 +26,7 @@ const TITLES: Record<Route["page"], string> = {
   insight: "정세 · 테마",
   accuracy: "적중률",
   modelCheck: "모델 확인",
+  agents: "에이전트",
   trading: "자동매매 (모의)",
   status: "상태",
 };
@@ -61,6 +63,7 @@ export function App() {
         {route.page === "insight" ? <Insight /> : null}
         {route.page === "accuracy" ? <Accuracy /> : null}
         {route.page === "modelCheck" ? <ModelCheck /> : null}
+        {route.page === "agents" ? <Agents /> : null}
         {route.page === "trading" ? <Trading watchlist={watchlist} /> : null}
         {route.page === "status" ? <Status /> : null}
       </main>

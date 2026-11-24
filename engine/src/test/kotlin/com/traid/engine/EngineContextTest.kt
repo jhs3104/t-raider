@@ -92,4 +92,35 @@ class EngineContextTest {
         val unknownKey = dir.resolve("unknown.yml").also { Files.writeString(it, "version: v1\nprimaryModel: jev\nleverage: 3\n") }
         assertTrue(rootMessage(assertFailsWith<Exception> { boot("--TRADING_RULES_FILE=$unknownKey") }).contains("unknown key"))
     }
+
+    /** 분위기 관문과 나스닥 반감을 함께 켜면 같은 나스닥 등락으로 두 번 줄인다. 엔진은 시작하지 않는다 (ADR-0021 10절). */
+    @Test
+    fun theMoodGateTogetherWithNasdaqHalvingRefusesToStart() {
+        val both =
+            dir.resolve("both.yml").also {
+                Files.writeString(
+                    it,
+                    "version: v1\nprimaryModel: jev\nopinion:\n  enabled: true\n  model: \"ollama:qwen3:30b\"\n" +
+                        "moodGate:\n  enabled: true\nsizing:\n  nasdaqHalving:\n    enabled: true\n",
+                )
+            }
+        val message = rootMessage(assertFailsWith<Exception> { boot("--TRADING_RULES_FILE=$both") })
+        assertTrue(message.contains("Engine refuses to start"), message)
+        assertTrue(message.contains("nasdaqHalving"), message)
+    }
+
+    /** 출고 규칙 파일(의견 경로와 분위기 관문이 켜짐)로 엔진이 뜨고, 의견과 분위기는 계약 뷰로만 읽는다. */
+    @Test
+    fun theShippedRulesWithTheOpinionPathBootAndReadTheContractViews() {
+        boot().use { ctx ->
+            val rules = ctx.getBean(com.traid.trading.infra.rules.LoadedRules::class.java).rules
+            assertTrue(rules.opinion.enabled && rules.moodGate.enabled)
+            val now = java.time.Instant.now()
+            assertEquals(
+                emptyList(),
+                ctx.getBean(com.traid.trading.infra.views.ViewOpinionSource::class.java).opinions(now.minusSeconds(1800), now),
+            )
+            assertEquals(emptyList(), ctx.getBean(com.traid.trading.infra.views.ViewMoodSource::class.java).moods(now))
+        }
+    }
 }

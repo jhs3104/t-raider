@@ -30,6 +30,7 @@ import com.traid.trading.query.ClosedTradeView
 import com.traid.trading.query.EquityPointView
 import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.MembershipView
+import com.traid.trading.query.MoodGateView
 import com.traid.trading.query.OrderView
 import com.traid.trading.query.PaperStatsView
 import com.traid.trading.query.PathView
@@ -215,6 +216,7 @@ class TradingQueryService(
                     },
                 )
             },
+            s.moods.map { MoodGateView(it.market, it.state, it.sessionDate, it.messageId, it.factor, it.blockedReason) },
         )
 
     override fun paperStats(): PaperStatsView {
@@ -334,7 +336,14 @@ class TradingQueryService(
             limits = o.limitsState.toView(),
             fillPrice = o.fill?.price,
             optimisticFill = o.fill?.optimistic,
+            agentMessageIds = o.inputSnapshot.agentMessageIds,
         )
+
+    override fun order(id: String): OrderView? =
+        runCatching {
+            com.traid.trading.command.domain
+                .OrderId(id)
+        }.getOrNull()?.let { orders.find(it) }?.let(::toView)
 
     private fun LimitsState.toView() =
         LimitsUsageView(

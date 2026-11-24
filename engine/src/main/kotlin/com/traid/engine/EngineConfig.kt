@@ -45,6 +45,8 @@ import com.traid.trading.infra.rules.LoadedRules
 import com.traid.trading.infra.views.ViewIndexMembershipSource
 import com.traid.trading.infra.views.ViewIndicatorSource
 import com.traid.trading.infra.views.ViewJudgmentSource
+import com.traid.trading.infra.views.ViewMoodSource
+import com.traid.trading.infra.views.ViewOpinionSource
 import com.traid.trading.infra.views.ViewWatchlistSource
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -120,6 +122,13 @@ class EngineConfig {
 
     @Bean
     fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
+
+    /** 매매 의견과 시장 분위기는 DB 계약 뷰 `trading_opinion_v`, `trading_mood_v`로만 읽는다 (ADR-0021). agent 패키지는 모른다. */
+    @Bean
+    fun opinionSource(jdbc: JdbcTemplate) = ViewOpinionSource(jdbc)
+
+    @Bean
+    fun moodSource(jdbc: JdbcTemplate) = ViewMoodSource(jdbc)
 
     /** 지수 구성 종목은 DB 계약 뷰 `trading_index_member_v`로만 읽는다 (ADR-0018 보강 5). */
     @Bean
@@ -309,6 +318,8 @@ class EngineConfig {
         fxSettler: FxSettler,
         membership: ViewIndexMembershipSource,
         tracker: CandidateTracker,
+        opinions: ViewOpinionSource,
+        moods: ViewMoodSource,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -330,6 +341,8 @@ class EngineConfig {
         membership = membership,
         onCandidates = tracker::set,
         limits = rules.limits,
+        opinionSource = opinions,
+        moodSource = moods,
     )
 
     @Bean

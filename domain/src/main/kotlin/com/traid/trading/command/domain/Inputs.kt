@@ -17,6 +17,12 @@ enum class TradingMode { PAPER, }
 /** 판정 컨텍스트의 enum을 가져오지 않고 같은 이름으로 따로 둔다. */
 enum class JudgmentDirection { POSITIVE, NEGATIVE, NEUTRAL }
 
+/** 매매 의견의 방향. agent 컨텍스트의 enum을 가져오지 않고 trading이 따로 둔다(뷰의 문자열은 infra가 바꾼다, ADR-0021). */
+enum class OpinionAction { BUY, SELL, HOLD }
+
+/** 시장 분위기. agent 컨텍스트의 enum을 가져오지 않고 trading이 따로 둔다. */
+enum class MoodState { RISK_ON, NEUTRAL, RISK_OFF, UNKNOWN }
+
 @JvmInline
 value class OrderId(
     val value: String,
@@ -78,8 +84,10 @@ data class MarketSnapshot(
     val entryCandidates: Set<Symbol>,
     /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
     val usdKrw: BigDecimal?,
-    /** [entryCandidates] 가운데 돌파 경로(B)의 후보. 나머지는 판정 경로(A)의 후보다. */
+    /** [entryCandidates] 가운데 돌파 경로(B)의 후보. */
     val breakoutSymbols: Set<Symbol> = emptySet(),
+    /** [entryCandidates] 가운데 의견 경로(C)의 후보. 나머지(B, C가 아닌 것)는 판정 경로(A)의 후보다. */
+    val opinionSymbols: Set<Symbol> = emptySet(),
 ) {
     fun fx(market: Market): BigDecimal? = Fx.rateOrNull(market, usdKrw)
 }
@@ -102,6 +110,34 @@ data class JudgmentInput(
     val articleIds: List<String> = emptyList(),
 )
 
+/** 매매 의견 1건의 매매용 사본(계약 뷰 `trading_opinion_v`). 의견은 어느 종목인지만 고른다. */
+data class OpinionInput(
+    val id: String,
+    val symbol: Symbol,
+    val market: Market,
+    val modelId: String,
+    val promptVersion: String,
+    val action: OpinionAction,
+    val probability: BigDecimal,
+    /** 의견을 저장할 때 적용한 판단 보류 기준값. */
+    val threshold: BigDecimal,
+    val withheld: Boolean,
+    val late: Boolean,
+    val decidedAt: Instant,
+    val triggerClusterId: String?,
+)
+
+/** 시장 분위기 1건의 매매용 사본(계약 뷰 `trading_mood_v`). */
+data class MoodInput(
+    val id: String,
+    val market: Market,
+    val sessionDate: LocalDate,
+    val promptVersion: String,
+    val state: MoodState,
+    val late: Boolean,
+    val decidedAt: Instant,
+)
+
 data class IndicatorReading(
     val value: BigDecimal,
     val observedAt: Instant,
@@ -113,6 +149,10 @@ data class RuleInputs(
     val nasdaqChangePct: IndicatorReading? = null,
     /** 돌파 경로(B)의 신호. 그 시장의 마지막 완결된 일봉에서 낸 것이고, 종목이 후보일 때만 쓴다. */
     val breakouts: List<BreakoutHit> = emptyList(),
+    /** 의견 경로(C)의 후보 의견. 종목이 후보일 때만 쓴다. */
+    val opinions: List<OpinionInput> = emptyList(),
+    /** 시장 분위기(시점 기준). 읽지 못했으면 비어 있다(관문 대상 경로는 사지 않는다). */
+    val moods: List<MoodInput> = emptyList(),
 )
 
 data class Position(
@@ -156,6 +196,8 @@ data class Portfolio(
     val usedJudgmentIds: Set<String> = emptySet(),
     /** 이미 주문을 낸 돌파 신호(`breakout:종목:일봉 날짜`). 가격 사실이라 AI 판정 ID와 섞지 않는다. */
     val usedBreakoutHitIds: Set<String> = emptySet(),
+    /** 이미 주문을 낸 매매 의견 ID. 같은 의견으로 다시 사지 않는다(판정 ID와 섞지 않는다, ADR-0021). */
+    val usedOpinionIds: Set<String> = emptySet(),
     /** UNKNOWN 주문이 있는 종목. 대사가 끝날 때까지 건드리지 않는다. */
     val unresolvedSymbols: Set<Symbol> = emptySet(),
     /** 아직 체결되지 않은 매수 주문의 종목별 금액(현지 통화) = 지정가 x 수량. 종목당 한도에 더한다. */
@@ -203,11 +245,12 @@ data class Portfolio(
                 .fold(BigDecimal.ZERO) { a, e -> a.add(e.value) }
 }
 
-/** 주문을 낸 이유가 된 숫자와 판정 ID. 주문마다 그대로 남긴다. */
+/** 주문을 낸 이유가 된 숫자와 판정 ID, 에이전트 메시지 ID(의견, 분위기). 주문마다 그대로 남긴다. */
 data class InputSnapshot(
     val at: Instant,
     val values: Map<String, String>,
     val judgmentIds: List<String> = emptyList(),
+    val agentMessageIds: List<String> = emptyList(),
 )
 
 /** 규칙이 낸 주문 의도. 한도 검사를 통과해야 주문이 된다. */

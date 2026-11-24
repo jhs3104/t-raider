@@ -134,6 +134,14 @@ class TradingAppConfig {
         }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestService.DEFAULT_TIMEOUT))
     }
 
+    /** 에이전트 비교 표(evaluation)의 비용 가정은 규칙 파일의 값이다. 읽지 못하면 ADR-0016 기본값. */
+    @Bean
+    fun comparisonCosts(rules: TradingRulesHolder): com.traid.evaluation.query.ComparisonCosts =
+        com.traid.evaluation.query.ComparisonCosts {
+            val c = rules.loadedOrNull()?.rules?.costs ?: CostAssumptions()
+            c.roundTripKrPct to c.roundTripUsPct
+        }
+
     @Bean
     fun tradingGoLiveGate(
         modelCheck: ModelCheckGateQuery,
@@ -152,6 +160,22 @@ class TradingAppConfig {
             { costs().roundTripKrPct },
             { costs().roundTripUsPct },
             clock,
+            // 규칙 파일을 읽지 못하면 두 뉴스 경로를 모두 켠 것으로 본다(fail closed: 기준이 늘기만 한다).
+            newsPaths = {
+                rules.loadedOrNull()?.rules?.let {
+                    com.traid.trading.command.domain
+                        .NewsPaths(it.entry.enabled, it.opinion.enabled)
+                } ?: com.traid.trading.command.domain.NewsPaths.BOTH
+            },
+            opinionModel = {
+                val r = rules.loadedOrNull()?.rules
+                if (r == null) {
+                    // 무엇을 셀지 모르면 0건으로 센다(통과하지 못한다).
+                    "unknown" to "unknown"
+                } else {
+                    r.opinion.model.ifBlank { "none" } to r.opinion.promptVersion
+                }
+            },
         )
     }
 }

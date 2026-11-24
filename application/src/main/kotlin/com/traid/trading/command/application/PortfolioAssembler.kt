@@ -35,6 +35,13 @@ class PortfolioAssembler(
                     .filter { it.kind == OrderKind.ENTRY }
                     .mapNotNull { it.inputSnapshot.values[PlanKeys.HIT_ID] }
                     .toSet(),
+            // 의견 ID는 기준 시간(30분)만 쓰이므로 판정과 같은 기간이면 충분하다. 판정 ID와 섞지 않는다(ADR-0021).
+            usedOpinionIds =
+                orders
+                    .findCreatedSince(now.minus(usedJudgmentLookback))
+                    .filter { it.kind == OrderKind.ENTRY }
+                    .mapNotNull { it.inputSnapshot.values[PlanKeys.OPINION_ID]?.takeIf { id -> id.isNotBlank() } }
+                    .toSet(),
             pendingBuyNative =
                 open
                     .filter { it.side == Side.BUY }

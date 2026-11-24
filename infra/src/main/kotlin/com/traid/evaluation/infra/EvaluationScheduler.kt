@@ -1,5 +1,6 @@
 package com.traid.evaluation.infra
 
+import com.traid.evaluation.command.application.EvaluateAgentMessagesService
 import com.traid.evaluation.command.application.EvaluateChartJudgmentsService
 import com.traid.evaluation.command.application.EvaluateJudgmentsService
 import org.slf4j.LoggerFactory
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component
 class EvaluationScheduler(
     private val service: EvaluateJudgmentsService,
     private val chartService: EvaluateChartJudgmentsService,
+    private val agentService: EvaluateAgentMessagesService,
 ) {
     private val log = LoggerFactory.getLogger(EvaluationScheduler::class.java)
 
@@ -28,6 +30,12 @@ class EvaluationScheduler(
             log.info("Evaluated chart judgments: {}", chartService.evaluatePending())
         } catch (e: Exception) {
             log.error("Chart evaluation run failed", e)
+        }
+        // 에이전트 메시지(공시 판정, 분위기, 의견)는 판정·차트 판정과 따로 채점한다(ADR-0021 9절).
+        try {
+            log.info("Evaluated agent messages: {}", agentService.evaluatePending())
+        } catch (e: Exception) {
+            log.error("Agent evaluation run failed", e)
         }
     }
 }

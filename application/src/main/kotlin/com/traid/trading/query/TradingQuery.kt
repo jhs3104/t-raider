@@ -68,6 +68,8 @@ data class OrderView(
     /** 모의 체결이면 true. 실제보다 낙관적이다. */
     val optimisticFill: Boolean?,
     val name: String? = null,
+    /** 이 주문이 기댄 에이전트 메시지(의견 경로: 의견 ID, 분위기 ID). 흐름 화면이 주문에서 기사까지 거슬러 올라가는 길이다(ADR-0021). */
+    val agentMessageIds: List<String> = emptyList(),
 )
 
 /** 한 시장의 지수 구성 종목 상태. usable이 false면 그 시장은 신규 진입을 하지 않는다(청산은 계속). */
@@ -100,6 +102,18 @@ data class SelectionView(
     val notEvaluated: String? = null,
     /** 진입 경로별 숫자(ADR-0020). 위 숫자는 판정 경로(A)의 것이다. */
     val paths: List<PathView> = emptyList(),
+    /** 시장별 오늘 분위기와 관문 결과(ADR-0021). 관문이 꺼져 있으면 비어 있다. */
+    val moods: List<MoodGateView> = emptyList(),
+)
+
+/** 한 시장의 오늘 분위기와 분위기 관문의 결과. state는 RISK_ON, NEUTRAL, RISK_OFF, UNKNOWN, UNAVAILABLE. */
+data class MoodGateView(
+    val market: Market,
+    val state: String,
+    val sessionDate: LocalDate?,
+    val messageId: String?,
+    val factor: BigDecimal,
+    val blockedReason: String?,
 )
 
 /** 진입 경로 하나(`entry.judgment_sma`, `entry.breakout`)의 마지막 순환 숫자. */
@@ -231,11 +245,13 @@ data class GoLiveCriterionView(
     val unit: String,
     val met: Boolean,
     val note: String,
+    /** 통과에 필요한 항목인가. 꺼진 진입 경로의 조건 2 항목은 비교용이라 false다(ADR-0021 11절). */
+    val required: Boolean = true,
 )
 
 data class GoLiveGateView(
     val criteria: List<GoLiveCriterionView>,
-    /** 모든 항목을 채웠는가. 채워도 실거래는 자동으로 켜지지 않는다(사용자가 직접 켠다). */
+    /** 필요한 항목을 모두 채웠는가. 채워도 실거래는 자동으로 켜지지 않는다(사용자가 직접 켠다). */
     val allMet: Boolean,
 )
 
@@ -250,6 +266,9 @@ interface TradingQuery {
 
     /** 최근 주문 [limit]건, 최신이 먼저. */
     fun orders(limit: Int): List<OrderView>
+
+    /** 주문 하나. 없으면 null. */
+    fun order(id: String): OrderView? = orders(Int.MAX_VALUE).firstOrNull { it.id == id }
 
     fun limitsToday(): LimitsUsageView
 

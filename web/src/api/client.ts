@@ -1,5 +1,10 @@
 import type {
   Accuracy,
+  AgentAccuracy,
+  AgentFlow,
+  AgentKind,
+  AgentMessage,
+  AgentSummary,
   ChartJudgmentCreated,
   ChartJudgments,
   ApiErrorBody,
@@ -189,6 +194,10 @@ export const api = {
   /** 돌린 백테스트가 없으면 서버가 200과 JSON null을 준다. */
   latestBacktest: () => request<BacktestSummary | null | undefined>("/api/trading/backtests/latest"),
   goLiveGate: () => request<GoLiveGate>("/api/trading/go-live-gate"),
+  agentSummary: (sinceHours = 24) => request<AgentSummary>(`/api/agents/summary${query({ sinceHours })}`),
+  agentMessages: (agent?: AgentKind, limit = 50) => request<AgentMessage[]>(`/api/agents/messages${query({ agent, limit })}`),
+  agentFlow: (id: string) => request<AgentFlow>(`/api/agents/messages/${encodeURIComponent(id)}/flow`),
+  agentAccuracy: () => request<AgentAccuracy>("/api/agents/accuracy"),
   setKillSwitch: (action: KillAction, confirm = false) =>
     request<TradingStatus>("/api/trading/kill-switch", {
       method: "POST",

@@ -43,7 +43,7 @@ data class TriggerCandidate(
     val attempts: Int = 0,
 ) {
     /** 대기열 순서의 둘째 열쇠: 판정 확률(공시는 공시 판정 확률). */
-    val signal: BigDecimal get() = judgment?.probability ?: disclosure?.probability ?: BigDecimal.ZERO
+    val triggerProbability: BigDecimal get() = judgment?.probability ?: disclosure?.probability ?: BigDecimal.ZERO
 }
 
 /** 의견 하나를 부를 일: 가장 먼저 열린 묶음이 [trigger]이고 나머지는 함께 소비된다([pending]). */
@@ -104,7 +104,7 @@ object OpinionTriggerPolicy {
 
     private val ORDER: Comparator<TriggerCandidate> =
         compareBy<TriggerCandidate> { it.priority!!.ordinal }
-            .thenByDescending { it.signal }
+            .thenByDescending { it.triggerProbability }
             .thenByDescending { it.firstPublishedAt }
             .thenBy { it.clusterId }
 

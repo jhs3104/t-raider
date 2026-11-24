@@ -163,6 +163,30 @@ interface JudgmentSource {
     fun nasdaqChangePct(asOf: Instant): IndicatorReading?
 }
 
+/**
+ * 매매 의견 입력 (ADR-0021 10절). 읽는 곳은 DB 계약 뷰 `trading_opinion_v` 하나다. 시점 기준이다: 의견 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
+ * 읽지 못하면 예외를 던지고, 부르는 쪽이 "없음"으로 본다(의견 경로는 사지 않는다).
+ */
+fun interface OpinionSource {
+    fun opinions(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<com.traid.trading.command.domain.OpinionInput>
+
+    companion object {
+        val NONE = OpinionSource { _, _ -> emptyList() }
+    }
+}
+
+/** 시장 분위기 입력. 읽는 곳은 DB 계약 뷰 `trading_mood_v` 하나다. 시점 기준이다. 읽지 못하면 예외(관문 대상 경로는 `mood_unavailable`). */
+fun interface MoodSource {
+    fun moods(asOf: Instant): List<com.traid.trading.command.domain.MoodInput>
+
+    companion object {
+        val NONE = MoodSource { emptyList() }
+    }
+}
+
 fun interface WatchlistSource {
     fun watchlist(): List<Instrument>
 }
@@ -268,8 +292,22 @@ data class SelectionStatus(
     val rejections: Map<String, Int>,
     /** 이번 순환에는 후보를 평가하지 않았다(전체 정지, 평가 실패). 이유가 있으면 위 숫자는 모두 비어 있다. */
     val notEvaluated: String? = null,
-    /** 진입 경로별 숫자(ADR-0020). 위 숫자는 판정 경로(A)의 것이고, 경로 B(돌파)는 여기에만 있다. */
+    /** 진입 경로별 숫자(ADR-0020). 위 숫자는 판정 경로(A)의 것이고, 경로 B(돌파)와 C(의견)는 여기에만 있다. */
     val paths: List<PathStatus> = emptyList(),
+    /** 시장별 분위기와 관문 결과(ADR-0021). 관문이 꺼져 있으면 비어 있다. */
+    val moods: List<MoodStatus> = emptyList(),
+)
+
+/** 한 시장의 오늘 분위기와 관문 결과. [state]는 RISK_ON, NEUTRAL, RISK_OFF, UNKNOWN, 없으면 UNAVAILABLE이다. */
+data class MoodStatus(
+    val market: Market,
+    val state: String,
+    val sessionDate: LocalDate?,
+    val messageId: String?,
+    /** 관문이 의견 경로의 신규 매수에 준 배수(막히면 0). */
+    val factor: BigDecimal,
+    /** 막혔으면 사유(mood_risk_off, mood_unavailable). */
+    val blockedReason: String?,
 )
 
 /** 진입 경로 하나의 마지막 순환 숫자. 꺼진 경로는 [enabled]가 false이고 숫자는 0이다. */
@@ -303,6 +341,9 @@ object StatusReason {
     const val LIMIT_PREFIX = "limit:"
     const val BROKER_REJECTED = "broker_rejected"
     const val ENTRIES_BLOCKED = "entries_blocked"
+
+    /** 의견 경로(C)의 의견이나 분위기를 계약 뷰에서 읽지 못했다(의견 경로만 사지 않는다). */
+    const val OPINION_INPUT_UNREADABLE = "opinion_input_unreadable"
 }
 
 /** 지수 구성 종목을 읽는 포트. 읽지 못하면 예외를 던진다(읽는 쪽이 "없음"으로 본다). */

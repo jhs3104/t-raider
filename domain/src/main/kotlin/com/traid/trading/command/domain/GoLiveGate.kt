@@ -12,6 +12,32 @@ data class GoLiveCriterion(
     val unit: String,
     val met: Boolean,
     val note: String,
+    /**
+     * 통과에 필요한 항목인가. 조건 2는 매매에 켠 뉴스 기반 진입 경로마다다(ADR-0016 변경, ADR-0021 11절): 꺼진 경로의 기준은 비교용으로 보이지만
+     * 통과를 막지 않는다.
+     */
+    val required: Boolean = true,
+)
+
+/** 매매에 켠 뉴스 기반 진입 경로. 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다(fail closed). */
+data class NewsPaths(
+    val judgment: Boolean,
+    val opinion: Boolean,
+) {
+    companion object {
+        val BOTH = NewsPaths(judgment = true, opinion = true)
+    }
+}
+
+/** 의견 경로의 채점된 buy 의견 표본(조건 2b). 수익률은 소수 비율이다. */
+data class OpinionSampleFacts(
+    val modelId: String,
+    val promptVersion: String,
+    val scored: Int,
+    val meanNetExcess5d: BigDecimal?,
+    val ci95LowerNetExcess5d: BigDecimal?,
+    val distinctSymbols: Int,
+    val distinctDays: Int,
 )
 
 /** 판정 모델 확인 관문의 진행(없으면 시작 전). */
@@ -61,6 +87,10 @@ object GoLiveGate {
         modelCheck: ModelCheckFacts?,
         sample: JudgmentSampleFacts,
         paper: PaperFacts,
+        /** 의견 경로의 표본. 읽지 못했으면 null(0건으로 본다). */
+        opinion: OpinionSampleFacts? = null,
+        /** 매매에 켠 뉴스 기반 진입 경로. 기본은 판정 경로만(이 ADR 전과 같다). */
+        paths: NewsPaths = NewsPaths(judgment = true, opinion = false),
     ): List<GoLiveCriterion> {
         val out = mutableListOf<GoLiveCriterion>()
 
@@ -81,6 +111,8 @@ object GoLiveGate {
                 )
             }
 
+        // 조건 2a: 판정 경로(entry.judgment_sma). 꺼져 있으면 비교용으로만 보인다.
+        val judgmentOff = if (paths.judgment) "" else " (판정 경로가 꺼져 있어 비교용입니다)"
         out +=
             GoLiveCriterion(
                 "judgment_sample_size",
@@ -90,7 +122,8 @@ object GoLiveGate {
                 "건",
                 sample.scored >= TARGET_JUDGMENTS,
                 "주 판정자 ${sample.modelId}의 채점된 판정 중 확률 0.8 이상, 늦은 판정·소급 아님, 매매 가능한 것. " +
-                    "${sample.distinctSymbols}개 종목, ${sample.distinctDays}일에 걸쳐 있습니다(몰림에 주의)",
+                    "${sample.distinctSymbols}개 종목, ${sample.distinctDays}일에 걸쳐 있습니다(몰림에 주의)" + judgmentOff,
+                required = paths.judgment,
             )
         val mean = sample.meanNetExcess5d
         out +=
@@ -102,7 +135,8 @@ object GoLiveGate {
                 "%",
                 mean != null && mean.signum() > 0,
                 "비용 가정 왕복 국내 ${sample.costKrPct.toPlainString()}%, 미국 ${sample.costUsPct.toPlainString()}%를 뺐습니다(가정이니 수수료표로 확인). " +
-                    if (mean == null) "채점된 표본이 아직 없습니다" else "0보다 커야 합니다",
+                    (if (mean == null) "채점된 표본이 아직 없습니다" else "0보다 커야 합니다") + judgmentOff,
+                required = paths.judgment,
             )
         val lower = sample.ci95LowerNetExcess5d
         out +=
@@ -113,8 +147,10 @@ object GoLiveGate {
                 BigDecimal.ZERO,
                 "%",
                 lower != null && lower.signum() > 0,
-                if (lower == null) "채점된 판정이 2건 이상 있어야 계산됩니다" else "평균 - 표준오차 x 1.96. 0보다 커야 합니다",
+                (if (lower == null) "채점된 판정이 2건 이상 있어야 계산됩니다" else "평균 - 표준오차 x 1.96. 0보다 커야 합니다") + judgmentOff,
+                required = paths.judgment,
             )
+        out += opinionCriteria(opinion, sample, paths)
 
         val hasOrder = paper.firstOrder != null
         out +=
@@ -173,7 +209,58 @@ object GoLiveGate {
         return out
     }
 
-    fun allMet(criteria: List<GoLiveCriterion>): Boolean = criteria.all { it.met }
+    /** 통과 = 필요한 항목을 모두 채움. 꺼진 경로의 항목(required = false)은 막지 않는다. */
+    fun allMet(criteria: List<GoLiveCriterion>): Boolean = criteria.filter { it.required }.all { it.met }
+
+    /**
+     * 조건 2b: 의견 경로(entry.opinion). 규칙 파일이 고정한 모델·프롬프트 버전의 채점된 buy 의견(확률 0.8 이상, 판단 보류·늦음 아님)이 300건 이상,
+     * 비용을 뺀 5거래일 초과수익 평균 > 0, 95% 신뢰구간 하한 > 0. 프롬프트 버전이 바뀌면 처음부터 다시 센다. 숫자는 2a와 같고 낮추지 않는다.
+     */
+    private fun opinionCriteria(
+        o: OpinionSampleFacts?,
+        costs: JudgmentSampleFacts,
+        paths: NewsPaths,
+    ): List<GoLiveCriterion> {
+        val off = if (paths.opinion) "" else " (의견 경로가 꺼져 있어 비교용입니다)"
+        val who = o?.let { "${it.modelId} ${it.promptVersion}" } ?: "의견 모델"
+        val scored = o?.scored ?: 0
+        val mean = o?.meanNetExcess5d
+        val lower = o?.ci95LowerNetExcess5d
+        return listOf(
+            GoLiveCriterion(
+                "opinion_sample_size",
+                "채점된 고확률 매수 의견 수",
+                BigDecimal(scored),
+                BigDecimal(TARGET_JUDGMENTS),
+                "건",
+                scored >= TARGET_JUDGMENTS,
+                "$who 의 채점된 buy 의견 중 확률 0.8 이상, 판단 보류·늦음 아닌 것. 프롬프트 버전이 바뀌면 처음부터 다시 셉니다. " +
+                    "${o?.distinctSymbols ?: 0}개 종목, ${o?.distinctDays ?: 0}일에 걸쳐 있습니다" + off,
+                required = paths.opinion,
+            ),
+            GoLiveCriterion(
+                "opinion_net_excess_mean",
+                "의견의 비용 뺀 5거래일 초과수익 평균",
+                mean?.pct(),
+                BigDecimal.ZERO,
+                "%",
+                mean != null && mean.signum() > 0,
+                "비용 가정 왕복 국내 ${costs.costKrPct.toPlainString()}%, 미국 ${costs.costUsPct.toPlainString()}%를 뺐습니다. " +
+                    (if (mean == null) "채점된 표본이 아직 없습니다" else "0보다 커야 합니다") + off,
+                required = paths.opinion,
+            ),
+            GoLiveCriterion(
+                "opinion_net_excess_ci_lower",
+                "의견 평균의 95% 신뢰구간 하한",
+                lower?.pct(),
+                BigDecimal.ZERO,
+                "%",
+                lower != null && lower.signum() > 0,
+                (if (lower == null) "채점된 의견이 2건 이상 있어야 계산됩니다" else "평균 - 표준오차 x 1.96. 0보다 커야 합니다") + off,
+                required = paths.opinion,
+            ),
+        )
+    }
 
     private fun manual(
         id: String,

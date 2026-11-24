@@ -275,4 +275,7 @@ object PlanKeys {
     const val MAX_HOLDING = "maxHoldingTradingDays"
     const val HIT_ID = "hitId"
     const val PATH = "path"
+
+    /** 의견 경로(C)가 쓴 매매 의견의 메시지 ID. 같은 의견으로 다시 사지 않는 기준이다(ADR-0021). */
+    const val OPINION_ID = "opinionMessageId"
 }

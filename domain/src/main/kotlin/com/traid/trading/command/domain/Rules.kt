@@ -38,6 +38,10 @@ data class RuleSet(
      * ([EntryRule.exitPolicy], [BreakoutRule.exitPolicy]). 쓰는 경로가 없으면 이 값은 쓰이지 않는다.
      */
     val levelExits: LevelExitRules = LevelExitRules(),
+    /** 진입 경로 C: 매매 의견 (ADR-0021). 코드 기본값은 꺼짐이라서 이 절이 없는 옛 규칙 파일은 그대로 돈다. */
+    val opinion: OpinionRule = OpinionRule(),
+    /** 분위기 관문 (ADR-0021). 고른 진입 경로의 신규 매수만 막거나 줄인다. 코드 기본값은 꺼짐. */
+    val moodGate: MoodGate = MoodGate(),
     /**
      * 가격만 쓰는 변형. 판정 조건을 보지 않고 매매 대상 중 마지막 종가가 이동평균 위인 종목을 진입 대상으로 삼는다(청산은 같다).
      * 과거 일봉만으로 백테스트할 때 쓴다. 운영 엔진은 이 값을 켜지 않는다.
@@ -56,12 +60,23 @@ data class RuleSet(
     /** 판정 경로의 후보가 지지선 손절을 계획하려면 일봉(시가·고가·저가·종가·거래량)이 필요한가. 엔진 순환과 백테스트가 같은 규칙으로 본다. */
     val judgmentNeedsCandles: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL
 
+    /** 의견 경로가 지지선 손절을 계획하려면 일봉이 필요한가. */
+    val opinionNeedsCandles: Boolean get() = opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL
+
     /** 어느 경로든 지지선 청산을 쓰면 true. 이때만 [levelExits]의 값이 쓰인다. */
-    val usesLevelExits: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL || breakout.exitPolicy == ExitPolicy.LEVEL
+    val usesLevelExits: Boolean
+        get() =
+            entry.exitPolicy == ExitPolicy.LEVEL ||
+                breakout.exitPolicy == ExitPolicy.LEVEL ||
+                (opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL)
 
     /** 백테스트 변형: 모든 경로의 청산 정책을 한 가지로 덮어쓴 사본. */
     fun withExitPolicyForAllPaths(policy: ExitPolicy): RuleSet =
-        copy(entry = entry.copy(exitPolicy = policy), breakout = breakout.copy(exitPolicy = policy))
+        copy(
+            entry = entry.copy(exitPolicy = policy),
+            breakout = breakout.copy(exitPolicy = policy),
+            opinion = opinion.copy(exitPolicy = policy),
+        )
 }
 
 /**
@@ -142,6 +157,36 @@ data class BreakoutRule(
         const val MAX_SCAN = 100
     }
 }
+
+/**
+ * 진입 경로 C: 매매 의견 (ADR-0021 10절). 지정한 모델·프롬프트 버전의 매수 의견(확률 [minProbability] 이상, 판단 보류·늦음 아님, 기준 시간 안)이
+ * 있는 종목 가운데 마지막 종가가 [smaDays]일 이동평균 위인 것을 산다. 의견은 어느 종목인지만 고른다. 주문은 규칙·한도·비상 정지가 정한다.
+ * 의견의 매도·보유는 규칙에 쓰지 않는다. [model]은 의견 메시지의 model_id와 같아야 하고, [promptVersion]을 바꾸려면 규칙 version을 올린다.
+ */
+data class OpinionRule(
+    val enabled: Boolean = false,
+    val id: String = "entry.opinion",
+    val model: String = "",
+    val promptVersion: String = "opinion-v1",
+    val minProbability: BigDecimal = BigDecimal("0.8"),
+    val smaDays: Int = 20,
+    val exitPolicy: ExitPolicy = ExitPolicy.FIXED,
+) {
+    init {
+        require(smaDays in 1..200) { "opinion.smaDays must be in 1..200" }
+    }
+}
+
+/**
+ * 분위기 관문 (ADR-0021 10절). [paths]에 든 진입 경로의 신규 매수만, 그 종목 시장의 오늘 분위기로 막거나(위험 회피, unknown, 없음) 줄인다(중립 [neutralFactor]배).
+ * 늘리지 않는다. 청산과 보호 주문은 보지 않는다. 분위기의 확률은 쓰지 않는다(상태만 쓴다).
+ */
+data class MoodGate(
+    val enabled: Boolean = false,
+    val paths: List<String> = listOf("entry.opinion"),
+    val promptVersion: String = "mood-v1",
+    val neutralFactor: BigDecimal = BigDecimal("0.5"),
+)
 
 /** 보유 종목이 따르는 청산 정책. 새로 연 종목만 [LEVEL]이고, 이 변경 전의 종목은 늘 [FIXED](고정 -5%·+10%)다. */
 enum class ExitPolicy { FIXED, LEVEL }
@@ -240,6 +285,7 @@ object RuleSetValidator {
             listOf(
                 rules.entry.id,
                 rules.breakout.id,
+                rules.opinion.id,
                 RuleEvaluator.STOP_LOSS,
                 RuleEvaluator.TAKE_PROFIT,
                 RuleEvaluator.NEGATIVE_JUDGMENT,
@@ -253,8 +299,10 @@ object RuleSetValidator {
             )
         ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach {
             out +=
-                "rule id '$it' is used more than once (entry, breakout, exit and protective ids must be distinct)"
+                "rule id '$it' is used more than once (entry, breakout, opinion, exit and protective ids must be distinct)"
         }
+        out += opinionProblems(rules)
+        out += moodGateProblems(rules)
         if (rules.breakout.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
             out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout candidates are index members)"
         }
@@ -266,6 +314,52 @@ object RuleSetValidator {
         }
         return out
     }
+
+    /** 의견 경로의 설정 (ADR-0021 10절, fail closed). */
+    private fun opinionProblems(rules: RuleSet): List<String> {
+        val o = rules.opinion
+        val out = mutableListOf<String>()
+        if (o.id.isBlank()) out += "opinion.id must not be empty"
+        if (o.minProbability.signum() <= 0 || o.minProbability > BigDecimal.ONE) out += "opinion.minProbability must be in (0, 1]"
+        if (o.enabled && o.model.isBlank()) out += "opinion.enabled requires opinion.model (the model_id of the opinion messages)"
+        if (o.enabled && o.promptVersion.isBlank()) out += "opinion.enabled requires opinion.promptVersion"
+        return out
+    }
+
+    /** 분위기 관문의 설정 (ADR-0021 10절, fail closed). 나스닥 반감과 함께 켜면 같은 나스닥 등락으로 두 번 줄이므로 시작하지 않는다. */
+    private fun moodGateProblems(rules: RuleSet): List<String> {
+        val g = rules.moodGate
+        val out = mutableListOf<String>()
+        // 관문은 지금 의견 경로에만 연결돼 있다. 다른 경로를 적으면 문구와 달리 막지 못하므로(fail open) 시작하지 않는다.
+        // 다른 경로에 붙이는 일은 새 version으로 따로 정한다(ADR-0021 10절).
+        val gated = setOf(rules.opinion.id)
+        if (g.paths.isEmpty()) out += "moodGate.paths must not be empty"
+        g.paths.filter { it !in gated }.forEach {
+            out += "moodGate.paths may only list the opinion path '${rules.opinion.id}', not '${it.take(40)}'"
+        }
+        if (g.paths.size != g.paths.toSet().size) out += "moodGate.paths has duplicates"
+        if (g.neutralFactor.signum() <= 0 || g.neutralFactor > BigDecimal.ONE) out += "moodGate.neutralFactor must be in (0, 1]"
+        if (g.enabled && g.promptVersion.isBlank()) out += "moodGate.enabled requires moodGate.promptVersion"
+        if (g.enabled && rules.sizing.nasdaqHalving.enabled) {
+            out += "moodGate.enabled and sizing.nasdaqHalving.enabled cannot both be on (the Nasdaq move is already in the mood score)"
+        }
+        return out
+    }
+
+    /**
+     * 의견 경로의 진입 확률 기준이 의견에 저장된 판단 보류 기준값보다 낮으면 문제를 돌려준다(ADR-0021 10절 실행 중 확인).
+     * 시작을 막지 않는다. 그 경로의 신규 진입만 끈다.
+     */
+    fun opinionThresholdProblem(
+        rules: RuleSet,
+        threshold: BigDecimal,
+    ): String? =
+        if (rules.opinion.minProbability < threshold) {
+            "opinion.minProbability ${rules.opinion.minProbability.toPlainString()} is below the withhold threshold " +
+                "${threshold.toPlainString()} stored on the opinions of ${rules.opinion.model}"
+        } else {
+            null
+        }
 
     /**
      * 진입 확률 기준이 주 판정자의 판단 보류 기준값보다 낮으면 문제를 돌려준다(판단 보류인 판정으로 사게 된다).

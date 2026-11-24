@@ -38,6 +38,10 @@ object RuleEvaluator {
         val entryRejections: Map<String, Int>,
         /** 돌파 경로(B)의 주문 단계 탈락 사유. 훑을 때의 탈락은 스캐너가 센다. */
         val breakoutRejections: Map<String, Int> = emptyMap(),
+        /** 의견 경로(C)의 탈락 사유(분위기 관문 포함). */
+        val opinionRejections: Map<String, Int> = emptyMap(),
+        /** 의견 경로(C)가 본 분위기 관문 결과(시장별). 관문이 꺼져 있으면 비어 있다. */
+        val moodDecisions: Map<Market, MoodDecision> = emptyMap(),
     )
 
     fun evaluate(
@@ -61,11 +65,14 @@ object RuleEvaluator {
         val usable = usableJudgments(rules, inputs, now)
         val rejections = linkedMapOf<String, Int>()
         val breakoutRejections = linkedMapOf<String, Int>()
+        val opinionRejections = linkedMapOf<String, Int>()
+        val moods = linkedMapOf<Market, MoodDecision>()
         // 청산과 보호 주문은 시세만으로 돈다. 판정이 낡았으면 판정에 기대는 청산만 조용히 빠진다.
+        // 청산과 보호 주문은 에이전트 메시지(의견, 분위기)를 읽지 않는다(ADR-0021 13절).
         val out =
             exits(rules, snapshot, usable, portfolio, now) +
-                entries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections, breakoutRejections)
-        return Evaluation(out, rejections, breakoutRejections)
+                entries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections, breakoutRejections, opinionRejections, moods)
+        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods)
     }
 
     /** 시점 기준 입력: 주 판정자의 매매 가능 판정 중 now 이전이고 기준 시간보다 낡지 않은 것. */
@@ -292,12 +299,19 @@ object RuleEvaluator {
         now: Instant,
         rejections: MutableMap<String, Int>,
         breakoutRejections: MutableMap<String, Int>,
+        opinionRejections: MutableMap<String, Int>,
+        moods: MutableMap<Market, MoodDecision>,
     ): List<OrderIntent> {
         val out = mutableListOf<OrderIntent>()
         if (rules.entry.enabled) out += judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections)
         if (rules.breakout.enabled) {
             val taken = out.map { it.symbol }.toSet()
             out += breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections)
+        }
+        // 의견 경로는 맨 뒤다. 한 종목이 여러 경로에 걸리면 앞의 경로만 산다. 가격만 쓰는 변형에서는 꺼진다.
+        if (rules.opinion.enabled && !rules.priceOnly) {
+            val taken = out.map { it.symbol }.toSet()
+            out += opinionEntries(rules, limits, snapshot, inputs, portfolio, now, taken, opinionRejections, moods)
         }
         return out
     }
@@ -337,7 +351,8 @@ object RuleEvaluator {
         val out = mutableListOf<OrderIntent>()
         for (judgment in best) {
             val symbol = judgment.symbol
-            if (symbol !in snapshot.entryCandidates) {
+            // 의견 경로만이 후보로 올린 종목은 판정 경로의 후보가 아니다(의견 경로를 켜도 판정 경로가 고르는 종목은 그대로다).
+            if (symbol !in snapshot.entryCandidates || symbol in snapshot.opinionSymbols) {
                 reject(Rejection.NOT_CANDIDATE)
                 continue
             }
@@ -566,6 +581,186 @@ object RuleEvaluator {
                     lastPrice = snap.lastPrice,
                     notionalKrw = notional(qty, limit, fx),
                     snapshot = InputSnapshot(at = now, values = values),
+                )
+        }
+        return out
+    }
+
+    /**
+     * 의견 경로(C)의 진입 (ADR-0021 10절). 후보 의견은 [RuleInputs.opinions](이미 모델·프롬프트 버전·buy·확률·기간으로 거른 것)이다.
+     * 의견은 어느 종목인지만 정한다: 분위기 관문, 기술 조건(이동평균), 보유·주문 중 여부, 시세 신선도, 환율, 같은 의견 ID로 다시 사지 않기를
+     * 거친 뒤 수량을 정하고, 그다음은 다른 경로와 같은 한도 검사, 비상 정지, 단일 주문 게이트다.
+     */
+    private fun opinionEntries(
+        rules: RuleSet,
+        limits: TradingLimits,
+        snapshot: MarketSnapshot,
+        inputs: RuleInputs,
+        portfolio: Portfolio,
+        now: Instant,
+        taken: Set<Symbol>,
+        rejections: MutableMap<String, Int>,
+        moods: MutableMap<Market, MoodDecision>,
+    ): List<OrderIntent> {
+        fun reject(reason: String) {
+            rejections[reason] = (rejections[reason] ?: 0) + 1
+        }
+        val rule = rules.opinion
+        val out = mutableListOf<OrderIntent>()
+        for (op in inputs.opinions.distinctBy { it.market to it.symbol }) {
+            val symbol = op.symbol
+            val market = op.market
+            // 방어: 앞 단계(CandidateSelector.usableOpinions)가 거른 것만 와야 하지만, 걸러지지 않은 의견이 와도 사지 않는다.
+            if (op.modelId != rule.model ||
+                op.promptVersion != rule.promptVersion ||
+                op.action != OpinionAction.BUY ||
+                op.withheld ||
+                op.late ||
+                op.probability < rule.minProbability
+            ) {
+                reject(Rejection.OPINION_NOT_USABLE)
+                continue
+            }
+            // 실행 중 확인: 의견에 저장된 기준값이 진입 확률 기준보다 높으면(판단 보류였을 의견을 사게 된다) 그 경로의 진입을 하지 않는다.
+            if (RuleSetValidator.opinionThresholdProblem(rules, op.threshold) != null) {
+                reject(Rejection.OPINION_THRESHOLD)
+                continue
+            }
+            if (symbol in taken) {
+                reject(Rejection.TAKEN_BY_EARLIER_PATH)
+                continue
+            }
+            if (symbol !in snapshot.entryCandidates) {
+                reject(Rejection.NOT_CANDIDATE)
+                continue
+            }
+            val snap = snapshot.symbols[symbol]
+            if (snap == null) {
+                reject(Rejection.NO_QUOTE)
+                continue
+            }
+            if (snap.market != market) {
+                reject(Rejection.MARKET_MISMATCH)
+                continue
+            }
+            val gate = MoodGatePolicy.decide(rules.moodGate, rule.id, market, inputs.moods, now)
+            if (gate.applied) moods.putIfAbsent(market, gate)
+            if (gate.blocked) {
+                reject(gate.reason!!)
+                continue
+            }
+            if (portfolio.position(market, symbol) != null ||
+                portfolio.hasOpenBuy(market, symbol) ||
+                portfolio.hasOpenSell(market, symbol) ||
+                portfolio.isUnresolved(market, symbol)
+            ) {
+                reject(Rejection.ALREADY_HELD_OR_OPEN)
+                continue
+            }
+            if (op.id in portfolio.usedOpinionIds) {
+                reject(Rejection.OPINION_USED)
+                continue
+            }
+            if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) {
+                reject(Rejection.STALE_QUOTE)
+                continue
+            }
+            if (snap.closes.size < rule.smaDays) {
+                reject(Rejection.SHORT_HISTORY)
+                continue
+            }
+            val sma =
+                snap.closes
+                    .takeLast(rule.smaDays)
+                    .fold(BigDecimal.ZERO) { a, c -> a.add(c.close) }
+                    .divide(BigDecimal(rule.smaDays), MathContext.DECIMAL64)
+            val lastClose = snap.closes.last().close
+            if (lastClose <= sma) {
+                reject(Rejection.NOT_ABOVE_SMA)
+                continue
+            }
+            val fx = snapshot.fx(market)
+            if (fx == null) {
+                reject(Rejection.NO_FX)
+                continue
+            }
+            // 관문이 걸린 경로는 분위기 배수를 쓴다(늘리지 않는다). 관문이 없으면 다른 경로와 같은 선택 규칙(나스닥 반감)을 따른다.
+            // 둘을 함께 켜는 설정은 시작할 때 거절된다(RuleSetValidator).
+            val factor =
+                if (gate.applied) {
+                    gate.factor
+                } else if (isHalved(rules, inputs, market, now)) {
+                    rules.sizing.nasdaqHalving.factor
+                } else {
+                    BigDecimal.ONE
+                }
+            val limit =
+                snap.lastPrice
+                    .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
+                    .roundTo(market, RoundingMode.UP)
+            val planned =
+                if (rules.opinionNeedsCandles) {
+                    LevelPlanner.planFromCandles(
+                        rules.levelExits,
+                        market,
+                        limit,
+                        snap.candles,
+                    )
+                } else {
+                    null
+                }
+            if (rules.opinionNeedsCandles && planned == null) {
+                reject(Rejection.NO_LEVEL_DATA)
+                continue
+            }
+            val targetKrw = rules.sizing.targetAmountKrw.multiply(factor)
+            val qty =
+                if (planned != null) {
+                    LevelPlanner.quantity(rules.levelExits, limits, planned.first, fx, factor)
+                } else {
+                    targetKrw.divide(limit.multiply(fx), 0, RoundingMode.DOWN).toInt()
+                }
+            if (qty < 1) {
+                reject(Rejection.TOO_SMALL)
+                continue
+            }
+            val mood = gate.mood
+            val values =
+                sortedMapOf(
+                    PlanKeys.PATH to "opinion",
+                    PlanKeys.OPINION_ID to op.id,
+                    "opinionModelId" to op.modelId,
+                    "opinionProbability" to op.probability.toPlainString(),
+                    "opinionPromptVersion" to op.promptVersion,
+                    "opinionTriggerClusterId" to (op.triggerClusterId ?: ""),
+                    "opinionDecidedAt" to op.decidedAt.toString(),
+                    "minProbability" to rule.minProbability.toPlainString(),
+                    "moodMessageId" to (mood?.id ?: ""),
+                    "moodState" to (mood?.state?.name ?: if (gate.applied) "UNAVAILABLE" else "NOT_GATED"),
+                    "moodSessionDate" to (mood?.sessionDate?.toString() ?: ""),
+                    "moodFactor" to factor.toPlainString(),
+                    "lastPrice" to snap.lastPrice.toPlainString(),
+                    "lastClose" to lastClose.toPlainString(),
+                    "sma${rule.smaDays}" to sma.setScale(4, RoundingMode.HALF_UP).toPlainString(),
+                    "targetKrw" to targetKrw.toPlainString(),
+                    "sizingFactor" to factor.toPlainString(),
+                    "fx" to fx.toPlainString(),
+                    "ruleSetVersion" to rules.version,
+                )
+            if (planned != null) putPlan(values, rules, ExitPolicy.LEVEL, planned.first, planned.second, rules.exit.maxHoldingTradingDays)
+            out +=
+                OrderIntent(
+                    ruleId = rule.id,
+                    kind = OrderKind.ENTRY,
+                    symbol = symbol,
+                    market = market,
+                    side = Side.BUY,
+                    quantity = qty,
+                    limitPrice = limit,
+                    lastPrice = snap.lastPrice,
+                    notionalKrw = notional(qty, limit, fx),
+                    // 판정 ID 목록은 비워 둔다. 의견이 쓴 판정은 의견의 입력 링크로 찾는다.
+                    snapshot = InputSnapshot(at = now, values = values, agentMessageIds = listOfNotNull(op.id, mood?.id)),
                 )
         }
         return out

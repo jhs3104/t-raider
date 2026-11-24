@@ -185,6 +185,11 @@ class Rig(
     /** 지수 구성 종목(`INDEX_MEMBERS` 범위). 시험이 바꾼다. */
     var members: IndexMembership = IndexMembership.EMPTY
     val candidateHints = mutableListOf<List<Instrument>>()
+
+    /** 계약 뷰 `trading_opinion_v`, `trading_mood_v`의 자리(ADR-0021). 시점 기준으로 읽는다. 시험이 채운다. */
+    val opinions = mutableListOf<com.traid.trading.command.domain.OpinionInput>()
+    val moods = mutableListOf<com.traid.trading.command.domain.MoodInput>()
+    var opinionsBroken = false
     private var seq = 0
     val portfolios = PortfolioAssembler(store.positions, store.orders)
     private val killSwitch =
@@ -238,6 +243,14 @@ class Rig(
             membership = { members },
             onCandidates = { candidateHints += it },
             limits = limits,
+            opinionSource = { from, to ->
+                if (opinionsBroken) error("view unreadable")
+                opinions.filter { !it.decidedAt.isBefore(from) && !it.decidedAt.isAfter(to) }
+            },
+            moodSource = { asOf ->
+                if (opinionsBroken) error("view unreadable")
+                moods.filter { !it.decidedAt.isAfter(asOf) }
+            },
         )
 
     init {
