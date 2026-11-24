@@ -70,6 +70,15 @@ class EdgarFilingFeedTest {
     }
 
     @Test
+    fun aFilingListedLateIsStillPickedUpWithinOneDayBeforeTheCursor() {
+        // 접수(2026-11-06T21:15:30Z) 뒤에 커서가 이미 지나갔어도, SEC 목록이 늦게 갱신된 공시를 하루 겹쳐 본다. 중복은 수집 단계가 접수 번호로 거른다.
+        enqueueNvda()
+        val cursorAfterAcceptance = Instant.parse("2026-11-06T23:00:00Z")
+        val result = feed().fetch(cursorAfterAcceptance, now, listOf(nvda))
+        assertTrue(result.items.any { it.externalKey.value == "edgar:0001045810-26-000100" })
+    }
+
+    @Test
     fun buildsArchiveUrl() {
         enqueueNvda()
         val result = feed().fetch(from, now, listOf(nvda))

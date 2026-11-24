@@ -55,12 +55,18 @@ class EdgarFilingFeed(
             priorityByTicker.merge(symbol.value, t.priority) { a, b -> if (a.ordinal <= b.ordinal) a else b }
         }
         val items = mutableListOf<RawArticle>()
+        // SEC 제출 목록(submissions JSON)은 접수보다 늦게 갱신될 수 있다. 지난 수집 이후 접수분만 보면 늦게 올라온 공시를 영영 놓치므로
+        // 하루를 겹쳐 본다. 이미 받은 공시는 외부 키(접수 번호)로 수집 단계에서 걸러진다.
+        val since = from.minus(OVERLAP)
+        var requested = 0
+        var inWindow = 0
         for ((ticker, priority) in priorityByTicker) {
             val cik = directory.cikFor(ticker)
             if (cik == null) {
                 log.info("No CIK for {}; skipped", ticker)
                 continue
             }
+            requested++
             val body =
                 try {
                     http.get("${config.dataBaseUrl.trimEnd('/')}/submissions/CIK${cik.toString().padStart(CIK_WIDTH, '0')}.json")
@@ -78,7 +84,8 @@ class EdgarFilingFeed(
                 if (form !in FORMS) continue
                 val accepted =
                     acceptedAt(recent.path("acceptanceDateTime").path(i).asString(""), recent.path("filingDate").path(i).asString(""))
-                if (accepted == null || accepted < from || accepted > to) continue
+                if (accepted == null || accepted < since || accepted > to) continue
+                inWindow++
                 val accession = recent.path("accessionNumber").path(i).asString("")
                 val document = recent.path("primaryDocument").path(i).asString("")
                 val description =
@@ -104,6 +111,8 @@ class EdgarFilingFeed(
                     )
             }
         }
+        // 값 없이 건수만 남긴다(수집이 0건일 때 원인 확인용).
+        log.info("EDGAR targets={} requested={} filingsInWindow={} items={}", priorityByTicker.size, requested, inWindow, items.size)
         return FeedResult(items, emptyList())
     }
 
@@ -116,6 +125,7 @@ class EdgarFilingFeed(
 
     private companion object {
         const val CIK_WIDTH = 10
+        val OVERLAP: java.time.Duration = java.time.Duration.ofDays(1)
         const val ARCHIVE = "https://www.sec.gov/Archives/edgar/data"
         val FORMS = setOf("8-K", "10-Q", "10-K", "6-K", "20-F")
         val NEW_YORK: ZoneId = Market.US.zone()
