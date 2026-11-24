@@ -210,6 +210,9 @@ data class DeliberationScoringView(
     val reviewMessageId: UUID?,
     val finalMessageId: UUID?,
     val copiedFromDraft: Boolean,
+    /** 검토가 반박했는가(`NONE`만이면 false). 반박의 뜻은 agent가 정한다. */
+    val challenged: Boolean,
+    /** 반박 코드(`NONE` 제외). */
     val challenges: List<String>,
     val requests: List<String>,
     val followUpRequest: String?,

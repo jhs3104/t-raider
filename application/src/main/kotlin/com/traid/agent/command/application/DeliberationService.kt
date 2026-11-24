@@ -100,7 +100,9 @@ class DeliberationService(
         var completed = 0
         var closed = 0
         for (source in jobs) {
-            val work = if (held.contains(source.market to source.symbol)) AgentWork.OPINION_HELD else AgentWork.OPINION_OTHER
+            // 그림자 단계(ADR-0022 8절 1단계)에서는 협의가 엔진에 쓰이지 않으므로 보유 종목이어도 가장 낮은 의견 등급으로 부른다.
+            // 엔진이 쓰는 한 번짜리 의견(P1)과 공시 판정(P2)을 앞지르지 않게 한다. 2단계에서 보유 등급을 다시 준다.
+            val work = AgentWork.OPINION_OTHER
             val done =
                 try {
                     deliberate(source, work, facts!!)

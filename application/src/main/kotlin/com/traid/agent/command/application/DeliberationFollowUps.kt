@@ -73,7 +73,10 @@ class DeliberationFollowUps(
                 .filter { it.firstArticleId !in assessed }
                 .maxWithOrNull(compareBy({ it.firstPublishedAt }, { it.id }))
                 ?: return FollowUpFacts(request, FollowUpStatus.NOTHING_FOUND)
-        val facts = disclosures.assessForFollowUp(target, work, triggerRef) ?: return FollowUpFacts(request, FollowUpStatus.UNAVAILABLE)
+        // 버린 출력은 되묻기 표시를 붙여 남긴다: 공시 판정 에이전트의 버린 출력 비율에 섞이지 않게 한다.
+        val facts =
+            disclosures.assessForFollowUp(target, work, FOLLOW_UP_REF_PREFIX + triggerRef)
+                ?: return FollowUpFacts(request, FollowUpStatus.UNAVAILABLE)
         return FollowUpFacts(request, FollowUpStatus.DONE, disclosure = facts)
     }
 
@@ -201,6 +204,8 @@ class DeliberationFollowUps(
     private fun pct(ratio: Double): Double = FollowUpFacts.round2((ratio - 1.0) * 100.0)
 
     companion object {
+        /** 되묻기로 부른 공시 판정의 버린 출력 `trigger_ref` 앞머리. 상태 화면은 이것을 공시 판정 에이전트의 수에서 뺀다. */
+        const val FOLLOW_UP_REF_PREFIX = "followup:"
         val DISCLOSURE_WINDOW: Duration = Duration.ofHours(72)
         private const val RECENT_LIMIT = 20
         private const val LONG_BARS = 60

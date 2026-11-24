@@ -2,20 +2,15 @@ package com.traid.evaluation.command.domain
 
 /**
  * 협의 하나의 채점된 짝 (ADR-0022 4절): 같은 협의의 초안과 최종을 같은 방법(5거래일 초과수익)으로 잰 적중.
- * [challenges]와 [followUp]은 저장된 문자열 그대로다(evaluation은 agent의 enum을 가져오지 않는다). `NONE`은 반박 없음이다.
+ * [challenged]는 agent가 정한 "반박 있음"을 그대로 받고, [challenges]는 반박 코드(`NONE` 제외)의 저장된 문자열이다(evaluation은 agent의 enum을 가져오지 않는다).
  */
 data class DeliberationPair(
+    val challenged: Boolean,
     val challenges: List<String>,
     val followUp: String?,
     val draftHit: Boolean,
     val finalHit: Boolean,
-) {
-    val challenged: Boolean get() = challenges.any { it != NO_CHALLENGE }
-
-    companion object {
-        const val NO_CHALLENGE = "NONE"
-    }
-}
+)
 
 /** 짝을 모은 한 줄. [finalBetter]는 최종만 적중, [finalWorse]는 초안만 적중이다. */
 data class PairTally(
@@ -55,7 +50,6 @@ object DeliberationComparison {
         pairs
             .flatMap { p ->
                 p.challenges
-                    .filter { it != DeliberationPair.NO_CHALLENGE }
                     .distinct()
                     .map { it to p }
             }.groupBy({ it.first }, { it.second })

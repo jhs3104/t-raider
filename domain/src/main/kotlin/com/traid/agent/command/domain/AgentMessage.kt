@@ -87,11 +87,13 @@ data class AgentMessage(
             AgentKind.DISCLOSURE -> {
                 require(subjectArticleId != null && symbol != null) { "disclosure needs a subject article and a symbol" }
                 require(label in Impact.entries.map { it.wire }) { "disclosure label" }
+                require(step == null && deliberationId == null) { "a disclosure assessment is not a deliberation step" }
             }
             AgentKind.MARKET_MOOD -> {
                 require(sessionDate != null && ruleVersion != null && symbol == null) { "mood needs a session date and a rule version" }
                 require(label in MoodState.entries.map { it.wire }) { "mood label" }
                 if (label == MoodState.UNKNOWN.wire) require(probability.signum() == 0 && withheld) { "unknown mood is withheld with 0" }
+                require(step == null && deliberationId == null) { "a mood is not a deliberation step" }
             }
             AgentKind.TRADE_OPINION -> {
                 require(triggerClusterId != null && symbol != null) { "opinion needs a trigger cluster and a symbol" }

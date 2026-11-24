@@ -237,7 +237,7 @@ class JdbcAgentAccuracyQuery(
                 val draft = d.draftMessageId?.let { draftById[it] } ?: return@mapNotNull null
                 val final = d.finalMessageId?.let { finalById[it] } ?: return@mapNotNull null
                 if (draft.late || final.late || draft.hit == null || final.hit == null) return@mapNotNull null
-                DeliberationPair(d.challenges, d.followUpRequest, draft.hit, final.hit)
+                DeliberationPair(d.challenged, d.challenges, d.followUpRequest, draft.hit, final.hit)
             }
         val review = DeliberationComparison.review(pairs)
         return DeliberationComparisonView(

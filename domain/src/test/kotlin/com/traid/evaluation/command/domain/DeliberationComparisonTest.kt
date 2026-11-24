@@ -7,12 +7,12 @@ class DeliberationComparisonTest {
     private val pairs =
         listOf(
             // 반박 MOOD_AGAINST, 되묻기 LONGER_CHART: 초안 틀림 → 최종 맞음
-            DeliberationPair(listOf("MOOD_AGAINST"), "LONGER_CHART", draftHit = false, finalHit = true),
+            DeliberationPair(true, listOf("MOOD_AGAINST"), "LONGER_CHART", draftHit = false, finalHit = true),
             // 반박 MOOD_AGAINST + CHART_EXTENDED, 되묻기 없음: 초안 맞음 → 최종 틀림
-            DeliberationPair(listOf("MOOD_AGAINST", "CHART_EXTENDED"), null, draftHit = true, finalHit = false),
+            DeliberationPair(true, listOf("MOOD_AGAINST", "CHART_EXTENDED"), null, draftHit = true, finalHit = false),
             // 반박 없음(초안 복사): 같은 결과
-            DeliberationPair(listOf("NONE"), null, draftHit = true, finalHit = true),
-            DeliberationPair(emptyList(), null, draftHit = false, finalHit = false),
+            DeliberationPair(false, emptyList(), null, draftHit = true, finalHit = true),
+            DeliberationPair(false, emptyList(), null, draftHit = false, finalHit = false),
         )
 
     @Test

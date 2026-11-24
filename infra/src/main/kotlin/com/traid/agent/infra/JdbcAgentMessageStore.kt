@@ -2,6 +2,7 @@ package com.traid.agent.infra
 
 import com.traid.agent.command.application.AgentLlm
 import com.traid.agent.command.application.AgentStatusBoard
+import com.traid.agent.command.application.DeliberationFollowUps
 import com.traid.agent.command.domain.AgentKind
 import com.traid.agent.command.domain.AgentMessage
 import com.traid.agent.command.domain.AgentMessageInput
@@ -16,6 +17,7 @@ import com.traid.agent.command.domain.InputKind
 import com.traid.agent.command.domain.MoodState
 import com.traid.agent.command.domain.OpinionAction
 import com.traid.agent.command.domain.OpinionReview
+import com.traid.agent.command.domain.ReviewChallenge
 import com.traid.agent.command.domain.TriggerKind
 import com.traid.agent.query.AgentInputView
 import com.traid.agent.query.AgentKindView
@@ -570,15 +572,19 @@ class JdbcAgentMessageStore(
         val deliberationVersions = setOf(DeliberatedOpinion.PROMPT_VERSION, OpinionReview.PROMPT_VERSION)
         val rejectedByVersion =
             jdbc.query(
-                "select agent, prompt_version, count(*) from agent_rejection where created_at >= ? group by agent, prompt_version",
+                "select agent, prompt_version, count(*) from agent_rejection where created_at >= ? and trigger_ref not like ? " +
+                    "group by agent, prompt_version",
                 { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getInt(3)) },
                 t,
+                DeliberationFollowUps.FOLLOW_UP_REF_PREFIX + "%",
             )
         val rejections =
             jdbc.query(
-                "select agent, reason, count(*) from agent_rejection where created_at >= ? group by agent, reason order by agent, reason",
+                "select agent, reason, count(*) from agent_rejection where created_at >= ? and trigger_ref not like ? " +
+                    "group by agent, reason order by agent, reason",
                 { rs, _ -> RejectionCountView(AgentKindView.valueOf(rs.getString(1)), rs.getString(2), rs.getInt(3)) },
                 t,
+                DeliberationFollowUps.FOLLOW_UP_REF_PREFIX + "%",
             )
         val agents =
             AgentKind.entries.map { kind ->
@@ -746,13 +752,18 @@ class JdbcAgentMessageStore(
                 val review = byStep[DeliberationStep.REVIEW]
                 val final = byStep[DeliberationStep.FINAL]
                 val followUp = final?.inputSnapshot?.get("followUp") as? Map<*, *>
+                val codes =
+                    (review?.payload?.get("challenges") as? List<*>)
+                        ?.mapNotNull { c -> ReviewChallenge.entries.firstOrNull { it.name == c } }
+                        .orEmpty()
                 DeliberationScoringView(
                     deliberationId = id,
                     draftMessageId = byStep[DeliberationStep.DRAFT]?.id,
                     reviewMessageId = review?.id,
                     finalMessageId = final?.id,
                     copiedFromDraft = final?.copiedFromDraft ?: false,
-                    challenges = (review?.payload?.get("challenges") as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+                    challenged = codes.any { it != ReviewChallenge.NONE },
+                    challenges = codes.filter { it != ReviewChallenge.NONE }.map { it.name },
                     requests = (review?.payload?.get("requests") as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
                     followUpRequest = followUp?.get("request") as? String,
                     probabilityAdjustment = review?.payload?.get("probabilityAdjustment") as? BigDecimal,

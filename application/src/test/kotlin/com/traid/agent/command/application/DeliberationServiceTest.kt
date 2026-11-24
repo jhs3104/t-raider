@@ -368,19 +368,20 @@ class DeliberationServiceTest {
     }
 
     @Test
-    fun heldSymbolsUseTheHigherPriorityForEveryStep() {
+    fun inTheShadowStageEvenHeldSymbolsUseTheLowestOpinionPriority() {
         val f =
             fixture(listOf(opinion("0.81"), review(listOf("MOOD_AGAINST"), listOf("LONGER_CHART"), "-0.1"), opinion("0.75")), held = true)
         f.service.scan()
         assertEquals(3, f.llm.requests.size)
-        assertTrue(f.llm.requests.all { it.work == AgentWork.OPINION_HELD })
+        // 그림자 단계: 엔진이 쓰는 한 번짜리 의견(P1)과 공시 판정(P2)을 앞지르지 않는다.
+        assertTrue(f.llm.requests.all { it.work == AgentWork.OPINION_OTHER })
         verify {
             f.followUps.run(
                 listOf(FollowUpRequest.LONGER_CHART),
                 symbol,
                 Market.KR,
                 any(),
-                AgentWork.OPINION_HELD,
+                AgentWork.OPINION_OTHER,
                 trigger.toString(),
             )
         }

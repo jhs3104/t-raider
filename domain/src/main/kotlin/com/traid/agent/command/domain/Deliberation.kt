@@ -386,6 +386,9 @@ data class DeliberationContext(
         latencyMs: Int?,
         createdAt: Instant,
     ): AgentMessage {
+        // 불변식(ADR-0022 2절): 최종은 초안보다 0.10 넘게 오르지 않고, 옮긴 최종은 초안과 같다.
+        require(DeliberatedOpinion.finalRiseAllowed(input.draft.probability, opinion.probability)) { "final probability rose too much" }
+        require(!copied || opinion == input.draft) { "a copied final must equal the draft" }
         val links =
             snapshotLinks() +
                 AgentMessageInput.of(InputKind.REPLY_TO, reviewMessageId) +
