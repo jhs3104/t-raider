@@ -365,6 +365,39 @@ class BacktestRunnerTest {
     }
 
     @Test
+    fun judgmentModeAlsoCapsAMarketAtOneHundredMembers() {
+        fun j(sym: String) =
+            JudgmentInput(
+                "j$sym",
+                Symbol(sym),
+                Market.KR,
+                JudgmentDirection.POSITIVE,
+                java.math.BigDecimal("0.9"),
+                "jev",
+                Instant.parse("2026-10-20T01:00:00Z"),
+                false,
+                false,
+                false,
+                true,
+            )
+        val history =
+            object : StoredJudgmentHistory {
+                override fun judgments(
+                    from: Instant,
+                    to: Instant,
+                ) = (1..120).map { j("%06d".format(it)) }
+
+                override fun nasdaqReadings(
+                    from: Instant,
+                    to: Instant,
+                ): List<IndicatorReading> = emptyList()
+            }
+        runner(history = null, scope = TradingScope.INDEX_MEMBERS, members = members(130), watch = emptyList(), stored = history)
+            .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
+        assertEquals(100, requested.size)
+    }
+
+    @Test
     fun judgmentsOfAnotherModelOrWithheldOnesDoNotSelectBacktestTargets() {
         fun j(
             id: String,

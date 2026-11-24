@@ -95,6 +95,61 @@ class TossBacktestBarsPaceTest {
     }
 
     @Test
+    fun thePaceMustBeGreaterThanZeroAndBelowFive() {
+        for (bad in listOf(0.0, -1.0, 5.0, 6.0, 1000.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            assertFailsWith<IllegalArgumentException>("$bad") { RequestPacer.perSecond(bad) }
+        }
+        RequestPacer.perSecond(4.9)
+        RequestPacer.perSecond(0.5)
+    }
+
+    @Test
+    fun aRateLimitWaitsItOutAndContinuesWithoutRealSleepingAndStaysPaced() {
+        val time = FakeTime()
+        val waits = mutableListOf<Duration>()
+        var calls = 0
+        val bars =
+            TossBacktestBars(time.pacer(Duration.ofMillis(250)), { true }, {
+                waits += it
+                time.nanos += it.toNanos()
+            }) { _, _ ->
+                calls++
+                when (calls) {
+                    1, 2 -> throw IllegalStateException("토스 요청 실패: /api/v1/candles HttpClientErrorException\$TooManyRequests status=429")
+                    3 ->
+                        throw com.traid.support.toss
+                            .TossRateLimitedException("토스 호출 한도 초과로 쉬는 중: candles")
+                    else -> page(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 11, 13))
+                }
+            }
+        val out = bars.bars(Symbol("005930"), Market.KR, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 11, 13))
+        assertTrue(out.isNotEmpty())
+        assertEquals(4, calls)
+        assertEquals(listOf(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4)), waits)
+        // 다른 오류는 기다리지 않고 그대로 실패한다.
+        val broken = TossBacktestBars(time.pacer(Duration.ofMillis(250)), { true }, { waits += it }) { _, _ -> error("status=500") }
+        assertFailsWith<IllegalStateException> {
+            broken.bars(
+                Symbol("005930"),
+                Market.KR,
+                LocalDate.of(2026, 5, 1),
+                LocalDate.of(2026, 11, 13),
+            )
+        }
+        assertEquals(3, waits.size)
+        // 계속 429면 상한 뒤에 포기한다(제한 시간이 먼저 끊는 것이 보통이다).
+        val always = TossBacktestBars(time.pacer(Duration.ZERO), { true }, { }) { _, _ -> error("status=429") }
+        assertFailsWith<IllegalStateException> {
+            always.bars(
+                Symbol("005930"),
+                Market.KR,
+                LocalDate.of(2026, 5, 1),
+                LocalDate.of(2026, 11, 13),
+            )
+        }
+    }
+
+    @Test
     fun aBacktestOverOneHundredMembersPerMarketRespectsThePace() {
         val time = FakeTime()
         val requestAt = mutableListOf<Long>()

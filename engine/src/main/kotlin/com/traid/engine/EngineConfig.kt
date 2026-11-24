@@ -325,7 +325,7 @@ class EngineConfig {
         status,
         clock,
         entryGate = startup,
-        standingAlerts = startup::alerts,
+        standingAlerts = { startup.alerts() + rules.alerts },
         fxSettler = fxSettler,
         membership = membership,
         onCandidates = tracker::set,

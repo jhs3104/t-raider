@@ -33,9 +33,14 @@ class RequestPacer(
     companion object {
         const val NANOS_PER_MILLI = 1_000_000L
 
-        /** 초당 [perSecond]건에 해당하는 속도 조절기. 0 이하는 허용하지 않는다. */
+        /** 백테스트 일봉 속도의 상한(미만). 이 이상이면 app과 engine의 합이 문서화된 한도(20/s)를 넘을 수 있다(ADR-0020). */
+        const val MAX_PER_SECOND = 5.0
+
+        /** 초당 [perSecond]건에 해당하는 속도 조절기. 0 이하, 5 이상, NaN, 무한대는 허용하지 않는다(시작할 때 실패). */
         fun perSecond(perSecond: Double): RequestPacer {
-            require(perSecond > 0) { "backtest candles per second must be positive" }
+            require(perSecond > 0 && perSecond < MAX_PER_SECOND) {
+                "traid.backtest.candles-per-second must be greater than 0 and less than $MAX_PER_SECOND"
+            }
             return RequestPacer(Duration.ofNanos((1_000_000_000L / perSecond).toLong()))
         }
     }

@@ -200,6 +200,20 @@ class TradingRulesLoaderTest {
     }
 
     @Test
+    fun aFileThatOmitsTheScanKeysKeepsTheCodeDefaultsAndTheOldShapeRaisesAStatusAlert() {
+        val omitted = TradingRulesLoader.load(file(minimal + "breakout:\n  enabled: true\n"))
+        assertEquals(30, omitted.rules.breakout.scanMaxPerMarket)
+        assertEquals(30, omitted.rules.selection.backtestMembers)
+        assertEquals(emptyList(), omitted.alerts)
+        assertEquals(emptyList(), TradingRulesLoader.load(null).alerts)
+        val old = TradingRulesLoader.load(file(minimal + "breakout:\n  enabled: true\nexits:\n  enabled: true\n"))
+        assertEquals(1, old.alerts.size)
+        assertTrue("판정 경로도 지지선 손절" in old.alerts.single())
+        val oldOff = TradingRulesLoader.load(file(minimal + "exits:\n  enabled: false\n"))
+        assertTrue("고정 손절" in oldOff.alerts.single())
+    }
+
+    @Test
     fun anUnknownPolicyAndALevelPolicyWithoutAnExitsSectionFailClosed() {
         for (
         text in

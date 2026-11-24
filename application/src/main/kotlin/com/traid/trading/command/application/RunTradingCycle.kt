@@ -646,7 +646,7 @@ class RunTradingCycle(
                     ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
                 // 판정 경로의 청산 정책이 지지선(LEVEL)이면 그 경로의 후보는 손절·목표를 계획할 일봉(시가·고가·저가·종가·거래량)이 필요하다.
                 val candles =
-                    if (rules.entry.exitPolicy == ExitPolicy.LEVEL && inst.symbol in judgmentSymbols) {
+                    if (rules.judgmentNeedsCandles && inst.symbol in judgmentSymbols) {
                         r.guarded("candles ${inst.symbol.value}", emptyList()) {
                             quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
                         }

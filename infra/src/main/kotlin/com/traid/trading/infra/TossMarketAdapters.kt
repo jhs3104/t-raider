@@ -214,10 +214,11 @@ class TossTradingCalendar(
 class TossBacktestBars internal constructor(
     private val pacer: RequestPacer,
     private val available: () -> Boolean,
+    private val sleeper: (Duration) -> Unit = { wait -> Thread.sleep(wait.toMillis()) },
     private val fetch: (Symbol, java.time.OffsetDateTime?) -> TossCandlePage,
 ) : BacktestBarSource {
     constructor(toss: TossClient?, pacer: RequestPacer) :
-        this(pacer, { toss?.enabled == true }, { symbol, before -> toss!!.candles(symbol, "1d", PAGE, before) })
+        this(pacer, { toss?.enabled == true }, fetch = { symbol, before -> toss!!.candles(symbol, "1d", PAGE, before) })
 
     override fun bars(
         symbol: Symbol,
@@ -230,8 +231,7 @@ class TossBacktestBars internal constructor(
         val bars = LinkedHashMap<LocalDate, DailyBar>()
         var before: java.time.OffsetDateTime? = null
         for (page in 1..MAX_PAGES) {
-            pacer.acquire()
-            val result = fetch(symbol, before)
+            val result = fetchWaitingOutRateLimits(symbol, before)
             if (result.candles.isEmpty()) break
             for (c in result.candles) {
                 val d = c.timestamp.atZoneSameInstant(zone).toLocalDate()
@@ -248,7 +248,43 @@ class TossBacktestBars internal constructor(
         return bars.values.sortedBy { it.date }
     }
 
+    /**
+     * 429(또는 공유 문이 쉬는 중이라 요청 없이 실패한 호출)를 받으면 실행을 중단하지 않고 기다렸다가 같은 쪽을 다시 받는다.
+     * 기다리는 시간은 1초에서 시작해 두 배씩 늘고 [MAX_WAIT]를 넘지 않는다. 전체는 백테스트 제한 시간(5분)이 끊는다(인터럽트가 잠자기를 깬다).
+     * 요청마다 [pacer]를 다시 지나므로 다시 받을 때도 백테스트 속도를 지킨다. 이 프로세스의 문만 쓰므로 engine에 부담을 더하지 않는다.
+     */
+    private fun fetchWaitingOutRateLimits(
+        symbol: Symbol,
+        before: java.time.OffsetDateTime?,
+    ): TossCandlePage {
+        var wait = Duration.ofSeconds(1)
+        var strikes = 0
+        while (true) {
+            pacer.acquire()
+            try {
+                return fetch(symbol, before)
+            } catch (e: Exception) {
+                if (!isRateLimited(e) || ++strikes > MAX_RATE_LIMIT_WAITS) throw e
+                log.warn(
+                    "backtest candle request rate limited ({}); waiting {} ms (attempt {})",
+                    e.javaClass.simpleName,
+                    wait.toMillis(),
+                    strikes,
+                )
+                sleeper(wait)
+                wait = minOf(wait.multipliedBy(2), MAX_WAIT)
+            }
+        }
+    }
+
+    private fun isRateLimited(e: Exception): Boolean =
+        e is com.traid.support.toss.TossRateLimitedException || e.message?.contains("status=429") == true
+
+    private val log = LoggerFactory.getLogger(TossBacktestBars::class.java)
+
     companion object {
+        val MAX_WAIT: Duration = Duration.ofSeconds(30)
+        const val MAX_RATE_LIMIT_WAITS = 60
         const val PAGE = 200
         const val MAX_PAGES = 5
     }

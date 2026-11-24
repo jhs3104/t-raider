@@ -11,6 +11,7 @@ import com.traid.trading.command.domain.IndicatorReading
 import com.traid.trading.command.domain.JudgmentInput
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.RuleSetValidator
+import com.traid.trading.command.domain.SelectionOptions
 import com.traid.trading.command.domain.SymbolForm
 import com.traid.trading.command.domain.TradingLimits
 import com.traid.trading.command.domain.TradingScope
@@ -135,7 +136,7 @@ class BacktestRunner(
         }
         // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
         val needsLevels =
-            effective.breakout.enabled || (effective.entry.enabled && effective.entry.exitPolicy == ExitPolicy.LEVEL)
+            effective.breakout.enabled || (effective.entry.enabled && effective.judgmentNeedsCandles)
         val warmup = if (needsLevels) LEVEL_WARMUP_DAYS else WARMUP_DAYS
         val warmupFrom = from.minusDays(warmup)
         val series =
@@ -262,7 +263,11 @@ class BacktestRunner(
             .qualifiedAnyTime(rules, CandidateSelector.normalize(judgments))
             .mapNotNull { j -> members.member(j.market, j.symbol)?.let { Instrument(it.symbol, it.market, it.name) } }
             .distinctBy { it.market to it.symbol }
-            .take(MAX_MEMBER_SYMBOLS)
+            // 가격만 볼 때와 같이 시장마다 MAX_MEMBERS_PER_MARKET개까지(확률 순에서 먼저 나온 것부터).
+            .let { all ->
+                val perMarket = HashMap<Market, Int>()
+                all.filter { perMarket.merge(it.market, 1, Int::plus)!! <= MAX_MEMBERS_PER_MARKET }
+            }.take(MAX_MEMBER_SYMBOLS)
     }
 
     companion object {
@@ -273,8 +278,8 @@ class BacktestRunner(
         const val MAX_SYMBOLS = 30
 
         /** 지수 구성 종목으로 고를 때의 상한: 시장마다 [MAX_MEMBERS_PER_MARKET]개, 합계 200개. */
-        const val MAX_MEMBERS_PER_MARKET = CandidateSelector.BACKTEST_MAX_PER_MARKET
-        const val MAX_MEMBER_SYMBOLS = MAX_MEMBERS_PER_MARKET * 2
+        const val MAX_MEMBERS_PER_MARKET = SelectionOptions.BACKTEST_MAX_PER_MARKET
+        const val MAX_MEMBER_SYMBOLS = SelectionOptions.BACKTEST_MAX
         const val WARMUP_DAYS = 45L
         const val LEVEL_WARMUP_DAYS = 150L
     }

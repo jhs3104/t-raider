@@ -53,9 +53,8 @@ data class RuleSet(
         require(exit.stopLossPct.signum() < 0) { "exit.stopLossPct must be negative (protective stop is mandatory)" }
     }
 
-    /** 이 규칙 묶음에서 경로 하나가 새로 연 보유 종목에 줄 청산 정책. 보유 종목은 열 때 이 값을 저장하고 다시 계획하지 않는다. */
-    val judgmentExitPolicy: ExitPolicy get() = entry.exitPolicy
-    val breakoutExitPolicy: ExitPolicy get() = breakout.exitPolicy
+    /** 판정 경로의 후보가 지지선 손절을 계획하려면 일봉(시가·고가·저가·종가·거래량)이 필요한가. 엔진 순환과 백테스트가 같은 규칙으로 본다. */
+    val judgmentNeedsCandles: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL
 
     /** 어느 경로든 지지선 청산을 쓰면 true. 이때만 [levelExits]의 값이 쓰인다. */
     val usesLevelExits: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL || breakout.exitPolicy == ExitPolicy.LEVEL
@@ -114,8 +113,8 @@ data class BreakoutRule(
     val maxHoldingTradingDays: Int = 10,
     /** 저항선·ATR 계산에 쓰는 일봉 수. */
     val lookbackBars: Int = 90,
-    /** 시장마다 하루 한 번 훑는 구성 종목 수(비중이 큰 순). 토스 호출 제한 위에 얹는 상한이다. */
-    val scanMaxPerMarket: Int = 100,
+    /** 시장마다 하루 한 번 훑는 구성 종목 수(비중이 큰 순). 토스 호출 제한 위에 얹는 상한이다. 코드 기본값은 30이고 출고 파일(trading-rules.yml)이 100을 적는다(키를 빼면 뜻이 조용히 바뀌지 않게). */
+    val scanMaxPerMarket: Int = 30,
     /** 한 순환에서 일봉을 받는 종목 수. 청산과 보호 주문이 훑기를 기다리지 않게 나눠서 한다. */
     val scanBatchPerCycle: Int = 10,
     /** 이 경로로 연 보유 종목의 청산 정책. 지지선 청산은 이 경로에만 쓰는 것이 운영 기본이다(ADR-0020). */

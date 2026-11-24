@@ -60,6 +60,18 @@ class BreakoutRulesTest {
     }
 
     @Test
+    fun `the code defaults keep the old meaning and only the shipped file widens them`() {
+        assertEquals(30, BreakoutRule().scanMaxPerMarket)
+        assertEquals(30, SelectionOptions().backtestMembers)
+        assertEquals(100, SelectionOptions.BACKTEST_MAX_PER_MARKET)
+        assertEquals(200, SelectionOptions.BACKTEST_MAX)
+        val rules = RuleSet(version = "v", primaryModel = "jev")
+        assertEquals(false, rules.judgmentNeedsCandles)
+        assertEquals(true, rules.copy(entry = EntryRule(exitPolicy = ExitPolicy.LEVEL)).judgmentNeedsCandles)
+        assertEquals(false, rules.copy(breakout = BreakoutRule(exitPolicy = ExitPolicy.LEVEL)).judgmentNeedsCandles)
+    }
+
+    @Test
     fun `an inconsistent combination is a validator problem`() {
         val ok =
             RuleSet(

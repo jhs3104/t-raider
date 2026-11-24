@@ -115,20 +115,24 @@ class TradingAppConfig {
         clock: Clock,
         @Value("\${traid.backtest.candles-per-second:4}") candlesPerSecond: Double,
         @Value("\${traid.backtest.timeout:PT5M}") timeout: java.time.Duration,
-    ) = BacktestService({
-        val loaded = rules.require()
-        BacktestRunner(
-            loaded.rules,
-            loaded.limits,
-            ViewWatchlistSource(jdbc),
-            TossBacktestBars(toss.ifAvailable, RequestPacer.perSecond(candlesPerSecond)),
-            ViewJudgmentSource(jdbc, loaded.rules.primaryModel),
-            backtests,
-            { quotes.usdKrw() },
-            clock,
-            ViewIndexMembershipSource(jdbc),
-        )
-    }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestService.DEFAULT_TIMEOUT))
+    ): BacktestService {
+        // 시작할 때 값을 검사한다(범위 밖이면 앱이 뜨지 않는다). 속도 조절기는 실행마다 새로 만들지 않고 하나를 공유해 실행 사이에도 속도를 지킨다.
+        val pacer = RequestPacer.perSecond(candlesPerSecond)
+        return BacktestService({
+            val loaded = rules.require()
+            BacktestRunner(
+                loaded.rules,
+                loaded.limits,
+                ViewWatchlistSource(jdbc),
+                TossBacktestBars(toss.ifAvailable, pacer),
+                ViewJudgmentSource(jdbc, loaded.rules.primaryModel),
+                backtests,
+                { quotes.usdKrw() },
+                clock,
+                ViewIndexMembershipSource(jdbc),
+            )
+        }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestService.DEFAULT_TIMEOUT))
+    }
 
     @Bean
     fun tradingGoLiveGate(

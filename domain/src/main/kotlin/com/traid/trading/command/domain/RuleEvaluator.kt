@@ -391,14 +391,14 @@ object RuleEvaluator {
                 snap.lastPrice
                     .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
                     .roundTo(snap.market, RoundingMode.UP)
-            // 지지선 손절 정책이 켜져 있으면 일봉으로 손절과 목표를 계획하고 수량을 위험 예산에 맞춘다. 일봉이 모자라면 계획할 수 없으므로 진입하지 않는다.
+            // 판정 경로의 청산 정책(entry.exitPolicy)이 LEVEL이면 일봉으로 손절과 목표를 계획하고 수량을 위험 예산에 맞춘다. 일봉이 모자라면 계획할 수 없으므로 진입하지 않는다. FIXED(출고 기본)면 계획 없이 목표 금액으로 산다.
             val planned =
-                if (rules.entry.exitPolicy == ExitPolicy.LEVEL) {
+                if (rules.judgmentNeedsCandles) {
                     LevelPlanner.planFromCandles(rules.levelExits, snap.market, limit, snap.candles)
                 } else {
                     null
                 }
-            if (rules.entry.exitPolicy == ExitPolicy.LEVEL && planned == null) {
+            if (rules.judgmentNeedsCandles && planned == null) {
                 reject(Rejection.NO_LEVEL_DATA)
                 continue
             }
@@ -552,7 +552,7 @@ object RuleEvaluator {
                     "fx" to fx.toPlainString(),
                     "ruleSetVersion" to rules.version,
                 )
-            // 새 정책이 꺼져 있어도 계획한 손절과 목표는 기록한다(손익비 거름망이 쓴 값). 청산은 옛 고정 규칙이 맡는다.
+            // 돌파 경로의 청산 정책(breakout.exitPolicy)이 FIXED여도 계획한 손절과 목표는 기록한다(손익비 거름망이 쓴 값). 그때 청산은 고정 규칙이 맡는다.
             putPlan(values, rules, rule.exitPolicy, plan, hit.atr, rule.maxHoldingTradingDays)
             out +=
                 OrderIntent(
@@ -572,8 +572,8 @@ object RuleEvaluator {
     }
 
     /**
-     * 계획한 손절·목표·ATR을 주문 기록에 남긴다. 정책이 켜져 있으면 이 값이 보유 종목의 계획이 되고(체결 때 [PositionBook]이 옮긴다),
-     * 꺼져 있으면 `level*` 이름으로 참고용으로만 남고 보유 종목은 옛 고정 규칙(FIXED)을 따른다.
+     * 계획한 손절·목표·ATR을 주문 기록에 남긴다. 진입한 경로의 청산 정책([policy])이 LEVEL이면 이 값이 보유 종목의 계획이 되고(체결 때 [PositionBook]이 옮긴다),
+     * FIXED면 `level*` 이름으로 참고용으로만 남고 보유 종목은 옛 고정 규칙(FIXED)을 따른다.
      */
     private fun putPlan(
         values: MutableMap<String, String>,

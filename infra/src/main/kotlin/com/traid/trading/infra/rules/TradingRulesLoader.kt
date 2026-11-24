@@ -37,8 +37,19 @@ data class LoadedRules(
     val limits: TradingLimits,
     val hash: String,
     val source: String,
+    /** 옛 모양(`exits.enabled`)으로 읽었으면 그 값. 아니면 null. 화면의 상태 알림에 쓴다. */
+    val legacyExitsEnabled: Boolean? = null,
 ) {
     val version: String get() = rules.version
+
+    /** 규칙 파일이 옛 모양이면 상태 화면에 띄울 알림(WARN 로그만으로는 화면에 안 보인다). */
+    val alerts: List<String>
+        get() =
+            when (legacyExitsEnabled) {
+                true -> listOf("옛 규칙 파일 모양(exits.enabled): 판정 경로도 지지선 손절을 씀. entry.exitPolicy와 breakout.exitPolicy로 바꾸세요")
+                false -> listOf("옛 규칙 파일 모양(exits.enabled): 두 경로 모두 고정 손절. entry.exitPolicy와 breakout.exitPolicy로 바꾸세요")
+                null -> emptyList()
+            }
 }
 
 /**
@@ -69,7 +80,7 @@ object TradingRulesLoader {
                     "trading rules are inconsistent ($source): ${problems.joinToString("; ")}",
                 )
             }
-            return LoadedRules(rules, limits, sha256(text), source)
+            return LoadedRules(rules, limits, sha256(text), source, (root["exits"] as? Map<*, *>)?.get("enabled") as? Boolean)
         } catch (e: TradingRulesException) {
             throw e
         } catch (e: IllegalArgumentException) {
