@@ -62,7 +62,8 @@ internal fun jsonToPlain(text: String?): Any? = text?.let { plain(HttpClients.js
 private fun plain(node: JsonNode): Any? =
     when {
         node.isObject -> node.properties().associate { it.key to plain(it.value) }
-        node.isArray -> node.map { plain(it) }
+        // Jackson 3의 JsonNode.map은 노드 자신에 함수를 적용하므로(원소가 아니다) 원소를 번호로 읽는다.
+        node.isArray -> (0 until node.size()).map { plain(node.get(it)) }
         node.isNumber -> node.decimalValue()
         node.isString -> node.asString()
         node.isBoolean -> node.booleanValue()

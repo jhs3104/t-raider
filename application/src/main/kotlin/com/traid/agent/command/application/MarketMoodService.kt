@@ -64,7 +64,16 @@ class MarketMoodService(
         Market.entries.map { m ->
             runCatching {
                 runFor(m)
-            }.getOrElse { MoodRunResult(m, null, "failed: ${it.javaClass.simpleName}") }
+            }.getOrElse {
+                // 스택을 남겨야 원인을 찾는다. 같은 오류가 1분마다 나므로 앞부분만 남긴다(값·키는 들어 있지 않다).
+                log.warn(
+                    "mood run failed for {}: {} at {}",
+                    m,
+                    it.javaClass.simpleName,
+                    it.stackTrace.take(STACK_FRAMES).joinToString(" <- "),
+                )
+                MoodRunResult(m, null, "failed: ${it.javaClass.simpleName}")
+            }
         }
 
     /** 그 시장의 분위기를 만들 때가 됐으면 만든다. */
@@ -247,5 +256,6 @@ class MarketMoodService(
         const val MAX_NEWS = 30
         const val SUMMARY_MAX = 300
         private const val MAX_LOOKBACK_DAYS = 10
+        private const val STACK_FRAMES = 40
     }
 }
