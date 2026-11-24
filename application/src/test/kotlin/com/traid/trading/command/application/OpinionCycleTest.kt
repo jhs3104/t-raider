@@ -66,7 +66,7 @@ class OpinionCycleTest {
                 symbol,
                 Market.KR,
                 model,
-                "opinion-v1",
+                "opinion-v2",
                 action,
                 bd(p),
                 bd("0.6"),

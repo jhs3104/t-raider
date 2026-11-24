@@ -22,7 +22,7 @@ enum class OpinionAction(
     }
 }
 
-/** 매매 의견 (`opinion-v1`). [basis]는 모델이 무엇을 근거로 삼았는지(enum), [reasons]는 표시용 자유 글이다. */
+/** 매매 의견 (`opinion-v2`, v1과 출력 형식은 같다). [basis]는 모델이 무엇을 근거로 삼았는지(enum), [reasons]는 표시용 자유 글이다. */
 data class TradeOpinion(
     val action: OpinionAction,
     val probability: BigDecimal,
@@ -32,7 +32,7 @@ data class TradeOpinion(
     fun payload(): Map<String, Any?> = mapOf("action" to action.wire, "probability" to probability, "basis" to basis, "reasons" to reasons)
 
     companion object {
-        const val PROMPT_VERSION = "opinion-v1"
+        const val PROMPT_VERSION = "opinion-v2"
 
         fun from(valid: Validation.Valid): TradeOpinion {
             val v = valid.values

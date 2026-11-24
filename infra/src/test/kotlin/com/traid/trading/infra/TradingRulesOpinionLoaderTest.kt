@@ -26,11 +26,11 @@ class TradingRulesOpinionLoaderTest {
     @Test
     fun theShippedFileTurnsTheOpinionPathAndTheMoodGateOnWithANewVersion() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-11-24.3", r.version)
+        assertEquals("2026-11-24.4", r.version)
         assertEquals(true, r.opinion.enabled)
         assertEquals("entry.opinion", r.opinion.id)
         assertEquals("ollama:qwen3:30b", r.opinion.model)
-        assertEquals("opinion-v1", r.opinion.promptVersion)
+        assertEquals("opinion-v2", r.opinion.promptVersion)
         assertEquals(0, r.opinion.minProbability.compareTo("0.8".toBigDecimal()))
         assertEquals(20, r.opinion.smaDays)
         assertEquals(ExitPolicy.FIXED, r.opinion.exitPolicy)

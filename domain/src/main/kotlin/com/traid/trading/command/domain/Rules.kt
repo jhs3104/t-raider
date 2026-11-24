@@ -167,7 +167,7 @@ data class OpinionRule(
     val enabled: Boolean = false,
     val id: String = "entry.opinion",
     val model: String = "",
-    val promptVersion: String = "opinion-v1",
+    val promptVersion: String = "opinion-v2",
     val minProbability: BigDecimal = BigDecimal("0.8"),
     val smaDays: Int = 20,
     val exitPolicy: ExitPolicy = ExitPolicy.FIXED,

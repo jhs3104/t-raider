@@ -47,7 +47,7 @@ class RuleEvaluatorOpinionTest {
         at: Instant = now.minus(Duration.ofMinutes(5)),
         threshold: String = "0.6",
         modelId: String = model,
-        promptVersion: String = "opinion-v1",
+        promptVersion: String = "opinion-v2",
         withheld: Boolean = false,
         late: Boolean = false,
     ) = OpinionInput(id, sym, Market.KR, modelId, promptVersion, action, bd(p), bd(threshold), withheld, late, at, "cluster-1")
@@ -84,7 +84,7 @@ class RuleEvaluatorOpinionTest {
         val v = i.snapshot.values
         assertEquals("op-1", v["opinionMessageId"])
         assertEquals("0.85", v["opinionProbability"])
-        assertEquals("opinion-v1", v["opinionPromptVersion"])
+        assertEquals("opinion-v2", v["opinionPromptVersion"])
         assertEquals("cluster-1", v["opinionTriggerClusterId"])
         assertEquals("mood-kr", v["moodMessageId"])
         assertEquals("RISK_ON", v["moodState"])
@@ -176,7 +176,7 @@ class RuleEvaluatorOpinionTest {
             opinion(at = now.minus(Duration.ofMinutes(31))),
             opinion(at = now.plusSeconds(1)),
             opinion(modelId = "ollama:other"),
-            opinion(promptVersion = "opinion-v2"),
+            opinion(promptVersion = "opinion-v1"),
         )) {
             assertTrue(eval(opinions = listOf(op)).intents.isEmpty(), "must not buy on $op")
         }

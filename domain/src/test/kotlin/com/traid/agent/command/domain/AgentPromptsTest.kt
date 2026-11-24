@@ -16,6 +16,7 @@ class AgentPromptsTest {
                 "disclosure-v1" to "041cc0f2cd520a26000482790f21f88751007e438cb8add4ee16da5de5e24944",
                 "mood-v1" to "16be66d1fc4c492c56dd256e5ea0e3ff4401f3ebf2d2eb6ea994c4b1743fa8db",
                 "opinion-v1" to "8bdaebfbdf6aad57a47e491ce1451bbae793139b25674150c38eb6150c4466c0",
+                "opinion-v2" to "056b84b3b83ef4b00676dfc5455cda249be7ea7ca44aabcff5b084d0b1fa7bcf",
             ),
             AgentPrompts.ALL.associate { it.version to it.fingerprint },
         )
