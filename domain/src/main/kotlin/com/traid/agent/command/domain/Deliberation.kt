@@ -109,6 +109,17 @@ data class DeliberatedOpinion(
             draft: BigDecimal,
             final: BigDecimal,
         ): Boolean = final.subtract(draft) <= MAX_FINAL_RISE
+
+        /**
+         * 최종이 받아들여지는가 (ADR-0022 2절, 2026-11-25 보강): 확률이 초안보다 0.10 넘게 오르지 않고,
+         * 방향(행동)이 바뀌었으면 확률이 초안 이하다. 검토를 거쳐 관망 0.85가 매수 0.95가 되는 식으로 설득이 방향과 확신을 함께 키우지 않게 한다.
+         */
+        fun finalAllowed(
+            draft: DeliberatedOpinion,
+            final: DeliberatedOpinion,
+        ): Boolean =
+            finalRiseAllowed(draft.probability, final.probability) &&
+                (final.action == draft.action || final.probability <= draft.probability)
     }
 }
 
@@ -387,7 +398,7 @@ data class DeliberationContext(
         createdAt: Instant,
     ): AgentMessage {
         // 불변식(ADR-0022 2절): 최종은 초안보다 0.10 넘게 오르지 않고, 옮긴 최종은 초안과 같다.
-        require(DeliberatedOpinion.finalRiseAllowed(input.draft.probability, opinion.probability)) { "final probability rose too much" }
+        require(DeliberatedOpinion.finalAllowed(input.draft, opinion)) { "final probability rose too much or flipped above the draft" }
         require(!copied || opinion == input.draft) { "a copied final must equal the draft" }
         val links =
             snapshotLinks() +

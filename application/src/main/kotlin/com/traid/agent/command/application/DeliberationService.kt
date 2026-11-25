@@ -202,8 +202,8 @@ class DeliberationService(
         val finalHash = hash(finalUser)
         val finalCall = call(opinionPrompt, AgentKind.TRADE_OPINION, work, finalUser, source, ref, finalHash) ?: return false
         val final = DeliberatedOpinion.from(finalCall.valid)
-        if (!DeliberatedOpinion.finalRiseAllowed(draft.probability, final.probability)) {
-            // 설득으로 확률이 부풀지 않게: 초안보다 0.10 넘게 오르면 버린다.
+        if (!DeliberatedOpinion.finalAllowed(draft, final)) {
+            // 설득으로 확률이 부풀지 않게: 초안보다 0.10 넘게 오르거나, 방향이 바뀌었는데 확률이 초안보다 높으면 버린다.
             caller.reject(
                 AgentKind.TRADE_OPINION,
                 opinionPrompt,

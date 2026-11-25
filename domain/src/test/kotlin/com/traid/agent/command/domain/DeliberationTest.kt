@@ -163,6 +163,17 @@ class DeliberationTest {
         assertTrue(DeliberatedOpinion.finalRiseAllowed(BigDecimal("0.70"), BigDecimal("0.80")))
         assertFalse(DeliberatedOpinion.finalRiseAllowed(BigDecimal("0.70"), BigDecimal("0.8001")))
         assertTrue(DeliberatedOpinion.finalRiseAllowed(BigDecimal("0.70"), BigDecimal("0.40")))
+
+        fun op(
+            a: OpinionAction,
+            p: String,
+        ) = DeliberatedOpinion(a, BigDecimal(p), setOf(OpinionBasis.entries.first()), emptyList())
+        // 방향이 바뀌면 초안 확률 이하여야 한다(관망 0.85 → 매수 0.95는 버림, 매수 0.80은 받음).
+        assertFalse(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.95")))
+        assertFalse(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.86")))
+        assertTrue(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.80")))
+        // 방향이 같으면 0.10까지 오를 수 있다.
+        assertTrue(DeliberatedOpinion.finalAllowed(op(OpinionAction.BUY, "0.70"), op(OpinionAction.BUY, "0.80")))
     }
 
     @Test
