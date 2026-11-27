@@ -47,6 +47,11 @@ data class RuleSet(
      * 과거 일봉만으로 백테스트할 때 쓴다. 운영 엔진은 이 값을 켜지 않는다.
      */
     val priceOnly: Boolean = false,
+    /**
+     * 하락 뒤 반등 경로 (ADR-0024 2절). 백테스트 전용이다: 운영 엔진의 순환은 이 경로를 읽지 않고, 규칙 파일에서 켜면 엔진은 시작하지 않는다
+     * ([RuleSetValidator.problems]). 백테스트가 한 번의 실행에만 쓰는 사본에서 켠다.
+     */
+    val rebound: ReboundRule = ReboundRule(),
 ) {
     init {
         require(version.isNotBlank()) { "version" }
@@ -57,8 +62,14 @@ data class RuleSet(
         require(exit.stopLossPct.signum() < 0) { "exit.stopLossPct must be negative (protective stop is mandatory)" }
     }
 
-    /** 판정 경로의 후보가 지지선 손절을 계획하려면 일봉(시가·고가·저가·종가·거래량)이 필요한가. 엔진 순환과 백테스트가 같은 규칙으로 본다. */
-    val judgmentNeedsCandles: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL
+    /** 판정 경로의 진입이 지지선 손절을 계획하는가(청산 정책이 LEVEL). */
+    val judgmentPlansLevels: Boolean get() = entry.exitPolicy == ExitPolicy.LEVEL
+
+    /**
+     * 판정 경로의 후보에 일봉(시가·고가·저가·종가·거래량)이 필요한가: 지지선 손절을 계획하거나 차트 거름망(ADR-0024)이 켜졌을 때다.
+     * 엔진 순환과 백테스트가 같은 규칙으로 본다.
+     */
+    val judgmentNeedsCandles: Boolean get() = judgmentPlansLevels || entry.chartFilter.enabled
 
     /** 의견 경로가 지지선 손절을 계획하려면 일봉이 필요한가. */
     val opinionNeedsCandles: Boolean get() = opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL
@@ -68,7 +79,8 @@ data class RuleSet(
         get() =
             entry.exitPolicy == ExitPolicy.LEVEL ||
                 breakout.exitPolicy == ExitPolicy.LEVEL ||
-                (opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL)
+                (opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL) ||
+                (rebound.enabled && rebound.exitPolicy == ExitPolicy.LEVEL)
 
     /** 백테스트 변형: 모든 경로의 청산 정책을 한 가지로 덮어쓴 사본. */
     fun withExitPolicyForAllPaths(policy: ExitPolicy): RuleSet =
@@ -76,6 +88,7 @@ data class RuleSet(
             entry = entry.copy(exitPolicy = policy),
             breakout = breakout.copy(exitPolicy = policy),
             opinion = opinion.copy(exitPolicy = policy),
+            rebound = rebound.copy(exitPolicy = policy),
         )
 }
 
@@ -90,10 +103,34 @@ data class EntryRule(
     val smaDays: Int = 20,
     /** 이 경로로 연 보유 종목의 청산 정책. 판정 경로의 기본은 고정 손절·익절이다(ADR-0020). */
     val exitPolicy: ExitPolicy = ExitPolicy.FIXED,
+    /** 차트 거름망 (ADR-0024 1절). 코드 기본값은 꺼짐이라서 이 절이 없는 규칙 파일은 그대로 돈다. */
+    val chartFilter: ChartFilterRule = ChartFilterRule(),
 ) {
     init {
         require(smaDays >= 1) { "smaDays" }
         require(minProbability.signum() > 0 && minProbability <= BigDecimal.ONE) { "minProbability" }
+    }
+}
+
+/**
+ * 판정 경로(A)의 차트 거름망 (ADR-0024 1절). 후보가 호재·확률·이동평균 조건을 채운 뒤 마지막 완결 일봉까지의 선으로 두 가지를 더 본다.
+ * - 지금 가격 위 가장 가까운 저항선까지가 [minRoomAtr] x ATR 이상 남아야 한다(위에 저항선이 없으면 통과).
+ * - [rejectBelowFallingTrendline]이 켜져 있으면, 깨지지 않은 내려오는 추세선 아래에서는 사지 않는다.
+ * 사는 것을 줄이기만 한다. 청산, 수량, 한도, 비상 정지, 주문 게이트는 보지 않는다. 돌파 경로(B)와 의견 경로(C)에는 걸지 않는다.
+ */
+data class ChartFilterRule(
+    val enabled: Boolean = false,
+    val minRoomAtr: BigDecimal = BigDecimal("1.0"),
+    val rejectBelowFallingTrendline: Boolean = true,
+) {
+    init {
+        require(minRoomAtr.signum() >= 0 && minRoomAtr <= BigDecimal(MAX_ROOM_ATR)) {
+            "entry.chartFilter.minRoomAtr must be in 0..$MAX_ROOM_ATR"
+        }
+    }
+
+    companion object {
+        const val MAX_ROOM_ATR = 10
     }
 }
 
@@ -155,6 +192,41 @@ data class BreakoutRule(
         const val MAX_TOUCHES = 10
         const val MIN_LOOKBACK = 40
         const val MAX_SCAN = 100
+    }
+}
+
+/**
+ * 하락 뒤 반등 경로 (ADR-0024 2절, 백테스트 전용). 가격만 본다. 신호는 그 시장의 마지막 완결된 일봉에서만 낸다.
+ * - 충분히 내렸다: 최근 [lookbackBars] 안의 최고 종가에서 그 뒤 최저 종가까지가 [minDrawdownAtr] x ATR 이상이다.
+ * - 돌아섰다: 그 최저 종가 뒤에 확정된 스윙 저점이 있고, 마지막 종가가 그 저점 + [minBounceAtr] x ATR 이상이며 [smaDays]일 이동평균 위다.
+ * - 너무 늦지 않았다: 마지막 종가가 최고 종가와 최저 종가의 중간보다 아래다.
+ * 숫자는 제안값이고 데이터에 맞춰 고르지 않는다. 운영 엔진은 이 경로로 주문을 내지 않는다.
+ */
+data class ReboundRule(
+    val enabled: Boolean = false,
+    val id: String = "entry.rebound",
+    val lookbackBars: Int = 60,
+    val minDrawdownAtr: BigDecimal = BigDecimal("4.0"),
+    val minBounceAtr: BigDecimal = BigDecimal("1.0"),
+    val smaDays: Int = 5,
+    /** 이 경로로 연 보유 종목의 최대 보유 거래일. */
+    val maxHoldingTradingDays: Int = 10,
+    /** 이 경로로 연 보유 종목의 청산 정책. 지지선 청산이고 손절은 반등의 저점 아래에 둔다. */
+    val exitPolicy: ExitPolicy = ExitPolicy.LEVEL,
+) {
+    init {
+        require(id.isNotBlank()) { "rebound.id" }
+        require(lookbackBars in MIN_LOOKBACK..MAX_LOOKBACK) { "rebound.lookbackBars must be in $MIN_LOOKBACK..$MAX_LOOKBACK" }
+        require(minDrawdownAtr.signum() > 0 && minDrawdownAtr <= BigDecimal(20)) { "rebound.minDrawdownAtr must be in (0, 20]" }
+        require(minBounceAtr.signum() >= 0 && minBounceAtr <= BigDecimal(10)) { "rebound.minBounceAtr must be in 0..10" }
+        require(smaDays in 2..60) { "rebound.smaDays must be in 2..60" }
+        require(smaDays <= lookbackBars) { "rebound.smaDays must not exceed rebound.lookbackBars" }
+        require(maxHoldingTradingDays in 1..60) { "rebound.maxHoldingTradingDays must be in 1..60" }
+    }
+
+    companion object {
+        const val MIN_LOOKBACK = 30
+        const val MAX_LOOKBACK = 200
     }
 }
 
@@ -265,6 +337,11 @@ object RuleSetValidator {
     fun problems(
         rules: RuleSet,
         limits: TradingLimits,
+        /**
+         * 백테스트가 한 번의 실행에만 쓰는 사본을 검사하는가. 반등 경로(ADR-0024)는 이때만 켤 수 있다.
+         * 운영 규칙 파일을 읽을 때는 false이고, 그때 `rebound.enabled: true`는 문제다(엔진은 시작하지 않는다).
+         */
+        backtestVariant: Boolean = false,
     ): List<String> {
         val out = mutableListOf<String>()
         if (rules.exit.stopLossPct.signum() >= 0) out += "exit.stopLossPct must be negative"
@@ -286,6 +363,7 @@ object RuleSetValidator {
                 rules.entry.id,
                 rules.breakout.id,
                 rules.opinion.id,
+                rules.rebound.id,
                 RuleEvaluator.STOP_LOSS,
                 RuleEvaluator.TAKE_PROFIT,
                 RuleEvaluator.NEGATIVE_JUDGMENT,
@@ -299,12 +377,20 @@ object RuleSetValidator {
             )
         ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach {
             out +=
-                "rule id '$it' is used more than once (entry, breakout, opinion, exit and protective ids must be distinct)"
+                "rule id '$it' is used more than once (entry, breakout, opinion, rebound, exit and protective ids must be distinct)"
         }
         out += opinionProblems(rules)
         out += moodGateProblems(rules)
         if (rules.breakout.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
             out += "breakout.enabled requires scope INDEX_MEMBERS (the breakout candidates are index members)"
+        }
+        if (rules.rebound.enabled && !backtestVariant) {
+            out +=
+                "rebound.enabled is backtest-only: the engine does not trade the rebound path (ADR-0024). " +
+                "Leave it off in the rules file and pick 'entry.rebound' per backtest run"
+        }
+        if (rules.rebound.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
+            out += "rebound.enabled requires scope INDEX_MEMBERS (the rebound candidates are index members)"
         }
         if (rules.usesLevelExits && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
             out += "exits.riskBudgetKrw exceeds limits.dailyLossKrw (one stop-out would breach the daily loss limit)"

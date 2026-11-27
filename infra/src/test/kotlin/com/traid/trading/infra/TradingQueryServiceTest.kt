@@ -291,5 +291,12 @@ class TradingQueryServiceTest {
         assertEquals("v1", v.ruleSetVersion)
         assertEquals("entry.judgment_sma", v.byEntryRule.single().ruleId)
         assertTrue(v.optimistic)
+        assertEquals(false, v.chartFilter)
+        assertTrue("chart filter" !in v.note.lowercase())
+        // 차트 거름망을 켠 실행은 그 사실이 조회 모델과 설명에 남는다(ADR-0024).
+        store.save(BacktestRecord(Instant.EPOCH, "v1", null, null, result, entryPaths = listOf("entry.judgment_sma"), chartFilter = true))
+        val filtered = assertNotNull(service(rig, store).latestBacktest())
+        assertEquals(true, filtered.chartFilter)
+        assertTrue("Chart filter: on" in filtered.note, "got ${filtered.note}")
     }
 }

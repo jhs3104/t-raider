@@ -36,11 +36,12 @@ class BacktestService(
         symbols: List<String> = emptyList(),
         entryPaths: List<String>? = null,
         exitPolicy: String? = null,
+        chartFilter: Boolean? = null,
     ): BacktestRecord {
         if (!running.compareAndSet(false, true)) throw BacktestBusy()
         val future =
             try {
-                executor.submit(Callable { runner().run(from, to, priceOnly, symbols, entryPaths, exitPolicy) })
+                executor.submit(Callable { runner().run(from, to, priceOnly, symbols, entryPaths, exitPolicy, chartFilter) })
             } catch (e: Exception) {
                 running.set(false)
                 throw e

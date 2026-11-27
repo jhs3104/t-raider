@@ -84,7 +84,7 @@ data class MarketSnapshot(
     val entryCandidates: Set<Symbol>,
     /** 원/달러 환율. 모르면 null이다(미국 종목의 청산만 평가하고 진입은 하지 않는다). */
     val usdKrw: BigDecimal?,
-    /** [entryCandidates] 가운데 돌파 경로(B)의 후보. */
+    /** [entryCandidates] 가운데 가격 신호 경로의 후보: 돌파 경로(B)와, 백테스트에서만 있는 반등 경로. 판정 경로(A)의 후보가 아니다. */
     val breakoutSymbols: Set<Symbol> = emptySet(),
     /** [entryCandidates] 가운데 의견 경로(C)의 후보. 나머지(B, C가 아닌 것)는 판정 경로(A)의 후보다. */
     val opinionSymbols: Set<Symbol> = emptySet(),
@@ -153,6 +153,8 @@ data class RuleInputs(
     val opinions: List<OpinionInput> = emptyList(),
     /** 시장 분위기(시점 기준). 읽지 못했으면 비어 있다(관문 대상 경로는 사지 않는다). */
     val moods: List<MoodInput> = emptyList(),
+    /** 반등 경로의 신호 (ADR-0024 2절). 백테스트만 채운다. 운영 엔진의 순환은 늘 비워 둔다. */
+    val rebounds: List<ReboundHit> = emptyList(),
 )
 
 data class Position(
@@ -194,7 +196,7 @@ data class Portfolio(
     val openSellSymbols: Set<Symbol> = emptySet(),
     /** 이미 주문을 낸 판정 ID. 같은 판정으로 다시 사지 않는다. */
     val usedJudgmentIds: Set<String> = emptySet(),
-    /** 이미 주문을 낸 돌파 신호(`breakout:종목:일봉 날짜`). 가격 사실이라 AI 판정 ID와 섞지 않는다. */
+    /** 이미 주문을 낸 가격 신호(`breakout:종목:일봉 날짜`, 백테스트의 `rebound:종목:일봉 날짜`). 가격 사실이라 AI 판정 ID와 섞지 않는다. */
     val usedBreakoutHitIds: Set<String> = emptySet(),
     /** 이미 주문을 낸 매매 의견 ID. 같은 의견으로 다시 사지 않는다(판정 ID와 섞지 않는다, ADR-0021). */
     val usedOpinionIds: Set<String> = emptySet(),

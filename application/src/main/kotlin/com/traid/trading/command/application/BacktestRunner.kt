@@ -79,9 +79,11 @@ class BacktestRunner(
         symbols: List<String> = emptyList(),
         entryPaths: List<String>? = null,
         exitPolicy: String? = null,
+        /** 판정 경로의 차트 거름망(ADR-0024)을 이 실행에서만 켜거나 끈다. null이면 규칙 파일대로다. */
+        chartFilter: Boolean? = null,
     ): BacktestRecord {
         // 이 한 번의 실행에만 쓰는 사본이다. 운영 규칙([liveRules])과 규칙 파일은 건드리지 않는다.
-        val rules = variantOf(entryPaths, exitPolicy)
+        val rules = variantOf(entryPaths, exitPolicy, chartFilter)
         if (to.isBefore(from)) throw BacktestRequestInvalid("to must not be before from")
         if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_DAYS) {
             throw BacktestRequestInvalid("range is limited to $MAX_DAYS days")
@@ -131,12 +133,12 @@ class BacktestRunner(
                 scope = if (useMembers) TradingScope.INDEX_MEMBERS else TradingScope.WATCHLIST,
             )
         // 변형을 요청했으면 범위까지 적용한 규칙을 같은 검증기로 다시 본다(예: 돌파 경로는 지수 구성 종목 범위가 필요하다).
-        if (entryPaths != null || exitPolicy != null) {
-            rejectProblems(RuleSetValidator.problems(effective, limits))
+        if (entryPaths != null || exitPolicy != null || chartFilter != null) {
+            rejectProblems(RuleSetValidator.problems(effective, limits, backtestVariant = true))
         }
         // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
         val needsLevels =
-            effective.breakout.enabled || (effective.entry.enabled && effective.judgmentNeedsCandles)
+            effective.breakout.enabled || effective.rebound.enabled || (effective.entry.enabled && effective.judgmentNeedsCandles)
         val warmup = if (needsLevels) LEVEL_WARMUP_DAYS else WARMUP_DAYS
         val warmupFrom = from.minusDays(warmup)
         val series =
@@ -172,23 +174,27 @@ class BacktestRunner(
                 entryPaths = enabledPaths(effective),
                 exitPolicy = uniformPolicy(byPath),
                 exitByPath = byPath,
+                chartFilter = effective.entry.enabled && effective.entry.chartFilter.enabled,
             )
         store.save(record)
         return record
     }
 
     /**
-     * 요청한 진입 경로와 청산 방식을 적용한 규칙 사본. 적지 않은 경로는 끄고 적은 경로는 켠다.
+     * 요청한 진입 경로, 청산 방식, 차트 거름망을 적용한 규칙 사본. 적지 않은 경로는 끄고 적은 경로는 켠다.
+     * 반등 경로(`entry.rebound`, ADR-0024)는 여기서만 켤 수 있다: 규칙 파일에서는 켤 수 없고 운영 엔진은 이 경로를 읽지 않는다.
+     * 차트 거름망은 판정 경로에만 걸리므로, 판정 경로를 끈 실행에서 켜 달라는 요청은 거절한다.
      * 청산 방식을 적으면 이 실행의 모든 경로가 그 정책을 따른다(규칙 파일의 경로별 정책을 덮어쓴다). 적지 않으면 경로마다 규칙 파일대로다.
      * 모르는 경로, 빈 목록, 모르는 청산 방식은 거절한다. 검증기가 거절하는 조합도 거절한다.
      */
     private fun variantOf(
         entryPaths: List<String>?,
         exitPolicy: String?,
+        chartFilter: Boolean?,
     ): RuleSet {
         var copy = liveRules
         if (entryPaths != null) {
-            val known = listOf(liveRules.entry.id, liveRules.breakout.id)
+            val known = listOf(liveRules.entry.id, liveRules.breakout.id, liveRules.rebound.id)
             if (entryPaths.isEmpty()) throw BacktestRequestInvalid("진입 경로를 하나 이상 골라야 합니다 (${known.joinToString(", ")})")
             val wanted = entryPaths.map { it.trim() }.toSet()
             val unknown = wanted.filter { it !in known }
@@ -201,7 +207,12 @@ class BacktestRunner(
                 copy.copy(
                     entry = copy.entry.copy(enabled = copy.entry.id in wanted),
                     breakout = copy.breakout.copy(enabled = copy.breakout.id in wanted),
+                    rebound = copy.rebound.copy(enabled = copy.rebound.id in wanted),
                 )
+        }
+        if (chartFilter != null) {
+            if (chartFilter && !copy.entry.enabled) throw BacktestRequestInvalid(CHART_FILTER_NEEDS_JUDGMENT_PATH)
+            copy = copy.copy(entry = copy.entry.copy(chartFilter = copy.entry.chartFilter.copy(enabled = chartFilter)))
         }
         if (exitPolicy != null) {
             val policy =
@@ -211,7 +222,7 @@ class BacktestRunner(
             copy = copy.withExitPolicyForAllPaths(policy)
         }
         if (copy !== liveRules) {
-            rejectProblems(RuleSetValidator.problems(copy, limits))
+            rejectProblems(RuleSetValidator.problems(copy, limits, backtestVariant = true))
         }
         return copy
     }
@@ -220,7 +231,13 @@ class BacktestRunner(
         if (problems.isEmpty()) return
         throw BacktestRequestInvalid(
             "이 규칙 조합으로는 백테스트를 돌릴 수 없습니다: " +
-                problems.joinToString("; ") { if (it.startsWith("breakout.enabled requires scope")) BREAKOUT_NEEDS_MEMBERS else it },
+                problems.joinToString("; ") {
+                    when {
+                        it.startsWith("breakout.enabled requires scope") -> BREAKOUT_NEEDS_MEMBERS
+                        it.startsWith("rebound.enabled requires scope") -> REBOUND_NEEDS_MEMBERS
+                        else -> it
+                    }
+                },
         )
     }
 
@@ -229,13 +246,18 @@ class BacktestRunner(
         buildMap {
             if (r.entry.enabled) put(r.entry.id, r.entry.exitPolicy)
             if (r.breakout.enabled) put(r.breakout.id, r.breakout.exitPolicy)
+            if (r.rebound.enabled) put(r.rebound.id, r.rebound.exitPolicy)
         }
 
     /** 켠 경로가 모두 같은 정책이면 그 정책, 경로마다 다르면 null(경로별 값은 [BacktestRecord.exitByPath]에 있다). */
     private fun uniformPolicy(byPath: Map<String, ExitPolicy>): ExitPolicy? = byPath.values.distinct().singleOrNull()
 
     private fun enabledPaths(r: RuleSet): List<String> =
-        listOfNotNull(r.entry.id.takeIf { r.entry.enabled }, r.breakout.id.takeIf { r.breakout.enabled })
+        listOfNotNull(
+            r.entry.id.takeIf { r.entry.enabled },
+            r.breakout.id.takeIf { r.breakout.enabled },
+            r.rebound.id.takeIf { r.rebound.enabled },
+        )
 
     private fun parse(raw: String): Instrument {
         val (market, symbol) = SymbolForm.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")
@@ -250,7 +272,7 @@ class BacktestRunner(
         priceOnly: Boolean,
     ): List<Instrument> {
         val now = clock.instant()
-        // 판정 경로를 껐으면 판정으로 고를 종목이 없으므로 비중 순으로 고른다(돌파 경로는 가격만 본다).
+        // 판정 경로를 껐으면 판정으로 고를 종목이 없으므로 비중 순으로 고른다(돌파 경로와 반등 경로는 가격만 본다).
         if (priceOnly || !rules.entry.enabled) {
             return CandidateSelector
                 .selectByWeight(rules, members, now, limit = minOf(rules.selection.backtestMembers, MAX_MEMBER_SYMBOLS))
@@ -272,6 +294,8 @@ class BacktestRunner(
 
     companion object {
         const val BREAKOUT_NEEDS_MEMBERS = "돌파 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
+        const val REBOUND_NEEDS_MEMBERS = "반등 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
+        const val CHART_FILTER_NEEDS_JUDGMENT_PATH = "차트 거름망은 판정 경로에만 걸립니다. 판정 경로를 켠 실행에서만 켤 수 있습니다"
         const val MAX_DAYS = 120L
 
         /** 종목을 직접 적거나 관심 종목을 쓸 때의 상한. */

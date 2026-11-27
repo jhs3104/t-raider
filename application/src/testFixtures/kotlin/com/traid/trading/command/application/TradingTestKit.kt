@@ -169,6 +169,8 @@ class Rig(
     val limits: TradingLimits = TradingLimits(),
     start: Instant = Instant.parse("2026-11-19T01:00:00Z"),
     val judgmentSource: JudgmentSource = PointInTimeJudgments(),
+    /** true면 백테스트처럼 반등 훑기(ADR-0024)를 순환에 붙인다. 운영 엔진의 조립은 붙이지 않는다(기본값). */
+    backtestRebound: Boolean = false,
 ) {
     val clock = SteppingClock(start)
     val quotes = FakeQuotes().also { it.clock = clock }
@@ -251,6 +253,7 @@ class Rig(
                 if (opinionsBroken) error("view unreadable")
                 moods.filter { !it.decidedAt.isAfter(asOf) }
             },
+            reboundScanner = if (backtestRebound) ReboundScanner(rules, quotes, calendar) else null,
         )
 
     init {

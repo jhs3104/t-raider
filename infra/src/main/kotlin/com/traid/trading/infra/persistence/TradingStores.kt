@@ -816,6 +816,7 @@ class JdbcBacktestResultStore(
                         readVariantPaths(rs.getString("result_json")),
                         readVariantPolicy(rs.getString("result_json")),
                         readExitByPath(rs.getString("result_json")),
+                        TradingJson.read(rs.getString("result_json")).path("chartFilter").asBoolean(false),
                     )
                 },
             ).firstOrNull()
@@ -839,7 +840,7 @@ class JdbcBacktestResultStore(
     private fun readVariantPolicy(text: String): ExitPolicy? =
         TradingJson.read(text).str("exitPolicy")?.let { name -> ExitPolicy.entries.firstOrNull { it.name == name } }
 
-    /** 변형(진입 경로, 청산 방식)은 결과 JSON 안에 둔다. 칸을 더하지 않으므로 마이그레이션이 없고, 옛 기록은 빈 값으로 읽힌다. */
+    /** 변형(진입 경로, 청산 방식, 차트 거름망)은 결과 JSON 안에 둔다. 칸을 더하지 않으므로 마이그레이션이 없고, 옛 기록은 빈 값으로 읽힌다. */
     private fun resultJson(record: BacktestRecord): String {
         val r = record.result
         return TradingJson.write(
@@ -847,6 +848,7 @@ class JdbcBacktestResultStore(
                 "entryPaths" to record.entryPaths,
                 "exitPolicy" to record.exitPolicy?.name,
                 "exitByPath" to record.exitByPath.mapValues { it.value.name },
+                "chartFilter" to record.chartFilter,
                 "netPnlKrw" to r.netPnlKrw.toPlainString(),
                 "maxDrawdownKrw" to r.maxDrawdownKrw.toPlainString(),
                 "winRate" to r.winRate?.toPlainString(),

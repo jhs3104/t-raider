@@ -221,6 +221,8 @@ data class BacktestSummaryView(
     val exitPolicy: String? = null,
     /** 켠 진입 경로마다 새로 연 보유 종목이 따른 청산 정책(규칙 ID -> FIXED|LEVEL). [exitPolicy]가 null이어도 경로별 값이 있다. */
     val exitByPath: Map<String, String> = emptyMap(),
+    /** 이 실행에서 판정 경로에 차트 거름망(저항선까지 남은 자리, 내려오는 추세선)을 걸었는가. 옛 기록은 false다. */
+    val chartFilter: Boolean = false,
 )
 
 /** 모의 운용 기록에서 센 통과 기준(ADR-0016 조건 3)용 사실. */

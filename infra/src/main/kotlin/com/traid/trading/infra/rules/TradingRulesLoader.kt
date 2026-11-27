@@ -1,6 +1,7 @@
 package com.traid.trading.infra.rules
 
 import com.traid.trading.command.domain.BreakoutRule
+import com.traid.trading.command.domain.ChartFilterRule
 import com.traid.trading.command.domain.CostAssumptions
 import com.traid.trading.command.domain.EntryRule
 import com.traid.trading.command.domain.ExitPolicy
@@ -10,6 +11,7 @@ import com.traid.trading.command.domain.MoodGate
 import com.traid.trading.command.domain.NasdaqHalving
 import com.traid.trading.command.domain.OpinionRule
 import com.traid.trading.command.domain.PricingOptions
+import com.traid.trading.command.domain.ReboundRule
 import com.traid.trading.command.domain.RuleSet
 import com.traid.trading.command.domain.RuleSetValidator
 import com.traid.trading.command.domain.SelectionOptions
@@ -120,10 +122,17 @@ object TradingRulesLoader {
             "limits",
             "opinion",
             "moodGate",
+            "rebound",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
-        entry?.only("enabled", "id", "minProbability", "smaDays", "exitPolicy")
+        entry?.only("enabled", "id", "minProbability", "smaDays", "exitPolicy", "chartFilter")
+        // 차트 거름망과 반등 경로 (ADR-0024). 두 절이 없는 규칙 파일은 지금과 똑같이 돈다(코드 기본값은 꺼짐).
+        // 반등 경로는 백테스트 전용이라서 여기서 enabled: true면 검증(RuleSetValidator)이 거절한다.
+        val chartFilter = entry?.section("chartFilter")
+        chartFilter?.only("enabled", "minRoomAtr", "rejectBelowFallingTrendline")
+        val rebound = root.section("rebound")
+        rebound?.only("enabled", "id", "lookbackBars", "minDrawdownAtr", "minBounceAtr", "smaDays", "maxHoldingTradingDays", "exitPolicy")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays")
         val sizing = root.section("sizing")
@@ -219,6 +228,14 @@ object TradingRulesLoader {
                         minProbability = entry?.decimal("minProbability") ?: defaults.entry.minProbability,
                         smaDays = entry?.int("smaDays") ?: defaults.entry.smaDays,
                         exitPolicy = entryPolicy,
+                        chartFilter =
+                            ChartFilterRule(
+                                enabled = chartFilter?.bool("enabled") ?: defaults.entry.chartFilter.enabled,
+                                minRoomAtr = chartFilter?.decimal("minRoomAtr") ?: defaults.entry.chartFilter.minRoomAtr,
+                                rejectBelowFallingTrendline =
+                                    chartFilter?.bool("rejectBelowFallingTrendline")
+                                        ?: defaults.entry.chartFilter.rejectBelowFallingTrendline,
+                            ),
                     ),
                 exit =
                     ExitRules(
@@ -301,6 +318,17 @@ object TradingRulesLoader {
                         minProbability = opinion?.decimal("minProbability") ?: defaults.opinion.minProbability,
                         smaDays = opinion?.int("smaDays") ?: defaults.opinion.smaDays,
                         exitPolicy = opinionPolicy,
+                    ),
+                rebound =
+                    ReboundRule(
+                        enabled = rebound?.bool("enabled") ?: defaults.rebound.enabled,
+                        id = rebound.textOrFail("id") ?: defaults.rebound.id,
+                        lookbackBars = rebound?.int("lookbackBars") ?: defaults.rebound.lookbackBars,
+                        minDrawdownAtr = rebound?.decimal("minDrawdownAtr") ?: defaults.rebound.minDrawdownAtr,
+                        minBounceAtr = rebound?.decimal("minBounceAtr") ?: defaults.rebound.minBounceAtr,
+                        smaDays = rebound?.int("smaDays") ?: defaults.rebound.smaDays,
+                        maxHoldingTradingDays = rebound?.int("maxHoldingTradingDays") ?: defaults.rebound.maxHoldingTradingDays,
+                        exitPolicy = rebound?.policy() ?: defaults.rebound.exitPolicy,
                     ),
                 moodGate =
                     MoodGate(

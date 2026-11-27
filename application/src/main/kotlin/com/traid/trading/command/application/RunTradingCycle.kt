@@ -113,6 +113,11 @@ class RunTradingCycle(
     private val opinionSource: OpinionSource = OpinionSource.NONE,
     /** 분위기 관문의 시장 분위기. DB 계약 뷰 `trading_mood_v`로만 읽는다(ADR-0021). */
     private val moodSource: MoodSource = MoodSource.NONE,
+    /**
+     * 반등 경로(ADR-0024 2절)의 훑기. **백테스트만 넘긴다.** 운영 엔진의 조립은 넘기지 않으므로(기본값 null) `rebound.enabled`가 true여도
+     * 순환은 반등 신호를 훑지 않고 그 경로로 주문을 내지 않는다. 엔진에 연결하려면 ADR을 따로 쓴다.
+     */
+    private val reboundScanner: ReboundScanner? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -128,7 +133,14 @@ class RunTradingCycle(
             } else {
                 0
             },
+            if (reboundScanner != null) rules.rebound.maxHoldingTradingDays + 1 else 0,
         )
+
+    /**
+     * 판정 경로·의견 경로의 후보가 쓰는 완결 일봉(종목 -> 받은 거래일과 일봉). 완결 일봉은 그 시장의 날짜가 바뀔 때까지 달라지지 않으므로
+     * 같은 날짜 안에서는 다시 받지 않는다(ADR-0024: 차트 거름망이 순환마다 토스를 부르지 않게). 받지 못했거나 빈 결과는 기억하지 않는다.
+     */
+    private val completedCandles = HashMap<Symbol, Pair<LocalDate, List<com.traid.trading.command.domain.DailyCandle>>>()
 
     private class Run {
         val failures = mutableListOf<String>()
@@ -155,6 +167,7 @@ class RunTradingCycle(
         /** 의견 경로가 켜졌는데 의견이나 분위기를 읽지 못했다. */
         val opinionReadFailed: Boolean = false,
         val moods: List<com.traid.trading.command.domain.MoodInput> = emptyList(),
+        val reboundRejections: Map<String, Int> = emptyMap(),
     )
 
     private fun <T> Run.guarded(
@@ -233,11 +246,18 @@ class RunTradingCycle(
                             emptyList()
                         }
                     val readFailed = r.failures.size > opinionFailures
-                    val base = withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now)
+                    val base =
+                        withRebounds(
+                            r,
+                            withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now),
+                            portfolio,
+                            open,
+                            now,
+                        )
                     val selection = if (opinionsOn) withOpinions(r, base, opinions, portfolio, open, now) else base
                     onCandidates(selection.candidates.map { Instrument(it.symbol, it.market, it.name) })
                     val snapshot = buildSnapshot(r, now, open, selection, base)
-                    val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts, selection.opinions, moods)
+                    val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts, selection.opinions, moods, selection.rebounds)
                     val evaluated = RuleEvaluator.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
                     evaluation =
                         Evaluated(
@@ -248,6 +268,7 @@ class RunTradingCycle(
                             evaluated.moodDecisions,
                             readFailed,
                             moods,
+                            evaluated.reboundRejections,
                         )
                     evaluated.intents
                 }
@@ -266,6 +287,9 @@ class RunTradingCycle(
             // 돌파 훑기는 순환의 맨 끝에서 한다: 청산과 보호 주문은 훑기를 기다리지 않는다. 신규 진입이 막힌 동안에는 훑지 않는다.
             val scanner = breakoutScanner
             if (scanner != null && !entriesBlocked) r.guarded("breakoutScan", Unit) { scanner.advance(r.members, now) }
+            // 반등 훑기는 백테스트에서만 있다(운영 엔진의 조립은 넘기지 않는다).
+            val rebounds = reboundScanner
+            if (rebounds != null && !entriesBlocked) r.guarded("reboundScan", Unit) { rebounds.advance(r.members, now) }
             val ev = evaluation
             r.selection =
                 if (ev == null) {
@@ -627,6 +651,26 @@ class RunTradingCycle(
         }
     }
 
+    /** 반등 신호를 후보에 합친다(백테스트 전용, ADR-0024). 훑기가 없으면(운영 엔진) 아무것도 하지 않는다. */
+    private fun withRebounds(
+        r: Run,
+        selection: EntrySelection,
+        portfolio: Portfolio,
+        open: Set<Market>,
+        now: Instant,
+    ): EntrySelection {
+        val scanner = reboundScanner
+        if (scanner == null || !rules.rebound.enabled || rules.scope != TradingScope.INDEX_MEMBERS) return selection
+        val hits = scanner.hits(now)
+        if (hits.isEmpty()) return selection
+        return CandidateSelector.addRebounds(rules, selection, hits, r.members, now, open) {
+            portfolio.position(it.market, it.symbol) != null ||
+                portfolio.hasOpenBuy(it.market, it.symbol) ||
+                portfolio.hasOpenSell(it.market, it.symbol) ||
+                portfolio.isUnresolved(it.market, it.symbol)
+        }
+    }
+
     private fun selectionStatus(
         ev: Evaluated,
         entryOutcomes: List<IntentResult>,
@@ -636,8 +680,10 @@ class RunTradingCycle(
         val sel = ev.selection
         val breakoutId = rules.breakout.id
         val opinionId = rules.opinion.id
+        // 반등 경로는 백테스트에서만 있다. 훑기가 없으면(운영 엔진) 이 ID로 나오는 주문도, 상태의 경로 항목도 없다.
+        val reboundId = rules.rebound.id.takeIf { reboundScanner != null }
         // 위의 숫자는 판정 경로(A)의 것이다. 돌파 경로(B)와 의견 경로(C)는 paths에 따로 센다.
-        val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId && it.ruleId != opinionId }
+        val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId && it.ruleId != opinionId && it.ruleId != reboundId }
         val breakoutOutcomes = entryOutcomes.filter { it.ruleId == breakoutId }
         val opinionOutcomes = entryOutcomes.filter { it.ruleId == opinionId }
         val reasons = linkedMapOf<String, Int>()
@@ -645,16 +691,24 @@ class RunTradingCycle(
         // 평가기가 보는 판정에는 후보가 아닌 종목도 있다. 그 종목은 선정 단계에서 이미 센 것이다.
         ev.evaluatorRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
         val entered = reasons.addOutcomes(judgmentOutcomes)
-        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId != breakoutId && it.ruleId != opinionId })
+        reasons.add(
+            StatusReason.ENTRIES_BLOCKED,
+            blockedIntents.count {
+                it.ruleId != breakoutId &&
+                    it.ruleId != opinionId &&
+                    it.ruleId != reboundId
+            },
+        )
         val rejected = reasons.values.sum()
 
         val opinionOnly =
             sel.candidates.count { c ->
                 sel.opinions.any { it.symbol == c.symbol } &&
-                    sel.breakouts.none { it.symbol == c.symbol }
+                    sel.breakouts.none { it.symbol == c.symbol } &&
+                    sel.rebounds.none { it.symbol == c.symbol }
             }
         val judgmentCandidates =
-            sel.candidates.size - sel.breakouts.size - if (rules.scope == TradingScope.INDEX_MEMBERS) opinionOnly else 0
+            sel.candidates.size - sel.breakouts.size - sel.rebounds.size - if (rules.scope == TradingScope.INDEX_MEMBERS) opinionOnly else 0
         val judgmentPath =
             PathStatus(rules.entry.id, rules.entry.enabled, judgmentCandidates, entered, rejected, reasons.sorted())
         val breakoutReasons = linkedMapOf<String, Int>()
@@ -698,8 +752,32 @@ class RunTradingCycle(
             entered = entered,
             rejected = rejected,
             rejections = reasons.sorted(),
-            paths = listOf(judgmentPath, breakoutPath, opinionPath),
+            paths = listOf(judgmentPath, breakoutPath, opinionPath) + listOfNotNull(reboundPath(ev, entryOutcomes, blockedIntents)),
             moods = moodStatuses(ev, now),
+        )
+    }
+
+    /** 반등 경로의 숫자(백테스트 전용). 훑기가 없으면(운영 엔진) null이라서 상태에 이 경로가 나오지 않는다. */
+    private fun reboundPath(
+        ev: Evaluated,
+        entryOutcomes: List<IntentResult>,
+        blockedIntents: List<OrderIntent>,
+    ): PathStatus? {
+        val scanner = reboundScanner ?: return null
+        val id = rules.rebound.id
+        val reasons = linkedMapOf<String, Int>()
+        ev.selection.reboundRejections.forEach { (k, v) -> reasons.add(k, v) }
+        ev.reboundRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
+        val entered = reasons.addOutcomes(entryOutcomes.filter { it.ruleId == id })
+        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId == id })
+        return PathStatus(
+            id,
+            rules.rebound.enabled,
+            ev.selection.rebounds.size,
+            entered,
+            reasons.values.sum(),
+            reasons.sorted(),
+            scanner.status(),
         )
     }
 
@@ -766,7 +844,8 @@ class RunTradingCycle(
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
         // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
         val heldSymbols = held.map { it.symbol }.toSet()
-        val breakoutSymbols = selection.breakouts.map { it.symbol }.toSet()
+        // 가격 신호 경로(돌파, 그리고 백테스트에서만 있는 반등)의 후보. 판정 경로의 후보가 아니다.
+        val breakoutSymbols = (selection.breakouts.map { it.symbol } + selection.rebounds.map { it.symbol }).toSet()
         val opinionOnlySymbols = candidates.map { it.symbol }.toSet() - beforeOpinions.candidates.map { it.symbol }.toSet()
         val opinionSymbols = selection.opinions.map { it.symbol }.toSet()
         val judgmentSymbols = candidates.map { it.symbol }.toSet() - breakoutSymbols - opinionOnlySymbols
@@ -781,14 +860,12 @@ class RunTradingCycle(
                         "closes ${inst.symbol.value}",
                         emptyList(),
                     ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
-                // 판정 경로의 청산 정책이 지지선(LEVEL)이면 그 경로의 후보는 손절·목표를 계획할 일봉(시가·고가·저가·종가·거래량)이 필요하다.
+                // 판정 경로의 청산 정책이 지지선(LEVEL)이거나 차트 거름망(ADR-0024)이 켜져 있으면 그 경로의 후보는 일봉(시가·고가·저가·종가·거래량)이 필요하다.
                 val candles =
                     if ((rules.judgmentNeedsCandles && inst.symbol in judgmentSymbols) ||
                         (rules.opinionNeedsCandles && inst.symbol in opinionSymbols)
                     ) {
-                        r.guarded("candles ${inst.symbol.value}", emptyList()) {
-                            quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
-                        }
+                        r.guarded("candles ${inst.symbol.value}", emptyList()) { completedCandlesOf(inst, today) }
                     } else {
                         emptyList()
                     }
@@ -805,10 +882,46 @@ class RunTradingCycle(
         )
     }
 
+    /** [today] 이전에 끝난 일봉. 같은 거래일 안에서는 한 번만 받는다([completedCandles]). */
+    private fun completedCandlesOf(
+        inst: Instrument,
+        today: LocalDate,
+    ): List<com.traid.trading.command.domain.DailyCandle> {
+        completedCandles[inst.symbol]?.let { (date, candles) -> if (date == today) return candles }
+        val candles = quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
+        // 마지막 봉이 직전 거래일의 것일 때만 기억한다. 공급자가 전일 일봉을 아직 내지 않았으면 하루 묵은 목록이 그날 내내 쓰이지 않게
+        // 기억하지 않고 다음 순환에서 다시 받는다(DailyBarScanner의 STALE_BAR와 같은 기준).
+        if (candles.isNotEmpty() &&
+            candles.last().date == previousTradingDay(inst.market, today)
+        ) {
+            completedCandles[inst.symbol] = today to candles
+        }
+        // 시장마다 날짜가 하루 어긋날 수 있으므로 이틀보다 오래된 것만 버린다(캐시가 계속 자라지 않게).
+        completedCandles.values.removeIf { it.first.isBefore(today.minusDays(MEMO_DAYS)) }
+        return candles
+    }
+
+    /** [today] 앞의 마지막 거래일. 캘린더를 읽지 못하면 평일로 본다. */
+    private fun previousTradingDay(
+        market: Market,
+        today: LocalDate,
+    ): LocalDate {
+        var d = today.minusDays(1)
+        repeat(MAX_HOLIDAY_RUN) {
+            if (runCatching { calendar.isTradingDay(market, d) }.getOrDefault(isWeekday(d))) return d
+            d = d.minusDays(1)
+        }
+        return d
+    }
+
     private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
 
     private companion object {
         const val MAX_REJECTS = 3
+        const val MEMO_DAYS = 2L
+
+        /** 직전 거래일을 찾을 때 거슬러 올라가는 최대 일수(긴 연휴보다 넉넉하게). */
+        const val MAX_HOLIDAY_RUN = 10
         val REJECT_WINDOW: Duration = Duration.ofHours(1)
     }
 }

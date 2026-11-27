@@ -217,6 +217,10 @@ data class EntrySelection(
     val opinions: List<OpinionInput> = emptyList(),
     /** 매수 의견이 후보가 되지 못한 사유별 건수. */
     val opinionRejections: Map<String, Int> = emptyMap(),
+    /** 후보로 합쳐진 반등 신호 (ADR-0024 2절, 백테스트 전용). 운영 엔진에서는 늘 비어 있다. */
+    val rebounds: List<ReboundHit> = emptyList(),
+    /** 반등 신호가 후보가 되지 못한 사유별 건수. */
+    val reboundRejections: Map<String, Int> = emptyMap(),
 )
 
 /** 탈락 사유 이름. 상태와 화면이 같은 이름을 쓴다. */
@@ -253,6 +257,21 @@ object Rejection {
     /** 의견의 판단 보류 기준값이 의견 경로의 진입 확률 기준보다 높다(실행 중 확인, 그 경로만 끈다). */
     const val OPINION_THRESHOLD = "opinion_threshold_above_min_probability"
     const val OPINION_NOT_USABLE = "opinion_not_usable"
+
+    /** 차트 거름망(ADR-0024 1절): 위 저항선까지 남은 자리가 모자라다, 내려오는 추세선 아래다, 일봉이 없거나 모자라다. */
+    const val NO_ROOM_TO_RESISTANCE = "no_room_to_resistance"
+    const val BELOW_FALLING_TRENDLINE = "below_falling_trendline"
+    const val CHART_UNAVAILABLE = "chart_unavailable"
+
+    /** 반등 경로(ADR-0024 2절, 백테스트 전용). */
+    const val DRAWDOWN_TOO_SMALL = "drawdown_too_small"
+    const val NO_CONFIRMED_LOW = "no_confirmed_low"
+    const val BOUNCE_TOO_SMALL = "bounce_too_small"
+    const val REBOUND_TOO_LATE = "rebound_too_late"
+    const val REBOUND_USED = "rebound_already_used"
+
+    /** 주문 때의 가격이 반등의 저점 이하다(반등이 무너졌다). */
+    const val BELOW_REBOUND_LOW = "below_rebound_low"
 }
 
 /**
@@ -317,6 +336,76 @@ object CandidateSelector {
         open: Set<Market> = Market.entries.toSet(),
         skip: (BreakoutHit) -> Boolean = { false },
     ): EntrySelection {
+        val ordered = hits.sortedWith(compareByDescending<BreakoutHit> { it.volumeRatio }.thenBy { it.symbol.value })
+        val (kept, rejections) =
+            keepPriceSignals(
+                rules,
+                selection,
+                ordered,
+                { it.market to it.symbol },
+                membership,
+                now,
+                open,
+                Rejection.TAKEN_BY_OTHER_PATH,
+                skip,
+            )
+        val added = kept.map { (s, m) -> EntryCandidate(s.symbol, s.market, m.name, null, null, null) }
+        return selection.copy(
+            candidates = selection.candidates + added,
+            breakouts = kept.map { it.first },
+            breakoutRejections = rejections,
+        )
+    }
+
+    /**
+     * 반등 신호를 후보에 합친다 (ADR-0024 2절, 백테스트 전용). 돌파 신호와 같은 방식이다: 후보 상한을 함께 쓰고 앞의 경로(판정, 돌파) 뒤에 남은 자리를
+     * 하락 폭(ATR 배수)이 큰 신호부터 채운다. 운영 엔진의 순환은 반등 신호를 만들지 않으므로 이 함수가 더하는 것이 없다.
+     */
+    fun addRebounds(
+        rules: RuleSet,
+        selection: EntrySelection,
+        hits: List<ReboundHit>,
+        membership: IndexMembership,
+        now: Instant,
+        open: Set<Market> = Market.entries.toSet(),
+        skip: (ReboundHit) -> Boolean = { false },
+    ): EntrySelection {
+        val ordered = hits.sortedWith(compareByDescending<ReboundHit> { it.drawdownAtr }.thenBy { it.symbol.value })
+        val (kept, rejections) =
+            keepPriceSignals(
+                rules,
+                selection,
+                ordered,
+                { it.market to it.symbol },
+                membership,
+                now,
+                open,
+                Rejection.TAKEN_BY_EARLIER_PATH,
+                skip,
+            )
+        val added = kept.map { (s, m) -> EntryCandidate(s.symbol, s.market, m.name, null, null, null) }
+        return selection.copy(
+            candidates = selection.candidates + added,
+            rebounds = kept.map { it.first },
+            reboundRejections = rejections,
+        )
+    }
+
+    /**
+     * 가격 신호(돌파, 반등)가 후보가 되는 공통 조건: 그 시장이 열려 있고, 지금도 지수 구성 종목이고, 앞의 경로가 고르지 않았고,
+     * 보유·주문 중이 아니고([skip]), 후보 상한에 자리가 남아 있다. [ordered]는 우선순위대로다.
+     */
+    private fun <T> keepPriceSignals(
+        rules: RuleSet,
+        selection: EntrySelection,
+        ordered: List<T>,
+        key: (T) -> Pair<Market, Symbol>,
+        membership: IndexMembership,
+        now: Instant,
+        open: Set<Market>,
+        takenReason: String,
+        skip: (T) -> Boolean,
+    ): Pair<List<Pair<T, IndexMember>>, Map<String, Int>> {
         val live = membership.fresh(now, rules.selection.membershipMaxAge)
         val rejections = linkedMapOf<String, Int>()
 
@@ -324,28 +413,23 @@ object CandidateSelector {
             rejections[reason] = (rejections[reason] ?: 0) + 1
         }
         val have = selection.candidates.map { it.market to it.symbol }.toMutableSet()
-        val kept = mutableListOf<Pair<BreakoutHit, IndexMember>>()
-        val ordered = hits.sortedWith(compareByDescending<BreakoutHit> { it.volumeRatio }.thenBy { it.symbol.value })
+        val kept = mutableListOf<Pair<T, IndexMember>>()
         for (s in ordered) {
-            val member = live.member(s.market, s.symbol)
+            val (market, symbol) = key(s)
+            val member = live.member(market, symbol)
             when {
-                s.market !in open -> reject(Rejection.MARKET_CLOSED)
+                market !in open -> reject(Rejection.MARKET_CLOSED)
                 member == null -> reject(Rejection.NOT_INDEX_MEMBER)
-                (s.market to s.symbol) in have -> reject(Rejection.TAKEN_BY_OTHER_PATH)
+                (market to symbol) in have -> reject(takenReason)
                 skip(s) -> reject(Rejection.ALREADY_HELD_OR_OPEN)
                 selection.candidates.size + kept.size >= rules.selection.maxCandidates -> reject(Rejection.OVER_CAP)
                 else -> {
                     kept += s to member
-                    have += s.market to s.symbol
+                    have += market to symbol
                 }
             }
         }
-        val added = kept.map { (s, m) -> EntryCandidate(s.symbol, s.market, m.name, null, null, null) }
-        return selection.copy(
-            candidates = selection.candidates + added,
-            breakouts = kept.map { it.first },
-            breakoutRejections = rejections,
-        )
+        return kept to rejections
     }
 
     /**

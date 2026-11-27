@@ -222,6 +222,35 @@ class TradingControllerTest {
     }
 
     @Test
+    fun aBacktestVariantPassesTheChartFilterSwitchAndTheReboundPathAndEchoesThem() {
+        val day1 = LocalDate.of(2026, 10, 1)
+        val day2 = LocalDate.of(2026, 11, 1)
+        every { backtests.run(day1, day2, true, emptyList(), listOf("entry.judgment_sma"), "FIXED", true) } returns mockk()
+        every { query.latestBacktest() } returns
+            summary().copy(entryPaths = listOf("entry.judgment_sma"), exitPolicy = "FIXED", chartFilter = true)
+        backtest(
+            """{"from":"2026-10-01","to":"2026-11-01","priceOnly":true,"entryPaths":["entry.judgment_sma"],"exitPolicy":"FIXED","chartFilter":true}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.chartFilter") { value(true) }
+        }
+        verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.judgment_sma"), "FIXED", true) }
+        // 반등 경로는 진입 경로 목록으로 고른다. chartFilter를 적지 않으면 null(규칙 파일대로)로 넘어간다.
+        every { backtests.run(day1, day2, true, emptyList(), listOf("entry.rebound"), null, null) } returns mockk()
+        every { query.latestBacktest() } returns summary().copy(entryPaths = listOf("entry.rebound"), exitPolicy = "LEVEL")
+        backtest("""{"from":"2026-10-01","to":"2026-11-01","priceOnly":true,"entryPaths":["entry.rebound"]}""").andExpect {
+            status { isOk() }
+            jsonPath("$.entryPaths[0]") { value("entry.rebound") }
+            jsonPath("$.chartFilter") { value(false) }
+        }
+        verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.rebound"), null, null) }
+        // 실행기가 거절한 조합은 400이다.
+        every { backtests.run(any(), any(), any(), any(), any(), any(), any()) } throws BacktestRequestInvalid("차트 거름망은 판정 경로에만 걸립니다")
+        backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":["entry.rebound"],"chartFilter":true}""")
+            .andExpect { status { isBadRequest() } }
+    }
+
+    @Test
     fun backtestFailuresMapToStatusCodes() {
         val body = """{"from":"2026-10-01","to":"2026-11-01"}"""
         every { backtests.run(any(), any(), any()) } throws BacktestRequestInvalid("range is limited to 120 days")

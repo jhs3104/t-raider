@@ -496,6 +496,15 @@ class TradingStoresTest : DbTest() {
                 .single()
                 .ruleId,
         )
+        // 차트 거름망(ADR-0024)을 켰는지는 결과 JSON 안에 남는다. 거름망 전의 기록과 켜지 않은 기록은 false로 읽힌다.
+        assertEquals(false, latest.chartFilter)
+        store.save(
+            BacktestRecord(t0.plusSeconds(9), "v3", null, null, result, entryPaths = listOf("entry.judgment_sma"), chartFilter = true),
+        )
+        val filtered = store.latest()!!
+        assertEquals("v3", filtered.ruleSetVersion)
+        assertEquals(true, filtered.chartFilter)
+        assertEquals(listOf("entry.judgment_sma"), filtered.entryPaths)
     }
 
     // --- PaperBroker가 재시작을 견디는가 ---------------------------------------------------------------------------------

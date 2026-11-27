@@ -107,6 +107,8 @@ data class BacktestRecord(
     val exitPolicy: com.traid.trading.command.domain.ExitPolicy? = null,
     /** 켠 경로마다 새로 연 보유 종목이 따른 청산 정책(규칙 ID -> 정책). 경로마다 다르면 [exitPolicy]는 null이다. 옛 기록은 비어 있다. */
     val exitByPath: Map<String, com.traid.trading.command.domain.ExitPolicy> = emptyMap(),
+    /** 이 실행에서 판정 경로에 차트 거름망(ADR-0024)을 걸었는가. 옛 기록은 false다. */
+    val chartFilter: Boolean = false,
 )
 
 interface BacktestResultStore {
@@ -188,6 +190,13 @@ class Backtester {
                 breakoutScanner =
                     if (input.rules.breakout.enabled) {
                         BreakoutScanner(input.rules, quotes, calendar, Int.MAX_VALUE, Duration.ofDays(1))
+                    } else {
+                        null
+                    },
+                // 반등 경로(ADR-0024)는 여기서만 순환에 붙는다. 운영 엔진의 조립에는 없다.
+                reboundScanner =
+                    if (input.rules.rebound.enabled) {
+                        ReboundScanner(input.rules, quotes, calendar, Int.MAX_VALUE, Duration.ofDays(1))
                     } else {
                         null
                     },

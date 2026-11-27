@@ -42,6 +42,8 @@ object RuleEvaluator {
         val opinionRejections: Map<String, Int> = emptyMap(),
         /** 의견 경로(C)가 본 분위기 관문 결과(시장별). 관문이 꺼져 있으면 비어 있다. */
         val moodDecisions: Map<Market, MoodDecision> = emptyMap(),
+        /** 반등 경로(백테스트 전용)의 주문 단계 탈락 사유. 운영 엔진에서는 늘 비어 있다. */
+        val reboundRejections: Map<String, Int> = emptyMap(),
     )
 
     fun evaluate(
@@ -67,12 +69,26 @@ object RuleEvaluator {
         val breakoutRejections = linkedMapOf<String, Int>()
         val opinionRejections = linkedMapOf<String, Int>()
         val moods = linkedMapOf<Market, MoodDecision>()
+        val reboundRejections = linkedMapOf<String, Int>()
         // 청산과 보호 주문은 시세만으로 돈다. 판정이 낡았으면 판정에 기대는 청산만 조용히 빠진다.
         // 청산과 보호 주문은 에이전트 메시지(의견, 분위기)를 읽지 않는다(ADR-0021 13절).
         val out =
             exits(rules, snapshot, usable, portfolio, now) +
-                entries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections, breakoutRejections, opinionRejections, moods)
-        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods)
+                entries(
+                    rules,
+                    limits,
+                    snapshot,
+                    inputs,
+                    usable,
+                    portfolio,
+                    now,
+                    rejections,
+                    breakoutRejections,
+                    opinionRejections,
+                    moods,
+                    reboundRejections,
+                )
+        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods, reboundRejections)
     }
 
     /** 시점 기준 입력: 주 판정자의 매매 가능 판정 중 now 이전이고 기준 시간보다 낡지 않은 것. */
@@ -288,7 +304,10 @@ object RuleEvaluator {
         return out
     }
 
-    /** 진입. 경로 A(판정)의 후보를 확률 순으로, 그다음 경로 B(돌파)의 후보를 거래량 비율 순으로 낸다. 두 경로가 같은 한도와 주문 게이트를 쓴다. */
+    /**
+     * 진입. 경로 A(판정)의 후보를 확률 순으로, 그다음 경로 B(돌파)의 후보를 거래량 비율 순으로, 마지막으로 경로 C(의견)를 낸다. 모든 경로가 같은 한도와 주문 게이트를 쓴다.
+     * 반등 경로(백테스트 전용)는 신호가 들어왔을 때만 돌파 경로 뒤에 낸다.
+     */
     private fun entries(
         rules: RuleSet,
         limits: TradingLimits,
@@ -301,12 +320,18 @@ object RuleEvaluator {
         breakoutRejections: MutableMap<String, Int>,
         opinionRejections: MutableMap<String, Int>,
         moods: MutableMap<Market, MoodDecision>,
+        reboundRejections: MutableMap<String, Int>,
     ): List<OrderIntent> {
         val out = mutableListOf<OrderIntent>()
         if (rules.entry.enabled) out += judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections)
         if (rules.breakout.enabled) {
             val taken = out.map { it.symbol }.toSet()
             out += breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections)
+        }
+        // 반등 경로(백테스트 전용, ADR-0024). 신호는 백테스트만 넣는다: 운영 엔진의 순환은 넣지 않으므로 이 경로로 주문이 나가지 않는다.
+        if (rules.rebound.enabled && inputs.rebounds.isNotEmpty()) {
+            val taken = out.map { it.symbol }.toSet()
+            out += reboundEntries(rules, limits, snapshot, inputs, portfolio, now, taken, reboundRejections)
         }
         // 의견 경로는 맨 뒤다. 한 종목이 여러 경로에 걸리면 앞의 경로만 산다. 가격만 쓰는 변형에서는 꺼진다.
         if (rules.opinion.enabled && !rules.priceOnly) {
@@ -394,6 +419,17 @@ object RuleEvaluator {
                 reject(Rejection.NOT_ABOVE_SMA)
                 continue
             }
+            // 차트 거름망 (ADR-0024 1절). 꺼져 있으면(코드 기본값) 아무것도 보지 않는다. 사는 것을 줄이기만 하고 수량과 지정가는 그대로다.
+            var chart: ChartFilterReading? = null
+            if (rule.chartFilter.enabled) {
+                when (val checked = ChartFilter.check(rule.chartFilter, snap.lastPrice, snap.candles)) {
+                    is ChartFilterResult.Rejected -> {
+                        reject(checked.reason)
+                        continue
+                    }
+                    is ChartFilterResult.Passed -> chart = checked.reading
+                }
+            }
 
             val halved = isHalved(rules, inputs, judgment.market, now)
             val factor = if (halved) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
@@ -408,12 +444,12 @@ object RuleEvaluator {
                     .roundTo(snap.market, RoundingMode.UP)
             // 판정 경로의 청산 정책(entry.exitPolicy)이 LEVEL이면 일봉으로 손절과 목표를 계획하고 수량을 위험 예산에 맞춘다. 일봉이 모자라면 계획할 수 없으므로 진입하지 않는다. FIXED(출고 기본)면 계획 없이 목표 금액으로 산다.
             val planned =
-                if (rules.judgmentNeedsCandles) {
+                if (rules.judgmentPlansLevels) {
                     LevelPlanner.planFromCandles(rules.levelExits, snap.market, limit, snap.candles)
                 } else {
                     null
                 }
-            if (rules.judgmentNeedsCandles && planned == null) {
+            if (rules.judgmentPlansLevels && planned == null) {
                 reject(Rejection.NO_LEVEL_DATA)
                 continue
             }
@@ -447,6 +483,7 @@ object RuleEvaluator {
                 values[PlanKeys.PATH] = "judgment"
                 putPlan(values, rules, ExitPolicy.LEVEL, planned.first, planned.second, rules.exit.maxHoldingTradingDays)
             }
+            if (chart != null) putChart(values, rule.chartFilter, chart)
             out +=
                 OrderIntent(
                     ruleId = rule.id,
@@ -475,20 +512,149 @@ object RuleEvaluator {
         taken: Set<Symbol>,
         rejections: MutableMap<String, Int>,
     ): List<OrderIntent> {
-        fun reject(reason: String) {
-            rejections[reason] = (rejections[reason] ?: 0) + 1
-        }
         val rule = rules.breakout
-        val hits =
+        val signals =
             inputs.breakouts
                 .distinctBy { it.market to it.symbol }
                 .sortedWith(compareByDescending<BreakoutHit> { it.volumeRatio }.thenBy { it.symbol.value })
+                .map { hit ->
+                    PriceSignal(
+                        symbol = hit.symbol,
+                        market = hit.market,
+                        id = hit.id,
+                        atr = hit.atr,
+                        plan = { limit ->
+                            val plan = LevelPlanner.plan(rules.levelExits, hit.market, limit, hit.atr, hit.levels)
+                            if (LevelPlanner.hasRoom(plan, rule)) Planned(plan, null) else Planned(null, Rejection.NO_ROOM)
+                        },
+                        values =
+                            mapOf(
+                                PlanKeys.PATH to "breakout",
+                                "barDate" to hit.barDate.toString(),
+                                "breakoutKind" to hit.kind.name,
+                                "levelPrice" to hit.levelPrice.fmt(),
+                                "touches" to hit.touches.toString(),
+                                "barClose" to hit.close.fmt(),
+                                "volumeRatio" to hit.volumeRatio.fmt(),
+                                "sma${rule.smaDays}" to hit.sma.fmt(),
+                                "minTouches" to rule.minTouches.toString(),
+                                "breakoutAtr" to rule.breakoutAtr.toPlainString(),
+                                "minVolumeRatio" to rule.minVolumeRatio.toPlainString(),
+                                "minRewardRisk" to rule.minRewardRisk.toPlainString(),
+                            ),
+                    )
+                }
+        val path =
+            PriceSignalPath(rule.id, rule.exitPolicy, rule.maxHoldingTradingDays, Rejection.TAKEN_BY_OTHER_PATH, Rejection.BREAKOUT_USED)
+        return priceSignalEntries(rules, limits, snapshot, inputs, portfolio, now, taken, rejections, path, signals)
+    }
+
+    /**
+     * 반등 경로의 진입 (ADR-0024 2절, 백테스트 전용). 신호는 [RuleInputs.rebounds]로만 들어오고, 운영 엔진의 순환은 그것을 채우지 않는다.
+     * 손절의 기준은 반등의 저점이다(저점 - stopAtr x ATR, 진입가의 -minStopPct ~ -maxStopPct% 안). 가격이 저점 이하로 내려와 있으면 사지 않는다.
+     * 그다음은 돌파 경로와 같은 주문 단계다(보유·주문 중, 같은 신호 다시 사지 않기, 시세 신선도, 환율, 수량, 계획 기록).
+     */
+    private fun reboundEntries(
+        rules: RuleSet,
+        limits: TradingLimits,
+        snapshot: MarketSnapshot,
+        inputs: RuleInputs,
+        portfolio: Portfolio,
+        now: Instant,
+        taken: Set<Symbol>,
+        rejections: MutableMap<String, Int>,
+    ): List<OrderIntent> {
+        val rule = rules.rebound
+        val signals =
+            inputs.rebounds
+                .distinctBy { it.market to it.symbol }
+                .sortedWith(compareByDescending<ReboundHit> { it.drawdownAtr }.thenBy { it.symbol.value })
+                .map { hit ->
+                    PriceSignal(
+                        symbol = hit.symbol,
+                        market = hit.market,
+                        id = hit.id,
+                        atr = hit.atr,
+                        plan = { limit ->
+                            if (limit <= BigDecimal.valueOf(hit.swingLow)) {
+                                Planned(null, Rejection.BELOW_REBOUND_LOW)
+                            } else {
+                                // 지지선은 반등의 저점 하나만 쓴다. 저항선(목표)은 진입가 위의 선이다.
+                                val levels = hit.levels.filter { BigDecimal.valueOf(it) > limit } + hit.swingLow
+                                Planned(LevelPlanner.plan(rules.levelExits, hit.market, limit, hit.atr, levels), null)
+                            }
+                        },
+                        values =
+                            mapOf(
+                                PlanKeys.PATH to "rebound",
+                                "barDate" to hit.barDate.toString(),
+                                "barClose" to hit.close.fmt(),
+                                "peakClose" to hit.peakClose.fmt(),
+                                "troughClose" to hit.troughClose.fmt(),
+                                "swingLow" to hit.swingLow.fmt(),
+                                "drawdownAtr" to hit.drawdownAtr.fmt(),
+                                "bounceAtr" to hit.bounceAtr.fmt(),
+                                "sma${rule.smaDays}" to hit.sma.fmt(),
+                                "lookbackBars" to rule.lookbackBars.toString(),
+                                "minDrawdownAtr" to rule.minDrawdownAtr.toPlainString(),
+                                "minBounceAtr" to rule.minBounceAtr.toPlainString(),
+                            ),
+                    )
+                }
+        val path =
+            PriceSignalPath(rule.id, rule.exitPolicy, rule.maxHoldingTradingDays, Rejection.TAKEN_BY_EARLIER_PATH, Rejection.REBOUND_USED)
+        return priceSignalEntries(rules, limits, snapshot, inputs, portfolio, now, taken, rejections, path, signals)
+    }
+
+    /** 가격 신호 경로(돌파, 반등) 하나의 주문 단계 설정. */
+    private class PriceSignalPath(
+        val ruleId: String,
+        val exitPolicy: ExitPolicy,
+        val maxHoldingTradingDays: Int,
+        val takenReason: String,
+        val usedReason: String,
+    )
+
+    /** 지금의 진입가로 세운 계획. 계획할 수 없으면 [plan]이 null이고 [rejection]에 사유가 있다. */
+    private class Planned(
+        val plan: LevelPlan?,
+        val rejection: String?,
+    )
+
+    /** 마지막 완결된 일봉에서 나온 가격 신호 하나(돌파, 반등)의 주문 단계 입력. */
+    private class PriceSignal(
+        val symbol: Symbol,
+        val market: Market,
+        /** 같은 신호로 다시 사지 않는 기준([PlanKeys.HIT_ID]). */
+        val id: String,
+        val atr: Double,
+        val plan: (limit: BigDecimal) -> Planned,
+        /** 주문 기록에 남기는 경로별 값. */
+        val values: Map<String, String>,
+    )
+
+    /** 가격 신호 경로의 공통 주문 단계. 신호는 이미 우선순위대로 줄 세워져 온다. 그다음은 다른 경로와 같은 한도 검사, 비상 정지, 단일 주문 게이트다. */
+    private fun priceSignalEntries(
+        rules: RuleSet,
+        limits: TradingLimits,
+        snapshot: MarketSnapshot,
+        inputs: RuleInputs,
+        portfolio: Portfolio,
+        now: Instant,
+        taken: Set<Symbol>,
+        rejections: MutableMap<String, Int>,
+        path: PriceSignalPath,
+        signals: List<PriceSignal>,
+    ): List<OrderIntent> {
+        fun reject(reason: String) {
+            rejections[reason] = (rejections[reason] ?: 0) + 1
+        }
         val out = mutableListOf<OrderIntent>()
-        for (hit in hits) {
-            val symbol = hit.symbol
-            val market = hit.market
+        for (signal in signals) {
+            val symbol = signal.symbol
+            val market = signal.market
             if (symbol in taken) {
-                reject(Rejection.TAKEN_BY_OTHER_PATH)
+                reject(path.takenReason)
                 continue
             }
             if (symbol !in snapshot.entryCandidates) {
@@ -512,8 +678,8 @@ object RuleEvaluator {
                 reject(Rejection.ALREADY_HELD_OR_OPEN)
                 continue
             }
-            if (hit.id in portfolio.usedBreakoutHitIds) {
-                reject(Rejection.BREAKOUT_USED)
+            if (signal.id in portfolio.usedBreakoutHitIds) {
+                reject(path.usedReason)
                 continue
             }
             if (snap.lastPriceAt.isAfter(now) || Duration.between(snap.lastPriceAt, now) > rules.staleness) {
@@ -530,14 +696,15 @@ object RuleEvaluator {
                 snap.lastPrice
                     .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
                     .roundTo(market, RoundingMode.UP)
-            val plan = LevelPlanner.plan(rules.levelExits, market, limit, hit.atr, hit.levels)
-            if (!LevelPlanner.hasRoom(plan, rule)) {
-                reject(Rejection.NO_ROOM)
+            val planned = signal.plan(limit)
+            val plan = planned.plan
+            if (plan == null) {
+                reject(planned.rejection ?: Rejection.NO_LEVEL_DATA)
                 continue
             }
             val targetKrw = rules.sizing.targetAmountKrw.multiply(factor)
             val qty =
-                if (rules.breakout.exitPolicy == ExitPolicy.LEVEL) {
+                if (path.exitPolicy == ExitPolicy.LEVEL) {
                     LevelPlanner.quantity(rules.levelExits, limits, plan, fx, factor)
                 } else {
                     targetKrw.divide(limit.multiply(fx), 0, RoundingMode.DOWN).toInt()
@@ -548,30 +715,19 @@ object RuleEvaluator {
             }
             val values =
                 sortedMapOf(
-                    PlanKeys.PATH to "breakout",
-                    PlanKeys.HIT_ID to hit.id,
-                    "barDate" to hit.barDate.toString(),
-                    "breakoutKind" to hit.kind.name,
-                    "levelPrice" to hit.levelPrice.fmt(),
-                    "touches" to hit.touches.toString(),
-                    "barClose" to hit.close.fmt(),
-                    "volumeRatio" to hit.volumeRatio.fmt(),
-                    "sma${rule.smaDays}" to hit.sma.fmt(),
+                    PlanKeys.HIT_ID to signal.id,
                     "lastPrice" to snap.lastPrice.toPlainString(),
-                    "minTouches" to rule.minTouches.toString(),
-                    "breakoutAtr" to rule.breakoutAtr.toPlainString(),
-                    "minVolumeRatio" to rule.minVolumeRatio.toPlainString(),
-                    "minRewardRisk" to rule.minRewardRisk.toPlainString(),
                     "targetKrw" to targetKrw.toPlainString(),
                     "sizingFactor" to factor.toPlainString(),
                     "fx" to fx.toPlainString(),
                     "ruleSetVersion" to rules.version,
                 )
-            // 돌파 경로의 청산 정책(breakout.exitPolicy)이 FIXED여도 계획한 손절과 목표는 기록한다(손익비 거름망이 쓴 값). 그때 청산은 고정 규칙이 맡는다.
-            putPlan(values, rules, rule.exitPolicy, plan, hit.atr, rule.maxHoldingTradingDays)
+            values.putAll(signal.values)
+            // 경로의 청산 정책이 FIXED여도 계획한 손절과 목표는 기록한다(돌파 경로의 손익비 거름망이 쓴 값). 그때 청산은 고정 규칙이 맡는다.
+            putPlan(values, rules, path.exitPolicy, plan, signal.atr, path.maxHoldingTradingDays)
             out +=
                 OrderIntent(
-                    ruleId = rule.id,
+                    ruleId = path.ruleId,
                     kind = OrderKind.ENTRY,
                     symbol = symbol,
                     market = market,
@@ -788,6 +944,28 @@ object RuleEvaluator {
         plan.rewardRisk?.let { values["rewardRisk"] = it.setScale(2, RoundingMode.HALF_UP).toPlainString() }
         if (on) values["riskBudgetKrw"] = rules.levelExits.riskBudgetKrw.toPlainString()
         maxHolding?.let { values[PlanKeys.MAX_HOLDING] = it.toString() }
+    }
+
+    /**
+     * 차트 거름망이 본 값을 주문 기록에 남긴다 (ADR-0024 1절). 이름은 모두 `chart`로 시작하고 청산 계획의 이름([PlanKeys])과 겹치지 않는다:
+     * 이 값은 기록일 뿐이고 보유 종목의 청산 정책을 바꾸지 않는다.
+     */
+    private fun putChart(
+        values: MutableMap<String, String>,
+        rule: ChartFilterRule,
+        reading: ChartFilterReading,
+    ) {
+        values["chartFilter"] = "on"
+        values["chartAtr"] = reading.atr.fmt()
+        values["chartResistance"] = reading.resistance?.fmt() ?: "none"
+        values["chartRoomAtr"] = reading.roomAtr?.fmt() ?: "none"
+        values["chartMinRoomAtr"] = rule.minRoomAtr.toPlainString()
+        values["chartFallingTrendline"] = (reading.fallingTrendline != null).toString()
+        reading.fallingTrendline?.let {
+            values["chartTrendlinePrice"] = it.fmt()
+            values["chartBelowFallingTrendline"] = reading.belowFallingTrendline.toString()
+        }
+        values["chartRejectBelowFallingTrendline"] = rule.rejectBelowFallingTrendline.toString()
     }
 
     private fun Double.fmt(): String = BigDecimal.valueOf(this).setScale(4, RoundingMode.HALF_UP).toPlainString()
