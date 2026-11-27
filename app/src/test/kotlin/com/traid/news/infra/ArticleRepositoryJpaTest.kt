@@ -103,6 +103,23 @@ class ArticleRepositoryJpaTest : DbTest() {
     }
 
     @Test
+    fun recentKeepsOnlyArticlesPublishedAtOrAfterPublishedFrom() {
+        val tag = UUID.randomUUID().toString()
+        val from = Instant.parse("2032-01-01T00:00:00Z")
+        val older = article("older-$tag", from.minusSeconds(1))
+        val atFrom = article("at-$tag", from)
+        val newer = article("newer-$tag", from.plusSeconds(1))
+        listOf(older, atFrom, newer).forEach(repo::save)
+        val ids = setOf(older.id, atFrom.id, newer.id)
+
+        assertEquals(listOf(newer.id, atFrom.id), query.recent(ArticleFilter(ids = ids, publishedFrom = from), 0, 20).map { it.id })
+        // 쪽 나누기도 하한을 지킨 결과 기준이다.
+        assertEquals(listOf(atFrom.id), query.recent(ArticleFilter(ids = ids, publishedFrom = from), 1, 1).map { it.id })
+        // 하한이 없으면 지금처럼 전부 나온다.
+        assertEquals(3, query.recent(ArticleFilter(ids = ids), 0, 20).size)
+    }
+
+    @Test
     fun hidesStoredNaverArticlesAtReadTimeWithoutDeletingThem() {
         val tag = UUID.randomUUID().toString()
         val naver = article("n-$tag", base).copy(sourceType = SourceType.NAVER_NEWS)

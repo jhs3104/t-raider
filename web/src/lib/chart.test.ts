@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { Candle, CandleJudgment } from "../api/types";
-import { chartCaption, chartTime, chartTimeToMs, crosshairLabel, judgmentMarkers, mergeCandles, movingAverage, parseInstant, prependedCount } from "./chart";
+import {
+  barJudgmentSummaries,
+  chartCaption,
+  chartJudgmentModel,
+  chartTime,
+  chartTimeToMs,
+  crosshairLabel,
+  judgmentCountsText,
+  judgmentMarkers,
+  judgmentsFromLabel,
+  mergeCandles,
+  movingAverage,
+  parseInstant,
+  prependedCount,
+} from "./chart";
 
 const candle = (time: string, close: number): Candle => ({ time, open: close, high: close, low: close, close, volume: 1 });
 
@@ -89,30 +103,166 @@ describe("movingAverage", () => {
 
 describe("judgmentMarkers", () => {
   const candles = [candle("2026-11-04T00:00:00Z", 1), candle("2026-11-05T00:00:00Z", 1), candle("2026-11-06T00:00:00Z", 1)];
-  const j = (verdict: CandleJudgment["verdict"], publishedAt: string, withheld = false): CandleJudgment => ({
-    articleId: publishedAt,
+  let seq = 0;
+  const j = (verdict: CandleJudgment["verdict"], publishedAt: string, over: Partial<CandleJudgment> = {}): CandleJudgment => ({
+    articleId: `a${++seq}`,
     title: "t",
     modelId: "jev",
     verdict,
-    label: withheld ? "판단 보류" : verdict === "POSITIVE" ? "호재" : "악재",
+    label: verdict === "POSITIVE" ? "호재" : verdict === "NEGATIVE" ? "악재" : "중립",
     probability: 0.8,
-    withheld,
+    withheld: false,
     late: false,
     publishedAt,
     judgedAt: publishedAt,
+    ...over,
   });
+  const palette = { up: "R", down: "B" };
 
   it("puts 호재 below the bar and 악재 above it, on the candle the article falls in", () => {
-    const markers = judgmentMarkers(candles, [j("POSITIVE", "2026-11-05T03:00:00Z"), j("NEGATIVE", "2026-11-06T01:00:00Z")], "1d", { up: "R", down: "B", neutral: "G" });
+    const markers = judgmentMarkers(candles, [j("POSITIVE", "2026-11-05T03:00:00Z"), j("NEGATIVE", "2026-11-06T01:00:00Z")], "1d", palette);
     expect(markers).toEqual([
-      { time: "2026-11-05", position: "belowBar", shape: "arrowUp", color: "R", text: "호재" },
-      { time: "2026-11-06", position: "aboveBar", shape: "arrowDown", color: "B", text: "악재" },
+      { time: "2026-11-05", position: "belowBar", shape: "arrowUp", color: "R", text: "", size: 1 },
+      { time: "2026-11-06", position: "aboveBar", shape: "arrowDown", color: "B", text: "", size: 1 },
     ]);
   });
 
-  it("drops articles published before the first candle and marks withheld ones as circles", () => {
-    const markers = judgmentMarkers(candles, [j("POSITIVE", "2026-10-01T00:00:00Z"), j("POSITIVE", "2026-11-06T02:00:00Z", true)], "1d", { up: "R", down: "B", neutral: "G" });
-    expect(markers).toEqual([{ time: "2026-11-06", position: "inBar", shape: "circle", color: "G", text: "보류" }]);
+  it("draws one marker per direction on a bar however many articles there are, without text", () => {
+    const markers = judgmentMarkers(
+      candles,
+      [
+        j("POSITIVE", "2026-11-05T01:00:00Z"),
+        j("POSITIVE", "2026-11-05T02:00:00Z"),
+        j("POSITIVE", "2026-11-05T03:00:00Z"),
+        j("NEGATIVE", "2026-11-05T04:00:00Z"),
+        j("NEGATIVE", "2026-11-04T04:00:00Z"),
+        j("NEGATIVE", "2026-11-04T05:00:00Z"),
+      ],
+      "1d",
+      palette,
+    );
+    expect(markers).toEqual([
+      { time: "2026-11-04", position: "aboveBar", shape: "arrowDown", color: "B", text: "", size: 1 },
+      { time: "2026-11-05", position: "belowBar", shape: "arrowUp", color: "R", text: "", size: 1 },
+      { time: "2026-11-05", position: "aboveBar", shape: "arrowDown", color: "B", text: "", size: 1 },
+    ]);
+  });
+
+  it("draws a bigger arrow when a direction has five or more articles on the bar", () => {
+    const five = [1, 2, 3, 4, 5].map((h) => j("NEGATIVE", `2026-11-05T0${h}:00:00Z`));
+    const markers = judgmentMarkers(candles, [...five, j("POSITIVE", "2026-11-05T06:00:00Z")], "1d", palette);
+    expect(markers.map((m) => [m.shape, m.size])).toEqual([
+      ["arrowUp", 1],
+      ["arrowDown", 2],
+    ]);
+  });
+
+  it("does not mark 중립 or 판단 보류, and drops articles published before the first candle", () => {
+    const markers = judgmentMarkers(
+      candles,
+      [j("POSITIVE", "2026-10-01T00:00:00Z"), j("POSITIVE", "2026-11-06T02:00:00Z", { withheld: true }), j("NEUTRAL", "2026-11-06T03:00:00Z")],
+      "1d",
+      palette,
+    );
+    expect(markers).toEqual([]);
+  });
+
+  it("counts an article once: the latest judgment of the same articleId wins", () => {
+    const markers = judgmentMarkers(
+      candles,
+      [
+        j("POSITIVE", "2026-11-05T01:00:00Z", { articleId: "same", judgedAt: "2026-11-05T01:10:00Z" }),
+        j("POSITIVE", "2026-11-05T01:00:00Z", { articleId: "same", judgedAt: "2026-11-05T01:20:00Z" }),
+        j("NEGATIVE", "2026-11-06T01:00:00Z", { articleId: "flip", judgedAt: "2026-11-06T01:10:00Z" }),
+        j("POSITIVE", "2026-11-06T01:00:00Z", { articleId: "flip", judgedAt: "2026-11-06T02:00:00Z" }),
+      ],
+      "1d",
+      palette,
+    );
+    expect(markers.map((m) => [m.time, m.shape])).toEqual([
+      ["2026-11-05", "arrowUp"],
+      ["2026-11-06", "arrowUp"],
+    ]);
+  });
+
+  describe("barJudgmentSummaries", () => {
+    it("counts 호재, 악재, 중립 and 판단 보류 per bar by article", () => {
+      const s = barJudgmentSummaries(
+        candles,
+        [
+          j("POSITIVE", "2026-11-05T01:00:00Z"),
+          j("POSITIVE", "2026-11-05T02:00:00Z", { articleId: "dup" }),
+          j("POSITIVE", "2026-11-05T02:00:00Z", { articleId: "dup" }),
+          j("NEGATIVE", "2026-11-05T03:00:00Z"),
+          j("NEUTRAL", "2026-11-05T04:00:00Z"),
+          j("NEGATIVE", "2026-11-05T05:00:00Z", { withheld: true }),
+          j("POSITIVE", "2026-10-01T00:00:00Z"),
+        ],
+        "1d",
+      );
+      expect([...s.keys()]).toEqual(["2026-11-05"]);
+      const bar = s.get("2026-11-05")!;
+      expect({ positive: bar.positive, negative: bar.negative, neutral: bar.neutral, withheld: bar.withheld }).toEqual({ positive: 2, negative: 1, neutral: 1, withheld: 1 });
+      expect(judgmentCountsText(bar)).toBe("호재 2 · 악재 1 · 중립 1 · 판단 보류 1");
+      // 0건인 항목은 적지 않는다.
+      expect(judgmentCountsText({ positive: 0, negative: 3, neutral: 0, withheld: 1 })).toBe("악재 3 · 판단 보류 1");
+    });
+
+    it("lists 호재·악재 titles by probability, at most three, and says how many are left", () => {
+      const s = barJudgmentSummaries(
+        candles,
+        [
+          j("POSITIVE", "2026-11-06T01:00:00Z", { title: "p60", probability: 0.6 }),
+          j("NEGATIVE", "2026-11-06T02:00:00Z", { title: "n90", probability: 0.9 }),
+          j("POSITIVE", "2026-11-06T03:00:00Z", { title: "p75", probability: 0.75 }),
+          j("NEGATIVE", "2026-11-06T04:00:00Z", { title: "n70", probability: 0.7 }),
+          j("POSITIVE", "2026-11-06T05:00:00Z", { title: "p65", probability: 0.65 }),
+          j("NEUTRAL", "2026-11-06T06:00:00Z", { title: "neutral", probability: 0.99 }),
+          j("POSITIVE", "2026-11-06T07:00:00Z", { title: "withheld", probability: 0.5, withheld: true }),
+        ],
+        "1d",
+      );
+      const bar = s.get("2026-11-06")!;
+      expect(bar.headlines).toEqual([
+        { verdict: "NEGATIVE", title: "n90", probability: 0.9 },
+        { verdict: "POSITIVE", title: "p75", probability: 0.75 },
+        { verdict: "NEGATIVE", title: "n70", probability: 0.7 },
+      ]);
+      expect(bar.more).toBe(2);
+    });
+
+    it("has no entry for bars without judgments and no 외 N건 when three or fewer", () => {
+      const s = barJudgmentSummaries(candles, [j("NEUTRAL", "2026-11-04T01:00:00Z")], "1d");
+      expect(s.has("2026-11-05")).toBe(false);
+      expect(s.get("2026-11-04")).toMatchObject({ neutral: 1, headlines: [], more: 0 });
+    });
+  });
+});
+
+describe("chartJudgmentModel", () => {
+  it("uses the chosen model, else the primary model, else the first model in the list", () => {
+    expect(chartJudgmentModel(["jev", "ollama:qwen3:30b"], "ollama:qwen3:30b", "jev")).toBe("ollama:qwen3:30b");
+    expect(chartJudgmentModel(["ollama:qwen3:30b", "jev"], "all", "jev")).toBe("jev");
+    expect(chartJudgmentModel(["ollama:qwen3:30b", "jev"], "all", undefined)).toBe("ollama:qwen3:30b");
+    expect(chartJudgmentModel(["ollama:qwen3:30b"], "all", null)).toBe("ollama:qwen3:30b");
+    expect(chartJudgmentModel([], "all", null)).toBeNull();
+  });
+});
+
+describe("judgmentsFromLabel", () => {
+  const candles = [candle("2026-11-04T00:00:00Z", 1), candle("2026-11-05T00:00:00Z", 1), candle("2026-11-06T00:00:00Z", 1)];
+
+  it("is null when the server did not say or when it covers the first bar on screen", () => {
+    expect(judgmentsFromLabel(undefined, candles, "1d", "KR")).toBeNull();
+    expect(judgmentsFromLabel(null, candles, "1d", "KR")).toBeNull();
+    expect(judgmentsFromLabel("2026-11-04T00:00:00Z", candles, "1d", "KR")).toBeNull();
+    expect(judgmentsFromLabel("2026-11-01T00:00:00Z", candles, "1d", "KR")).toBeNull();
+    expect(judgmentsFromLabel("2026-11-05T03:00:00Z", [], "1d", "KR")).toBeNull();
+  });
+
+  it("gives the date when judgments start later than the first bar", () => {
+    expect(judgmentsFromLabel("2026-11-05T03:00:00Z", candles, "1d", "KR")).toBe("2026-11-05");
+    expect(judgmentsFromLabel("2026-11-05T14:30:00Z", candles, "1m", "KR")).toBe("11/05 23:30");
   });
 });
 

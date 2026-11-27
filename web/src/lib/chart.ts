@@ -1,6 +1,6 @@
 import type { Candle, CandleInterval, CandleJudgment, MarketCode } from "../api/types";
 import { KST_OFFSET_MS, round2 } from "./format";
-import { IMPACT_LABEL, WITHHELD_SHORT } from "./labels";
+import { IMPACT_LABEL, WITHHELD_LABEL } from "./labels";
 
 /** Lightweight Charts에 넘기는 시각: 일봉은 "YYYY-MM-DD", 분봉은 한국 시간으로 옮긴 초. */
 type ChartTime = string | number;
@@ -82,20 +82,119 @@ export function movingAverage(candles: Candle[], period: number, interval: Candl
 interface Palette {
   up: string;
   down: string;
-  neutral: string;
 }
 
 interface Marker {
   time: ChartTime;
-  position: "aboveBar" | "belowBar" | "inBar";
-  shape: "arrowUp" | "arrowDown" | "circle";
+  position: "aboveBar" | "belowBar";
+  shape: "arrowUp" | "arrowDown";
   color: string;
   text: string;
+  /** 1이 기본 크기. 그 봉의 그 방향 기사가 MANY_ARTICLES건 이상이면 2. */
+  size: number;
+}
+
+/** 이 건수부터 화살표를 크게 그린다. 호재 1건인 봉과 10건인 봉이 같은 무게로 보이지 않게 한다. */
+export const MANY_ARTICLES = 5;
+
+/** 봉 하나에 모인 판정 요약. 건수는 기사 수다. */
+export interface BarJudgmentSummary {
+  positive: number;
+  negative: number;
+  neutral: number;
+  withheld: number;
+  /** 호재·악재 기사 제목, 확률 높은 순으로 최대 HEADLINE_LIMIT건. 판단 보류와 중립은 넣지 않는다. */
+  headlines: { verdict: "POSITIVE" | "NEGATIVE"; title: string; probability: number }[];
+  /** headlines에 못 넣은 호재·악재 기사 수("외 N건"). */
+  more: number;
+}
+
+const HEADLINE_LIMIT = 3;
+
+/** 기사마다 판정 하나만 남긴다. 같은 기사를 다시 판정했으면 가장 늦게 한 판정을 쓴다. */
+function latestPerArticle(judgments: CandleJudgment[]): CandleJudgment[] {
+  const byArticle = new Map<string, CandleJudgment>();
+  for (const j of judgments) {
+    const prev = byArticle.get(j.articleId);
+    if (!prev || parseInstant(j.judgedAt).getTime() >= parseInstant(prev.judgedAt).getTime()) byArticle.set(j.articleId, j);
+  }
+  return [...byArticle.values()];
+}
+
+/** 발행 시각이 속한 봉(발행 시각 이전에 시작한 마지막 봉)별로 판정을 묶는다. 첫 봉보다 먼저 나온 기사는 차트 범위 밖이라 뺀다. */
+function judgmentsByBar(candles: Candle[], judgments: CandleJudgment[]): Map<number, CandleJudgment[]> {
+  const starts = candles.map((c) => parseInstant(c.time).getTime());
+  const byBar = new Map<number, CandleJudgment[]>();
+  for (const j of latestPerArticle(judgments)) {
+    const published = parseInstant(j.publishedAt).getTime();
+    let lo = 0;
+    let hi = starts.length; // starts[lo - 1] <= published < starts[hi]
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! <= published) lo = mid + 1;
+      else hi = mid;
+    }
+    const idx = lo - 1;
+    if (idx < 0) continue;
+    const list = byBar.get(idx);
+    if (list) list.push(j);
+    else byBar.set(idx, [j]);
+  }
+  return new Map([...byBar.entries()].sort((a, b) => a[0] - b[0]));
 }
 
 /**
- * 판정을 차트 표시로 바꾼다. 기사가 발행된 시각이 속한 봉(발행 시각 이전에 시작한 마지막 봉)에 찍는다.
- * 첫 봉보다 먼저 나온 기사는 차트 범위 밖이라 뺀다.
+ * 봉마다 판정 요약을 만든다(봉 위에 마우스를 올렸을 때 보여 준다). 열쇠는 chartTime이 주는 그 봉의 시각이다.
+ * 판정이 없는 봉은 들어 있지 않다. 한 모델의 판정만 넘긴다: 여러 모델을 섞어 넘기면 기사마다 하나만 남아 건수가 뜻을 잃는다.
+ */
+export function barJudgmentSummaries(
+  candles: Candle[],
+  judgments: CandleJudgment[],
+  interval: CandleInterval,
+  market: MarketCode = "KR",
+): Map<ChartTime, BarJudgmentSummary> {
+  const out = new Map<ChartTime, BarJudgmentSummary>();
+  for (const [idx, list] of judgmentsByBar(candles, judgments)) {
+    const decided = list.filter((j) => !j.withheld);
+    const directional = decided
+      .filter((j): j is CandleJudgment & { verdict: "POSITIVE" | "NEGATIVE" } => j.verdict !== "NEUTRAL")
+      .sort((a, b) => b.probability - a.probability);
+    out.set(chartTime(candles[idx]!.time, interval, market), {
+      positive: decided.filter((j) => j.verdict === "POSITIVE").length,
+      negative: decided.filter((j) => j.verdict === "NEGATIVE").length,
+      neutral: decided.filter((j) => j.verdict === "NEUTRAL").length,
+      withheld: list.length - decided.length,
+      headlines: directional.slice(0, HEADLINE_LIMIT).map((j) => ({ verdict: j.verdict, title: j.title, probability: j.probability })),
+      more: Math.max(0, directional.length - HEADLINE_LIMIT),
+    });
+  }
+  return out;
+}
+
+/** 봉 요약의 건수 조각. 0건인 항목은 뺀다. tone은 호재·악재에만 있다(화면이 빨강·파랑을 입힌다). */
+export function judgmentCountParts(
+  s: Pick<BarJudgmentSummary, "positive" | "negative" | "neutral" | "withheld">,
+): { label: string; count: number; tone?: "up" | "down" }[] {
+  const parts: { label: string; count: number; tone?: "up" | "down" }[] = [
+    { label: IMPACT_LABEL.POSITIVE, count: s.positive, tone: "up" },
+    { label: IMPACT_LABEL.NEGATIVE, count: s.negative, tone: "down" },
+    { label: IMPACT_LABEL.NEUTRAL, count: s.neutral },
+    { label: WITHHELD_LABEL, count: s.withheld },
+  ];
+  return parts.filter((p) => p.count > 0);
+}
+
+/** 봉 요약의 건수 한 줄: "호재 2 · 악재 1 · 판단 보류 1". 0건인 항목은 적지 않는다. */
+export function judgmentCountsText(s: Pick<BarJudgmentSummary, "positive" | "negative" | "neutral" | "withheld">): string {
+  return judgmentCountParts(s)
+    .map((p) => `${p.label} ${p.count}`)
+    .join(" · ");
+}
+
+/**
+ * 판정을 차트 표시로 바꾼다. 봉 하나에 방향별로 표시 하나: 호재는 봉 아래 ▲, 악재는 봉 위 ▼.
+ * 그 방향 기사가 MANY_ARTICLES건 이상이면 화살표를 크게 그린다. 글자는 붙이지 않는다: 일봉 120개면 봉 사이가 좁아 이웃 봉의 글자가 겹친다. 건수와 제목은 봉 요약에서 본다. 중립과 판단 보류는 표시하지 않는다.
+ * 한 모델의 판정만 넘긴다.
  */
 export function judgmentMarkers(
   candles: Candle[],
@@ -104,22 +203,32 @@ export function judgmentMarkers(
   palette: Palette,
   market: MarketCode = "KR",
 ): Marker[] {
-  const starts = candles.map((c) => parseInstant(c.time).getTime());
-  const markers: { at: number; marker: Marker }[] = [];
-  for (const j of judgments) {
-    const published = new Date(j.publishedAt).getTime();
-    let idx = -1;
-    for (let i = 0; i < starts.length && starts[i]! <= published; i++) idx = i;
-    if (idx < 0) continue;
-    const time = chartTime(candles[idx]!.time, interval, market);
-    let marker: Marker;
-    if (j.withheld) marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: WITHHELD_SHORT };
-    else if (j.verdict === "POSITIVE") marker = { time, position: "belowBar", shape: "arrowUp", color: palette.up, text: IMPACT_LABEL.POSITIVE };
-    else if (j.verdict === "NEGATIVE") marker = { time, position: "aboveBar", shape: "arrowDown", color: palette.down, text: IMPACT_LABEL.NEGATIVE };
-    else marker = { time, position: "inBar", shape: "circle", color: palette.neutral, text: IMPACT_LABEL.NEUTRAL };
-    markers.push({ at: starts[idx]!, marker });
+  const markers: Marker[] = [];
+  for (const [time, s] of barJudgmentSummaries(candles, judgments, interval, market)) {
+    if (s.positive > 0) markers.push({ time, position: "belowBar", shape: "arrowUp", color: palette.up, text: "", size: s.positive >= MANY_ARTICLES ? 2 : 1 });
+    if (s.negative > 0) markers.push({ time, position: "aboveBar", shape: "arrowDown", color: palette.down, text: "", size: s.negative >= MANY_ARTICLES ? 2 : 1 });
   }
-  return markers.sort((a, b) => a.at - b.at).map((m) => m.marker);
+  return markers;
+}
+
+/**
+ * 차트 표시에 쓸 판정 모델. 차트는 한 번에 한 모델의 판정만 보여 준다.
+ * 모델을 골랐으면 그 모델, "전체"(all)면 주 판정자, 서버가 주 판정자를 알려 주지 않으면 목록의 첫 모델.
+ */
+export function chartJudgmentModel(models: string[], selected: string, primaryModelId: string | null | undefined): string | null {
+  if (selected !== "all") return selected;
+  return primaryModelId ?? models[0] ?? null;
+}
+
+/**
+ * 판정 표시가 화면의 첫 봉보다 늦게 시작하면 그 시작 시각의 표시 글자(일봉은 날짜, 분봉은 한국 시간)를 준다.
+ * 서버가 알려 주지 않았거나 첫 봉부터 다 들어 있으면 null. 앞쪽 봉에 표시가 없는 것이 판정이 없어서가 아님을 알리는 데 쓴다.
+ */
+export function judgmentsFromLabel(judgmentsFrom: string | null | undefined, candles: Candle[], interval: CandleInterval, market: MarketCode): string | null {
+  const first = candles[0];
+  if (!judgmentsFrom || !first) return null;
+  if (parseInstant(judgmentsFrom).getTime() <= parseInstant(first.time).getTime()) return null;
+  return crosshairLabel(chartTime(judgmentsFrom, interval, market), interval, market);
 }
 
 /**

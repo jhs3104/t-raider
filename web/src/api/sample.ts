@@ -250,7 +250,8 @@ export function sampleCandles(symbol: string, interval: CandleInterval, count: n
       judgedAt: n.publishedAt,
     })),
   );
-  return { candles, judgments, name: null, nextBefore };
+  // 예시는 기사 상한에 걸리지 않으므로 첫 봉부터 다 들어 있다. 주 판정자는 예시 뉴스의 대표 판정 모델이다.
+  return { candles, judgments, primaryModelId: news[0]?.judgment?.modelId ?? null, judgmentsFrom: candles[0]!.time, name: null, nextBefore };
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;

@@ -141,6 +141,7 @@ class ArticleQueryJpa(
         val where = mutableListOf<String>()
         if (filter.market != null) where += "a.market = :market"
         if (filter.ids != null) where += "a.id in :ids"
+        if (filter.publishedFrom != null) where += "a.publishedAt >= :publishedFrom"
         if (filter.symbols != null) {
             where += "a.id in (select b.id from ArticleEntity b join b.symbols s where s in :symbols)"
         }
@@ -153,6 +154,7 @@ class ArticleQueryJpa(
         val q = em.createQuery(jpql, ArticleEntity::class.java)
         filter.market?.let { q.setParameter("market", it.name) }
         filter.ids?.let { q.setParameter("ids", it) }
+        filter.publishedFrom?.let { q.setParameter("publishedFrom", it) }
         filter.symbols?.let { q.setParameter("symbols", it.map(Symbol::value)) }
         // 저장된 한투 국내 뉴스 중 시장과 무관한 제목은 메모리에서 거른다(행은 그대로). 쪽 위치가 어긋나지 않도록 걸러진 결과 기준으로 쪽을 자른다.
         val skip = page.toLong() * size

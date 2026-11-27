@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries,
   ColorType,
@@ -15,8 +15,9 @@ import {
   type Time,
 } from "lightweight-charts";
 import type { Candle, CandleInterval, CandleJudgment, ChartLevels, Drawing, DrawingInput, MarketCode } from "../api/types";
-import { chartCaption, chartTime, chartTimeToMs, crosshairLabel, judgmentMarkers, movingAverage, parseInstant, prependedCount } from "../lib/chart";
+import { barJudgmentSummaries, chartCaption, chartTime, chartTimeToMs, crosshairLabel, judgmentCountParts, judgmentMarkers, movingAverage, parseInstant, prependedCount } from "../lib/chart";
 import { formatNumber } from "../lib/format";
+import { IMPACT_LABEL } from "../lib/labels";
 import { applyClick, levelTitle, trendSegment, type DrawingTool, type Pt } from "../lib/levels";
 
 // 차트 색은 tokens.css와 같은 값이다. 캔버스는 CSS 변수를 읽지 못해서 여기에 다시 적는다.
@@ -40,7 +41,10 @@ const SETTLE_MS = 400;
 
 interface Props {
   candles: Candle[];
+  /** 차트에 표시할 판정. 한 모델의 판정만 넘긴다(봉마다 방향별 표시 하나, 건수는 기사 수). */
   judgments: CandleJudgment[];
+  /** judgments를 낸 판정 모델. 봉에 마우스를 올리면 보이는 요약에 적는다. */
+  judgmentModelId?: string | null;
   interval: CandleInterval;
   market: MarketCode;
   label: string;
@@ -62,12 +66,17 @@ interface Props {
 /** 자동 선은 상승·하락 색을 흐리게, 직접 그은 선은 포인트 연두로 그려 서로 구분한다. */
 const LINE = { resistance: "rgba(242, 96, 107, 0.75)", support: "rgba(91, 141, 255, 0.75)", auto: "#b9bbc1", manual: "#c9f26b" };
 
-/** 캔들 + 거래량 + 20봉 이동평균 + 판정 표시(호재 ▲ 아래, 악재 ▼ 위, 판단 보류·중립 ●). */
-export function CandleChart({ candles, judgments, interval, market, label, resetKey, onNeedOlder, loadingOlder, levels, showAuto = true, drawings = [], tool = null, onDraw }: Props) {
+/** 캔들 + 거래량 + 20봉 이동평균 + 판정 표시(봉마다 호재 ▲ 아래, 악재 ▼ 위 하나씩). 봉에 마우스를 올리면 그 봉의 판정 요약이 보인다. */
+export function CandleChart({ candles, judgments, judgmentModelId, interval, market, label, resetKey, onNeedOlder, loadingOlder, levels, showAuto = true, drawings = [], tool = null, onDraw }: Props) {
   const overlays = useRef<{ lines: IPriceLine[]; series: ISeriesApi<"Line">[] }>({ lines: [], series: [] });
   const draw = useRef({ tool, onDraw, candles, pending: null as Pt | null });
   draw.current = { ...draw.current, tool, onDraw, candles };
   const [pendingPt, setPendingPt] = useState<Pt | null>(null);
+  const [hoverTime, setHoverTime] = useState<string | number | null>(null);
+  // 요약 상자는 마우스가 있는 반대쪽에 둔다. 올려 둔 봉을 상자가 가리지 않게 한다.
+  const [hoverLeftHalf, setHoverLeftHalf] = useState(false);
+  const summaries = useMemo(() => barJudgmentSummaries(candles, judgments, interval, market), [candles, judgments, interval, market]);
+  const hovered = hoverTime == null ? undefined : summaries.get(hoverTime);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<{
@@ -132,6 +141,11 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
       setPendingPt(step.pending);
       if (step.created) d.onDraw?.(step.created);
     });
+    c.subscribeCrosshairMove((param) => {
+      const time = param.point ? param.time : undefined;
+      setHoverTime(typeof time === "string" || typeof time === "number" ? time : null);
+      if (param.point) setHoverLeftHalf(param.point.x < (host.current?.clientWidth ?? 0) / 2);
+    });
     chart.current = c;
     series.current = { candle, volume, ma, markers };
     return () => {
@@ -155,7 +169,7 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
     s.volume.setData(candles.map((k) => ({ time: t(k.time), value: k.volume, color: k.close >= k.open ? C.upVol : C.downVol })));
     s.ma.setData(movingAverage(candles, MA_PERIOD, interval, market).map((p) => ({ time: p.time as Time, value: p.value })));
     s.markers.setMarkers(
-      judgmentMarkers(candles, judgments, interval, { up: C.up, down: C.down, neutral: C.neutral }, market).map((m) => ({ ...m, time: m.time as Time })),
+      judgmentMarkers(candles, judgments, interval, { up: C.up, down: C.down }, market).map((m) => ({ ...m, time: m.time as Time })),
     );
     if (reset) {
       settleUntil.current = Date.now() + SETTLE_MS;
@@ -236,7 +250,48 @@ export function CandleChart({ candles, judgments, interval, market, label, reset
 
   return (
     <>
-      <div ref={host} className="chart" role="img" aria-label={label} style={tool ? { cursor: "crosshair" } : undefined} />
+      <div className="chart-wrap">
+        <div ref={host} className="chart" role="img" aria-label={label} style={tool ? { cursor: "crosshair" } : undefined} />
+        {hovered && hoverTime != null ? (
+          // 마우스로만 보이는 요약이다. 같은 내용은 아래 판정 기록 표에 있으므로 보조 기술에는 숨긴다.
+          <div className={hoverLeftHalf ? "chart-hover chart-hover--right" : "chart-hover"} aria-hidden="true">
+            <p className="chart-hover__head">
+              <span className="num">{crosshairLabel(hoverTime, interval, market)}</span>
+              {judgmentModelId ? (
+                <>
+                  {" · AI 판정 "}
+                  <span className="id">{judgmentModelId}</span>
+                </>
+              ) : (
+                " · AI 판정"
+              )}
+            </p>
+            <p className="chart-hover__counts num">
+              {judgmentCountParts(hovered).map((p, i) => (
+                <span key={p.label}>
+                  {i > 0 ? " · " : ""}
+                  <span className={p.tone}>
+                    {p.label} {p.count}
+                  </span>
+                </span>
+              ))}
+            </p>
+            {hovered.headlines.length > 0 ? (
+              <ul className="chart-hover__list">
+                {hovered.headlines.map((h, i) => (
+                  <li key={i}>
+                    <span className={`chart-hover__verdict num ${h.verdict === "POSITIVE" ? "up" : "down"}`}>
+                      {h.verdict === "POSITIVE" ? "▲" : "▼"} {IMPACT_LABEL[h.verdict]} {Math.round(h.probability * 100)}%
+                    </span>
+                    <span className="chart-hover__title">{h.title}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {hovered.more > 0 ? <p className="chart-hover__more">호재·악재 외 {hovered.more}건 · 전체는 아래 판정 기록</p> : null}
+          </div>
+        ) : null}
+      </div>
       <p className="source-note" style={{ marginTop: 6 }}>
         {chartCaption(market, interval)}
         {loadingOlder ? " · 이전 봉 불러오는 중" : ""}

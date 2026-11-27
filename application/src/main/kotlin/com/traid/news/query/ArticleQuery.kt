@@ -15,6 +15,8 @@ data class ArticleFilter(
     val market: Market? = null,
     val symbols: Set<Symbol>? = null,
     val ids: Set<UUID>? = null,
+    /** 이 시각 이후(같은 시각 포함)에 발행된 기사만. null이면 하한이 없다. */
+    val publishedFrom: Instant? = null,
 )
 
 data class ArticleView(

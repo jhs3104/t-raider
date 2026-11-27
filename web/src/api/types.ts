@@ -135,7 +135,12 @@ export interface CandleJudgment {
 
 export interface Candles {
   candles: Candle[];
+  /** 모든 판정 모델의 판정. 첫 봉의 시각 이후에 발행된 이 종목 기사 것이다(최신부터 상한까지). `before`로 받은 쪽은 비어 있다. */
   judgments: CandleJudgment[];
+  /** 주 판정자의 모델 ID. 차트 표시는 기본으로 이 모델의 판정을 쓴다. 옛 서버나 `before`로 받은 쪽에는 없다. */
+  primaryModelId?: string | null;
+  /** 이 시각 이후에 발행된 기사의 판정은 빠짐없이 judgments에 들어 있다. 기사 상한에 걸리면 첫 봉보다 늦다. 옛 서버나 `before`로 받은 쪽에는 없다. */
+  judgmentsFrom?: string | null;
   /** 종목명. 계좌·종목 마스터·토스 어디에도 없으면 null. `before`로 받은 쪽에는 없다. */
   name?: string | null;
   /** 더 이전 봉을 받을 때 `before`로 넘기는 시각. null이면 더 이전 봉이 없다. */

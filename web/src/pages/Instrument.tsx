@@ -8,7 +8,7 @@ import { DrawingToolbar } from "../components/DrawingToolbar";
 import { summaryParts, type DrawingTool } from "../lib/levels";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
-import { mergeCandles } from "../lib/chart";
+import { MANY_ARTICLES, chartJudgmentModel, judgmentsFromLabel, mergeCandles } from "../lib/chart";
 import { changeTone, formatChangeRate, formatClock, formatKrwEquivalent, formatPrice, formatShortDateTime } from "../lib/format";
 import { exchangeLabel, marketOf } from "../lib/labels";
 import { href } from "../lib/router";
@@ -258,6 +258,10 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
   const judgments = loaded?.judgments ?? [];
   const models = useMemo(() => Array.from(new Set(judgments.map((j) => j.modelId))), [judgments]);
   const shownJudgments = model === "all" ? judgments : judgments.filter((j) => j.modelId === model);
+  // 차트 표시는 한 번에 한 모델의 판정만 쓴다. 표에서 모델을 고르면 그 모델, "전체"면 주 판정자.
+  const chartModel = chartJudgmentModel(models, model, loaded?.primaryModelId);
+  const chartJudgments = useMemo(() => (chartModel ? judgments.filter((j) => j.modelId === chartModel) : []), [judgments, chartModel]);
+  const judgmentsFrom = judgmentsFromLabel(loaded?.judgmentsFrom, candles, interval, market);
   const watched = watchlist.find((w) => w.symbol === symbol);
   const name = watched?.name ?? loaded?.name ?? null;
   const last = candles.at(-1);
@@ -346,7 +350,8 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
         ) : (
           <CandleChart
             candles={candles}
-            judgments={shownJudgments}
+            judgments={chartJudgments}
+            judgmentModelId={chartModel}
             interval={interval}
             market={market}
             resetKey={loaded?.key ?? key}
@@ -360,6 +365,14 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             label={`${name ?? symbol} ${interval === "1d" ? "일봉" : "분봉"} 캔들 차트`}
           />
         )}
+        {candles.length > 0 && chartModel ? (
+          <p className="source-note">
+            AI 판정 · 차트 표시: <span className="id">{chartModel}</span> 판정
+            {chartModel === loaded?.primaryModelId ? " (주 판정자)" : ""}
+            {models.length > 1 ? " · 다른 모델은 판정 기록에서 고름" : ""}
+            {judgmentsFrom ? ` · 기사가 많아 판정 표시는 ${judgmentsFrom}부터` : ""}
+          </p>
+        ) : null}
         {candles.length > 0 ? (
           <DrawingToolbar
             tool={tool}
@@ -409,10 +422,14 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
           </div>
           <div className="legend" role="group" aria-label="AI 판정 표시">
             <b className="legend__title">AI 판정</b>
-            <span>▲ 호재 (빨강)</span>
-            <span>▼ 악재 (파랑)</span>
-            <span>● 중립·판단 보류 (회색)</span>
-            <span>기사 발행 시각이 속한 봉에 찍음</span>
+            <span>
+              <span className="up">▲</span> 호재
+            </span>
+            <span>
+              <span className="down">▼</span> 악재
+            </span>
+            <span>기사 발행 시각이 속한 봉에 방향별로 하나, 큰 화살표는 {MANY_ARTICLES}건 이상</span>
+            <span>봉에 마우스를 올리면 건수와 제목</span>
           </div>
         </div>
       </Panel>

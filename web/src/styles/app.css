@@ -1334,6 +1334,62 @@ a.sym:hover {
 .chart-wrap {
   position: relative;
 }
+/* 봉에 마우스를 올렸을 때 그 봉의 판정 요약. 차트 왼쪽 위에 얹고 마우스는 통과시킨다. */
+.chart-hover {
+  position: absolute;
+  top: var(--s2);
+  left: 0;
+  z-index: 3;
+  max-width: min(380px, calc(100% - 72px));
+  padding: var(--s2) var(--s3);
+  display: grid;
+  gap: 4px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--text-2);
+  pointer-events: none;
+}
+/* 오른쪽에 둘 때는 가격 눈금(약 72px)을 비킨다. */
+.chart-hover--right {
+  left: auto;
+  right: 72px;
+}
+.chart-hover p {
+  margin: 0;
+}
+.chart-hover__head,
+.chart-hover__more {
+  color: var(--muted);
+}
+.chart-hover__counts {
+  font-size: var(--fs-label);
+  color: var(--text);
+}
+.chart-hover__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.chart-hover__list li {
+  display: flex;
+  gap: var(--s2);
+  min-width: 0;
+}
+.chart-hover__verdict {
+  flex: none;
+  font-weight: 600;
+}
+.chart-hover__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chart-empty {
   height: 240px;
   display: grid;

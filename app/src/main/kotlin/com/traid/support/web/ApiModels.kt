@@ -137,7 +137,7 @@ data class CandleJudgmentDto(
 
 /**
  * name은 종목명(못 찾으면 null), nextBefore는 더 이전 봉을 받을 때 `before`로 넘기는 시각(없으면 null).
- * `before`로 받은 쪽에는 name과 judgments를 채우지 않는다.
+ * `before`로 받은 쪽에는 name과 judgments, primaryModelId, judgmentsFrom을 채우지 않는다.
  */
 data class CandlesDto(
     val candles: List<CandleView>,
@@ -148,6 +148,13 @@ data class CandlesDto(
     val exchange: String? = null,
     /** 받은 봉으로 계산한 지지·저항선과 추세선(계산값, AI 판단 아님). `before`로 받은 쪽에는 없다. */
     val levels: ChartLevelsView? = null,
+    /** 주 판정자의 모델 ID. */
+    val primaryModelId: String? = null,
+    /**
+     * 이 시각 이후에 발행된 기사의 판정은 judgments에 빠짐없이 들어 있다.
+     * 기사 상한에 걸렸을 때만 값이 있다: 포함된 가장 오래된 기사의 발행 시각(그 앞 봉의 판정은 빠졌을 수 있다). 걸리지 않았으면 null.
+     */
+    val judgmentsFrom: Instant? = null,
 )
 
 data class DrawingRequest(
