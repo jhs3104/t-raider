@@ -15,7 +15,22 @@
 - 단계가 끝나면 커밋하고 `main`을 원격에 push한다. 강제 push(`--force`, `-f`, `+refspec`)는 하지 않는다.
 - Gradle은 래퍼(`./gradlew`)로만 실행한다. JDK는 21 (`JAVA_HOME=$(/usr/libexec/java_home -v 21)`).
 - 용어는 `docs/glossary.md`를 따른다. 표의 "쓰지 않는 말"로 이름을 짓지 않는다.
-- 주문·한도·비상 정지·토스 클라이언트를 건드리면 `trading-safety-reviewer` 에이전트로, DDD 경계가 걸린 변경은 `ddd-reviewer` 에이전트로 검토한다.
+- ADR은 `docs/adr/template.md` 형식으로 쓴다(Nygard에 "고려한 선택지", "확인 방법"을 더한 것). 승인된 결정을 바꿀 때는 덧붙이지 않고 새 ADR로 대체한다.
+
+## 서브에이전트와 검토
+
+- 작은 변경(파일 한두 개, 아래 표의 영역 밖)은 메인 세션이 직접 하고 검토자를 부르지 않는다. 문서만 바꾼 변경도 부르지 않는다.
+- 범위가 정해진 구현은 `backend-implementer`(Kotlin)나 `web-implementer`(화면)에 맡긴다. 백엔드와 화면이 같이 바뀌면 API 모양을 먼저 정하고 둘을 나란히 돌린다. 커밋·push·배포는 메인 세션이 한다.
+- 검토는 전체를 한 번에 보지 않고, 바뀐 곳에 해당하는 검토자만 부른다. 여럿이면 한꺼번에 나란히 돌리고, 각자에게 diff 범위를 준다.
+
+| 바뀐 곳 | 검토자 |
+|---|---|
+| `trading/`, `engine/`, `support/toss/`, `trading-rules.yml`, 비밀값, `LocalOnlyApiFilter` | `trading-safety-reviewer` |
+| `command/domain`, `query`의 공개 타입, 컨텍스트 사이 의존, 새 패키지·이름 | `ddd-reviewer` |
+| `judgment/`, `agent/`, `support/ollama/`, 프롬프트·출력 스키마·기준값 | `llm-judgment-reviewer` |
+| `support/kis/`·`support/http/`, 뉴스·시세 수집 어댑터, `docs/reference/external-apis.md` | `external-api-reviewer` |
+| `db/migration`, JPA 엔티티, `trading_*_v` 계약 뷰 | `db-migration-reviewer` |
+| `web/` | 검토자 없음. "디자인" 절의 impeccable 순서를 따른다 |
 
 ## 구조
 
