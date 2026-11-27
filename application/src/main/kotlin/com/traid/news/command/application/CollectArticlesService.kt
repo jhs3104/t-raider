@@ -5,10 +5,12 @@ import com.traid.news.command.domain.ArticleRepository
 import com.traid.news.command.domain.CollectionCursor
 import com.traid.news.command.domain.CollectionGap
 import com.traid.news.command.domain.CollectionStateRepository
+import com.traid.news.command.domain.SameArticle
 import com.traid.news.command.domain.SourceType
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 data class CollectionReport(
@@ -18,6 +20,8 @@ data class CollectionReport(
     val skippedFeeds: List<SourceType>,
     /** 저장하다 실패한 기사 수. 실패한 기사는 건너뛰고 커서는 그대로 나아간다. */
     val failed: Int = 0,
+    /** 새 줄 없이 같은 기사의 다른 출처로 기억한 사본 수(ADR-0025). */
+    val merged: Int = 0,
 )
 
 class CollectArticlesService(
@@ -30,6 +34,13 @@ class CollectArticlesService(
 ) {
     private val log = LoggerFactory.getLogger(CollectArticlesService::class.java)
 
+    private class Fetched(
+        val sourceType: SourceType,
+        val from: Instant,
+        val result: FeedResult,
+    )
+
+    /** 켜진 출처를 모두 받은 뒤, 외부 키가 같은 것은 버리고 다른 출처에서 온 같은 기사는 한 줄로 합쳐 저장한다(ADR-0025). */
     fun collect(): CollectionReport {
         val now = clock.instant()
         val operationStartedAt = state.operationStartedAt()
@@ -38,7 +49,9 @@ class CollectArticlesService(
         var duplicates = 0
         var gaps = 0
         var failed = 0
+        var merged = 0
         val skipped = mutableListOf<SourceType>()
+        val fetched = mutableListOf<Fetched>()
 
         for (feed in feeds) {
             if (!feed.enabled) {
@@ -46,53 +59,69 @@ class CollectArticlesService(
                 continue
             }
             val from = state.cursor(feed.sourceType)?.lastCollectedUntil ?: now.minus(initialLookback)
-            val result =
-                try {
-                    feed.fetch(from, now, ordered)
-                } catch (e: Exception) {
-                    log.warn("Feed {} failed; cursor not advanced", feed.sourceType, e)
-                    skipped += feed.sourceType
-                    continue
-                }
+            try {
+                fetched += Fetched(feed.sourceType, from, feed.fetch(from, now, ordered))
+            } catch (e: Exception) {
+                log.warn("Feed {} failed; cursor not advanced", feed.sourceType, e)
+                skipped += feed.sourceType
+            }
+        }
 
-            val best = LinkedHashMap<String, RawArticle>()
-            for (item in result.items) {
-                val existing = best[item.externalKey.value]
-                if (existing == null) {
+        // 외부 키가 같은 것은 하나만 남긴다. 우선순위가 높은 것, 같으면 먼저 받은 것.
+        val best = LinkedHashMap<String, RawArticle>()
+        for (item in fetched.flatMap { it.result.items }) {
+            val existing = best[item.externalKey.value]
+            if (existing == null) {
+                best[item.externalKey.value] = item
+            } else {
+                duplicates++
+                if (item.targetPriority.ordinal < existing.targetPriority.ordinal) {
                     best[item.externalKey.value] = item
+                }
+            }
+        }
+        val known = articles.existingKeys(best.values.map { it.externalKey })
+        val fresh =
+            best.values.filter { item ->
+                (item.externalKey !in known).also { if (!it) duplicates++ }
+            }
+
+        val groups = SameArticle.group(fresh.map { it.toArticle(now, it.publishedAt < operationStartedAt) })
+        val stored = SameArticle.pickStored(articles.findSameArticleCandidates(groups.mapNotNull { SameArticle.keyOf(it.first()) }))
+        for (group in groups) {
+            val storedId = SameArticle.keyOf(group.first())?.let { stored[it] }
+            // 한 건 때문에 나머지와 커서를 잃지 않는다. 기사 내용은 로그에 남기지 않는다.
+            try {
+                if (storedId != null) {
+                    val late = SameArticle.attachLate(storedId, group)
+                    val added = articles.attachAliases(storedId, late)
+                    merged += added
+                    duplicates += late.size - added
                 } else {
-                    duplicates++
-                    if (item.targetPriority.ordinal < existing.targetPriority.ordinal) {
-                        best[item.externalKey.value] = item
-                    }
-                }
-            }
-            val known = articles.existingKeys(best.values.map { it.externalKey })
-            for (item in best.values) {
-                if (item.externalKey in known) {
-                    duplicates++
-                    continue
-                }
-                try {
-                    articles.save(item.toArticle(now, item.publishedAt < operationStartedAt))
+                    val m = SameArticle.merge(group)
+                    val added = articles.save(m.article, m.aliases)
                     saved++
-                } catch (e: Exception) {
-                    // 한 건 때문에 나머지와 커서를 잃지 않는다. 기사 내용은 로그에 남기지 않는다.
-                    log.warn("Feed {} article could not be saved; skipped: {}", feed.sourceType, e.javaClass.simpleName)
-                    failed++
+                    merged += added
+                    duplicates += m.aliases.size - added
                 }
+            } catch (e: Exception) {
+                log.warn("Feed {} article could not be saved; skipped: {}", group.first().sourceType, e.javaClass.simpleName)
+                failed += group.size
             }
-            for (t in result.truncated) {
-                state.saveGap(CollectionGap(feed.sourceType, t.query, from, t.oldestReached, t.reason))
+        }
+
+        for (f in fetched) {
+            for (t in f.result.truncated) {
+                state.saveGap(CollectionGap(f.sourceType, t.query, f.from, t.oldestReached, t.reason))
                 gaps++
             }
-            state.saveCursor(CollectionCursor(feed.sourceType, now))
+            state.saveCursor(CollectionCursor(f.sourceType, now))
         }
-        return CollectionReport(saved, duplicates, gaps, skipped, failed)
+        return CollectionReport(saved, duplicates, gaps, skipped, failed, merged)
     }
 
     private fun RawArticle.toArticle(
-        collectedAt: java.time.Instant,
+        collectedAt: Instant,
         backfill: Boolean,
     ) = Article(
         id = UUID.randomUUID(),

@@ -116,6 +116,7 @@ class OverviewAssembler(
     ): List<NewsItemDto> {
         if (list.isEmpty()) return emptyList()
         val byArticle = judgments.forArticles(list.map { it.id })
+        val otherSources = articles.otherSources(list.map { it.id })
         val (owned, baseNames, primary) = lookups ?: newsLookups()
         val names = withExternalNames(baseNames, list.flatMap { it.symbols })
         return list.map { a ->
@@ -139,6 +140,9 @@ class OverviewAssembler(
                 owned = a.symbols.any { it in owned },
                 judgment = primaryView?.toDto(reason),
                 otherJudgments = others.map { it.toDto(it.reason) },
+                sources =
+                    listOf(ArticleSourceDto(a.sourceType.name, a.publisher, a.url)) +
+                        otherSources[a.id].orEmpty().map { ArticleSourceDto(it.sourceType.name, null, it.url) },
             )
         }
     }

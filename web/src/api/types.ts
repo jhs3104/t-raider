@@ -47,6 +47,14 @@ export interface Judgment {
   late: boolean;
 }
 
+/** 같은 기사를 준 출처 하나(ADR-0025). sourceType은 SourceType 이름이지만 서버가 문자열로 준다. */
+export interface ArticleSource {
+  sourceType: string;
+  publisher: string | null;
+  /** 비어 있을 수 있다(한투 뉴스는 링크를 주지 않는다). */
+  url: string;
+}
+
 export interface NewsItem {
   articleId: string;
   /** 신뢰할 수 없는 외부 입력. 평문으로만 보인다. */
@@ -60,6 +68,11 @@ export interface NewsItem {
   /** 주 판정자의 판정. 아직 없으면 null("판정 대기"). */
   judgment: Judgment | null;
   otherJudgments: Judgment[];
+  /**
+   * 이 기사를 준 출처들. 첫 항목은 기사 줄 자신(대표), 그 뒤는 같은 기사의 다른 출처(수집 순).
+   * 서버가 주지 않으면 undefined이고 기사 줄의 출처만 보인다.
+   */
+  sources?: ArticleSource[];
 }
 
 export interface ThemeRow {

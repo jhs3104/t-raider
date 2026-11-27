@@ -17,6 +17,13 @@ interface ArticleJpaRepository : JpaRepository<ArticleEntity, UUID> {
     ): List<ArticleEntity>
 }
 
+interface ArticleAliasJpaRepository : JpaRepository<ArticleAliasEntity, String> {
+    @Query("select a.externalKey from ArticleAliasEntity a where a.externalKey in :keys")
+    fun findExistingKeys(keys: Collection<String>): List<String>
+
+    fun findByArticleIdInOrderByCollectedAtAscExternalKeyAsc(articleIds: Collection<UUID>): List<ArticleAliasEntity>
+}
+
 interface CollectionCursorJpaRepository : JpaRepository<CollectionCursorEntity, String>
 
 interface CollectionGapJpaRepository : JpaRepository<CollectionGapEntity, UUID> {

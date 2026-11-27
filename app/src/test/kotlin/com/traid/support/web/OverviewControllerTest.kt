@@ -13,6 +13,7 @@ import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
+import com.traid.news.query.ArticleSourceView
 import com.traid.news.query.ArticleView
 import com.traid.news.query.LanguageView
 import com.traid.news.query.SourceTypeView
@@ -119,6 +120,7 @@ class OverviewControllerTest {
             )
         every { articles.recent(any(), any(), any()) } returns emptyList()
         every { judgments.forArticles(any()) } returns emptyMap()
+        every { articles.otherSources(any()) } returns emptyMap()
         every { judgments.primaryModelId() } returns "jev"
         every { judgments.modelUsage() } returns emptyList()
         every { articles.collectionCursors() } returns emptyList()
@@ -162,6 +164,36 @@ class OverviewControllerTest {
             jsonPath("$[1].symbols[1].name") { value("SK하이닉스") }
         }
         verify(exactly = 1) { listed.names() }
+    }
+
+    @Test
+    fun newsSourcesStartWithTheArticleRowThenOtherSourcesInCollectOrder() {
+        val a = article().copy(sourceType = SourceTypeView.KIS_NEWS_KR, url = "", publisher = "한국경제")
+        val single = article()
+        every { articles.recent(any(), 0, any()) } returns listOf(a, single)
+        every { articles.otherSources(listOf(a.id, single.id)) } returns
+            mapOf(
+                a.id to
+                    listOf(
+                        ArticleSourceView(SourceTypeView.KIS_NEWS_KR, "", t0.plusSeconds(60)),
+                        ArticleSourceView(SourceTypeView.YONHAP_RSS, "https://yna.example/1", t0.plusSeconds(120)),
+                    ),
+            )
+        mvc.get("/api/news").andExpect {
+            status { isOk() }
+            jsonPath("$[0].url") { value("") }
+            jsonPath("$[0].sources.length()") { value(3) }
+            jsonPath("$[0].sources[0].sourceType") { value("KIS_NEWS_KR") }
+            jsonPath("$[0].sources[0].publisher") { value("한국경제") }
+            jsonPath("$[0].sources[0].url") { value("") }
+            jsonPath("$[0].sources[1].sourceType") { value("KIS_NEWS_KR") }
+            jsonPath("$[0].sources[2].sourceType") { value("YONHAP_RSS") }
+            jsonPath("$[0].sources[2].publisher") { value(null) }
+            jsonPath("$[0].sources[2].url") { value("https://yna.example/1") }
+            jsonPath("$[1].sources.length()") { value(1) }
+            jsonPath("$[1].sources[0].sourceType") { value("NAVER_NEWS") }
+            jsonPath("$[1].sources[0].url") { value("https://x.example/a") }
+        }
     }
 
     @Test

@@ -34,6 +34,13 @@ data class ArticleView(
     val targetPriority: TargetPriorityView,
 )
 
+/** 같은 기사의 다른 출처 하나(ADR-0025). 기사 줄에 합쳐진 사본이 어디서 왔고 링크가 무엇이었는지. */
+data class ArticleSourceView(
+    val sourceType: SourceTypeView,
+    val url: String,
+    val collectedAt: Instant,
+)
+
 /** 출처별로 마지막으로 수집을 끝낸 시각. 한 번도 성공하지 못한 출처는 없다. */
 data class SourceCollectionView(
     val source: SourceTypeView,
@@ -66,6 +73,9 @@ interface ArticleQuery {
         page: Int,
         size: Int,
     ): List<ArticleView>
+
+    /** 기사마다 같은 기사의 다른 출처, 수집 순. 기사 줄 자신은 들어 있지 않다. 다른 출처가 없는 기사는 빠진다. */
+    fun otherSources(articleIds: Collection<UUID>): Map<UUID, List<ArticleSourceView>> = emptyMap()
 
     /** 출처별 수집 커서(마지막 수집 시각). */
     fun collectionCursors(): List<SourceCollectionView> = emptyList()

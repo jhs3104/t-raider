@@ -41,6 +41,7 @@ class TradingViewsTest : DbTest() {
         jdbc.update("delete from outcome")
         jdbc.update("delete from judgment")
         jdbc.update("delete from article_symbol")
+        jdbc.update("delete from article_alias")
         jdbc.update("delete from article")
         jdbc.update("delete from indicator_observation")
         jdbc.update("delete from watchlist_item")

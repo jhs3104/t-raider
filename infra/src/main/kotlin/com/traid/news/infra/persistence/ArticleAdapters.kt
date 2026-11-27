@@ -3,17 +3,23 @@ package com.traid.news.infra.persistence
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.domain.Article
+import com.traid.news.command.domain.ArticleAlias
+import com.traid.news.command.domain.ArticleKind
 import com.traid.news.command.domain.ArticleRepository
 import com.traid.news.command.domain.CollectionCursor
 import com.traid.news.command.domain.CollectionGap
 import com.traid.news.command.domain.CollectionStateRepository
 import com.traid.news.command.domain.ExternalKey
 import com.traid.news.command.domain.Language
+import com.traid.news.command.domain.SameArticle
+import com.traid.news.command.domain.SameArticleKey
 import com.traid.news.command.domain.SourceType
+import com.traid.news.command.domain.StoredSameArticle
 import com.traid.news.command.domain.TargetPriority
 import com.traid.news.infra.NewsRelevance
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
+import com.traid.news.query.ArticleSourceView
 import com.traid.news.query.ArticleView
 import com.traid.news.query.CollectionGapView
 import com.traid.news.query.LanguageView
@@ -27,10 +33,12 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 private const val KEY_CHUNK = 500
 private const val RELEVANCE_BATCH = 200
+private const val RANGE_CHUNK = 100
 private const val TITLE_MAX = 500
 private const val SUMMARY_MAX = 2000
 private const val PUBLISHER_MAX = 200
@@ -39,17 +47,93 @@ private const val PUBLISHER_MAX = 200
 @Transactional
 class ArticleRepositoryJpa(
     private val jpa: ArticleJpaRepository,
+    private val aliases: ArticleAliasJpaRepository,
+    private val em: EntityManager,
 ) : ArticleRepository {
     @Transactional(readOnly = true)
     override fun existingKeys(keys: Collection<ExternalKey>): Set<ExternalKey> =
         keys
             .map { it.value }
+            .distinct()
             .chunked(KEY_CHUNK)
-            .flatMapTo(HashSet()) { jpa.findExistingKeys(it) }
+            .flatMapTo(HashSet()) { jpa.findExistingKeys(it) + aliases.findExistingKeys(it) }
             .mapTo(HashSet()) { ExternalKey(it) }
 
-    override fun save(a: Article) {
+    override fun save(
+        a: Article,
+        aliases: List<ArticleAlias>,
+    ): Int {
+        require(aliases.all { it.articleId == a.id }) { "aliases must belong to the saved article" }
         jpa.save(a.toEntity())
+        return insertAliases(aliases)
+    }
+
+    override fun attachAliases(
+        articleId: UUID,
+        aliases: List<ArticleAlias>,
+    ): Int {
+        require(aliases.all { it.articleId == articleId }) { "aliases must belong to the article they are attached to" }
+        return insertAliases(aliases)
+    }
+
+    /**
+     * 다른 출처는 넣기만 한다(persist, 덮어쓰지 않는다). 같은 트랜잭션에서 키가 이미 있는지(기사 줄·다른 출처) 먼저 보고
+     * 있는 것은 건너뛴다. 그래서 키 충돌로 트랜잭션이 깨져 기사까지 되돌려지는 일이 없다. 수집기는 하나만 돈다.
+     */
+    private fun insertAliases(list: List<ArticleAlias>): Int {
+        val fresh = list.distinctBy { it.externalKey }
+        if (fresh.isEmpty()) return 0
+        val taken =
+            fresh
+                .map { it.externalKey.value }
+                .chunked(KEY_CHUNK)
+                .flatMapTo(HashSet()) { aliases.findExistingKeys(it) + jpa.findExistingKeys(it) }
+        var added = 0
+        for (alias in fresh) {
+            if (alias.externalKey.value in taken) continue
+            em.persist(
+                ArticleAliasEntity(
+                    externalKey = alias.externalKey.value,
+                    articleId = alias.articleId,
+                    sourceType = alias.sourceType.name,
+                    url = alias.url,
+                    collectedAt = alias.collectedAt,
+                ),
+            )
+            added++
+        }
+        return added
+    }
+
+    /** 시장이 같고 발행 시각이 키의 초 안([t, t+1s))에 드는 뉴스를 읽어, 정규화한 제목까지 키가 맞는 줄만 돌려준다. */
+    @Transactional(readOnly = true)
+    override fun findSameArticleCandidates(keys: Collection<SameArticleKey>): List<StoredSameArticle> {
+        val wanted = keys.toSet()
+        val out = mutableListOf<StoredSameArticle>()
+        for ((market, group) in wanted.groupBy { it.market }) {
+            for (seconds in group.map { it.publishedAt.truncatedTo(ChronoUnit.SECONDS) }.distinct().chunked(RANGE_CHUNK)) {
+                val ranges = seconds.indices.joinToString(" or ") { "(a.publishedAt >= :from$it and a.publishedAt < :to$it)" }
+                // 예전 네이버 기사는 읽을 때 숨기므로 붙일 대상에서 뺀다.
+                val jpql =
+                    "select a.id, a.title, a.publishedAt, a.collectedAt from ArticleEntity a " +
+                        "where a.kind = :kind and a.sourceType <> :hidden and " +
+                        (if (market == null) "a.market is null" else "a.market = :market") +
+                        " and ($ranges)"
+                val q = em.createQuery(jpql, Array<Any>::class.java)
+                q.setParameter("kind", ArticleKind.NEWS.name)
+                q.setParameter("hidden", SourceType.NAVER_NEWS.name)
+                market?.let { q.setParameter("market", it.name) }
+                seconds.forEachIndexed { i, t ->
+                    q.setParameter("from$i", t)
+                    q.setParameter("to$i", t.plusSeconds(1))
+                }
+                for (row in q.resultList) {
+                    val key = SameArticle.keyOf(ArticleKind.NEWS, market, row[1] as String, row[2] as Instant) ?: continue
+                    if (key in wanted) out += StoredSameArticle(row[0] as UUID, key, row[3] as Instant)
+                }
+            }
+        }
+        return out
     }
 
     private fun Article.toEntity() =
@@ -119,6 +203,7 @@ class CollectionStateRepositoryJpa(
 @Transactional(readOnly = true)
 class ArticleQueryJpa(
     private val jpa: ArticleJpaRepository,
+    private val aliases: ArticleAliasJpaRepository,
     private val cursors: CollectionCursorJpaRepository,
     private val gaps: CollectionGapJpaRepository,
     private val em: EntityManager,
@@ -181,6 +266,13 @@ class ArticleQueryJpa(
 
     private fun ArticleEntity.isRelevant(names: Map<String, String>) =
         sourceType != SourceType.KIS_NEWS_KR.name || relevance.keep(title, symbols, names)
+
+    override fun otherSources(articleIds: Collection<UUID>): Map<UUID, List<ArticleSourceView>> =
+        articleIds
+            .distinct()
+            .chunked(KEY_CHUNK)
+            .flatMap { aliases.findByArticleIdInOrderByCollectedAtAscExternalKeyAsc(it) }
+            .groupBy({ it.articleId }) { ArticleSourceView(SourceTypeView.valueOf(it.sourceType), it.url, it.collectedAt) }
 
     override fun collectionCursors(): List<SourceCollectionView> =
         cursors.findAll().map { SourceCollectionView(SourceTypeView.valueOf(it.sourceType), it.lastCollectedUntil) }

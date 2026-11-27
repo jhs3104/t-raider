@@ -114,6 +114,23 @@ function sampleNewsAll(now: Date): NewsItem[] {
       otherJudgments: [],
     },
     {
+      // 같은 기사를 한투 국내와 연합뉴스가 함께 줘서 한 줄로 합친 예(ADR-0025). 대표인 한투 줄에는 링크가 없어 연합 링크를 쓴다.
+      articleId: "sample-7",
+      title: "OO전자, 차세대 메모리 양산 시점 앞당겨",
+      url: "",
+      publisher: null,
+      sourceType: "KIS_NEWS_KR",
+      publishedAt: ago(now, 22),
+      symbols: [{ symbol: "000001", name: "OO전자" }],
+      owned: true,
+      judgment: judgment("jev", "POSITIVE", 0.71, "양산 시점이 당겨지면 실적 반영도 빨라진다"),
+      otherJudgments: [judgment("ollama:qwen2.5-14b", "POSITIVE", 0.66, "양산 시점이 당겨지면 실적 반영도 빨라진다")],
+      sources: [
+        { sourceType: "KIS_NEWS_KR", publisher: null, url: "" },
+        { sourceType: "YONHAP_RSS", publisher: "연합뉴스", url: "https://example.com/sample/7" },
+      ],
+    },
+    {
       articleId: "sample-6",
       title: "SK하이닉스, 신규 설비투자 계획 발표",
       url: "https://example.com/sample/6",

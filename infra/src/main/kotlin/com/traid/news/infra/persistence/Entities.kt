@@ -40,6 +40,22 @@ class ArticleEntity(
     var symbols: MutableSet<String> = mutableSetOf(),
 )
 
+/** 같은 기사의 다른 출처(ADR-0025). 합쳐진 사본의 외부 키를 기억한다. */
+@Entity
+@Table(name = "article_alias")
+class ArticleAliasEntity(
+    @Id
+    @Column(name = "external_key")
+    var externalKey: String,
+    @Column(name = "article_id")
+    var articleId: UUID,
+    @Column(name = "source_type")
+    var sourceType: String,
+    var url: String,
+    @Column(name = "collected_at")
+    var collectedAt: Instant,
+)
+
 @Entity
 @Table(name = "collection_cursor")
 class CollectionCursorEntity(

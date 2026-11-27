@@ -1,6 +1,7 @@
 import type { NewsItem } from "../api/types";
 import { formatRelativeTime, formatShortDateTime } from "../lib/format";
-import { SOURCE_TYPE_LABEL, reasonAuthor } from "../lib/labels";
+import { reasonAuthor } from "../lib/labels";
+import { newsLink, newsSourceText } from "../lib/newsSource";
 import { href } from "../lib/router";
 import { VerdictBadge } from "./VerdictBadge";
 
@@ -19,8 +20,8 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
   const j = item.judgment;
   const author = reasonAuthor(item);
   const ownedOne = item.owned && item.symbols.length === 1;
-  const link = item.url ? safeUrl(item.url) : undefined;
-  const source = item.publisher && item.publisher !== SOURCE_TYPE_LABEL[item.sourceType] ? `${SOURCE_TYPE_LABEL[item.sourceType]} · ${item.publisher}` : SOURCE_TYPE_LABEL[item.sourceType];
+  const link = newsLink(item);
+  const source = newsSourceText(item);
 
   return (
     <li className="news-row">
@@ -34,9 +35,15 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
       </div>
       <div>
         {link ? (
-          <a className="news-row__title" href={link} target="_blank" rel="noopener noreferrer">
+          <a
+            className="news-row__title"
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={link.fromOtherSource ? `${link.fromOtherSource} 원문` : undefined}
+          >
             {item.title}
-            <span className="sr-only"> (원문, 새 탭에서 열림)</span>
+            <span className="sr-only">{link.fromOtherSource ? ` (${link.fromOtherSource} 원문, 새 탭에서 열림)` : " (원문, 새 탭에서 열림)"}</span>
           </a>
         ) : (
           <span className="news-row__title">{item.title}</span>
@@ -89,14 +96,4 @@ export function NewsRow({ item, now, showOthers = false }: Props) {
       </div>
     </li>
   );
-}
-
-/** http(s) 주소만 링크로 쓴다. 그 밖(javascript: 등)은 빈 링크로 막는다. */
-function safeUrl(url: string): string | undefined {
-  try {
-    const u = new URL(url);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;
-  } catch {
-    return undefined;
-  }
 }

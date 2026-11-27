@@ -38,6 +38,7 @@ class TradingApiDbTest : DbTest() {
             "outcome",
             "judgment",
             "article_symbol",
+            "article_alias",
             "article",
             "trading_kill_switch",
             "trading_engine_status",
