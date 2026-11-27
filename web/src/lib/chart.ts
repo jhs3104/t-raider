@@ -240,3 +240,53 @@ export function chartTimeToMs(time: string | number, candles: Candle[], interval
   const bar = candles.find((c) => chartTime(c.time, interval, market) === time);
   return bar ? parseInstant(bar.time).getTime() : Date.parse(`${time}T00:00:00Z`);
 }
+
+/** 판정 기록 표의 한 줄: 기사 하나(또는 같은 날 제목과 판정이 같은 기사 묶음)와 모델별 판정. */
+export interface JudgmentRow {
+  key: string;
+  title: string;
+  /** 이 줄에 묶인 기사 수. 같은 날 제목이 같고 모델별 판정(호재/악재/중립/판단 보류)도 같은 기사를 한 줄로 접는다. */
+  articles: number;
+  /** 묶인 기사 가운데 가장 늦은 발행 시각과 가장 이른 발행 시각. 한 건이면 같다. */
+  publishedAt: string;
+  firstPublishedAt: string;
+  /** 모델 ID -> 그 모델의 판정(묶음이면 가장 늦게 발행된 기사의 것). */
+  byModel: Record<string, CandleJudgment>;
+}
+
+/**
+ * 판정 목록을 표의 줄로 바꾼다. 판정 하나가 한 줄이면 같은 기사가 모델 수만큼 되풀이되므로 기사 하나를 한 줄로 두고 모델을 열로 편다.
+ * 같은 공시가 하루에 여러 번 올라오는 경우처럼 같은 날 제목과 모델별 판정이 같은 기사는 한 줄로 접고 건수를 적는다. 최신 발행 먼저.
+ */
+export function judgmentRows(judgments: CandleJudgment[]): JudgmentRow[] {
+  const byArticle = new Map<string, JudgmentRow>();
+  for (const j of judgments) {
+    let row = byArticle.get(j.articleId);
+    if (!row) {
+      row = { key: j.articleId, title: j.title, articles: 1, publishedAt: j.publishedAt, firstPublishedAt: j.publishedAt, byModel: {} };
+      byArticle.set(j.articleId, row);
+    }
+    const prev = row.byModel[j.modelId];
+    if (!prev || parseInstant(j.judgedAt).getTime() >= parseInstant(prev.judgedAt).getTime()) row.byModel[j.modelId] = j;
+  }
+  const at = (iso: string) => parseInstant(iso).getTime();
+  const sorted = [...byArticle.values()].sort((a, b) => at(b.publishedAt) - at(a.publishedAt));
+  const signature = (r: JudgmentRow) =>
+    [
+      parseInstant(r.publishedAt).toDateString(),
+      r.title,
+      ...Object.keys(r.byModel)
+        .sort()
+        .map((m) => `${m}=${r.byModel[m]!.withheld ? "WITHHELD" : r.byModel[m]!.verdict}`),
+    ].join("|");
+  const folded = new Map<string, JudgmentRow>();
+  for (const r of sorted) {
+    const head = folded.get(signature(r));
+    if (!head) folded.set(signature(r), r);
+    else {
+      head.articles += 1;
+      head.firstPublishedAt = r.publishedAt; // 최신 먼저 훑으므로 뒤에 오는 것이 더 이르다
+    }
+  }
+  return [...folded.values()];
+}

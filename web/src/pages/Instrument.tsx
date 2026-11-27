@@ -8,7 +8,7 @@ import { DrawingToolbar } from "../components/DrawingToolbar";
 import { summaryParts, type DrawingTool } from "../lib/levels";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { ChipGroup, DisconnectedBadge, Empty, ErrorBox, PageHead, Panel, SampleBadge, Segmented, Skeleton } from "../components/ui";
-import { MANY_ARTICLES, chartJudgmentModel, judgmentsFromLabel, mergeCandles } from "../lib/chart";
+import { MANY_ARTICLES, chartJudgmentModel, judgmentRows, judgmentsFromLabel, mergeCandles } from "../lib/chart";
 import { changeTone, formatChangeRate, formatClock, formatKrwEquivalent, formatPrice, formatShortDateTime } from "../lib/format";
 import { exchangeLabel, marketOf } from "../lib/labels";
 import { href } from "../lib/router";
@@ -258,6 +258,12 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
   const judgments = loaded?.judgments ?? [];
   const models = useMemo(() => Array.from(new Set(judgments.map((j) => j.modelId))), [judgments]);
   const shownJudgments = model === "all" ? judgments : judgments.filter((j) => j.modelId === model);
+  // 판정 기록 표: 기사 하나가 한 줄, 모델은 열. 주 판정자를 첫 열에 둔다.
+  const tableModels = useMemo(() => {
+    const list = model === "all" ? models : models.filter((m) => m === model);
+    return [...list].sort((a, b) => Number(b === loaded?.primaryModelId) - Number(a === loaded?.primaryModelId));
+  }, [models, model, loaded?.primaryModelId]);
+  const rows = useMemo(() => judgmentRows(shownJudgments), [shownJudgments]);
   // 차트 표시는 한 번에 한 모델의 판정만 쓴다. 표에서 모델을 고르면 그 모델, "전체"면 주 판정자.
   const chartModel = chartJudgmentModel(models, model, loaded?.primaryModelId);
   const chartJudgments = useMemo(() => (chartModel ? judgments.filter((j) => j.modelId === chartModel) : []), [judgments, chartModel]);
@@ -438,7 +444,7 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
 
       <Panel
         title="판정 기록"
-        meta={data.loadedAt ? `${shownJudgments.length}건 · ${formatClock(data.loadedAt)} 불러옴` : `${shownJudgments.length}건`}
+        meta={`기사 ${new Set(shownJudgments.map((j) => j.articleId)).size}건 · 판정 ${shownJudgments.length}건${data.loadedAt ? ` · ${formatClock(data.loadedAt)} 불러옴` : ""}`}
         aside={
           models.length > 1 ? (
             <ChipGroup label="모델" options={[{ value: "all", label: "전체" }, ...models.map((m) => ({ value: m, label: m }))]} value={model} onChange={setModel} />
@@ -452,32 +458,38 @@ function SymbolView({ symbol, interval, count, onInterval, onCount, watchlist, w
             <table className="table">
               <thead>
                 <tr>
-                  <th scope="col">판정</th>
                   <th scope="col">기사</th>
-                  <th scope="col">판정 모델</th>
+                  {tableModels.map((m) => (
+                    <th scope="col" key={m} className="id">
+                      {m}
+                      {m === loaded?.primaryModelId ? " (주 판정자)" : ""}
+                    </th>
+                  ))}
                   <th scope="col">기사 발행</th>
-                  <th scope="col">판정 시각</th>
                 </tr>
               </thead>
               <tbody>
-                {[...shownJudgments]
-                  .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-                  .map((j) => (
-                    <tr key={`${j.articleId}-${j.modelId}-${j.judgedAt}`}>
-                      <td>
-                        <VerdictBadge judgment={j} />
-                      </td>
-                      <td style={{ minWidth: 220 }}>{j.title}</td>
-                      <td className="id muted">{j.modelId}</td>
-                      <td className="num muted" style={{ whiteSpace: "nowrap" }}>
-                        {formatShortDateTime(j.publishedAt)}
-                      </td>
-                      <td className="num muted" style={{ whiteSpace: "nowrap" }}>
-                        {formatShortDateTime(j.judgedAt)}
-                        {j.late ? <span className="flag"> · 늦은 판정</span> : null}
-                      </td>
-                    </tr>
-                  ))}
+                {rows.map((r) => (
+                  <tr key={r.key}>
+                    <td style={{ minWidth: 220 }}>
+                      {r.title}
+                      {r.articles > 1 ? <span className="flag"> · 같은 제목 {r.articles}건</span> : null}
+                    </td>
+                    {tableModels.map((m) => {
+                      const j = r.byModel[m];
+                      return (
+                        <td key={m} style={{ whiteSpace: "nowrap" }}>
+                          {j ? <VerdictBadge judgment={j} /> : <span className="muted">판정 없음</span>}
+                          {j?.late ? <span className="flag"> · 늦은 판정</span> : null}
+                        </td>
+                      );
+                    })}
+                    <td className="num muted" style={{ whiteSpace: "nowrap" }}>
+                      {r.articles > 1 ? `${formatShortDateTime(r.firstPublishedAt)} ~ ` : ""}
+                      {formatShortDateTime(r.publishedAt)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

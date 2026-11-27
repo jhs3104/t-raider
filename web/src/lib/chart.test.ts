@@ -9,6 +9,7 @@ import {
   crosshairLabel,
   judgmentCountsText,
   judgmentMarkers,
+  judgmentRows,
   judgmentsFromLabel,
   mergeCandles,
   movingAverage,
@@ -275,5 +276,58 @@ describe("chartTimeToMs", () => {
     const bars = [candle("2026-11-05T15:00:00Z", 1)];
     expect(chartTimeToMs("2026-11-06", bars, "1d", "KR")).toBe(Date.parse("2026-11-05T15:00:00Z"));
     expect(chartTimeToMs("2026-11-09", bars, "1d", "KR")).toBe(Date.parse("2026-11-09T00:00:00Z"));
+  });
+});
+
+describe("judgmentRows", () => {
+  const j = (articleId: string, modelId: string, verdict: CandleJudgment["verdict"], publishedAt: string, over: Partial<CandleJudgment> = {}): CandleJudgment => ({
+    articleId,
+    title: articleId,
+    modelId,
+    verdict,
+    label: verdict,
+    probability: 0.9,
+    withheld: false,
+    late: false,
+    publishedAt,
+    judgedAt: publishedAt,
+    ...over,
+  });
+
+  it("puts one article on one row with its models side by side, newest first", () => {
+    const rows = judgmentRows([
+      j("a", "jev", "POSITIVE", "2026-11-27T01:00:00Z"),
+      j("a", "ollama", "NEUTRAL", "2026-11-27T01:00:00Z"),
+      j("b", "jev", "NEGATIVE", "2026-11-27T02:00:00Z"),
+    ]);
+    expect(rows.map((r) => [r.key, r.articles, Object.keys(r.byModel).sort()])).toEqual([
+      ["b", 1, ["jev"]],
+      ["a", 1, ["jev", "ollama"]],
+    ]);
+    expect(rows[1]!.byModel.ollama!.verdict).toBe("NEUTRAL");
+  });
+
+  it("folds same-day articles with the same title and the same verdicts into one row and counts them", () => {
+    const filing = (id: string, at: string) => [j(id, "jev", "NEUTRAL", at, { title: "소유상황보고서" }), j(id, "ollama", "NEUTRAL", at, { title: "소유상황보고서" })];
+    const rows = judgmentRows([
+      ...filing("f1", "2026-11-27T03:00:00Z"),
+      ...filing("f2", "2026-11-27T04:00:00Z"),
+      ...filing("f3", "2026-11-27T05:00:00Z"),
+      // 제목은 같아도 판정이 다르면 접지 않는다.
+      j("f4", "jev", "NEGATIVE", "2026-11-27T06:00:00Z", { title: "소유상황보고서" }),
+      j("f4", "ollama", "NEUTRAL", "2026-11-27T06:00:00Z", { title: "소유상황보고서" }),
+    ]);
+    expect(rows.map((r) => [r.key, r.articles, r.publishedAt, r.firstPublishedAt])).toEqual([
+      ["f4", 1, "2026-11-27T06:00:00Z", "2026-11-27T06:00:00Z"],
+      ["f3", 3, "2026-11-27T05:00:00Z", "2026-11-27T03:00:00Z"],
+    ]);
+  });
+
+  it("keeps the latest judgment when a model judged the same article twice", () => {
+    const rows = judgmentRows([
+      j("a", "jev", "NEGATIVE", "2026-11-27T01:00:00Z", { judgedAt: "2026-11-27T01:10:00Z" }),
+      j("a", "jev", "POSITIVE", "2026-11-27T01:00:00Z", { judgedAt: "2026-11-27T02:00:00Z" }),
+    ]);
+    expect(rows[0]!.byModel.jev!.verdict).toBe("POSITIVE");
   });
 });
