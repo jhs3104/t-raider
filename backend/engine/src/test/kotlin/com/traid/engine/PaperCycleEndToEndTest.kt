@@ -20,7 +20,7 @@ import com.traid.trading.command.application.TradingCalendar
 import com.traid.trading.command.application.bd
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.entity.KillSwitchState
-import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.service.RuleEvaluatorService
 import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMemberSet
@@ -252,7 +252,7 @@ class PaperCycleEndToEndTest {
         assertEquals(0, count("select count(*) from trading_position"))
         val trade = JdbcClosedTradeRepository(jdbc).findAll().single()
         // 기본 규칙 파일의 지지선 청산 정책으로 연 종목이라 보호 주문의 규칙 ID가 정책을 드러낸다(옛 고정 종목은 PROTECTIVE).
-        assertEquals(RuleEvaluator.PROTECTIVE_LEVEL, trade.exitRuleId)
+        assertEquals(RuleEvaluatorService.PROTECTIVE_LEVEL, trade.exitRuleId)
         assertEquals("entry.judgment_sma", trade.entryRuleId)
         assertTrue(trade.netPnlKrw.signum() < 0)
         val ledger = JdbcDailyLedgerRepository(jdbc).get(DailyLedger.dateOf(clock.now))

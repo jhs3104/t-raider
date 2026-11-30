@@ -1,6 +1,5 @@
 package com.traid.agent.command.domain.entity
 
-import com.traid.agent.command.domain.service.CanonicalJson
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentMessageInput
 import com.traid.agent.command.domain.vo.DeliberationStep
@@ -11,6 +10,7 @@ import com.traid.agent.command.domain.vo.OpinionAction
 import com.traid.agent.command.domain.vo.OpinionReview
 import com.traid.agent.command.domain.vo.RejectionReason
 import com.traid.agent.command.domain.vo.TriggerKind
+import com.traid.common.CanonicalJson
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.common.sha256Hex

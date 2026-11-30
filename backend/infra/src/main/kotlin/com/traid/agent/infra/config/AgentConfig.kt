@@ -5,10 +5,10 @@ import com.traid.agent.command.application.AgentLlm
 import com.traid.agent.command.application.AgentSettings
 import com.traid.agent.command.application.AgentStatusBoard
 import com.traid.agent.command.application.AssessDisclosuresService
+import com.traid.agent.command.application.AssessMarketMoodService
 import com.traid.agent.command.application.DeliberationFollowUps
 import com.traid.agent.command.application.DeliberationService
 import com.traid.agent.command.application.MarketCalendar
-import com.traid.agent.command.application.MarketMoodService
 import com.traid.agent.command.application.OpinionSnapshotBuilder
 import com.traid.agent.command.application.TradeOpinionService
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
@@ -194,7 +194,7 @@ class AgentConfig {
         calendar: MarketCalendar,
         settings: AgentSettings,
         clock: Clock,
-    ) = MarketMoodService(llm, indicators, clusters, articles, store, rejections, calendar, settings, clock)
+    ) = AssessMarketMoodService(llm, indicators, clusters, articles, store, rejections, calendar, settings, clock)
 }
 
 /** 휴장일 판단. 거래일 규칙은 `MarketSessions`와 같고, 오늘의 휴장은 지수판의 장 상태(토스)로 안다. */
@@ -259,7 +259,7 @@ class JudgmentSavedListener(
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class AgentScheduler(
-    private val mood: MarketMoodService,
+    private val mood: AssessMarketMoodService,
     private val disclosures: AssessDisclosuresService,
     private val opinions: TradeOpinionService,
     private val deliberations: DeliberationService,

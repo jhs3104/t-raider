@@ -33,7 +33,7 @@ class GoLiveGatePathsTest {
         sample: JudgmentSampleFacts,
         opinion: OpinionSampleFacts?,
         paths: NewsPaths,
-    ) = GoLiveGate.evaluate(check, sample, paper, opinion, paths).associateBy { it.id }
+    ) = GoLiveGateService.evaluate(check, sample, paper, opinion, paths).associateBy { it.id }
 
     private fun condition2Met(c: Map<String, GoLiveCriterion>) =
         c.values
@@ -50,7 +50,7 @@ class GoLiveGatePathsTest {
         assertFalse(c.getValue("opinion_sample_size").met)
         assertTrue(c.getValue("judgment_sample_size").required)
         // 옛 호출(경로를 넘기지 않음)은 판정 경로만 켠 것과 같다
-        val old = GoLiveGate.evaluate(check, goodJudgments, paper).associateBy { it.id }
+        val old = GoLiveGateService.evaluate(check, goodJudgments, paper).associateBy { it.id }
         assertEquals(c.filterKeys { it.startsWith("judgment_") }, old.filterKeys { it.startsWith("judgment_") })
     }
 
@@ -84,8 +84,8 @@ class GoLiveGatePathsTest {
 
     @Test
     fun theManualCriteriaStillBlockGoingLive() {
-        val c = GoLiveGate.evaluate(check, goodJudgments, paper, opinions(300, "0.01", "0.001"), NewsPaths.BOTH)
-        assertFalse(GoLiveGate.allMet(c))
+        val c = GoLiveGateService.evaluate(check, goodJudgments, paper, opinions(300, "0.01", "0.001"), NewsPaths.BOTH)
+        assertFalse(GoLiveGateService.allMet(c))
         assertTrue(c.filter { it.unit == "manual" }.all { it.required && !it.met })
     }
 }

@@ -3,12 +3,12 @@ package com.traid.agent.command.application
 import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.repository.AgentMessageRepository
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
-import com.traid.agent.command.domain.service.CanonicalJson
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentPrompts
 import com.traid.agent.command.domain.vo.DisclosureAssessment
 import com.traid.agent.command.domain.vo.FollowUpDisclosure
 import com.traid.agent.command.domain.vo.RejectionReason
+import com.traid.common.CanonicalJson
 import com.traid.common.Symbol
 import com.traid.common.sha256Hex
 import com.traid.news.query.ArticleQuery

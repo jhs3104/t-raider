@@ -3,12 +3,12 @@ package com.traid.evaluation.command.application
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.MarketSessions
+import com.traid.common.Returns
 import com.traid.common.zone
 import com.traid.evaluation.command.domain.entity.ChartOutcome
 import com.traid.evaluation.command.domain.repository.ChartOutcomeRepository
-import com.traid.evaluation.command.domain.service.ChartHitRule
-import com.traid.evaluation.command.domain.service.ReferenceRule
-import com.traid.evaluation.command.domain.service.Returns
+import com.traid.evaluation.command.domain.service.ChartHitRuleService
+import com.traid.evaluation.command.domain.service.ReferenceRuleService
 import com.traid.evaluation.command.domain.vo.ChartCall
 import com.traid.evaluation.command.domain.vo.PriceBar
 import com.traid.judgment.query.ChartJudgmentQuery
@@ -59,7 +59,7 @@ class EvaluateChartJudgmentsService(
         val from = j.asOfBar.minusDays(2)
         val to = today
         val stock = settled(market.dailyBars(j.symbol, m, from, to), m, today)
-        val end = ReferenceRule.horizonDate(stock, j.asOfBar, ChartHitRule.HORIZON) ?: return null
+        val end = ReferenceRuleService.horizonDate(stock, j.asOfBar, ChartHitRuleService.HORIZON) ?: return null
         val exchange = j.exchange?.let { runCatching { Exchange.valueOf(it) }.getOrNull() }
         val bench = settled(market.benchmarkDailyBars(m, from, to, exchange), m, today)
         val ret = Returns.simple(stock.closeOn(j.asOfBar), stock.closeOn(end)) ?: return null
@@ -76,7 +76,7 @@ class EvaluateChartJudgmentsService(
             return5d = ret,
             benchmarkReturn5d = benchRet,
             excess5d = excess,
-            hit = ChartHitRule.hit(ChartCall.valueOf(j.direction), excess),
+            hit = ChartHitRuleService.hit(ChartCall.valueOf(j.direction), excess),
             evaluatedAt = clock.instant(),
         )
     }

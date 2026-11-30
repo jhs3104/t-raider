@@ -2,7 +2,7 @@ package com.traid.news.command.application
 
 import com.traid.common.Symbol
 import com.traid.news.command.domain.repository.EventClusterRepository
-import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.service.ClusterArticlesPolicyService
 import com.traid.news.command.domain.vo.ClusterAssignment
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -49,10 +49,10 @@ class ClusterArticlesService(
             try {
                 val assignments = mutableListOf<ClusterAssignment>()
                 for (target in targets) {
-                    val window = ClusterArticlesPolicy.openWindow(target, article.kind)
+                    val window = ClusterArticlesPolicyService.openWindow(target, article.kind)
                     val open = clusters.openClusters(target, article.kind, article.publishedAt.minus(window))
                     val remove = listOfNotNull(target.symbol?.value, target.symbol?.let { nameMap[it] })
-                    assignments += ClusterArticlesPolicy.assign(article, target, open, remove, now, newId)
+                    assignments += ClusterArticlesPolicyService.assign(article, target, open, remove, now, newId)
                 }
                 clusters.save(assignments)
                 opened += assignments.count { it.cluster != null }

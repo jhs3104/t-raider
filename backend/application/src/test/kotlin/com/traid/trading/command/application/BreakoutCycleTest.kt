@@ -640,7 +640,7 @@ class BreakoutCycleTest {
         val held = rig.store.positions.find(SAMSUNG)!!
         val extra =
             rig.gateway.submit(
-                com.traid.trading.command.domain.service.RuleEvaluator.protectiveOrder(
+                com.traid.trading.command.domain.service.RuleEvaluatorService.protectiveOrder(
                     rig.rules,
                     held.copy(stopPrice = BigDecimal("100")),
                     BigDecimal("121"),

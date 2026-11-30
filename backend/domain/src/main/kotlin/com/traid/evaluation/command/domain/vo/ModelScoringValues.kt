@@ -3,7 +3,7 @@ package com.traid.evaluation.command.domain.vo
 import com.traid.common.Market
 import java.time.Instant
 
-/** 모델이 낸 판정 방향. 사람의 정답(LabelValue)과는 다른 타입이고, 비교는 [com.traid.evaluation.command.domain.service.ModelScoring] 안의 `matches`로만 한다. */
+/** 모델이 낸 판정 방향. 사람의 정답(LabelValue)과는 다른 타입이고, 비교는 [com.traid.evaluation.command.domain.service.ModelScoringService] 안의 `matches`로만 한다. */
 enum class ModelVerdict { POSITIVE, NEGATIVE, NEUTRAL }
 
 /** 한 모델이 한 (기사, 대상)에 낸 소급이 아닌 판정. 확률은 그 판정 방향의 확률(0~1). */

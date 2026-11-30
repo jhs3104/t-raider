@@ -1,10 +1,10 @@
 package com.traid.evaluation.infra.query
 
 import com.traid.agent.query.AgentScoringQuery
-import com.traid.evaluation.command.domain.service.DeliberationComparison
-import com.traid.evaluation.command.domain.service.PathComparisonPolicy
-import com.traid.evaluation.command.domain.service.SampleStats
+import com.traid.evaluation.command.domain.service.DeliberationComparisonService
+import com.traid.evaluation.command.domain.service.PathComparisonPolicyService
 import com.traid.evaluation.command.domain.vo.DeliberationPair
+import com.traid.evaluation.command.domain.vo.SampleSummary
 import com.traid.evaluation.command.domain.vo.ScoredVariant
 import com.traid.evaluation.query.AgentAccuracyQuery
 import com.traid.evaluation.query.AgentAccuracyRowView
@@ -130,7 +130,7 @@ class JdbcAgentAccuracyQuery(
         // 비교 기간: 의견 opinion-v1을 처음 저장한 날부터(채점된 의견 가운데 가장 이른 것).
         val since =
             opinions5
-                .filter { it.promptVersion == PathComparisonPolicy.FIRST_OPINION_PROMPT_VERSION }
+                .filter { it.promptVersion == PathComparisonPolicyService.FIRST_OPINION_PROMPT_VERSION }
                 .mapNotNull { items[it.messageId]?.createdAt }
                 .minOrNull()
         val independent = if (since == null) emptyList() else independent(opinions5, since, costKrPct, costUsPct)
@@ -179,10 +179,10 @@ class JdbcAgentAccuracyQuery(
                 if (draft.late || final.late || draft.hit == null || final.hit == null) return@mapNotNull null
                 DeliberationPair(d.challenged, d.challenges, d.followUpRequest, draft.hit, final.hit)
             }
-        val review = DeliberationComparison.review(pairs)
+        val review = DeliberationComparisonService.review(pairs)
         return DeliberationComparisonView(
             rows =
-                DeliberationComparison.rows(pairs).map {
+                DeliberationComparisonService.rows(pairs).map {
                     DeliberationPairRowView(
                         group = it.group,
                         key = it.key,
@@ -222,7 +222,7 @@ class JdbcAgentAccuracyQuery(
     ): List<PathSampleView> {
         fun cost(market: String) = if (market == "US") costUsPct else costKrPct
         val sinceDay = since.atZone(java.time.ZoneOffset.UTC).toLocalDate()
-        val ops = opinions5.filter { PathComparisonPolicy.inSample(it.withheld, it.late, it.probability, it.excess != null) }
+        val ops = opinions5.filter { PathComparisonPolicyService.inSample(it.withheld, it.late, it.probability, it.excess != null) }
         val opinionRows =
             listOf("buy", "sell").map { label ->
                 val list = ops.filter { it.label == label }
@@ -253,7 +253,7 @@ class JdbcAgentAccuracyQuery(
                     )
                 },
                 primary,
-                PathComparisonPolicy.MIN_PROBABILITY,
+                PathComparisonPolicyService.MIN_PROBABILITY,
                 Date.valueOf(sinceDay),
             )
         val views =
@@ -291,8 +291,8 @@ class JdbcAgentAccuracyQuery(
         hits: Int,
         cost: (String) -> BigDecimal,
     ): PathSampleView {
-        val net = values.map { SampleStats.netOfCost(it.first, cost(it.second)) }
-        val summary = SampleStats.summarize(net)
+        val net = values.map { SampleSummary.netOfCost(it.first, cost(it.second)) }
+        val summary = SampleSummary.of(net)
         return PathSampleView(
             path = path,
             label = label,

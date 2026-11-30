@@ -1,14 +1,14 @@
 package com.traid.news.infra.client
 
+import com.traid.common.HtmlText
 import com.traid.common.Market
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
 import com.traid.news.command.application.TruncatedQuery
-import com.traid.news.command.domain.service.ExternalKeys
-import com.traid.news.command.domain.service.HtmlText
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.command.domain.vo.TargetPriority
@@ -104,7 +104,7 @@ class YonhapRssFeed(
             } else {
                 RawArticle(
                     sourceType = SourceType.YONHAP_RSS,
-                    externalKey = ExternalKeys.ofUrl(link),
+                    externalKey = ExternalKey.ofUrl(link),
                     kind = ArticleKind.NEWS,
                     title = title,
                     summary = HtmlText.clean(text("description")),

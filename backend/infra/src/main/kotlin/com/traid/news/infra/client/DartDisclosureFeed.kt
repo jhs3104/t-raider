@@ -6,9 +6,9 @@ import com.traid.common.zone
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
-import com.traid.news.command.domain.service.ExternalKeys
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.command.domain.vo.TargetPriority
@@ -94,7 +94,7 @@ class DartDisclosureFeed(
                 items +=
                     RawArticle(
                         sourceType = SourceType.DART,
-                        externalKey = ExternalKeys.ofDart(rceptNo),
+                        externalKey = ExternalKey.ofDart(rceptNo),
                         kind = ArticleKind.DISCLOSURE,
                         title = "[${row.trimmedText("corp_name")}] $reportName",
                         summary = reportName,

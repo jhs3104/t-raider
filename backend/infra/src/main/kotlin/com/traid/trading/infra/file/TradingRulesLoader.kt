@@ -1,6 +1,6 @@
 package com.traid.trading.infra.file
 
-import com.traid.trading.command.domain.service.RuleSetValidator
+import com.traid.trading.command.domain.service.RuleSetValidatorService
 import com.traid.trading.command.domain.vo.BreakoutRule
 import com.traid.trading.command.domain.vo.ChartFilterRule
 import com.traid.trading.command.domain.vo.CostAssumptions
@@ -78,7 +78,7 @@ object TradingRulesLoader {
         val root = parsed as? Map<*, *> ?: throw TradingRulesException("trading rules file must be a mapping ($source)")
         try {
             val (rules, limits) = parse(Section("root", root))
-            val problems = RuleSetValidator.problems(rules, limits)
+            val problems = RuleSetValidatorService.problems(rules, limits)
             if (problems.isNotEmpty()) {
                 throw TradingRulesException(
                     "trading rules are inconsistent ($source): ${problems.joinToString("; ")}",
@@ -128,7 +128,7 @@ object TradingRulesLoader {
         val entry = root.section("entry")
         entry?.only("enabled", "id", "minProbability", "smaDays", "exitPolicy", "chartFilter")
         // 차트 거름망과 반등 경로 (ADR-0024). 두 절이 없는 규칙 파일은 지금과 똑같이 돈다(코드 기본값은 꺼짐).
-        // 반등 경로는 백테스트 전용이라서 여기서 enabled: true면 검증(RuleSetValidator)이 거절한다.
+        // 반등 경로는 백테스트 전용이라서 여기서 enabled: true면 검증(RuleSetValidatorService)이 거절한다.
         val chartFilter = entry?.section("chartFilter")
         chartFilter?.only("enabled", "minRoomAtr", "rejectBelowFallingTrendline")
         val rebound = root.section("rebound")
@@ -413,7 +413,7 @@ object TradingRulesLoader {
 
         fun bool(key: String): Boolean? = map[key]?.let { it as? Boolean ?: throw TradingRulesException("'$key' must be true or false") }
 
-        /** 문자열 목록. 목록이 아니거나 빈 글자가 섞이면 실패한다. 빈 목록은 그대로 돌려주고 검증(RuleSetValidator)이 거절한다. */
+        /** 문자열 목록. 목록이 아니거나 빈 글자가 섞이면 실패한다. 빈 목록은 그대로 돌려주고 검증(RuleSetValidatorService)이 거절한다. */
         fun textList(key: String): List<String>? =
             map[key]?.let { v ->
                 val list = v as? List<*> ?: throw TradingRulesException("'$name.$key' must be a list")

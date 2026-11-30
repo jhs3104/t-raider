@@ -1,6 +1,6 @@
 package com.traid.evaluation.infra.query
 
-import com.traid.evaluation.command.domain.service.SampleStats
+import com.traid.evaluation.command.domain.vo.SampleSummary
 import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.evaluation.query.GoLiveSampleView
 import com.traid.judgment.query.JudgmentQuery
@@ -13,7 +13,7 @@ import java.util.UUID
 /**
  * 채점된 판정(outcome, 평가 컨텍스트의 표)에서 표본을 모은다. 종목은 판정 컨텍스트의 공개 조회([JudgmentQuery])로 붙이고
  * judgment 표를 직접 읽지 않는다. 소급 판정은 결과 자체를 만들지 않으므로 outcome에 들어오지 않는다.
- * 평균과 신뢰구간은 평가 도메인의 [SampleStats]가 계산한다.
+ * 평균과 신뢰구간은 평가 도메인의 [SampleSummary]가 계산한다.
  */
 @Repository
 class GoLiveSampleQueryJdbc(
@@ -48,8 +48,8 @@ class GoLiveSampleQueryJdbc(
         // 종목도 알 수 없으므로 표본에서 뺀다.
         val kept = rows.filter { views[it.id]?.backfill == false }
         if (kept.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
-        val net = kept.map { SampleStats.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
-        val summary = SampleStats.summarize(net)
+        val net = kept.map { SampleSummary.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
+        val summary = SampleSummary.of(net)
         return GoLiveSampleView(
             summary.n,
             summary.mean,
@@ -82,8 +82,8 @@ class GoLiveSampleQueryJdbc(
                 minProbability,
             )
         if (rows.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
-        val net = rows.map { SampleStats.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
-        val s = SampleStats.summarize(net)
+        val net = rows.map { SampleSummary.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
+        val s = SampleSummary.of(net)
         return GoLiveSampleView(s.n, s.mean, s.ci95Lower, rows.map { it.symbol }.distinct().size, rows.map { it.day }.distinct().size)
     }
 

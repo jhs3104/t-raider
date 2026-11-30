@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.Side
@@ -84,9 +85,9 @@ class RuleEvaluatorOpinionTest {
         portfolio: Portfolio = Portfolio(),
         snap: MarketSnapshot = snapshot(),
         judgments: List<JudgmentInput> = emptyList(),
-    ): RuleEvaluator.Evaluation {
-        val usable = CandidateSelector.usableOpinions(r, opinions, now)
-        return RuleEvaluator.evaluateDetailed(r, snap, RuleInputs(judgments, opinions = usable, moods = moods), portfolio, now)
+    ): RuleEvaluatorService.Evaluation {
+        val usable = CandidateSelectorService.usableOpinions(r, opinions, now)
+        return RuleEvaluatorService.evaluateDetailed(r, snap, RuleInputs(judgments, opinions = usable, moods = moods), portfolio, now)
     }
 
     @Test
@@ -279,7 +280,7 @@ class RuleEvaluatorOpinionTest {
         val pos = Position(sym, Market.KR, 10, bd("120"), BigDecimal.ZERO, now.minus(Duration.ofDays(1)), "entry.opinion", OrderId("e1"))
         // 손절(-5%) 아래, 분위기 없음: 청산은 그대로 나온다
         val e = eval(opinions = emptyList(), moods = emptyList(), portfolio = Portfolio(positions = listOf(pos)))
-        assertEquals(listOf(RuleEvaluator.STOP_LOSS), e.intents.map { it.ruleId })
+        assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), e.intents.map { it.ruleId })
         assertNull(
             e.intents
                 .single()
@@ -289,16 +290,19 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun theGateDecisionIsAPureFunctionOfStateAndDate() {
-        assertEquals(BigDecimal.ONE, MoodGatePolicy.decide(gateOn, "entry.opinion", Market.KR, listOf(mood()), now).factor)
-        assertEquals(bd("0.5"), MoodGatePolicy.decide(gateOn, "entry.opinion", Market.KR, listOf(mood(MoodState.NEUTRAL)), now).factor)
+        assertEquals(BigDecimal.ONE, MoodGatePolicyService.decide(gateOn, "entry.opinion", Market.KR, listOf(mood()), now).factor)
+        assertEquals(
+            bd("0.5"),
+            MoodGatePolicyService.decide(gateOn, "entry.opinion", Market.KR, listOf(mood(MoodState.NEUTRAL)), now).factor,
+        )
         // 다른 경로는 관문을 지나지 않는다
-        val other = MoodGatePolicy.decide(gateOn, "entry.breakout", Market.KR, emptyList(), now)
+        val other = MoodGatePolicyService.decide(gateOn, "entry.breakout", Market.KR, emptyList(), now)
         assertEquals(false, other.applied)
         assertEquals(BigDecimal.ONE, other.factor)
         // 미국 분위기는 국내 종목에 쓰지 않는다
         val us =
             MoodInput("m-us", Market.US, LocalDate.parse("2026-11-24"), "mood-v1", MoodState.RISK_ON, false, now.minus(Duration.ofHours(2)))
-        assertEquals(Rejection.MOOD_UNAVAILABLE, MoodGatePolicy.decide(gateOn, "entry.opinion", Market.KR, listOf(us), now).reason)
+        assertEquals(Rejection.MOOD_UNAVAILABLE, MoodGatePolicyService.decide(gateOn, "entry.opinion", Market.KR, listOf(us), now).reason)
     }
 
     @Test
@@ -316,7 +320,7 @@ class RuleEvaluatorOpinionTest {
             )
         for (op in bad) {
             val e =
-                RuleEvaluator.evaluateDetailed(
+                RuleEvaluatorService.evaluateDetailed(
                     rules,
                     snapshot(),
                     RuleInputs(emptyList(), opinions = listOf(op), moods = listOf(mood())),

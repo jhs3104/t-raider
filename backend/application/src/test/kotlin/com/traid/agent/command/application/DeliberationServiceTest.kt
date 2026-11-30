@@ -5,7 +5,6 @@ import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.entity.AgentRejection
 import com.traid.agent.command.domain.repository.AgentMessageRepository
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
-import com.traid.agent.command.domain.service.CanonicalJson
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentMessageInput
 import com.traid.agent.command.domain.vo.DeliberationStep
@@ -20,6 +19,7 @@ import com.traid.agent.command.domain.vo.OpinionAction
 import com.traid.agent.command.domain.vo.OpinionInputSnapshot
 import com.traid.agent.command.domain.vo.RejectionReason
 import com.traid.agent.command.domain.vo.TradeOpinion
+import com.traid.common.CanonicalJson
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.query.ClusterKindView

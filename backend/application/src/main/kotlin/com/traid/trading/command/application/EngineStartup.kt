@@ -1,7 +1,7 @@
 package com.traid.trading.command.application
 
 import com.traid.trading.command.domain.entity.KillSwitchState
-import com.traid.trading.command.domain.service.RuleSetValidator
+import com.traid.trading.command.domain.service.RuleSetValidatorService
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.ThresholdSample
@@ -214,7 +214,7 @@ class EngineStartup(
             }
         when (reading) {
             is ThresholdReading.Known -> {
-                thresholdBlock = RuleSetValidator.thresholdProblem(rules, reading.value)?.let { "entries disabled: $it" }
+                thresholdBlock = RuleSetValidatorService.thresholdProblem(rules, reading.value)?.let { "entries disabled: $it" }
                 thresholdNote = null
             }
             ThresholdReading.Unknown -> {

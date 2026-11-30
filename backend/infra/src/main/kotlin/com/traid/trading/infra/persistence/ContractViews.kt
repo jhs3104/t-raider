@@ -14,7 +14,6 @@ import com.traid.trading.command.application.StoredJudgmentHistory
 import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.application.ThresholdSource
 import com.traid.trading.command.application.WatchlistSource
-import com.traid.trading.command.domain.service.SymbolForm
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMemberSet
 import com.traid.trading.command.domain.vo.IndexMembership
@@ -245,7 +244,7 @@ class ViewIndicatorSource(
 
 /**
  * 지수 구성 종목. 읽는 곳은 DB 계약 뷰 `trading_index_member_v` 하나다 (ADR-0018 보강 5).
- * 종목 코드는 판정과 같은 모양으로 맞춘다([SymbolForm]): 국내 6자리, 미국 클래스 구분자는 점(BRK.B).
+ * 종목 코드는 판정과 같은 모양으로 맞춘다([Symbol]): 국내 6자리, 미국 클래스 구분자는 점(BRK.B).
  * 모양이 맞지 않는 줄은 버린다. 읽지 못하면 예외를 던지고, 부르는 쪽이 "없음"으로 본다.
  */
 class ViewIndexMembershipSource(
@@ -280,7 +279,7 @@ class ViewIndexMembershipSource(
             rows.groupBy { it.indexId }.map { (indexId, list) ->
                 val members =
                     list.mapNotNull { r ->
-                        SymbolForm.normalize(r.market, r.symbol)?.let { IndexMember(indexId, r.market, it, r.name, r.weight) }
+                        Symbol.normalize(r.market, r.symbol)?.let { IndexMember(indexId, r.market, it, r.name, r.weight) }
                     }
                 IndexMemberSet(indexId, list.first().market, list.minOf { it.refreshedAt }, list.first().asOf, members)
             }

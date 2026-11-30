@@ -8,7 +8,7 @@ import com.traid.news.command.domain.entity.CollectionCursor
 import com.traid.news.command.domain.entity.CollectionGap
 import com.traid.news.command.domain.repository.ArticleRepository
 import com.traid.news.command.domain.repository.CollectionStateRepository
-import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.service.SameArticleService
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.Language
@@ -208,7 +208,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         at: Instant = base,
     ) = ArticleAlias(ExternalKey(key), source, url, articleId, at)
 
-    private fun candidates(keys: Collection<SameArticleKey>) = SameArticle.pickStored(repo.findSameArticleCandidates(keys))
+    private fun candidates(keys: Collection<SameArticleKey>) = SameArticleService.pickStored(repo.findSameArticleCandidates(keys))
 
     @Test
     fun articleAndItsAliasesAreSavedTogetherAndAliasKeysCountAsExisting() {
@@ -276,7 +276,7 @@ class ArticleRepositoryJpaTest : DbTest() {
             title: String,
             market: Market?,
             at: Instant = t,
-        ) = SameArticle.keyOf(ArticleKind.NEWS, market, title, at)!!
+        ) = SameArticleService.keyOf(ArticleKind.NEWS, market, title, at)!!
         val krKey = key("같은 기사  $tag", Market.KR, t.plusMillis(300))
         val usKey = key("같은 기사 $tag", Market.US)
         val noMarketKey = key("시장 없는 기사 $tag", null)
@@ -305,9 +305,9 @@ class ArticleRepositoryJpaTest : DbTest() {
         val before = article("before-$tag", t.minusMillis(1), market = Market.KR, title = "앞 초 $tag")
         listOf(inside, nextSecond, before).forEach { repo.save(it) }
 
-        val insideKey = SameArticle.keyOf(ArticleKind.NEWS, Market.KR, "초 아래 $tag", t)!!
-        val nextKey = SameArticle.keyOf(ArticleKind.NEWS, Market.KR, "다음 초 $tag", t)!!
-        val beforeKey = SameArticle.keyOf(ArticleKind.NEWS, Market.KR, "앞 초 $tag", t)!!
+        val insideKey = SameArticleService.keyOf(ArticleKind.NEWS, Market.KR, "초 아래 $tag", t)!!
+        val nextKey = SameArticleService.keyOf(ArticleKind.NEWS, Market.KR, "다음 초 $tag", t)!!
+        val beforeKey = SameArticleService.keyOf(ArticleKind.NEWS, Market.KR, "앞 초 $tag", t)!!
         assertEquals(mapOf(insideKey to inside.id), candidates(listOf(insideKey, nextKey, beforeKey)))
     }
 
@@ -318,7 +318,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         val later = article("later-$tag", t, market = Market.KR, title = "사본 $tag").copy(collectedAt = base.plusSeconds(60))
         val first = article("first-$tag", t, market = Market.KR, title = "사본 $tag")
         listOf(later, first).forEach { repo.save(it) }
-        val key = SameArticle.keyOf(ArticleKind.NEWS, Market.KR, "사본 $tag", t)!!
+        val key = SameArticleService.keyOf(ArticleKind.NEWS, Market.KR, "사본 $tag", t)!!
         assertEquals(setOf(later.id, first.id), repo.findSameArticleCandidates(listOf(key)).map { it.id }.toSet())
         assertEquals(mapOf(key to first.id), candidates(listOf(key)))
     }

@@ -2,7 +2,7 @@ package com.traid.market.command.application
 
 import com.traid.market.command.domain.entity.IndicatorObservation
 import com.traid.market.command.domain.repository.IndicatorObservationRepository
-import com.traid.market.command.domain.service.ObservationThrottle
+import com.traid.market.command.domain.service.ObservationThrottleService
 import org.slf4j.LoggerFactory
 
 /** 보드가 새로 읽은 값을 지표 이력으로 넘기는 포트. */
@@ -23,7 +23,7 @@ class ThrottledIndicatorRecorder(
     override fun record(observations: List<IndicatorObservation>) {
         for (o in observations) {
             try {
-                if (ObservationThrottle.shouldRecord(repository.latest(o.indicatorId), o)) repository.save(o)
+                if (ObservationThrottleService.shouldRecord(repository.latest(o.indicatorId), o)) repository.save(o)
             } catch (e: Exception) {
                 log.warn("지표 이력 기록 실패: {} ({})", o.indicatorId, e.javaClass.simpleName)
             }

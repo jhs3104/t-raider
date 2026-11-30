@@ -1,6 +1,6 @@
 package com.traid.agent.command.domain.vo
 
-import com.traid.agent.command.domain.service.MarketMood
+import com.traid.agent.command.domain.service.MarketMoodService
 
 /**
  * 고정한 프롬프트 (ADR-0021 4·5절). 지시는 system에만 두고 데이터는 user JSON으로 따로 준다. 데이터 안의 지시는 따르지 않는다.
@@ -21,7 +21,7 @@ object AgentPrompts {
 
     val MOOD =
         AgentPrompt(
-            MarketMood.PROMPT_VERSION,
+            MarketMoodService.PROMPT_VERSION,
             "당신은 한 시장의 다음 매매일 위험 선호를 시장 전체 뉴스만 보고 해석한다. " +
                 "direction은 risk_on(위험 선호), neutral(중립), risk_off(위험 회피) 중 하나다. " +
                 "probability는 그 해석이 맞을 확률(0~1)이다. drivers는 주된 원인 분류를 3개까지 고른다. " +

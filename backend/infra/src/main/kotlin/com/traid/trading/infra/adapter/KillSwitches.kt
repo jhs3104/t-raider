@@ -5,7 +5,7 @@ import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.PendingHalt
 import com.traid.trading.command.domain.entity.KillSwitchState
 import com.traid.trading.command.domain.repository.StoredKillState
-import com.traid.trading.command.domain.service.KillSwitchPolicy
+import com.traid.trading.command.domain.service.KillSwitchPolicyService
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
@@ -66,7 +66,7 @@ class PendingKillState : PendingHalt {
 }
 
 /**
- * 비상 정지 읽기. 읽는 일(DB 줄, 정지 파일)만 하고, 합치는 규칙은 도메인의 [KillSwitchPolicy]가 정한다:
+ * 비상 정지 읽기. 읽는 일(DB 줄, 정지 파일)만 하고, 합치는 규칙은 도메인의 [KillSwitchPolicyService]가 정한다:
  * 더 센 단계가 이기고, 읽을 수 없거나 DB 줄이 없으면 전체 정지(HALT)다.
  */
 class CompositeKillSwitch(
@@ -82,6 +82,6 @@ class CompositeKillSwitch(
             } catch (e: Exception) {
                 StoredKillState.Unreadable
             }
-        return KillSwitchPolicy.merge(stopFile.exists(), stopFile.path.toString(), stored, clock.instant(), pending.state)
+        return KillSwitchPolicyService.merge(stopFile.exists(), stopFile.path.toString(), stored, clock.instant(), pending.state)
     }
 }

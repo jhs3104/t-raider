@@ -3,7 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Market
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.entity.KillSwitchState
-import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.service.RuleEvaluatorService
 import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
@@ -75,7 +75,7 @@ class RunTradingCycleTest {
         rig.enter()
         rig.price("100.5") // 손절(-5%) 이하, 보호 주문 발동 가격(100) 위
         rig.cycle.run() // 청산 매도 제출
-        assertEquals(RuleEvaluator.STOP_LOSS, rig.orders().single { it.kind == OrderKind.EXIT }.ruleId)
+        assertEquals(RuleEvaluatorService.STOP_LOSS, rig.orders().single { it.kind == OrderKind.EXIT }.ruleId)
         rig.price("99.5") // 보호 주문과 청산 주문이 둘 다 발동 조건
         rig.cycle.run() // 보호 주문이 먼저 체결되고 청산 주문은 취소
         assertNull(rig.store.positions.find(SAMSUNG))
@@ -90,7 +90,7 @@ class RunTradingCycleTest {
         val exit = rig.orders().single { it.kind == OrderKind.EXIT }
         assertEquals(OrderStatus.CANCELLED, exit.status)
         assertEquals(
-            RuleEvaluator.PROTECTIVE,
+            RuleEvaluatorService.PROTECTIVE,
             rig.store.trades
                 .findAll()
                 .single()
@@ -197,7 +197,7 @@ class RunTradingCycleTest {
         rig.judge("fresh-but-old", at = rig.clock.now.minus(Duration.ofHours(2)), symbol = SAMSUNG)
         rig.cycle.run()
         val exit = rig.orders().single { it.kind == OrderKind.EXIT }
-        assertEquals(RuleEvaluator.STOP_LOSS, exit.ruleId)
+        assertEquals(RuleEvaluatorService.STOP_LOSS, exit.ruleId)
         assertEquals(1, rig.orders().count { it.kind == OrderKind.ENTRY })
     }
 
@@ -262,7 +262,7 @@ class RunTradingCycleTest {
         rig.price("100.5")
         rig.judge("j9", symbol = SAMSUNG)
         val report = rig.cycle.run()
-        assertEquals(1, report.intents.count { it.ruleId == RuleEvaluator.STOP_LOSS && it.outcome == "SENT" })
+        assertEquals(1, report.intents.count { it.ruleId == RuleEvaluatorService.STOP_LOSS && it.outcome == "SENT" })
     }
 
     @Test

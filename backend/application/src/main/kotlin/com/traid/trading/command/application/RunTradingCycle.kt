@@ -10,11 +10,10 @@ import com.traid.trading.command.domain.entity.Order
 import com.traid.trading.command.domain.entity.Position
 import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PositionRepository
-import com.traid.trading.command.domain.service.CandidateSelector
-import com.traid.trading.command.domain.service.Fx
-import com.traid.trading.command.domain.service.Rejection
-import com.traid.trading.command.domain.service.RuleEvaluator
-import com.traid.trading.command.domain.service.TrailingStop
+import com.traid.trading.command.domain.service.CandidateSelectorService
+import com.traid.trading.command.domain.service.FxService
+import com.traid.trading.command.domain.service.RuleEvaluatorService
+import com.traid.trading.command.domain.service.TrailingStopService
 import com.traid.trading.command.domain.vo.EntrySelection
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.IndexMembership
@@ -26,6 +25,7 @@ import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
 import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.Resolution
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
@@ -257,7 +257,7 @@ class RunTradingCycle(
                     onCandidates(selection.candidates.map { Instrument(it.symbol, it.market, it.name) })
                     val snapshot = buildSnapshot(r, now, open, selection, base)
                     val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts, selection.opinions, moods, selection.rebounds)
-                    val evaluated = RuleEvaluator.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
+                    val evaluated = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
                     evaluation =
                         Evaluated(
                             selection,
@@ -445,19 +445,19 @@ class RunTradingCycle(
         for (position in positions.findAll().sortedBy { it.symbol.value }) {
             val existing = live[position.symbol].orEmpty()
             val action =
-                RuleEvaluator.protectiveAction(
+                RuleEvaluatorService.protectiveAction(
                     rules,
                     position,
-                    existing.map { RuleEvaluator.LiveProtective(it.id, it.status == OrderStatus.UNKNOWN, it.limitPrice) },
+                    existing.map { RuleEvaluatorService.LiveProtective(it.id, it.status == OrderStatus.UNKNOWN, it.limitPrice) },
                 )
-            val desired = RuleEvaluator.protectiveOrderPrice(rules, position)
+            val desired = RuleEvaluatorService.protectiveOrderPrice(rules, position)
             when (action) {
-                is RuleEvaluator.ProtectiveAction.Keep ->
+                is RuleEvaluatorService.ProtectiveAction.Keep ->
                     r.guarded("protect ${position.symbol.value}", Unit) {
                         cancelProtectives(existing, action.cancel, now, "extra protective order; a higher one is live")
                     }
-                RuleEvaluator.ProtectiveAction.Place -> placeProtective(r, position, emptyList(), emptyList(), desired, now)
-                is RuleEvaluator.ProtectiveAction.Replace -> placeProtective(r, position, existing, action.cancel, desired, now)
+                RuleEvaluatorService.ProtectiveAction.Place -> placeProtective(r, position, emptyList(), emptyList(), desired, now)
+                is RuleEvaluatorService.ProtectiveAction.Replace -> placeProtective(r, position, existing, action.cancel, desired, now)
             }
         }
     }
@@ -474,8 +474,8 @@ class RunTradingCycle(
         r.guarded("protect ${position.symbol.value}", Unit) {
             val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
             // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 null로 두고 기록에 fxMissing이 남는다(1로 채우지 않는다).
-            val fx: BigDecimal? = runCatching { Fx.rate(position.market) { quotes.usdKrw() } }.getOrNull()
-            val intent = RuleEvaluator.protectiveOrder(rules, position, last, fx, now)
+            val fx: BigDecimal? = runCatching { FxService.rate(position.market) { quotes.usdKrw() } }.getOrNull()
+            val intent = RuleEvaluatorService.protectiveOrder(rules, position, last, fx, now)
             val outcome = submit(r, intent, now)
             if (outcome.outcome == "SENT") {
                 val before = existing.map { it.id }.toSet()
@@ -515,7 +515,7 @@ class RunTradingCycle(
             r.guarded("trail ${p.symbol.value}", Unit) {
                 val today = MarketSessions.tradingDateOf(p.market, now)
                 val closes = quotes.dailyCloses(p.symbol, p.market, today, closesCount)
-                val next = TrailingStop.update(rules.levelExits, p, closes) ?: return@guarded
+                val next = TrailingStopService.update(rules.levelExits, p, closes) ?: return@guarded
                 positions.save(next)
                 if (next.stopPrice!!.compareTo(p.stopPrice) != 0) r.raised += p.symbol.value
             }
@@ -569,16 +569,16 @@ class RunTradingCycle(
                     } else {
                         emptyList()
                     }
-                CandidateSelector.selectWatchlist(rules, judgments, listed, now, open)
+                CandidateSelectorService.selectWatchlist(rules, judgments, listed, now, open)
             }
             TradingScope.INDEX_MEMBERS -> {
                 // 구성 종목을 못 읽으면 없는 것으로 본다: 신규 진입만 막히고 청산은 돈다.
                 val members = r.guarded("membership", IndexMembership.EMPTY) { membership.read() }
                 r.members = members
                 if (rules.priceOnly && rules.entry.enabled) {
-                    CandidateSelector.selectByWeight(rules, members, now, open)
+                    CandidateSelectorService.selectByWeight(rules, members, now, open)
                 } else {
-                    CandidateSelector.select(rules, judgments, members, now, open)
+                    CandidateSelectorService.select(rules, judgments, members, now, open)
                 }
             }
         }
@@ -596,7 +596,7 @@ class RunTradingCycle(
         open: Set<Market>,
         now: Instant,
     ): EntrySelection {
-        val usable = CandidateSelector.usableOpinions(rules, opinions, now)
+        val usable = CandidateSelectorService.usableOpinions(rules, opinions, now)
         if (usable.isEmpty()) return selection
         val listed =
             if (rules.scope ==
@@ -622,7 +622,7 @@ class RunTradingCycle(
             } else {
                 selection
             }
-        return CandidateSelector.addOpinions(rules, withList, usable, r.members, listed, now, open) {
+        return CandidateSelectorService.addOpinions(rules, withList, usable, r.members, listed, now, open) {
             portfolio.position(it.market, it.symbol) != null ||
                 portfolio.hasOpenBuy(it.market, it.symbol) ||
                 portfolio.hasOpenSell(it.market, it.symbol) ||
@@ -642,7 +642,7 @@ class RunTradingCycle(
         if (scanner == null || !rules.breakout.enabled || rules.scope != TradingScope.INDEX_MEMBERS) return selection
         val hits = scanner.hits(now)
         if (hits.isEmpty()) return selection
-        return CandidateSelector.addBreakouts(rules, selection, hits, r.members, now, open) {
+        return CandidateSelectorService.addBreakouts(rules, selection, hits, r.members, now, open) {
             portfolio.position(it.market, it.symbol) != null ||
                 portfolio.hasOpenBuy(it.market, it.symbol) ||
                 portfolio.hasOpenSell(it.market, it.symbol) ||
@@ -662,7 +662,7 @@ class RunTradingCycle(
         if (scanner == null || !rules.rebound.enabled || rules.scope != TradingScope.INDEX_MEMBERS) return selection
         val hits = scanner.hits(now)
         if (hits.isEmpty()) return selection
-        return CandidateSelector.addRebounds(rules, selection, hits, r.members, now, open) {
+        return CandidateSelectorService.addRebounds(rules, selection, hits, r.members, now, open) {
             portfolio.position(it.market, it.symbol) != null ||
                 portfolio.hasOpenBuy(it.market, it.symbol) ||
                 portfolio.hasOpenSell(it.market, it.symbol) ||
@@ -789,7 +789,7 @@ class RunTradingCycle(
         return Market.entries.map { m ->
             val d =
                 ev.moodDecisions[m]
-                    ?: com.traid.trading.command.domain.service.MoodGatePolicy
+                    ?: com.traid.trading.command.domain.service.MoodGatePolicyService
                         .decide(rules.moodGate, rules.opinion.id, m, ev.moods, now)
             MoodStatus(
                 market = m,

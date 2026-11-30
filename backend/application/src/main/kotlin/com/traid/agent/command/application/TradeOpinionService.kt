@@ -4,8 +4,7 @@ import com.traid.account.query.AccountQuery
 import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.repository.AgentMessageRepository
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
-import com.traid.agent.command.domain.service.CanonicalJson
-import com.traid.agent.command.domain.service.OpinionTriggerPolicy
+import com.traid.agent.command.domain.service.OpinionTriggerPolicyService
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentPrompts
 import com.traid.agent.command.domain.vo.DisclosureAssessment
@@ -19,6 +18,7 @@ import com.traid.agent.command.domain.vo.TriggerCandidate
 import com.traid.agent.command.domain.vo.TriggerDisclosure
 import com.traid.agent.command.domain.vo.TriggerJudgment
 import com.traid.agent.command.domain.vo.TriggerPlan
+import com.traid.common.CanonicalJson
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.query.JudgmentQuery
@@ -44,7 +44,7 @@ data class OpinionReport(
 
 /**
  * 매매 의견 (ADR-0021 5·8절). 판정이나 공시 판정이 저장되면 같은 프로세스의 이벤트가 깨우고, 기준은 1분마다 도는 이 훑기다:
- * 아직 의견을 부르지 않은 NEW 묶음 가운데 트리거 조건을 채운 것을 [OpinionTriggerPolicy]로 고르고, 정해진 필드만 담은 입력으로 로컬 LLM을 부른다.
+ * 아직 의견을 부르지 않은 NEW 묶음 가운데 트리거 조건을 채운 것을 [OpinionTriggerPolicyService]로 고르고, 정해진 필드만 담은 입력으로 로컬 LLM을 부른다.
  * 의견은 주문이 아니다. 엔진은 계약 뷰로 읽고 규칙이 정한다(ADR-0005).
  */
 class TradeOpinionService(
@@ -90,7 +90,7 @@ class TradeOpinionService(
                 status.record(AgentStatusBoard.OpinionScan(now, true, null, 0, 0, e.javaClass.simpleName))
                 return OpinionReport(null, 0, 0)
             }
-        val plan = OpinionTriggerPolicy.plan(ctx.candidates, ctx.lastOpinionAt, now, settings.trigger)
+        val plan = OpinionTriggerPolicyService.plan(ctx.candidates, ctx.lastOpinionAt, now, settings.trigger)
         var saved = 0
         var rejected = 0
         for (job in plan.jobs) {

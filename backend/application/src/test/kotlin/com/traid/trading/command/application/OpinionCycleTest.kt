@@ -2,7 +2,6 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.Rejection
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMemberSet
 import com.traid.trading.command.domain.vo.IndexMembership
@@ -13,6 +12,7 @@ import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test

@@ -7,6 +7,7 @@ import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.ReboundRule
@@ -67,7 +68,7 @@ class RuleEvaluatorReboundTest {
         r: RuleSet = rules,
         snap: MarketSnapshot = snapshot(),
         portfolio: Portfolio = Portfolio(),
-    ) = RuleEvaluator.evaluateDetailed(r, snap, RuleInputs(emptyList(), rebounds = listOf(hit)), portfolio, now, limits)
+    ) = RuleEvaluatorService.evaluateDetailed(r, snap, RuleInputs(emptyList(), rebounds = listOf(hit)), portfolio, now, limits)
 
     @Test
     fun aReboundHitBecomesAnEntryWithAStopBelowTheSwingLow() {
@@ -127,32 +128,44 @@ class RuleEvaluatorReboundTest {
     @Test
     fun theEngineRulesFileMayNotSwitchTheReboundPathOn() {
         val live = rules.copy(entry = EntryRule())
-        val problems = RuleSetValidator.problems(live, limits)
+        val problems = RuleSetValidatorService.problems(live, limits)
         assertTrue(problems.any { "rebound.enabled is backtest-only" in it }, "got $problems")
         // 백테스트가 한 번의 실행에만 쓰는 사본에서는 켤 수 있다.
-        assertTrue(RuleSetValidator.problems(live, limits, backtestVariant = true).isEmpty())
+        assertTrue(RuleSetValidatorService.problems(live, limits, backtestVariant = true).isEmpty())
         // 꺼져 있으면 문제가 없다.
-        assertTrue(RuleSetValidator.problems(live.copy(rebound = ReboundRule()), limits).isEmpty())
+        assertTrue(RuleSetValidatorService.problems(live.copy(rebound = ReboundRule()), limits).isEmpty())
     }
 
     @Test
     fun theReboundPathNeedsIndexMembersAndItsOwnRuleId() {
         val watchlist = rules.copy(scope = TradingScope.WATCHLIST)
-        assertTrue(RuleSetValidator.problems(watchlist, limits, backtestVariant = true).any { "rebound.enabled requires scope" in it })
+        assertTrue(
+            RuleSetValidatorService.problems(watchlist, limits, backtestVariant = true).any { "rebound.enabled requires scope" in it },
+        )
         val clash = rules.copy(rebound = ReboundRule(enabled = true, id = "entry.breakout"))
         assertTrue(
-            RuleSetValidator.problems(clash, limits, backtestVariant = true).any { "entry.breakout" in it && "more than once" in it },
+            RuleSetValidatorService
+                .problems(
+                    clash,
+                    limits,
+                    backtestVariant = true,
+                ).any { "entry.breakout" in it && "more than once" in it },
         )
         // 꺼진 경로의 ID도 겹치면 안 된다(주문 기록의 열쇠다).
         val offClash = RuleSet(version = "v", primaryModel = "m", rebound = ReboundRule(id = "entry.judgment_sma"))
-        assertTrue(RuleSetValidator.problems(offClash, limits).any { "more than once" in it })
+        assertTrue(RuleSetValidatorService.problems(offClash, limits).any { "more than once" in it })
     }
 
     @Test
     fun theReboundRiskBudgetIsCheckedAgainstTheLimits() {
         val rich = rules.copy(levelExits = LevelExitRules(riskBudgetKrw = bd("40000")))
         assertTrue(
-            RuleSetValidator.problems(rich, limits, backtestVariant = true).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it },
+            RuleSetValidatorService
+                .problems(
+                    rich,
+                    limits,
+                    backtestVariant = true,
+                ).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it },
         )
         assertEquals(ExitPolicy.FIXED, rules.withExitPolicyForAllPaths(ExitPolicy.FIXED).rebound.exitPolicy)
     }

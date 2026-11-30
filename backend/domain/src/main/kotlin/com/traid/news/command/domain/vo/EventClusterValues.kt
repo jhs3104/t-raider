@@ -3,7 +3,7 @@ package com.traid.news.command.domain.vo
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.domain.entity.EventCluster
-import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.service.ClusterArticlesPolicyService
 import java.time.Instant
 import java.util.UUID
 
@@ -40,7 +40,7 @@ data class ClusterArticle(
     val publishedAt: Instant,
 )
 
-/** 열린 묶음과 그 최근 구성원(발행이 늦은 것부터 최대 [ClusterArticlesPolicy.RECENT_MEMBERS]개). */
+/** 열린 묶음과 그 최근 구성원(발행이 늦은 것부터 최대 [ClusterArticlesPolicyService.RECENT_MEMBERS]개). */
 data class OpenCluster(
     val cluster: EventCluster,
     val recentMembers: List<ClusterArticle>,

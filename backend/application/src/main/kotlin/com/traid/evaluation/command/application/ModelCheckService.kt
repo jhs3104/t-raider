@@ -5,7 +5,7 @@ import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.evaluation.command.domain.entity.ArticleLabel
 import com.traid.evaluation.command.domain.repository.ArticleLabelRepository
-import com.traid.evaluation.command.domain.service.ModelScoring
+import com.traid.evaluation.command.domain.service.ModelScoringService
 import com.traid.evaluation.command.domain.vo.LabelTarget
 import com.traid.evaluation.command.domain.vo.LabelValue
 import com.traid.evaluation.command.domain.vo.LabeledCase
@@ -148,7 +148,7 @@ class ModelCheckService(
                         .map { it.toAnswer() }
                 LabeledCase(l.label, l.target.market, answers)
             }
-        return ModelCheckReportView(all.size, LabelValue.entries.map { it.toView() }, ModelScoring.score(cases).map { it.toView() })
+        return ModelCheckReportView(all.size, LabelValue.entries.map { it.toView() }, ModelScoringService.score(cases).map { it.toView() })
     }
 
     override fun status(): ModelCheckGateView {

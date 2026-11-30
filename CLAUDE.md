@@ -68,7 +68,7 @@ com.traid
   command/domain/        domain        도메인 모델 (ADR-0027)
     entity/                            리포지터리가 저장하는 것(기사, 판정, 주문, 보유 종목 …)
     vo/                                값 객체, enum, 결과 타입, 규칙 설정값
-    service/                           상태 없는 도메인 규칙(object): 판정·채점 규칙, 탐지기, 정책
+    service/                           업무 규칙(object, 이름 끝 Service, ADR-0028). 값 계산은 그 값 객체에, 기술 도구는 common에
     repository/                        리포지터리 인터페이스
   command/application/   application   유스케이스, 외부로 나가는 포트 인터페이스
   query/                 application   화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스

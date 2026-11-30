@@ -6,9 +6,9 @@ import com.traid.common.zone
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
-import com.traid.news.command.domain.service.ExternalKeys
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.command.domain.vo.TargetPriority
@@ -97,7 +97,7 @@ class EdgarFilingFeed(
                 items +=
                     RawArticle(
                         sourceType = SourceType.EDGAR,
-                        externalKey = ExternalKeys.ofEdgar(accession),
+                        externalKey = ExternalKey.ofEdgar(accession),
                         kind = ArticleKind.DISCLOSURE,
                         title = "[$ticker] $form $description".trim(),
                         summary = description.ifEmpty { form },

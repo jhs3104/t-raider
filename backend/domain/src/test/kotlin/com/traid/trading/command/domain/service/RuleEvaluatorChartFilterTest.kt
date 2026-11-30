@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
@@ -80,7 +81,7 @@ class RuleEvaluatorChartFilterTest {
         snap: MarketSnapshot,
         inputs: RuleInputs = RuleInputs(listOf(judgment)),
         portfolio: Portfolio = Portfolio(),
-    ) = RuleEvaluator.evaluateDetailed(rules, snap, inputs, portfolio, now)
+    ) = RuleEvaluatorService.evaluateDetailed(rules, snap, inputs, portfolio, now)
 
     @Test
     fun withTheFilterOffTheOrderIsTheSameWhateverTheChartSays() {
@@ -192,7 +193,7 @@ class RuleEvaluatorChartFilterTest {
                 OrderId("e1"),
             )
         val r = eval(on, snapshot("109", emptyList()), RuleInputs(emptyList()), Portfolio(positions = listOf(position)))
-        assertEquals(listOf(RuleEvaluator.STOP_LOSS), r.intents.map { it.ruleId })
+        assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), r.intents.map { it.ruleId })
     }
 
     @Test

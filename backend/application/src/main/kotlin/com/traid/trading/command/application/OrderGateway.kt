@@ -6,7 +6,7 @@ import com.traid.trading.command.domain.entity.Order
 import com.traid.trading.command.domain.repository.DailyLedgerRepository
 import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PendingFxRepository
-import com.traid.trading.command.domain.service.LimitCheck
+import com.traid.trading.command.domain.service.LimitCheckService
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.LimitDecision
 import com.traid.trading.command.domain.vo.OrderIntent
@@ -46,7 +46,7 @@ sealed interface SubmitOutcome {
 
 /**
  * 주문 의도가 증권사로 가는 유일한 길이다. 이 클래스만 [Broker.submit]을 부른다.
- * 모든 주문은 비상 정지 확인과 [LimitCheck]를 거친다. 거절한 의도도 사유와 함께 기록한다.
+ * 모든 주문은 비상 정지 확인과 [LimitCheckService]를 거친다. 거절한 의도도 사유와 함께 기록한다.
  * 한도 검사는 호출자가 넘긴 가격과 금액을 믿지 않는다: 주문 순간에 시세와 환율을 새로 받아서 쓴다.
  * 시세가 없거나 [maxQuoteAge]보다 오래되면 진입은 거절한다. 청산과 보호 주문은 마지막으로 안 가격으로 나가되 그 사실을 기록한다.
  */
@@ -89,7 +89,7 @@ class OrderGateway(
 
         val stale = !quoteFresh || !fxFresh
         val state =
-            LimitCheck
+            LimitCheckService
                 .stateOf(
                     checked,
                     portfolio,
@@ -115,7 +115,7 @@ class OrderGateway(
             return refuse(created, RejectReason.QUOTE_STALE, "no fresh quote or fx (quote age=${ageSeconds}s, fx fresh=$fxFresh)")
         }
 
-        val decision = LimitCheck.check(checked, portfolio, ledger, limits, fx, unsettled)
+        val decision = LimitCheckService.check(checked, portfolio, ledger, limits, fx, unsettled)
         if (decision is LimitDecision.Rejected) {
             return refuse(
                 created.copy(limitsState = decision.state.copy(quoteStale = stale, quoteAgeSeconds = ageSeconds)),

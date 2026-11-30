@@ -8,6 +8,7 @@ import com.traid.trading.command.domain.vo.IndexMemberSet
 import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
 import com.traid.trading.command.domain.vo.TradingScope
@@ -62,24 +63,24 @@ class SelectionTest {
 
     @Test
     fun symbolFormsMeetInTheMiddle() {
-        assertEquals("005930", SymbolForm.normalize(Market.KR, "5930")?.value)
-        assertEquals("005930", SymbolForm.normalize(Market.KR, " 005930 ")?.value)
-        assertEquals("005930", SymbolForm.normalize(Market.KR, "A005930")?.value) // 한투 접두어
-        assertEquals("0000D0", SymbolForm.normalize(Market.KR, "0000d0")?.value) // 영숫자 신규 코드
-        assertEquals("BRK.B", SymbolForm.normalize(Market.US, "BRK-B")?.value)
-        assertEquals("BRK.B", SymbolForm.normalize(Market.US, "brk/b")?.value)
-        assertEquals("BRK.B", SymbolForm.normalize(Market.US, "BRK.B")?.value)
-        assertEquals("BF.B", SymbolForm.normalize(Market.US, "BF B")?.value)
-        assertEquals("AAPL", SymbolForm.normalize(Market.US, "aapl")?.value)
-        assertNull(SymbolForm.normalize(Market.US, ""))
-        assertNull(SymbolForm.normalize(Market.US, "NOT A/VALID$"))
+        assertEquals("005930", Symbol.normalize(Market.KR, "5930")?.value)
+        assertEquals("005930", Symbol.normalize(Market.KR, " 005930 ")?.value)
+        assertEquals("005930", Symbol.normalize(Market.KR, "A005930")?.value) // 한투 접두어
+        assertEquals("0000D0", Symbol.normalize(Market.KR, "0000d0")?.value) // 영숫자 신규 코드
+        assertEquals("BRK.B", Symbol.normalize(Market.US, "BRK-B")?.value)
+        assertEquals("BRK.B", Symbol.normalize(Market.US, "brk/b")?.value)
+        assertEquals("BRK.B", Symbol.normalize(Market.US, "BRK.B")?.value)
+        assertEquals("BF.B", Symbol.normalize(Market.US, "BF B")?.value)
+        assertEquals("AAPL", Symbol.normalize(Market.US, "aapl")?.value)
+        assertNull(Symbol.normalize(Market.US, ""))
+        assertNull(Symbol.normalize(Market.US, "NOT A/VALID$"))
     }
 
     @Test
     fun aJudgmentWrittenAsBrkDashBMatchesTheConstituentBrkDotB() {
         val m = membership(us = listOf(member("BRK.B", Market.US), member("AAPL", Market.US)))
         val sel =
-            CandidateSelector.select(
+            CandidateSelectorService.select(
                 rules,
                 listOf(judgment("j1", "BRK-B", market = Market.US), judgment("j2", "aapl", market = Market.US)),
                 m,
@@ -94,7 +95,7 @@ class SelectionTest {
     @Test
     fun aShortKoreanCodeMatchesTheSixDigitConstituent() {
         val m = membership(kr = listOf(member("005930")))
-        val sel = CandidateSelector.select(rules, listOf(judgment("j1", "5930")), m, now)
+        val sel = CandidateSelectorService.select(rules, listOf(judgment("j1", "5930")), m, now)
         assertEquals(listOf("005930"), sel.candidates.map { it.symbol.value })
     }
 
@@ -103,7 +104,7 @@ class SelectionTest {
     @Test
     fun aMemberIsKeptAndANonMemberIsDropped() {
         val m = membership(kr = listOf(member("005930")))
-        val sel = CandidateSelector.select(rules, listOf(judgment("j1", "005930"), judgment("j2", "000660")), m, now)
+        val sel = CandidateSelectorService.select(rules, listOf(judgment("j1", "005930"), judgment("j2", "000660")), m, now)
         assertEquals(listOf("005930"), sel.candidates.map { it.symbol.value })
         assertEquals(2, sel.qualified)
         assertEquals(1, sel.passedMembership)
@@ -137,7 +138,7 @@ class SelectionTest {
                 judgment("other-model", "000007", model = "kev"),
                 judgment("old", "000007", at = now.minus(Duration.ofMinutes(31))),
             )
-        val sel = CandidateSelector.select(rules, judgments, m, now)
+        val sel = CandidateSelectorService.select(rules, judgments, m, now)
         assertEquals(listOf("000001"), sel.candidates.map { it.symbol.value })
         assertEquals(1, sel.qualified)
     }
@@ -156,7 +157,7 @@ class SelectionTest {
                 judgment("e", "000005", p = "0.81"),
                 judgment("f", "000006", p = "0.88"),
             )
-        val sel = CandidateSelector.select(small, judgments, m, now)
+        val sel = CandidateSelectorService.select(small, judgments, m, now)
         assertEquals(listOf("000002", "000004", "000003"), sel.candidates.map { it.symbol.value })
         assertEquals(6, sel.qualified)
         assertEquals(6, sel.passedMembership)
@@ -173,7 +174,7 @@ class SelectionTest {
                 judgment("a2", "000001", p = "0.99"),
                 judgment("b1", "000002", p = "0.95"),
             )
-        val sel = CandidateSelector.select(small, judgments, m, now)
+        val sel = CandidateSelectorService.select(small, judgments, m, now)
         assertEquals(listOf("000001"), sel.candidates.map { it.symbol.value })
         assertEquals("a2", sel.candidates.single().judgmentId)
         assertEquals(2, sel.qualified) // 종목 수다. 판정 수가 아니다.
@@ -184,7 +185,7 @@ class SelectionTest {
         val small = rules.copy(selection = SelectionOptions(maxCandidates = 1))
         val m = membership(kr = listOf(member("005930")), us = listOf(member("AAPL", Market.US)))
         val judgments = listOf(judgment("us", "AAPL", p = "0.99", market = Market.US), judgment("kr", "005930", p = "0.85"))
-        val sel = CandidateSelector.select(small, judgments, m, now, open = setOf(Market.KR))
+        val sel = CandidateSelectorService.select(small, judgments, m, now, open = setOf(Market.KR))
         assertEquals(listOf("005930"), sel.candidates.map { it.symbol.value })
         assertEquals(mapOf(Rejection.MARKET_CLOSED to 1), sel.rejections)
     }
@@ -195,7 +196,7 @@ class SelectionTest {
     fun missingMembershipDisablesThatMarketOnly() {
         val m = membership(us = listOf(member("AAPL", Market.US)))
         val sel =
-            CandidateSelector.select(
+            CandidateSelectorService.select(
                 rules,
                 listOf(judgment("kr", "005930"), judgment("us", "AAPL", market = Market.US)),
                 m,
@@ -212,7 +213,7 @@ class SelectionTest {
     @Test
     fun staleMembershipDisablesEntriesAndTheLimitIsTheConfiguredAge() {
         val m = membership(kr = listOf(member("005930")), krAt = now.minus(Duration.ofDays(15)))
-        val stale = CandidateSelector.select(rules, listOf(judgment("j", "005930")), m, now)
+        val stale = CandidateSelectorService.select(rules, listOf(judgment("j", "005930")), m, now)
         assertTrue(stale.candidates.isEmpty())
         assertFalse(stale.markets.single { it.market == Market.KR }.usable)
         assertTrue(
@@ -223,15 +224,15 @@ class SelectionTest {
         )
 
         val atLimit = membership(kr = listOf(member("005930")), krAt = now.minus(Duration.ofDays(14)))
-        assertEquals(1, CandidateSelector.select(rules, listOf(judgment("j", "005930")), atLimit, now).candidates.size)
+        assertEquals(1, CandidateSelectorService.select(rules, listOf(judgment("j", "005930")), atLimit, now).candidates.size)
 
         val strict = rules.copy(selection = SelectionOptions(membershipMaxAge = Duration.ofDays(1)))
-        assertTrue(CandidateSelector.select(strict, listOf(judgment("j", "005930")), atLimit, now).candidates.isEmpty())
+        assertTrue(CandidateSelectorService.select(strict, listOf(judgment("j", "005930")), atLimit, now).candidates.isEmpty())
     }
 
     @Test
     fun readingNothingMeansNoEntries() {
-        val sel = CandidateSelector.select(rules, listOf(judgment("j", "005930")), IndexMembership.EMPTY, now)
+        val sel = CandidateSelectorService.select(rules, listOf(judgment("j", "005930")), IndexMembership.EMPTY, now)
         assertTrue(sel.candidates.isEmpty())
         assertEquals(mapOf(Rejection.MEMBERSHIP_UNUSABLE to 1), sel.rejections)
     }
@@ -242,7 +243,7 @@ class SelectionTest {
     fun priceOnlySelectionTakesTheLargestMembersByWeightPerMarket() {
         val kr = (1..5).map { member("00000$it", weight = it.toDouble()) }
         val us = (1..5).map { member("US$it", Market.US, weight = it * 2.0) }
-        val sel = CandidateSelector.selectByWeight(rules, membership(kr = kr, us = us), now, limit = 4)
+        val sel = CandidateSelectorService.selectByWeight(rules, membership(kr = kr, us = us), now, limit = 4)
         // 시장마다 4 / 2 = 2개씩, 비중이 큰 순.
         assertEquals(setOf("000005", "000004", "US5", "US4"), sel.candidates.map { it.symbol.value }.toSet())
         assertTrue(sel.judgments.isEmpty())
@@ -252,7 +253,7 @@ class SelectionTest {
     fun priceOnlySelectionHonoursTheDefaultOfThirtyAndSkipsUnusableMarkets() {
         val kr = (1..40).map { member("%06d".format(it), weight = it.toDouble()) }
         val sel =
-            CandidateSelector.selectByWeight(
+            CandidateSelectorService.selectByWeight(
                 rules,
                 membership(kr = kr, us = listOf(member("AAPL", Market.US)), usAt = now.minus(Duration.ofDays(30))),
                 now,
@@ -272,12 +273,12 @@ class SelectionTest {
         val kr = (1..150).map { member("%06d".format(it), weight = it.toDouble()) }
         val us = (1..150).map { member("US%03d".format(it), Market.US, weight = it.toDouble()) }
         val wide = rules.copy(selection = SelectionOptions(backtestMembers = 200))
-        val both = CandidateSelector.selectByWeight(wide, membership(kr = kr, us = us), now)
+        val both = CandidateSelectorService.selectByWeight(wide, membership(kr = kr, us = us), now)
         assertEquals(200, both.candidates.size)
         assertEquals(100, both.candidates.count { it.market == Market.KR })
         assertEquals(100, both.candidates.count { it.market == Market.US })
         // 시장 하나만 쓸 수 있어도 그 시장에서 100개를 넘기지 않는다.
-        val one = CandidateSelector.selectByWeight(wide, membership(kr = kr), now)
+        val one = CandidateSelectorService.selectByWeight(wide, membership(kr = kr), now)
         assertEquals(100, one.candidates.size)
     }
 
@@ -287,7 +288,7 @@ class SelectionTest {
     fun watchlistScopeUsesTheWatchlistAndNoCap() {
         val list = listOf(Instrument(Symbol("005930"), Market.KR, "삼성전자"), Instrument(Symbol("000660"), Market.KR, "SK하이닉스"))
         val sel =
-            CandidateSelector.selectWatchlist(
+            CandidateSelectorService.selectWatchlist(
                 rules.copy(scope = TradingScope.WATCHLIST),
                 listOf(judgment("a", "005930"), judgment("b", "035420")),
                 list,
@@ -308,12 +309,12 @@ class SelectionTest {
 
     @Test
     fun parseAnyFindsTheMarketAndTheForm() {
-        assertEquals(Market.KR to Symbol("005930"), SymbolForm.parseAny("5930"))
-        assertEquals(Market.KR to Symbol("005930"), SymbolForm.parseAny("A005930"))
-        assertEquals(Market.US to Symbol("BRK.B"), SymbolForm.parseAny("brk-b"))
-        assertEquals(Market.US to Symbol("AAPL"), SymbolForm.parseAny(" aapl "))
-        assertNull(SymbolForm.parseAny("not a symbol!"))
-        assertNull(SymbolForm.parseAny(""))
+        assertEquals(Market.KR to Symbol("005930"), Symbol.parseAny("5930"))
+        assertEquals(Market.KR to Symbol("005930"), Symbol.parseAny("A005930"))
+        assertEquals(Market.US to Symbol("BRK.B"), Symbol.parseAny("brk-b"))
+        assertEquals(Market.US to Symbol("AAPL"), Symbol.parseAny(" aapl "))
+        assertNull(Symbol.parseAny("not a symbol!"))
+        assertNull(Symbol.parseAny(""))
     }
 
     @Test
@@ -322,7 +323,7 @@ class SelectionTest {
         val a = m.assess(Market.KR, now, Duration.ofDays(14))
         assertFalse(a.usable)
         assertTrue(a.reason!!.contains("future"))
-        assertTrue(CandidateSelector.select(rules, listOf(judgment("j", "005930")), m, now).candidates.isEmpty())
+        assertTrue(CandidateSelectorService.select(rules, listOf(judgment("j", "005930")), m, now).candidates.isEmpty())
     }
 
     @Test
@@ -337,7 +338,7 @@ class SelectionTest {
         assertTrue(a.usable)
         assertTrue(a.reason!!.contains("NASDAQ100"))
         val sel =
-            CandidateSelector.select(
+            CandidateSelectorService.select(
                 rules,
                 listOf(judgment("a", "AAPL", market = Market.US), judgment("n", "NVDA", market = Market.US)),
                 m,
@@ -367,7 +368,7 @@ class SelectionTest {
                 ),
             )
         val sel =
-            CandidateSelector.select(
+            CandidateSelectorService.select(
                 rules,
                 listOf("AAPL", "MSFT", "PDD").mapIndexed { i, s -> judgment("j$i", s, market = Market.US) },
                 IndexMembership(sets),
@@ -380,12 +381,12 @@ class SelectionTest {
     @Test
     fun theBacktestTargetPredicateIsTheEntryPredicate() {
         val j = judgment("a", "000001")
-        assertTrue(RuleEvaluator.entryQualifying(rules, j))
-        assertFalse(RuleEvaluator.entryQualifying(rules, judgment("b", "000001", model = "kev")))
-        assertFalse(RuleEvaluator.entryQualifying(rules, judgment("c", "000001", p = "0.5")))
+        assertTrue(RuleEvaluatorService.entryQualifying(rules, j))
+        assertFalse(RuleEvaluatorService.entryQualifying(rules, judgment("b", "000001", model = "kev")))
+        assertFalse(RuleEvaluatorService.entryQualifying(rules, judgment("c", "000001", p = "0.5")))
         assertEquals(
             listOf("a"),
-            CandidateSelector
+            CandidateSelectorService
                 .qualifiedAnyTime(rules, listOf(j, judgment("b", "000002", late = true), judgment("x", "000003", model = "kev")))
                 .map { it.id },
         )
@@ -413,7 +414,7 @@ class SelectionTest {
             assertEquals("SP500", aapl.indexId)
             assertEquals(6.5, aapl.weight)
             assertEquals("SP500-AAPL", aapl.name)
-            val sel = CandidateSelector.selectByWeight(rules, m, now, limit = 30)
+            val sel = CandidateSelectorService.selectByWeight(rules, m, now, limit = 30)
             assertEquals(listOf("AAPL", "MSFT", "PDD"), sel.candidates.map { it.symbol.value }) // 비중 없는 종목은 뒤
         }
         // 비중이 둘 다 없으면 지수 ID 순이다.

@@ -2,7 +2,7 @@ package com.traid.judgment.command.domain.entity
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.judgment.command.domain.service.LatePolicy
+import com.traid.judgment.command.domain.service.LatePolicyService
 import com.traid.judgment.command.domain.vo.JudgmentTarget
 import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.judgment.command.domain.vo.Verdict
@@ -47,7 +47,7 @@ class JudgmentTest {
     @Test
     fun lateOnlyWhenOverSixHours() {
         val six = Duration.ofHours(6)
-        assertFalse(LatePolicy.isLate(now, now.plus(six), six))
-        assertTrue(LatePolicy.isLate(now, now.plus(six).plusSeconds(1), six))
+        assertFalse(LatePolicyService.isLate(now, now.plus(six), six))
+        assertTrue(LatePolicyService.isLate(now, now.plus(six).plusSeconds(1), six))
     }
 }

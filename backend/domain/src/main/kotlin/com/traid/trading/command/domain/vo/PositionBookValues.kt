@@ -4,7 +4,7 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.entity.ClosedTrade
 import com.traid.trading.command.domain.entity.Position
-import com.traid.trading.command.domain.service.Fx
+import com.traid.trading.command.domain.service.FxService
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -44,5 +44,16 @@ data class UnsettledTrade(
     val netPnlNative: BigDecimal,
 ) {
     fun settle(rate: BigDecimal): ClosedTrade =
-        ClosedTrade(symbol, market, quantity, entryPrice, exitPrice, entryAt, exitAt, entryRuleId, exitRuleId, Fx.toKrw(netPnlNative, rate))
+        ClosedTrade(
+            symbol,
+            market,
+            quantity,
+            entryPrice,
+            exitPrice,
+            entryAt,
+            exitAt,
+            entryRuleId,
+            exitRuleId,
+            FxService.toKrw(netPnlNative, rate),
+        )
 }

@@ -2,7 +2,7 @@ package com.traid.news.command.domain.repository
 
 import com.traid.news.command.domain.entity.Article
 import com.traid.news.command.domain.entity.ArticleAlias
-import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.service.SameArticleService
 import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.SameArticleKey
 import java.util.UUID
@@ -30,6 +30,6 @@ interface ArticleRepository {
         aliases: List<ArticleAlias>,
     ): Int
 
-    /** 키가 맞는 저장된 뉴스 줄(같은 기사 후보) 전부. 붙일 기사는 [SameArticle.pickStored]가 고른다. */
+    /** 키가 맞는 저장된 뉴스 줄(같은 기사 후보) 전부. 붙일 기사는 [SameArticleService.pickStored]가 고른다. */
     fun findSameArticleCandidates(keys: Collection<SameArticleKey>): List<StoredSameArticle>
 }

@@ -3,9 +3,8 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.CandidateSelector
-import com.traid.trading.command.domain.service.RuleSetValidator
-import com.traid.trading.command.domain.service.SymbolForm
+import com.traid.trading.command.domain.service.CandidateSelectorService
+import com.traid.trading.command.domain.service.RuleSetValidatorService
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.IndicatorReading
@@ -133,7 +132,7 @@ class BacktestRunner(
             )
         // 변형을 요청했으면 범위까지 적용한 규칙을 같은 검증기로 다시 본다(예: 돌파 경로는 지수 구성 종목 범위가 필요하다).
         if (entryPaths != null || exitPolicy != null || chartFilter != null) {
-            rejectProblems(RuleSetValidator.problems(effective, limits, backtestVariant = true))
+            rejectProblems(RuleSetValidatorService.problems(effective, limits, backtestVariant = true))
         }
         // 지지·저항선과 ATR을 계산하는 규칙은 앞쪽 일봉이 더 필요하다.
         val needsLevels =
@@ -221,7 +220,7 @@ class BacktestRunner(
             copy = copy.withExitPolicyForAllPaths(policy)
         }
         if (copy !== liveRules) {
-            rejectProblems(RuleSetValidator.problems(copy, limits, backtestVariant = true))
+            rejectProblems(RuleSetValidatorService.problems(copy, limits, backtestVariant = true))
         }
         return copy
     }
@@ -259,7 +258,7 @@ class BacktestRunner(
         )
 
     private fun parse(raw: String): Instrument {
-        val (market, symbol) = SymbolForm.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")
+        val (market, symbol) = Symbol.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")
         return Instrument(symbol, market, symbol.value)
     }
 
@@ -273,15 +272,15 @@ class BacktestRunner(
         val now = clock.instant()
         // 판정 경로를 껐으면 판정으로 고를 종목이 없으므로 비중 순으로 고른다(돌파 경로와 반등 경로는 가격만 본다).
         if (priceOnly || !rules.entry.enabled) {
-            return CandidateSelector
+            return CandidateSelectorService
                 .selectByWeight(rules, members, now, limit = minOf(rules.selection.backtestMembers, MAX_MEMBER_SYMBOLS))
                 .candidates
                 .map { Instrument(it.symbol, it.market, it.name) }
         }
-        // 판정 포함: 운영 엔진의 진입 후보와 같은 진입 조건([CandidateSelector.qualifiedAnyTime])을 기간 안 판정에 적용한다.
+        // 판정 포함: 운영 엔진의 진입 후보와 같은 진입 조건([CandidateSelectorService.qualifiedAnyTime])을 기간 안 판정에 적용한다.
         // 시점 검사(기준 시간)는 순환 안에서 따로 한다. 확률이 높은 순이다.
-        return CandidateSelector
-            .qualifiedAnyTime(rules, CandidateSelector.normalize(judgments))
+        return CandidateSelectorService
+            .qualifiedAnyTime(rules, CandidateSelectorService.normalize(judgments))
             .mapNotNull { j -> members.member(j.market, j.symbol)?.let { Instrument(it.symbol, it.market, it.name) } }
             .distinctBy { it.market to it.symbol }
             // 가격만 볼 때와 같이 시장마다 MAX_MEMBERS_PER_MARKET개까지(확률 순에서 먼저 나온 것부터).

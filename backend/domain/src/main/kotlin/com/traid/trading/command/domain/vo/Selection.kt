@@ -2,13 +2,12 @@ package com.traid.trading.command.domain.vo
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.SymbolForm
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
-/** 지수 구성 종목 한 줄. [symbol]은 [SymbolForm]으로 맞춘 모양이다. */
+/** 지수 구성 종목 한 줄. [symbol]은 [Symbol]으로 맞춘 모양이다. */
 data class IndexMember(
     val indexId: String,
     val market: Market,

@@ -5,7 +5,7 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.command.domain.entity.Judgment
 import com.traid.judgment.command.domain.repository.JudgmentRepository
-import com.traid.judgment.command.domain.service.LatePolicy
+import com.traid.judgment.command.domain.service.LatePolicyService
 import com.traid.judgment.command.domain.vo.JudgmentTarget
 import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.judgment.query.JudgmentSaved
@@ -170,7 +170,7 @@ class JudgeArticlesService(
                     reason = answer.reason,
                     publishedAt = article.publishedAt,
                     judgedAt = judgedAt,
-                    late = LatePolicy.isLate(article.publishedAt, judgedAt, lateAfter),
+                    late = LatePolicyService.isLate(article.publishedAt, judgedAt, lateAfter),
                     backfill = article.backfill,
                 ).decidedWith(thresholds)
             judgments.save(judgment)

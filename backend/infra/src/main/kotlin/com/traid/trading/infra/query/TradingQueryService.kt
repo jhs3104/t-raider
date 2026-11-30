@@ -15,9 +15,9 @@ import com.traid.trading.command.domain.repository.DailyLedgerRepository
 import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PendingFxRepository
 import com.traid.trading.command.domain.repository.PositionRepository
-import com.traid.trading.command.domain.service.KillSwitchPolicy
-import com.traid.trading.command.domain.service.LimitCheck
-import com.traid.trading.command.domain.service.TradingDay
+import com.traid.trading.command.domain.service.KillSwitchPolicyService
+import com.traid.trading.command.domain.service.LimitCheckService
+import com.traid.trading.command.domain.service.TradingDayService
 import com.traid.trading.command.domain.vo.EngineKillReport
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.KillLevel
@@ -106,9 +106,9 @@ class TradingQueryService(
 
     override fun limitsToday(): LimitsUsageView {
         val now = clock.instant()
-        val ledger = ledgers.get(TradingDay.of(now))
+        val ledger = ledgers.get(TradingDayService.of(now))
         // 주문 기록과 같은 계산(보유 + 살아 있는 매수 주문)을 쓴다.
-        val held = LimitCheck.holdingsCount(portfolios.load(now))
+        val held = LimitCheckService.holdingsCount(portfolios.load(now))
         return LimitsUsageView(
             ledger.date,
             ledger.ordersSubmitted,
@@ -118,7 +118,7 @@ class TradingQueryService(
             held,
             limits.maxHoldings,
             limits.perSymbolMaxKrw,
-            LimitCheck.buysHalted(ledger, limits, pendingFx.unsettled()),
+            LimitCheckService.buysHalted(ledger, limits, pendingFx.unsettled()),
         )
     }
 
@@ -131,7 +131,7 @@ class TradingQueryService(
         // 요청(DB와 정지 파일)과 엔진이 최근 순환에서 본 단계를 따로 구하고, 우선순위는 도메인이 정한다.
         val changedAt = runCatching { killStore.read()?.since }.getOrNull()
         val shown =
-            KillSwitchPolicy.displayed(
+            KillSwitchPolicyService.displayed(
                 ks,
                 changedAt,
                 saved?.let { EngineKillReport(it.killSwitch, it.lastCycleAt) },

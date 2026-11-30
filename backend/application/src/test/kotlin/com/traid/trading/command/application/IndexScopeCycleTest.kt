@@ -2,13 +2,13 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.Rejection
-import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.service.RuleEvaluatorService
 import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMemberSet
 import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
 import com.traid.trading.command.domain.vo.TradingScope
@@ -113,7 +113,7 @@ class IndexScopeCycleTest {
             rig.store.orders
                 .all()
                 .single { it.kind == OrderKind.EXIT }
-        assertEquals(RuleEvaluator.STOP_LOSS, exit.ruleId)
+        assertEquals(RuleEvaluatorService.STOP_LOSS, exit.ruleId)
         assertEquals(SAMSUNG, exit.symbol)
         assertTrue(SAMSUNG in rig.quotes.priceCalls, "a held stock is quoted whether or not it is a member")
         // 보호 주문도 그대로다.
@@ -153,7 +153,7 @@ class IndexScopeCycleTest {
         val report = rig.cycle.run()
         assertEquals(listOf(SAMSUNG), rig.entries.map { it.symbol }, "no new entry")
         assertEquals(
-            RuleEvaluator.STOP_LOSS,
+            RuleEvaluatorService.STOP_LOSS,
             rig.store.orders
                 .all()
                 .single { it.kind == OrderKind.EXIT }

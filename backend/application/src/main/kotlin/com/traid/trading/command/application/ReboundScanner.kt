@@ -1,7 +1,7 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.trading.command.domain.service.ReboundDetector
+import com.traid.trading.command.domain.service.ReboundDetectorService
 import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.ReboundHit
@@ -31,7 +31,7 @@ class ReboundScanner(
         market: Market,
         candles: List<DailyCandle>,
     ): Scanned<ReboundHit> =
-        when (val r = ReboundDetector.detect(rules.rebound, member.symbol, market, member.name, candles)) {
+        when (val r = ReboundDetectorService.detect(rules.rebound, member.symbol, market, member.name, candles)) {
             is ReboundResult.Hit -> Scanned.Hit(r.hit)
             is ReboundResult.Rejected -> Scanned.Rejected(r.reason)
         }

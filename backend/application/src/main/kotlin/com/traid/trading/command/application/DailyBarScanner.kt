@@ -3,10 +3,10 @@ package com.traid.trading.command.application
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
-import com.traid.trading.command.domain.service.Rejection
 import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import org.slf4j.LoggerFactory
 import java.time.DayOfWeek

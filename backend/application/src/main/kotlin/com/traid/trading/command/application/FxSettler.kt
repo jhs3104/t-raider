@@ -3,7 +3,7 @@ package com.traid.trading.command.application
 import com.traid.trading.command.domain.repository.ClosedTradeRepository
 import com.traid.trading.command.domain.repository.DailyLedgerRepository
 import com.traid.trading.command.domain.repository.PendingFxRepository
-import com.traid.trading.command.domain.service.Fx
+import com.traid.trading.command.domain.service.FxService
 import com.traid.trading.command.domain.vo.FxSettled
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -51,8 +51,8 @@ class FxSettler(
                             quote.price,
                             quote.at,
                             now,
-                            Fx.toKrw(p.realizedNative, quote.price),
-                            Fx.toKrw(p.feeNative, quote.price),
+                            FxService.toKrw(p.realizedNative, quote.price),
+                            FxService.toKrw(p.feeNative, quote.price),
                         ),
                     )
                     true

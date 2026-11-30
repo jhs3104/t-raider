@@ -2,7 +2,7 @@ package com.traid.news.infra.query
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.service.ClusterArticlesPolicyService
 import com.traid.news.query.ClusterKindView
 import com.traid.news.query.ClusterMembershipView
 import com.traid.news.query.ClusterRoleView
@@ -77,7 +77,7 @@ class JdbcEventClusterQuery(
                 "$memberSelect where article_id in (${placeholders(chunk.size)}) and algorithm_version = ?",
                 memberRow,
                 *chunk.toTypedArray(),
-                ClusterArticlesPolicy.ALGORITHM_VERSION,
+                ClusterArticlesPolicyService.ALGORITHM_VERSION,
             )
         }
 
@@ -139,8 +139,8 @@ class JdbcEventClusterQuery(
                        from event_cluster_member m join event_cluster c on c.id = m.cluster_id
                        where c.first_published_at >= ?""",
                     { rs, _ -> rs.getInt(1) to rs.getInt(2) },
-                    ClusterArticlesPolicy.AMBIGUOUS_SIMILARITY,
-                    ClusterArticlesPolicy.JOIN_SIMILARITY,
+                    ClusterArticlesPolicyService.AMBIGUOUS_SIMILARITY,
+                    ClusterArticlesPolicyService.JOIN_SIMILARITY,
                     Timestamp.from(since),
                 ).first()
         return ClusterStatsView(

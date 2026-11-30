@@ -3,13 +3,13 @@ package com.traid.evaluation.command.application
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.MarketSessions
+import com.traid.common.Returns
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.evaluation.command.domain.entity.Outcome
 import com.traid.evaluation.command.domain.repository.OutcomeRepository
-import com.traid.evaluation.command.domain.service.HitRule
-import com.traid.evaluation.command.domain.service.ReferenceRule
-import com.traid.evaluation.command.domain.service.Returns
+import com.traid.evaluation.command.domain.service.HitRuleService
+import com.traid.evaluation.command.domain.service.ReferenceRuleService
 import com.traid.evaluation.command.domain.vo.Direction
 import com.traid.evaluation.command.domain.vo.PriceBar
 import com.traid.evaluation.command.domain.vo.Reference
@@ -120,7 +120,7 @@ class EvaluateJudgmentsService(
         val bench = cache.bench(cache.benchmarkOf(m, symbol))
         val series = if (symbol == null) bench else cache.stock(m, symbol)
 
-        val found = ReferenceRule.reference(j.publishedAt, m, series) ?: return null
+        val found = ReferenceRuleService.reference(j.publishedAt, m, series) ?: return null
         // 시장 전체 판정은 일봉의 시가가 믿을 수 없어(FRED는 시가=종가) 기준일 전날 종가를 쓴다.
         val ref =
             if (symbol == null && found.kind == Reference.Kind.OPEN) {
@@ -133,7 +133,7 @@ class EvaluateJudgmentsService(
         val direction = Direction.valueOf(j.verdict.name)
 
         fun horizon(k: Int): Triple<BigDecimal?, BigDecimal?, Boolean?> {
-            val date = ReferenceRule.horizonDate(series, ref.day, k) ?: return Triple(null, null, null)
+            val date = ReferenceRuleService.horizonDate(series, ref.day, k) ?: return Triple(null, null, null)
             val ret = Returns.simple(ref.price, series.closeOn(date))
             val excess =
                 when {
@@ -141,7 +141,7 @@ class EvaluateJudgmentsService(
                     symbol == null -> ret
                     else -> Returns.simple(benchBase, bench.closeOn(date))?.let { ret.subtract(it) }
                 }
-            return Triple(ret, excess, excess?.let { HitRule.hit(direction, it) })
+            return Triple(ret, excess, excess?.let { HitRuleService.hit(direction, it) })
         }
 
         val (ret1, excess1, hit1) = horizon(1)
@@ -162,7 +162,7 @@ class EvaluateJudgmentsService(
             hit1d = hit1,
             hit5d = hit5,
             evaluatedAt = clock.instant(),
-            actionable = ReferenceRule.actionable(j.judgedAt, m, found),
+            actionable = ReferenceRuleService.actionable(j.judgedAt, m, found),
         )
     }
 

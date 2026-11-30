@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SymbolSnapshot
@@ -95,7 +96,7 @@ class RuleEvaluatorBreakoutTest {
         snapshot: MarketSnapshot,
         inputs: RuleInputs,
         portfolio: Portfolio = Portfolio(),
-    ) = RuleEvaluator.evaluateDetailed(rules, snapshot, inputs, portfolio, now)
+    ) = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now)
 
     // 진입
 
@@ -315,18 +316,18 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `the protective order price comes from the position and its record says whether it trails`() {
         val level = open(ExitPolicy.LEVEL, stop = "97", target = "120", trailing = true)
-        val order = RuleEvaluator.protectiveOrder(withLevels, level, bd("101"), bd("1400"), now)
+        val order = RuleEvaluatorService.protectiveOrder(withLevels, level, bd("101"), bd("1400"), now)
         assertEquals(bd("97"), order.limitPrice)
         assertEquals("true", order.snapshot.values["trailing"])
         assertEquals("protective.trailing_stop", order.ruleId)
         assertEquals("LEVEL", order.snapshot.values["exitPolicy"])
-        val old = RuleEvaluator.protectiveOrder(withLevels, open(ExitPolicy.FIXED), bd("101"), bd("1400"), now)
+        val old = RuleEvaluatorService.protectiveOrder(withLevels, open(ExitPolicy.FIXED), bd("101"), bd("1400"), now)
         assertEquals(bd("95"), old.limitPrice)
         assertNull(old.snapshot.values["exitPolicy"])
         assertEquals("protective.stop_loss", old.ruleId)
         assertEquals(
             "protective.level_stop",
-            RuleEvaluator.protectiveOrder(withLevels, open(ExitPolicy.LEVEL, stop = "97"), bd("101"), bd("1400"), now).ruleId,
+            RuleEvaluatorService.protectiveOrder(withLevels, open(ExitPolicy.LEVEL, stop = "97"), bd("101"), bd("1400"), now).ruleId,
         )
     }
 
@@ -336,45 +337,45 @@ class RuleEvaluatorBreakoutTest {
         id: String,
         price: String,
         unknown: Boolean = false,
-    ) = RuleEvaluator.LiveProtective(OrderId(id), unknown, bd(price))
+    ) = RuleEvaluatorService.LiveProtective(OrderId(id), unknown, bd(price))
 
     private fun action(
         position: Position,
-        vararg live: RuleEvaluator.LiveProtective,
-    ) = RuleEvaluator.protectiveAction(withLevels, position, live.toList())
+        vararg live: RuleEvaluatorService.LiveProtective,
+    ) = RuleEvaluatorService.protectiveAction(withLevels, position, live.toList())
 
     @Test
     fun `protective policy places when none is live and never re-plans a fixed position`() {
-        assertEquals(RuleEvaluator.ProtectiveAction.Place, action(open(ExitPolicy.LEVEL, stop = "97")))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Place, action(open(ExitPolicy.LEVEL, stop = "97")))
         // 옛 종목: 살아 있는 보호 주문의 값이 지금 규칙과 달라도 그대로 둔다.
-        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(open(ExitPolicy.FIXED), live("a", "90")))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Keep(), action(open(ExitPolicy.FIXED), live("a", "90")))
     }
 
     @Test
     fun `protective policy does nothing while an order's state is unknown`() {
         val p = open(ExitPolicy.LEVEL, stop = "97")
-        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "90", unknown = true)))
-        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "90"), live("b", "96", unknown = true)))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Keep(), action(p, live("a", "90", unknown = true)))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Keep(), action(p, live("a", "90"), live("b", "96", unknown = true)))
     }
 
     @Test
     fun `protective policy keeps a live order at or above the stop and replaces a lower one`() {
         val p = open(ExitPolicy.LEVEL, stop = "97")
-        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "97")))
-        assertEquals(RuleEvaluator.ProtectiveAction.Keep(), action(p, live("a", "99")))
-        assertEquals(RuleEvaluator.ProtectiveAction.Replace(listOf(OrderId("a"))), action(p, live("a", "94")))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Keep(), action(p, live("a", "97")))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Keep(), action(p, live("a", "99")))
+        assertEquals(RuleEvaluatorService.ProtectiveAction.Replace(listOf(OrderId("a"))), action(p, live("a", "94")))
     }
 
     @Test
     fun `protective policy cancels the extra live protective sells and keeps the highest`() {
         val p = open(ExitPolicy.LEVEL, stop = "97")
         assertEquals(
-            RuleEvaluator.ProtectiveAction.Keep(listOf(OrderId("old"))),
+            RuleEvaluatorService.ProtectiveAction.Keep(listOf(OrderId("old"))),
             action(p, live("old", "94"), live("new", "97")),
         )
         // 옛 종목에도 겹친 주문은 정리한다(값을 다시 계획하지는 않는다).
         assertEquals(
-            RuleEvaluator.ProtectiveAction.Keep(listOf(OrderId("a"))),
+            RuleEvaluatorService.ProtectiveAction.Keep(listOf(OrderId("a"))),
             action(open(ExitPolicy.FIXED), live("a", "90"), live("b", "95")),
         )
     }

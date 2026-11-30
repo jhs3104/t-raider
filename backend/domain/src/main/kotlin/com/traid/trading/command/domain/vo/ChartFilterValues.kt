@@ -1,6 +1,6 @@
 package com.traid.trading.command.domain.vo
 
-import com.traid.trading.command.domain.service.Rejection
+import com.traid.trading.command.domain.vo.Rejection
 import java.math.BigDecimal
 
 /** 차트 거름망이 본 값. 통과한 진입 주문의 입력 스냅샷에 남긴다. 선과 ATR은 코드가 일봉에서 계산한 사실이고 AI 판단이 아니다. */

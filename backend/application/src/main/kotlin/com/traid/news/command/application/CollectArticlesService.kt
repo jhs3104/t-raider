@@ -5,7 +5,7 @@ import com.traid.news.command.domain.entity.CollectionCursor
 import com.traid.news.command.domain.entity.CollectionGap
 import com.traid.news.command.domain.repository.ArticleRepository
 import com.traid.news.command.domain.repository.CollectionStateRepository
-import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.service.SameArticleService
 import com.traid.news.command.domain.vo.SourceType
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -86,19 +86,22 @@ class CollectArticlesService(
                 (item.externalKey !in known).also { if (!it) duplicates++ }
             }
 
-        val groups = SameArticle.group(fresh.map { it.toArticle(now, it.publishedAt < operationStartedAt) })
-        val stored = SameArticle.pickStored(articles.findSameArticleCandidates(groups.mapNotNull { SameArticle.keyOf(it.first()) }))
+        val groups = SameArticleService.group(fresh.map { it.toArticle(now, it.publishedAt < operationStartedAt) })
+        val stored =
+            SameArticleService.pickStored(
+                articles.findSameArticleCandidates(groups.mapNotNull { SameArticleService.keyOf(it.first()) }),
+            )
         for (group in groups) {
-            val storedId = SameArticle.keyOf(group.first())?.let { stored[it] }
+            val storedId = SameArticleService.keyOf(group.first())?.let { stored[it] }
             // 한 건 때문에 나머지와 커서를 잃지 않는다. 기사 내용은 로그에 남기지 않는다.
             try {
                 if (storedId != null) {
-                    val late = SameArticle.attachLate(storedId, group)
+                    val late = SameArticleService.attachLate(storedId, group)
                     val added = articles.attachAliases(storedId, late)
                     merged += added
                     duplicates += late.size - added
                 } else {
-                    val m = SameArticle.merge(group)
+                    val m = SameArticleService.merge(group)
                     val added = articles.save(m.article, m.aliases)
                     saved++
                     merged += added

@@ -1,6 +1,6 @@
 package com.traid.agent.command.domain.vo
 
-import com.traid.agent.command.domain.service.CanonicalJson
+import com.traid.common.CanonicalJson
 import com.traid.common.Market
 import com.traid.common.Symbol
 import org.junit.jupiter.api.Test

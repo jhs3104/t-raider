@@ -2,7 +2,7 @@ package com.traid.trading.command.domain.entity
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.LimitCheck
+import com.traid.trading.command.domain.service.LimitCheckService
 import com.traid.trading.command.domain.vo.Fill
 import com.traid.trading.command.domain.vo.IllegalOrderTransition
 import com.traid.trading.command.domain.vo.InputSnapshot
@@ -43,7 +43,7 @@ class OrderTest {
             InputSnapshot(t0, mapOf("probability" to "0.9"), listOf("j1")),
         )
     private val state =
-        LimitCheck.stateOf(
+        LimitCheckService.stateOf(
             intent,
             Portfolio(),
             DailyLedger(LocalDate.of(2026, 11, 19)),

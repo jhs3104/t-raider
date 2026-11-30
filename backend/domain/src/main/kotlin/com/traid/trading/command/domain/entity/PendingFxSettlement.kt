@@ -2,8 +2,8 @@ package com.traid.trading.command.domain.entity
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.service.Fx
-import com.traid.trading.command.domain.service.TradingDay
+import com.traid.trading.command.domain.service.FxService
+import com.traid.trading.command.domain.service.TradingDayService
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.UnsettledTrade
 import java.math.BigDecimal
@@ -27,7 +27,7 @@ data class PendingFxSettlement(
     /** 이 체결로 포지션이 닫혔다면 그 거래(원화 순손익은 아직 모른다). */
     val trade: UnsettledTrade?,
 ) {
-    val ledgerDate: LocalDate get() = TradingDay.of(at)
+    val ledgerDate: LocalDate get() = TradingDayService.of(at)
 
     /** 아직 확정하지 못한 손실인가. */
     val isLoss: Boolean get() = realizedNative.signum() < 0
@@ -35,5 +35,5 @@ data class PendingFxSettlement(
     fun settleInto(
         ledger: DailyLedger,
         rate: BigDecimal,
-    ): DailyLedger = ledger.withFill(Fx.toKrw(realizedNative, rate), Fx.toKrw(feeNative, rate))
+    ): DailyLedger = ledger.withFill(FxService.toKrw(realizedNative, rate), FxService.toKrw(feeNative, rate))
 }

@@ -4,7 +4,6 @@ import com.traid.account.query.AccountQuery
 import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.repository.AgentMessageRepository
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
-import com.traid.agent.command.domain.service.CanonicalJson
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentPrompt
 import com.traid.agent.command.domain.vo.AgentPrompts
@@ -16,6 +15,7 @@ import com.traid.agent.command.domain.vo.OpinionReview
 import com.traid.agent.command.domain.vo.RejectionReason
 import com.traid.agent.command.domain.vo.ReviewInput
 import com.traid.agent.command.domain.vo.TradeOpinion
+import com.traid.common.CanonicalJson
 import com.traid.common.Symbol
 import com.traid.common.sha256Hex
 import com.traid.news.query.EventClusterQuery

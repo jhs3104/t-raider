@@ -4,7 +4,7 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.domain.entity.EventCluster
 import com.traid.news.command.domain.repository.EventClusterRepository
-import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.service.ClusterArticlesPolicyService
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.ClusterArticle
 import com.traid.news.command.domain.vo.ClusterAssignment
@@ -50,12 +50,12 @@ class JdbcEventClusterRepository(
                 { rs, _ -> articleOf(rs) to rs.getString("market")?.let { runCatching { Market.valueOf(it) }.getOrNull() } },
                 Timestamp.from(since),
                 *sources.toTypedArray(),
-                ClusterArticlesPolicy.ALGORITHM_VERSION,
+                ClusterArticlesPolicyService.ALGORITHM_VERSION,
                 limit,
             )
         if (rows.isEmpty()) return emptyList()
         val symbols = symbolsOf(rows.map { it.first.id })
-        return rows.map { (a, market) -> a to ClusterArticlesPolicy.targetsOf(symbols[a.id].orEmpty(), market) }
+        return rows.map { (a, market) -> a to ClusterArticlesPolicyService.targetsOf(symbols[a.id].orEmpty(), market) }
     }
 
     override fun openClusters(
@@ -84,7 +84,7 @@ class JdbcEventClusterRepository(
                 target.symbolKey(),
                 target.market.name,
                 kind.name,
-                ClusterArticlesPolicy.ALGORITHM_VERSION,
+                ClusterArticlesPolicyService.ALGORITHM_VERSION,
                 Timestamp.from(lastAfter),
             )
         if (clusters.isEmpty()) return emptyList()
@@ -105,7 +105,7 @@ class JdbcEventClusterRepository(
             if (list.isEmpty()) {
                 null
             } else {
-                OpenCluster(c, list.take(ClusterArticlesPolicy.RECENT_MEMBERS), list.maxOf { it.publishedAt })
+                OpenCluster(c, list.take(ClusterArticlesPolicyService.RECENT_MEMBERS), list.maxOf { it.publishedAt })
             }
         }
     }

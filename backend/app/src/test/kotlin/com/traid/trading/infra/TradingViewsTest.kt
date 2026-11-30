@@ -398,7 +398,7 @@ class TradingViewsTest : DbTest() {
             com.traid.trading.command.domain.vo
                 .RuleSet("v", "jev")
         val sel =
-            com.traid.trading.command.domain.service.CandidateSelector.selectByWeight(
+            com.traid.trading.command.domain.service.CandidateSelectorService.selectByWeight(
                 rules,
                 m,
                 Instant.parse("2026-11-19T01:00:00Z"),

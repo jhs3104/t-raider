@@ -22,7 +22,7 @@ class KillSwitchDisplayTest {
     @Test
     fun resumeAfterAHaltRowIsNotRevivedByTheEnginesOlderReport() {
         // 사용자가 10초 전에 RESUME했다. 엔진의 마지막 순환은 20초 전이라 RESUME보다 앞선다.
-        val d = KillSwitchPolicy.displayed(none, now.minusSeconds(10), engine(KillLevel.HALT, 20), now, maxAge)
+        val d = KillSwitchPolicyService.displayed(none, now.minusSeconds(10), engine(KillLevel.HALT, 20), now, maxAge)
         assertEquals(KillLevel.NONE, d.level)
         assertEquals(KillLevel.NONE, d.requested)
         assertNull(d.source)
@@ -30,14 +30,14 @@ class KillSwitchDisplayTest {
 
     @Test
     fun aDeadEnginesOldReportIsIgnoredAndARestartedEngineDoesNotReviveAnOldRow() {
-        val d = KillSwitchPolicy.displayed(none, null, engine(KillLevel.HALT, 3600), now, maxAge)
+        val d = KillSwitchPolicyService.displayed(none, null, engine(KillLevel.HALT, 3600), now, maxAge)
         assertEquals(KillLevel.NONE, d.level)
         assertNull(d.engineObserved)
     }
 
     @Test
     fun aFreshEngineReportAfterTheLastChangeThatIsStrongerWins() {
-        val d = KillSwitchPolicy.displayed(none, now.minusSeconds(100), engine(KillLevel.HALT, 5), now, maxAge)
+        val d = KillSwitchPolicyService.displayed(none, now.minusSeconds(100), engine(KillLevel.HALT, 5), now, maxAge)
         assertEquals(KillLevel.HALT, d.level)
         assertEquals("engine(memory)", d.source)
         assertEquals(KillLevel.NONE, d.requested)
@@ -46,7 +46,7 @@ class KillSwitchDisplayTest {
 
     @Test
     fun anUnreadableRequestedStateIsHalt() {
-        val d = KillSwitchPolicy.displayed(null, null, null, now, maxAge)
+        val d = KillSwitchPolicyService.displayed(null, null, null, now, maxAge)
         assertEquals(KillLevel.HALT, d.level)
         assertEquals("unreadable", d.source)
     }

@@ -1,6 +1,6 @@
 package com.traid.agent.command.domain.vo
 
-import com.traid.agent.command.domain.service.CanonicalJson
+import com.traid.common.CanonicalJson
 import com.traid.common.sha256Hex
 
 /** 프롬프트 한 벌: system 지시와 출력 스키마. user 메시지에는 데이터(JSON)만 들어간다. */

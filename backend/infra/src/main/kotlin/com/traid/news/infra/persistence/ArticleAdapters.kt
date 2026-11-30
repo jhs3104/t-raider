@@ -7,7 +7,7 @@ import com.traid.news.command.domain.entity.CollectionGap
 import com.traid.news.command.domain.repository.ArticleRepository
 import com.traid.news.command.domain.repository.CollectionStateRepository
 import com.traid.news.command.domain.repository.StoredSameArticle
-import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.service.SameArticleService
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.SameArticleKey
@@ -116,7 +116,7 @@ class ArticleRepositoryJpa(
                     q.setParameter("to$i", t.plusSeconds(1))
                 }
                 for (row in q.resultList) {
-                    val key = SameArticle.keyOf(ArticleKind.NEWS, market, row[1] as String, row[2] as Instant) ?: continue
+                    val key = SameArticleService.keyOf(ArticleKind.NEWS, market, row[1] as String, row[2] as Instant) ?: continue
                     if (key in wanted) out += StoredSameArticle(row[0] as UUID, key, row[3] as Instant)
                 }
             }

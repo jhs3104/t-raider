@@ -1,7 +1,7 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.trading.command.domain.service.BreakoutDetector
+import com.traid.trading.command.domain.service.BreakoutDetectorService
 import com.traid.trading.command.domain.vo.BreakoutHit
 import com.traid.trading.command.domain.vo.BreakoutResult
 import com.traid.trading.command.domain.vo.DailyCandle
@@ -30,7 +30,7 @@ class BreakoutScanner(
         market: Market,
         candles: List<DailyCandle>,
     ): Scanned<BreakoutHit> =
-        when (val r = BreakoutDetector.detect(rules.breakout, rules.levelExits, member.symbol, market, member.name, candles)) {
+        when (val r = BreakoutDetectorService.detect(rules.breakout, rules.levelExits, member.symbol, market, member.name, candles)) {
             is BreakoutResult.Hit -> Scanned.Hit(r.hit)
             is BreakoutResult.Rejected -> Scanned.Rejected(r.reason)
         }

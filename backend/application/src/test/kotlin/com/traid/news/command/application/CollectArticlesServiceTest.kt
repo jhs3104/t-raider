@@ -9,7 +9,7 @@ import com.traid.news.command.domain.entity.CollectionGap
 import com.traid.news.command.domain.repository.ArticleRepository
 import com.traid.news.command.domain.repository.CollectionStateRepository
 import com.traid.news.command.domain.repository.StoredSameArticle
-import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.service.SameArticleService
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.CollectionTarget
 import com.traid.news.command.domain.vo.ExternalKey
@@ -69,7 +69,7 @@ class CollectArticlesServiceTest {
         }
 
         override fun findSameArticleCandidates(keys: Collection<SameArticleKey>): List<StoredSameArticle> =
-            saved.mapNotNull { a -> SameArticle.keyOf(a)?.takeIf { it in keys }?.let { StoredSameArticle(a.id, it, a.collectedAt) } }
+            saved.mapNotNull { a -> SameArticleService.keyOf(a)?.takeIf { it in keys }?.let { StoredSameArticle(a.id, it, a.collectedAt) } }
     }
 
     private class FakeState(

@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.LevelPlan
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.TradingLimits
 import java.math.BigDecimal
 import java.math.MathContext
@@ -26,7 +27,7 @@ import java.math.RoundingMode
  * - 종가가 가장 가까운 저항선(닿은 횟수 minTouches 이상)을 breakoutAtr x ATR 넘게 넘었거나, 내려오는 추세선을 막 이탈했다.
  * - 거래량 비율은 [ChartLevels]의 정의(마지막 봉을 포함한 20봉 평균 대비)를 그대로 쓴다.
  */
-object BreakoutDetector {
+object BreakoutDetectorService {
     fun detect(
         rule: BreakoutRule,
         exits: LevelExitRules,
@@ -81,8 +82,8 @@ object BreakoutDetector {
                 levels = full.levels.map { it.price },
             )
         // 손절을 정한 뒤 위로 남은 자리가 충분한지 본다. 신호 일봉의 종가를 진입가로 본다(주문 때는 그때의 가격으로 다시 본다).
-        val plan = LevelPlanner.plan(exits, market, BigDecimal.valueOf(hit.close), hit.atr, hit.levels)
-        if (!LevelPlanner.hasRoom(plan, rule)) return BreakoutResult.Rejected(Rejection.NO_ROOM)
+        val plan = LevelPlannerService.plan(exits, market, BigDecimal.valueOf(hit.close), hit.atr, hit.levels)
+        if (!LevelPlannerService.hasRoom(plan, rule)) return BreakoutResult.Rejected(Rejection.NO_ROOM)
         return BreakoutResult.Hit(hit)
     }
 }
@@ -92,7 +93,7 @@ object BreakoutDetector {
  * 손절 = 진입가 아래 가장 가까운 지지선 - stopAtr x ATR을 진입가 -minStopPct ~ -maxStopPct% 안으로 맞춘 값(지지선이 없으면 -fallbackStopPct%).
  * 목표 = 진입가 위 가장 가까운 저항선(없으면 +fallbackTargetPct%). 선은 진입가를 기준으로 가른다: 가격이 선을 넘으면 그 선은 지지선이다.
  */
-object LevelPlanner {
+object LevelPlannerService {
     private val HUNDRED = BigDecimal(100)
 
     fun plan(
@@ -171,7 +172,7 @@ object LevelPlanner {
 }
 
 /** 추적 손절 (ADR-0020 3절). 순수 함수이고 손절은 올라가기만 한다. */
-object TrailingStop {
+object TrailingStopService {
     /**
      * [position]이 LEVEL 정책이면 완결된 일봉 종가([closes])로 최고 종가, 추적 시작, 손절을 새로 계산해 돌려준다. 바뀐 것이 없으면 null이다.
      * 종가가 진입가 + trailStartAtr x ATR 이상이 되면 추적이 시작되고(되돌려지지 않는다), 손절 = max(현재 손절, 진입 이후 최고 종가 - trailAtr x ATR)이다.
@@ -199,18 +200,4 @@ object TrailingStop {
         if (high.compareTo(previousHigh) == 0 && trailing == position.trailing && nextStop.compareTo(stop) == 0) return null
         return position.copy(highestClose = high, trailing = trailing, stopPrice = nextStop)
     }
-}
-
-/** 진입 주문의 입력 스냅샷에 남기는 계획 값의 이름. 체결로 보유 종목이 생길 때 이 값에서 정책을 옮긴다(규칙 평가기와 장부가 같은 이름을 쓴다). */
-object PlanKeys {
-    const val EXIT_POLICY = "exitPolicy"
-    const val STOP_PRICE = "stopPrice"
-    const val TARGET_PRICE = "targetPrice"
-    const val ATR = "atr"
-    const val MAX_HOLDING = "maxHoldingTradingDays"
-    const val HIT_ID = "hitId"
-    const val PATH = "path"
-
-    /** 의견 경로(C)가 쓴 매매 의견의 메시지 ID. 같은 의견으로 다시 사지 않는 기준이다(ADR-0021). */
-    const val OPINION_ID = "opinionMessageId"
 }

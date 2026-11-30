@@ -10,14 +10,14 @@ import com.traid.agent.query.OpinionActionView
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.MarketSessions
+import com.traid.common.Returns
 import com.traid.common.Symbol
 import com.traid.common.zone
 import com.traid.evaluation.command.domain.entity.AgentOutcome
 import com.traid.evaluation.command.domain.repository.AgentOutcomeRepository
-import com.traid.evaluation.command.domain.service.HitRule
-import com.traid.evaluation.command.domain.service.MoodHitRule
-import com.traid.evaluation.command.domain.service.ReferenceRule
-import com.traid.evaluation.command.domain.service.Returns
+import com.traid.evaluation.command.domain.service.HitRuleService
+import com.traid.evaluation.command.domain.service.MoodHitRuleService
+import com.traid.evaluation.command.domain.service.ReferenceRuleService
 import com.traid.evaluation.command.domain.vo.Direction
 import com.traid.evaluation.command.domain.vo.PriceBar
 import com.traid.evaluation.command.domain.vo.Reference
@@ -42,9 +42,9 @@ data class AgentEvaluationReport(
 
 /**
  * 에이전트 메시지 채점 (ADR-0021 9절). agent의 표나 command를 읽지 않고 [AgentScoringQuery]로만 읽는다.
- * 공시 판정: 기사 발행 시각 기준(ADR-0009), 1·5거래일 초과수익(거래소 벤치마크, ADR-0013), [HitRule].
- * 매매 의견: 의견 저장 시각을 발행 시각 자리에 넣는다, 1·5거래일 초과수익, [HitRule] 같은 뜻(buy > 0, sell < 0, hold ±1%).
- * 시장 분위기: 그 매매일 하루, 국내는 코스피 시가 → 종가, 미국은 나스닥 전날 종가 → 그날 종가, [MoodHitRule]. 합친 상태·숫자만·LLM만을 따로.
+ * 공시 판정: 기사 발행 시각 기준(ADR-0009), 1·5거래일 초과수익(거래소 벤치마크, ADR-0013), [HitRuleService].
+ * 매매 의견: 의견 저장 시각을 발행 시각 자리에 넣는다, 1·5거래일 초과수익, [HitRuleService] 같은 뜻(buy > 0, sell < 0, hold ±1%).
+ * 시장 분위기: 그 매매일 하루, 국내는 코스피 시가 → 종가, 미국은 나스닥 전날 종가 → 그날 종가, [MoodHitRuleService]. 합친 상태·숫자만·LLM만을 따로.
  * 채점은 (메시지, 변형, 지평)마다 한 번만 넣고 고치지 않는다. 해당 일봉이 아직 없으면 넣지 않고 다음 실행을 기다린다.
  */
 class EvaluateAgentMessagesService(
@@ -155,15 +155,15 @@ class EvaluateAgentMessagesService(
         val symbol = item.symbol ?: return emptyList()
         val series = bars.stock(m, symbol)
         val bench = bars.bench(m, bars.exchangeOf(m, symbol))
-        val ref = ReferenceRule.reference(referenceAt, m, series) ?: return emptyList()
+        val ref = ReferenceRuleService.reference(referenceAt, m, series) ?: return emptyList()
         val benchBase =
             when (ref.kind) {
                 Reference.Kind.OPEN -> bench.filter { it.date.isBefore(ref.day) }.maxByOrNull { it.date }?.close
                 Reference.Kind.CLOSE -> bench.closeOn(ref.day)
             }
-        val actionable = ReferenceRule.actionable(item.createdAt, m, ref)
+        val actionable = ReferenceRuleService.actionable(item.createdAt, m, ref)
         return wanted.mapNotNull { (variant, k) ->
-            val end = ReferenceRule.horizonDate(series, ref.day, k) ?: return@mapNotNull null
+            val end = ReferenceRuleService.horizonDate(series, ref.day, k) ?: return@mapNotNull null
             val ret = Returns.simple(ref.price, series.closeOn(end))
             val benchRet = Returns.simple(benchBase, bench.closeOn(end))
             val excess = if (ret != null && benchRet != null) ret.subtract(benchRet) else null
@@ -186,7 +186,7 @@ class EvaluateAgentMessagesService(
                 returnValue = ret,
                 benchmarkReturn = benchRet,
                 excess = excess,
-                hit = excess?.let { HitRule.hit(direction, it) },
+                hit = excess?.let { HitRuleService.hit(direction, it) },
                 actionable = actionable,
                 evaluatedAt = now,
             )
@@ -239,7 +239,7 @@ class EvaluateAgentMessagesService(
                 returnValue = ret,
                 benchmarkReturn = null,
                 excess = ret,
-                hit = MoodHitRule.hit(mood, ret),
+                hit = MoodHitRuleService.hit(mood, ret),
                 actionable = !item.late,
                 evaluatedAt = now,
             )

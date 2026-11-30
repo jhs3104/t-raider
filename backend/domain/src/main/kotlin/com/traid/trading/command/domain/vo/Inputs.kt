@@ -3,8 +3,7 @@ package com.traid.trading.command.domain.vo
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.entity.Position
-import com.traid.trading.command.domain.service.Fx
-import com.traid.trading.command.domain.service.SymbolForm
+import com.traid.trading.command.domain.service.FxService
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -65,7 +64,7 @@ data class MarketSnapshot(
     /** [entryCandidates] 가운데 의견 경로(C)의 후보. 나머지(B, C가 아닌 것)는 판정 경로(A)의 후보다. */
     val opinionSymbols: Set<Symbol> = emptySet(),
 ) {
-    fun fx(market: Market): BigDecimal? = Fx.rateOrNull(market, usdKrw)
+    fun fx(market: Market): BigDecimal? = FxService.rateOrNull(market, usdKrw)
 }
 
 /** 판정 1건의 매매용 사본. 모든 플래그는 판정 쪽에서 계산해서 넘긴다. */
@@ -159,12 +158,12 @@ data class Portfolio(
         symbol: Symbol,
     ): Position? =
         positions.firstOrNull { it.symbol == symbol }
-            ?: positions.firstOrNull { it.market == market && SymbolForm.same(market, it.symbol, symbol) }
+            ?: positions.firstOrNull { it.market == market && Symbol.same(market, it.symbol, symbol) }
 
     private fun Set<Symbol>.has(
         market: Market,
         symbol: Symbol,
-    ): Boolean = symbol in this || any { SymbolForm.same(market, it, symbol) }
+    ): Boolean = symbol in this || any { Symbol.same(market, it, symbol) }
 
     fun hasOpenBuy(
         market: Market,
@@ -188,7 +187,7 @@ data class Portfolio(
     ): BigDecimal =
         pendingBuyNative[symbol]
             ?: pendingBuyNative.entries
-                .filter { SymbolForm.same(market, it.key, symbol) }
+                .filter { Symbol.same(market, it.key, symbol) }
                 .fold(BigDecimal.ZERO) { a, e -> a.add(e.value) }
 }
 

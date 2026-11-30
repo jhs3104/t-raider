@@ -1,15 +1,15 @@
 package com.traid.news.infra.client
 
+import com.traid.common.HtmlText
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.FeedResult
 import com.traid.news.command.application.RawArticle
 import com.traid.news.command.application.TruncatedQuery
-import com.traid.news.command.domain.service.ExternalKeys
-import com.traid.news.command.domain.service.HtmlText
 import com.traid.news.command.domain.vo.ArticleKind
 import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.ExternalKey
 import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.infra.adapter.NewsTargetPriorities
@@ -70,7 +70,7 @@ class KisDomesticNewsFeed(
         val parsed = symbols.mapNotNull { code -> if (KR_CODE.matches(code)) Symbol(code) else null }.toCollection(linkedSetOf())
         return RawArticle(
             sourceType = sourceType,
-            externalKey = ExternalKeys.ofKis("kr", key),
+            externalKey = ExternalKey.ofKis("kr", key),
             kind = ArticleKind.NEWS,
             title = HtmlText.clean(title),
             summary = "",
@@ -128,7 +128,7 @@ class KisOverseasNewsFeed(
         val parsed = symbols.mapNotNull { runCatching { Symbol(it) }.getOrNull() }.toCollection(linkedSetOf())
         return RawArticle(
             sourceType = sourceType,
-            externalKey = ExternalKeys.ofKis("us", key),
+            externalKey = ExternalKey.ofKis("us", key),
             kind = ArticleKind.NEWS,
             title = HtmlText.clean(title),
             summary = "",

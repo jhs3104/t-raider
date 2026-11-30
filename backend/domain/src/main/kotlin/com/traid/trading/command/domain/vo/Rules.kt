@@ -2,7 +2,7 @@ package com.traid.trading.command.domain.vo
 
 import com.traid.common.ChartLevels
 import com.traid.common.Market
-import com.traid.trading.command.domain.service.RuleSetValidator
+import com.traid.trading.command.domain.service.RuleSetValidatorService
 import java.math.BigDecimal
 import java.time.Duration
 
@@ -50,7 +50,7 @@ data class RuleSet(
     val priceOnly: Boolean = false,
     /**
      * 하락 뒤 반등 경로 (ADR-0024 2절). 백테스트 전용이다: 운영 엔진의 순환은 이 경로를 읽지 않고, 규칙 파일에서 켜면 엔진은 시작하지 않는다
-     * ([RuleSetValidator.problems]). 백테스트가 한 번의 실행에만 쓰는 사본에서 켠다.
+     * ([RuleSetValidatorService.problems]). 백테스트가 한 번의 실행에만 쓰는 사본에서 켠다.
      */
     val rebound: ReboundRule = ReboundRule(),
 ) {

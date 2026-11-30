@@ -1,6 +1,7 @@
 package com.traid.trading.command.domain.service
 
 import com.traid.common.Market
+import com.traid.common.Symbol
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.vo.LimitDecision
 import com.traid.trading.command.domain.vo.LimitsState
@@ -22,7 +23,7 @@ import java.time.ZoneId
  * 서머타임 23:30~06:30)이 모두 한 매매일 안에 들어가서, 하루 손실 한도와 주문 횟수가 장 도중에 초기화되지 않는다.
  * 장부, 한도, 조회 모두 이 정의를 쓴다.
  */
-object TradingDay {
+object TradingDayService {
     private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
     private val ROLLOVER: java.time.Duration = java.time.Duration.ofHours(8)
 
@@ -33,7 +34,7 @@ object TradingDay {
  * 한도 검사. 순수 함수다. 모든 주문이 여기를 지난다.
  * 한도에 닿으면 신규 매수만 막고 청산(매도)은 계속 허용한다. 지정가만 낸다.
  */
-object LimitCheck {
+object LimitCheckService {
     private val HUNDRED = BigDecimal(100)
 
     fun check(
@@ -119,8 +120,8 @@ object LimitCheck {
         val orderOnly =
             portfolio.openBuySymbols
                 .filter { s ->
-                    val market = SymbolForm.parseAny(s.value)?.first ?: Market.inferFrom(s.value)
-                    s !in held && portfolio.positions.none { it.market == market && SymbolForm.same(market, it.symbol, s) }
+                    val market = Symbol.parseAny(s.value)?.first ?: Market.inferFrom(s.value)
+                    s !in held && portfolio.positions.none { it.market == market && Symbol.same(market, it.symbol, s) }
                 }.toSet()
         return held.size + orderOnly.size
     }

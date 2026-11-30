@@ -26,7 +26,7 @@ import com.traid.trading.infra.client.TossQuoteSource
 import com.traid.trading.infra.persistence.ViewIndexMembershipSource
 import com.traid.trading.infra.persistence.ViewJudgmentSource
 import com.traid.trading.infra.persistence.ViewWatchlistSource
-import com.traid.trading.infra.query.GoLiveGateService
+import com.traid.trading.infra.query.GoLiveGateQueryAdapter
 import com.traid.trading.infra.query.TradingQueryService
 import com.traid.trading.query.GoLiveGateQuery
 import com.traid.trading.query.TradingQuery
@@ -159,7 +159,7 @@ class TradingAppConfig {
         clock: Clock,
     ): GoLiveGateQuery {
         val costs = { rules.loadedOrNull()?.rules?.costs ?: CostAssumptions() }
-        return GoLiveGateService(
+        return GoLiveGateQueryAdapter(
             modelCheck,
             samples,
             query,

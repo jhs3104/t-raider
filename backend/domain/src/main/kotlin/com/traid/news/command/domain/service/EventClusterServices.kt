@@ -21,7 +21,7 @@ import java.util.UUID
  * 제목 정규화 (ADR-0021 6절, `cluster-v1`). NFKC → 소문자 → 대괄호·꺾쇠 안의 말머리 제거 → 판 표시((종합), (1보)) 제거 →
  * 그 대상의 종목 코드와 이름 제거 → 문장부호를 공백으로 → 공백 하나로.
  */
-object TitleNormalizer {
+object TitleNormalizerService {
     private val BRACKETED = Regex("\\[[^\\]]*]|<[^>]*>|【[^】]*】|〈[^〉]*〉|《[^》]*》")
     private val EDITION = Regex("\\((?:종합\\s*\\d*\\s*보?|\\d+\\s*보|속보|상보)\\)")
     private val PUNCTUATION = Regex("[\\p{P}\\p{S}]+")
@@ -46,7 +46,7 @@ object TitleNormalizer {
  * 제목 유사도 (ADR-0021 6절). 한국어는 공백을 뺀 정규화 제목의 글자 2-gram 집합의 Jaccard 계수, 영어는 불용어를 뺀 단어 집합의 Jaccard 계수.
  * 정규화 뒤 글자가 4자 미만이면 제목이 정확히 같을 때만 같다(1, 아니면 0).
  */
-object TitleSimilarity {
+object TitleSimilarityService {
     const val MIN_LENGTH = 4
 
     private val STOPWORDS =
@@ -115,7 +115,7 @@ object TitleSimilarity {
  * 공시의 정해진 키 (ADR-0021 6절 5번). DART는 `report_nm`(요약)에서 `[기재정정]` 같은 말머리를 뗀 값, EDGAR는 `form 설명`(제목의 `[티커]` 뒤).
  * 뉴스이거나 키를 만들 수 없으면 null이다.
  */
-object DisclosureKey {
+object DisclosureKeyService {
     private val LEADING_TAGS = Regex("^(\\s*\\[[^\\]]*]\\s*)+")
     private val LEADING_TICKER = Regex("^\\s*\\[[^\\]]*]\\s*")
     private val SPACES = Regex("\\s+")
@@ -147,7 +147,7 @@ object DisclosureKey {
  * 사건 묶기의 배정 규칙 (ADR-0021 6절, `cluster-v1`). LLM을 쓰지 않는 결정적 순수 함수다. 기사를 (발행 시각, ID) 순서로 하나씩 넣는다.
  * 애매하면 같은 사건으로 친다: 놓치는 것은 매수 기회이고, 같은 사건으로 두 번 사는 일은 생기지 않는다.
  */
-object ClusterArticlesPolicy {
+object ClusterArticlesPolicyService {
     const val ALGORITHM_VERSION = "cluster-v1"
     const val JOIN_SIMILARITY = 0.5
     const val AMBIGUOUS_SIMILARITY = 0.3
@@ -162,7 +162,7 @@ object ClusterArticlesPolicy {
         kind: ArticleKind,
     ): Duration =
         if (kind == ArticleKind.DISCLOSURE) {
-            DisclosureKey.DART_WINDOW
+            DisclosureKeyService.DART_WINDOW
         } else if (target.symbol == null) {
             MARKET_WIDE_OPEN_WINDOW
         } else {
@@ -226,21 +226,25 @@ object ClusterArticlesPolicy {
         val members = cluster.recentMembers.sortedByDescending { it.publishedAt }.take(RECENT_MEMBERS)
         if (members.isEmpty()) return null
         if (article.kind == ArticleKind.DISCLOSURE) {
-            val key = DisclosureKey.of(article) ?: return null
-            val window = DisclosureKey.window(article.sourceType) ?: return null
+            val key = DisclosureKeyService.of(article) ?: return null
+            val window = DisclosureKeyService.window(article.sourceType) ?: return null
             val match =
                 members.firstOrNull {
                     it.sourceType == article.sourceType &&
-                        DisclosureKey.of(it) == key &&
+                        DisclosureKeyService.of(it) == key &&
                         Duration.between(it.publishedAt, article.publishedAt).abs() <= window
                 } ?: return null
             return Score(1.0, match.id)
         }
         members.firstOrNull { it.url.isNotBlank() && it.url == article.url }?.let { return Score(1.0, it.id) }
-        val mine = TitleNormalizer.normalize(article.title, removeWords)
+        val mine = TitleNormalizerService.normalize(article.title, removeWords)
         return members
-            .map { m -> Score(TitleSimilarity.similarity(mine, TitleNormalizer.normalize(m.title, removeWords), article.language), m.id) }
-            .sortedWith(compareByDescending<Score> { it.similarity }.thenBy { it.matched })
+            .map { m ->
+                Score(
+                    TitleSimilarityService.similarity(mine, TitleNormalizerService.normalize(m.title, removeWords), article.language),
+                    m.id,
+                )
+            }.sortedWith(compareByDescending<Score> { it.similarity }.thenBy { it.matched })
             .first()
     }
 
