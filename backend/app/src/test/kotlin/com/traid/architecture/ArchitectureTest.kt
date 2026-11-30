@@ -46,12 +46,40 @@ class ArchitectureTest {
     fun webDoesNotDependOnCommandDomain(classes: JavaClasses) {
         noClasses()
             .that()
-            .resideInAPackage("com.traid.support.web..")
+            .resideInAnyPackage("com.traid.support.web..", "..ui..")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("..command.domain..")
             .allowEmptyShould(true)
             .check(classes)
+    }
+
+    // 여러 영역을 모으는 웹 공통 코드는 조회(query)만 읽는다. 상태를 바꾸는 유스케이스는 각 영역의 ui가 부른다.
+    @ArchTest
+    fun sharedWebDoesNotUseCommand(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("com.traid.support.web..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..command..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // 영역의 ui는 다른 영역의 ui를 모른다. 같이 쓰는 것은 support.web에 둔다.
+    @ArchTest
+    fun contextUiDoesNotUseOtherContextUi(classes: JavaClasses) {
+        CONTEXTS.forEach { context ->
+            noClasses()
+                .that()
+                .resideInAPackage("com.traid.$context.ui..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(*CONTEXTS.filter { it != context }.map { "com.traid.$it.ui.." }.toTypedArray())
+                .allowEmptyShould(true)
+                .check(classes)
+        }
     }
 
     @ArchTest

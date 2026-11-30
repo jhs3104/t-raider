@@ -44,7 +44,7 @@ backend/
   application/   각 영역의 command/application과 query. domain과 slf4j-api만 안다. Spring·JPA 없음
   infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis, http, ollama, config 등),
                  Flyway 마이그레이션(db/migration), index-members CSV, themes.yml, market-keywords.yml
-  app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
+  app/           Spring Boot 진입점(TraidApplication), REST API(각 영역의 ui, 공통은 com.traid.support.web), application*.yml.
                  bootRun·bootJar는 여기에만 있다
   engine/        매매 엔진 진입점(2단계, 모의 모드). 별도 프로그램이고 app과는 DB로만 주고받는다 (ADR-0002, 0018)
 ```
@@ -61,6 +61,7 @@ com.traid
 ├─ evaluation/   적중률
 ├─ account/      보유 종목, 관심 종목
 ├─ trading/      매매 엔진: 규칙, 한도, 주문, 비상 정지 (2단계, 계층은 같고 진입점은 engine)
+├─ agent/        로컬 LLM 에이전트 팀: 공시 판정, 장 분위기, 매매 의견, 협의 (ADR-0021, 0022)
 └─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정). web/만 app 모듈, 나머지는 infra 모듈
 
 각 영역 안:              모듈
@@ -68,9 +69,11 @@ com.traid
   command/application/   application   유스케이스, 외부로 나가는 포트 인터페이스
   query/                 application   화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
   infra/                 infra         JPA 구현, 외부 API 어댑터, 스케줄러, 빈 설정
-  ui/                    app           REST 컨트롤러 (지금은 com.traid.support.web에 모아 둔다)
+  ui/controller/         app           REST 컨트롤러
+  ui/dto/                app           화면이 받는 JSON 모양(DTO, 요청 본문)
 ```
 
+- 영역 하나에 속하지 않는 웹 코드는 `com.traid.support.web` 아래에 둔다: 첫 화면·상태 화면과 토스 키 설정 화면(`controller`), 여러 화면이 같이 쓰는 이름표·뉴스 변환(`assembler`의 `OverviewAssembler`)과 그것이 만드는 DTO(`dto`, 뉴스 목록의 `NewsItemDto` 포함), 공통 오류 처리(`error`), 웹 보안·설정(`config`). 이 코드는 query만 읽고 command는 쓰지 않는다. 영역의 ui끼리는 서로 import하지 않는다(ArchUnit).
 - 새 파일은 패키지가 속한 모듈에 둔다. application에 Spring 애노테이션이나 설정 클래스(`TraidProperties`)가 필요하면 그 조각을 infra로 옮기고, application은 생성자로 값을 받는다.
 - 테스트는 코드와 같은 모듈에 둔다. Spring 컨텍스트를 띄우는 테스트(`DbTest`, `@WebMvcTest`, `@SpringBootTest`)는 진입점과 `application.yml`이 있는 app 모듈에 둔다. 여러 모듈이 같이 쓰는 테스트 도우미는 application의 `testFixtures`에 둔다.
 - 패키지 의미상 의존 방향은 `ui → application → domain ← infra`(포트는 application, 구현은 infra). domain은 아무것도 모른다. 모듈 사이의 방향은 Gradle이, 패키지 사이의 규칙은 ArchUnit이 검사한다.
