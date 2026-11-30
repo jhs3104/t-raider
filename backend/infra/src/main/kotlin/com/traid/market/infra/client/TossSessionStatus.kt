@@ -13,10 +13,6 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 
-/**
- * 토스 캘린더로 구한 시장 상태. 캘린더는 1시간 캐시하고, 호출이 실패하면 평일을 거래일로 본다.
- * 미국은 정규장 외에 토스 데이마켓(주간거래) 창 안이면 DAY_MARKET이다.
- */
 internal class TossSessionStatus(
     private val toss: TossClient,
     private val clock: Clock,
@@ -37,7 +33,6 @@ internal class TossSessionStatus(
         val inDayMarket =
             calendar?.days()?.any { d -> d.dayMarket?.let { (start, end) -> !now.isBefore(start) && now.isBefore(end) } == true } == true
         if (inDayMarket) return SessionStatus.DAY_MARKET
-        // 뉴욕 새벽(프리마켓 전)은 "개장 전"이 아니라 마감이다.
         val newYorkTime = now.atZone(Market.US.zone()).toLocalTime()
         return if (base == SessionStatus.PRE_OPEN && newYorkTime < PRE_MARKET_START) SessionStatus.CLOSED else base
     }

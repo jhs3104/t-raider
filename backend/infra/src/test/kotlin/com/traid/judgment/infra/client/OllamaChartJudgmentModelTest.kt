@@ -65,7 +65,6 @@ class OllamaChartJudgmentModelTest {
         assertEquals("system", body["messages"][0]["role"].asString())
         assertEquals(OllamaChartJudgmentModel.SYSTEM_PROMPT, body["messages"][0]["content"].asString())
         assertEquals("user", body["messages"][1]["role"].asString())
-        // 데이터는 user 메시지에만, 프롬프트에는 데이터가 섞이지 않는다.
         assertFalse(body["messages"][0]["content"].asString().contains("71200"))
         assertTrue(body["messages"][1]["content"].asString().contains("horizontal_level"))
     }
@@ -105,7 +104,7 @@ class OllamaChartJudgmentModelTest {
         assertFailsWith<ModelUnreachableException> { m.judge(snapshot) }
     }
 
-    /** 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다. 이 테스트가 깨지면 프롬프트를 고치지 말고 새 버전(chart-v2)을 만든다. */
+    /** 이 테스트가 깨지면 프롬프트를 고치지 말고 새 버전(chart-v2)을 만든다. */
     @Test
     fun promptTextOfChartV1IsFrozen() {
         val sha =

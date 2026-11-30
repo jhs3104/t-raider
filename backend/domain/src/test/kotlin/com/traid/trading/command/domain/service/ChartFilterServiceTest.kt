@@ -13,7 +13,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 판정 경로의 차트 거름망(ADR-0024 1절)을 합성 일봉으로 시험한다. 기준 봉은 100원 근처(고가 101, 저가 99)라서 ATR은 2다. */
 class ChartFilterServiceTest {
     private val rule = ChartFilterRule(enabled = true)
     private val d0 = LocalDate.of(2026, 9, 1)
@@ -32,10 +31,8 @@ class ChartFilterServiceTest {
 
     private fun series(spikes: Map<Int, Double>): List<DailyCandle> = (0 until 40).map { i -> spikes[i]?.let { c(i, high = it) } ?: c(i) }
 
-    /** 110원 근처에 두 번 닿은 저항선(110.15)이 있다. */
     private val withResistance = series(mapOf(10 to 110.0, 20 to 110.3))
 
-    /** 고점이 160, 150, 140으로 내려온다. 마지막 봉 자리의 추세선 가격은 약 122.2이고 종가(100)는 그 아래라 깨지지 않았다. */
     private val fallingHighs = series(mapOf(5 to 160.0, 14 to 150.0, 23 to 140.0))
 
     private fun check(
@@ -58,24 +55,19 @@ class ChartFilterServiceTest {
 
     @Test
     fun rejectsWhenTheResistanceIsCloserThanTheRoom() {
-        // 110.15 - 109 = 1.15 = 0.575 x ATR
         val rejected = check("109", withResistance)
         assertEquals(Rejection.NO_ROOM_TO_RESISTANCE, reason(rejected))
         assertEquals("no_room_to_resistance", reason(rejected))
         assertEquals(0.575, (rejected as ChartFilterResult.Rejected).reading!!.roomAtr!!, 0.01)
-        // 딱 기준(1 x ATR)이면 통과한다: 110.15 - 2 = 108.15
         assertTrue(check("108.1", withResistance) is ChartFilterResult.Passed)
-        // 기준을 낮추면 같은 자리도 통과한다.
         assertTrue(check("109", withResistance, rule.copy(minRoomAtr = BigDecimal("0.5"))) is ChartFilterResult.Passed)
     }
 
     @Test
     fun passesWhenThereIsNoResistanceAboveThePrice() {
-        // 가격이 선 위면 그 선은 저항선이 아니다.
         val above = check("111", withResistance) as ChartFilterResult.Passed
         assertNull(above.reading.resistance)
         assertNull(above.reading.roomAtr)
-        // 선이 하나도 없는 평평한 봉.
         val none = check("100", series(emptyMap())) as ChartFilterResult.Passed
         assertNull(none.reading.resistance)
     }
@@ -100,13 +92,11 @@ class ChartFilterServiceTest {
     @Test
     fun theTrendlineCheckCanBeSwitchedOff() {
         val passed = check("105", fallingHighs, rule.copy(rejectBelowFallingTrendline = false)) as ChartFilterResult.Passed
-        // 끈 채로도 본 값은 남는다.
         assertTrue(passed.reading.belowFallingTrendline)
     }
 
     @Test
     fun aBrokenFallingTrendlineDoesNotReject() {
-        // 마지막 봉의 종가가 선(약 122.2)을 허용 폭 넘게 넘었다: 선은 깨졌다. 그 뒤 가격이 선 아래로 돌아와도 거절하지 않는다.
         val last =
             DailyCandle(
                 d0.plusDays(39),

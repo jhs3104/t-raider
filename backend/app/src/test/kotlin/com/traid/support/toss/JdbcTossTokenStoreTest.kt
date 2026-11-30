@@ -39,7 +39,7 @@ class JdbcTossTokenStoreTest : DbTest() {
     fun up() {
         jdbc.update("delete from toss_token")
         cipher = TossCredentialCipher(dir.resolve("master.key"))
-        cipher.encrypt("seed") // 마스터 키 파일을 만든다
+        cipher.encrypt("seed")
         store = JdbcTossTokenStore(jdbc, txManager, cipher)
         server = MockWebServer().also { it.start() }
     }
@@ -82,7 +82,7 @@ class JdbcTossTokenStoreTest : DbTest() {
     fun twoClientsSharingTheDatabaseIssueOneToken() {
         dispatch()
         client().accounts()
-        client().accounts() // 메모리가 비어 있어도 DB의 토큰을 쓴다
+        client().accounts()
         assertEquals(1, posts.get())
         assertEquals("tok-1", storedToken())
         assertEquals(16, jdbc.queryForObject("select client_key from toss_token", String::class.java)!!.length)
@@ -92,7 +92,7 @@ class JdbcTossTokenStoreTest : DbTest() {
     fun a401WithNewerDatabaseTokenDoesNotReissue() {
         dispatch({ it == "tok-other" })
         val c = client()
-        assertFailsWith<IllegalStateException> { c.accounts() } // 첫 발급 tok-1은 서버가 거절
+        assertFailsWith<IllegalStateException> { c.accounts() }
         val before = posts.get()
         store.locked(key) { StoredToken("tok-other", Instant.now().plusSeconds(3600), Instant.now()) }
         c.accounts()

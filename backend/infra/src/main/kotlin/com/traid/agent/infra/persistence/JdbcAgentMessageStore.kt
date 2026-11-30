@@ -64,7 +64,6 @@ private fun <T> JdbcTemplate.inChunks(
     block: (List<Any>) -> List<T>,
 ): List<T> = ids.distinct().chunked(IN_CHUNK).flatMap(block)
 
-/** jsonb 글자를 Map·List·BigDecimal 등으로 읽는다. */
 internal fun jsonToPlain(text: String?): Any? = text?.let { plain(HttpClients.json.readTree(it)) }
 
 private fun plain(node: JsonNode): Any? =
@@ -82,9 +81,8 @@ private fun plain(node: JsonNode): Any? =
 private fun jsonMap(text: String?): Map<String, Any?> = (jsonToPlain(text) as? Map<String, Any?>).orEmpty()
 
 /**
- * 에이전트 메시지 표(agent 컨텍스트 소유). 넣기만 한다: 메시지와 입력 링크를 한 트랜잭션으로 넣고, 고치거나 지우는 문장은 없다.
- * PostgreSQL에서는 DB 트리거가 UPDATE·DELETE를 거절하고 조건부 유일 인덱스가 중복을 막는다(ADR-0021 3절).
- * H2(fake)에는 그 둘이 없으므로 넣기 전에 같은 판단이 있는지 코드가 한 번 더 본다.
+ * 넣기만 한다(ADR-0021 3절). PostgreSQL에서는 트리거가 UPDATE·DELETE를 거절한다.
+ * H2(fake)에는 트리거와 조건부 유일 인덱스가 없어서 중복을 코드가 한 번 더 막는다.
  */
 class JdbcAgentMessageStore(
     private val jdbc: JdbcTemplate,
@@ -140,7 +138,6 @@ class JdbcAgentMessageStore(
         return (same ?: 0) > 0
     }
 
-    /** 협의 안의 단계는 하나이고, 묶음마다 최종은 프롬프트 버전마다 하나다(PostgreSQL에서는 유일 인덱스가 같은 일을 한다). */
     private fun deliberationDuplicates(m: AgentMessage): Int? {
         val sameStep =
             jdbc.queryForObject(
@@ -159,7 +156,6 @@ class JdbcAgentMessageStore(
         )
     }
 
-    /** 한 번짜리 의견: 한 묶음은 의견을 딱 한 번 부른다(`ux_agent_input_trigger`). */
     private fun oneShotDuplicates(m: AgentMessage): Int? {
         val refs = m.inputs.filter { it.kind == InputKind.TRIGGER_CLUSTER }.map { it.ref }
         return jdbc.queryForObject(
@@ -209,8 +205,6 @@ class JdbcAgentMessageStore(
             )
         }
     }
-
-    // ---- 저장소(agent 안에서 쓰는 읽기) ----
 
     private val select =
         """select id, agent, model_id, prompt_version, rule_version, market, symbol, session_date, subject_article_id, trigger_cluster_id,
@@ -423,8 +417,6 @@ class JdbcAgentMessageStore(
             ),
         )
 
-    // ---- 공개 조회 (agent.query) ----
-
     private fun view(r: Row): AgentMessageView =
         AgentMessageView(
             id = r.id,
@@ -466,7 +458,6 @@ class JdbcAgentMessageStore(
     private fun reasonsOf(r: Row): List<String> {
         val direct = (r.payload["reasons"] as? List<*>)?.mapNotNull { it as? String }
         if (direct != null) return direct
-        // 분위기는 LLM 부분의 근거만 있다.
         val llmPart = r.payload["llm"] as? Map<*, *> ?: return emptyList()
         return (llmPart["reasons"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
     }
@@ -549,7 +540,6 @@ class JdbcAgentMessageStore(
                 },
                 t,
             )
-        // 협의 단계(그림자)는 한 번짜리 의견의 줄과 따로 센다. 검토 에이전트의 줄에는 검토 메시지만 든다.
         val steps =
             jdbc.query(
                 "select agent, step, latency_ms, withheld, late from agent_message where created_at >= ? and deliberation_id is not null",
@@ -594,7 +584,6 @@ class JdbcAgentMessageStore(
                             .filter { it.agent == AgentKind.OPINION_REVIEW && kind == AgentKind.OPINION_REVIEW }
                             .map { Triple(it.agent, it.withheld to it.late, it.latencyMs) }
                 val latencies = mine.mapNotNull { it.third }.sorted()
-                // 한 번짜리 의견의 버린 출력에 협의(opinion-v3)의 것은 넣지 않는다. 경고가 엔진이 쓰는 의견만 보게 한다.
                 val rejected =
                     rejectedByVersion
                         .filter { it.first == kind.name && (kind != AgentKind.TRADE_OPINION || it.second !in deliberationVersions) }
@@ -679,8 +668,6 @@ class JdbcAgentMessageStore(
         sorted: List<Int>,
         q: Double,
     ): Int? = if (sorted.isEmpty()) null else sorted[((sorted.size - 1) * q).toInt().coerceIn(0, sorted.size - 1)]
-
-    // ---- 채점용 조회 (AgentScoringQuery) ----
 
     private fun scoring(r: Row): AgentScoringItemView =
         AgentScoringItemView(
@@ -785,7 +772,7 @@ class JdbcAgentMessageStore(
     }
 }
 
-/** 버린 출력 표. 운영 기록이라 90일이 지나면 지운다(메시지가 아니므로 불변 규칙 밖이다). */
+/** 버린 출력은 메시지가 아니라 운영 기록이라 불변 규칙 밖이다. 90일 뒤 지운다. */
 class JdbcAgentRejectionStore(
     private val jdbc: JdbcTemplate,
 ) : AgentRejectionRepository {

@@ -10,10 +10,7 @@ import org.springframework.web.client.ResourceAccessException
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 
-/**
- * System One 형식의 판정 서버(Jev, Kev, Laya). baseUrl이 비면 꺼진다.
- * api-key는 헤더로만 보내고 예외 메시지나 로그에 쓰지 않는다.
- */
+/** api-key는 헤더로만 보내고 예외 메시지나 로그에 쓰지 않는다. */
 class SystemOneDecisionModel(
     override val modelId: String,
     private val baseUrl: String,
@@ -38,7 +35,6 @@ class SystemOneDecisionModel(
                     .retrieve()
                     .body(JsonNode::class.java)
             } catch (e: ResourceAccessException) {
-                // 연결 거부·타임아웃: 응답을 받지 못했다. 원본 예외는 달지 않는다.
                 throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
             }
         val (verdict, probabilities) = SystemOneProtocol.parse(response)

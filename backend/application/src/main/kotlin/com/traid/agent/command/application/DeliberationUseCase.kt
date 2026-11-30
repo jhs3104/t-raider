@@ -34,16 +34,9 @@ data class DeliberationReport(
 )
 
 /**
- * 협의 (ADR-0022) 1단계 "그림자". 엔진은 계속 한 번짜리 의견(`opinion-v2`)을 쓰고, 같은 부른 묶음에 대해 협의를 따로 만들고 저장하고 채점한다.
- *
- * 협의를 부르는 것은 한 번짜리 의견이다: 최근 [lateAfter][AgentSettings.trigger] 안에 저장된 `opinion-v2` 의견 가운데 같은 부른 묶음에
- * `opinion-v3` 최종이 아직 없는 것. 그래서 협의는 묶음을 소비하지 않고(쉬는 시간과 대기열은 한 번짜리 의견의 것 그대로다) 같은 묶음 짝으로
- * v2와 v3를 나란히 잴 수 있다. 입력 스냅샷은 같은 코드([OpinionSnapshotBuilder])로 협의를 여는 시각에 다시 만든다.
- *
- * 단계: 초안(`opinion-v3`) → 검토(`review-v1`) → 되묻기(코드, 많아야 하나) → 최종(`opinion-v3`). 검토가 반박도 요청도 없으면 최종은 초안을 옮긴다.
- * 단계마다 메시지 하나를 한 트랜잭션으로 넣는다. 검토나 최종이 실패하면 협의는 닫히고 최종을 만들지 않는다(초안만 남고 엔진은 쓰지 않는다).
- * 다시 하는 횟수는 묶음마다 `max-attempts`이고, 버린 출력(`opinion-v3`, `review-v1`)의 수로 센다. 모든 단계는 그 의견의 등급(보유 P1, 나머지 P3)이다.
- * 협의는 한 번에 끝까지 진행하고 다른 협의가 끼어들지 않는다(훑기 하나가 차례로 돈다). 근거(reasons)는 어떤 프롬프트에도 넣지 않는다.
+ * 협의(ADR-0022) 1단계 "그림자". 엔진은 계속 한 번짜리 의견(`opinion-v2`)을 쓰고, 협의는 따로 저장하고 채점만 한다.
+ * 협의는 묶음을 소비하지 않으므로 같은 묶음으로 v2와 v3를 나란히 잴 수 있다.
+ * 검토나 최종이 실패하면 협의는 닫히고 최종을 만들지 않는다. 근거(reasons)는 어떤 프롬프트에도 넣지 않는다.
  */
 class DeliberationUseCase(
     private val llm: AgentLlm,
@@ -91,7 +84,6 @@ class DeliberationUseCase(
         val tried = if (refs.isEmpty()) emptyMap() else rejections.attemptsFor(setOf(opinionPrompt.version, reviewPrompt.version), refs)
         val eligible = waiting.filter { (tried[it.triggerClusterId.toString()] ?: 0) < settings.trigger.maxAttempts }
         val held = heldSymbols()
-        // 보유 종목(P1)이 먼저, 그다음 오래 기다린 순서.
         val jobs =
             eligible
                 .sortedWith(compareBy<AgentMessage>({ !held.contains(it.market to it.symbol) }, { it.createdAt }, { it.id }))
@@ -100,8 +92,7 @@ class DeliberationUseCase(
         var completed = 0
         var closed = 0
         for (source in jobs) {
-            // 그림자 단계(ADR-0022 8절 1단계)에서는 협의가 엔진에 쓰이지 않으므로 보유 종목이어도 가장 낮은 의견 등급으로 부른다.
-            // 엔진이 쓰는 한 번짜리 의견(P1)과 공시 판정(P2)을 앞지르지 않게 한다. 2단계에서 보유 등급을 다시 준다.
+            // 그림자 단계(ADR-0022 8절)에서는 협의를 엔진이 쓰지 않으므로 가장 낮은 등급으로 부른다. 한 번짜리 의견(P1)과 공시 판정(P2)을 앞지르지 않게.
             val work = AgentWork.OPINION_OTHER
             val done =
                 try {
@@ -118,7 +109,6 @@ class DeliberationUseCase(
         return DeliberationReport(waiting.size, jobs.size, completed, closed)
     }
 
-    /** 모의 보유와 계좌 보유(의견의 P1 등급과 같다). 읽지 못한 출처는 비어 있는 것으로 본다. */
     private fun heldSymbols(): Set<Pair<com.traid.common.Market, Symbol?>> {
         val out = mutableSetOf<Pair<com.traid.common.Market, Symbol?>>()
         runCatching { trading.positions() }.getOrDefault(emptyList()).forEach { p ->
@@ -128,7 +118,6 @@ class DeliberationUseCase(
         return out
     }
 
-    /** 협의 하나를 끝까지 진행한다. 최종을 저장했으면 true, 닫혔으면 false. */
     private fun deliberate(
         source: AgentMessage,
         work: AgentWork,
@@ -156,7 +145,6 @@ class DeliberationUseCase(
             )
         val ref = trigger.toString()
 
-        // 1. 초안
         val draftUser = snapshot.toMap()
         val draftHash = hash(draftUser)
         val draftCall = call(opinionPrompt, AgentKind.TRADE_OPINION, work, draftUser, source, ref, draftHash) ?: return false
@@ -170,7 +158,7 @@ class DeliberationUseCase(
         val reviewCall = call(reviewPrompt, AgentKind.OPINION_REVIEW, work, reviewUser, source, ref, reviewHash) ?: return false
         val review =
             OpinionReview.from(reviewCall.valid) ?: run {
-                // NONE이 다른 반박과 섞였다: 스키마 위반으로 버린다(고쳐서 살리지 않는다).
+                // NONE이 다른 반박과 섞이면 스키마 위반으로 버린다(고쳐서 살리지 않는다).
                 caller.reject(
                     AgentKind.OPINION_REVIEW,
                     reviewPrompt,
@@ -186,17 +174,14 @@ class DeliberationUseCase(
         val reviewMessage = ctx.review(UUID.randomUUID(), draftMessage.id, draft, review, reviewCall.latencyMs, clock.instant())
         if (!save(reviewMessage, reviewPrompt, AgentKind.OPINION_REVIEW, ref, reviewHash)) return false
 
-        // 반박도 요청도 없으면 최종을 부르지 않고 초안을 그대로 최종으로 삼는다.
         if (review.copyDraft) {
             val input = FinalInput(snapshot, draft, review, null)
             val final = ctx.final(UUID.randomUUID(), reviewMessage.id, draft, input, true, null, clock.instant())
             return save(final, opinionPrompt, AgentKind.TRADE_OPINION, ref, hash(input.toMap()))
         }
 
-        // 3. 되묻기 (코드, 허용 목록 안에서 하나)
         val followUp = followUps.run(review.requests, symbol, source.market, clock.instant(), work, ref)
 
-        // 4. 최종
         val input = FinalInput(snapshot, draft, review, followUp)
         val finalUser = input.toMap()
         val finalHash = hash(finalUser)
@@ -230,7 +215,6 @@ class DeliberationUseCase(
         inputHash: String,
     ): AgentCall.Ok? = caller.call(agent, prompt, work, user, source.market, source.symbol, ref, inputHash) as? AgentCall.Ok
 
-    /** 메시지 하나를 넣는다(메시지와 입력 링크는 한 트랜잭션). 넣지 못하면 협의는 닫힌다. */
     private fun save(
         message: AgentMessage,
         prompt: AgentPrompt,

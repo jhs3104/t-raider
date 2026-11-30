@@ -53,7 +53,6 @@ class YonhapRssFeedTest {
         assertEquals(Market.KR, a.market)
         assertEquals(Language.KO, a.language)
         assertEquals(TargetPriority.MARKET_KEYWORD, a.targetPriority)
-        // 오래된 기사(from 이전)는 빠지고, market 피드는 가장 오래된 항목이 from 이전이라 누락 구간이 없다.
         assertTrue(result.truncated.none { it.query == "m" })
     }
 

@@ -10,10 +10,7 @@ import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
 
-/**
- * 모델마다 지금 적용하는 기준값을 DB(`judgment_threshold`)에 남긴다. 매매 엔진은 설정 파일이 아니라 이 값(과 판정에 저장된 기준값)만 본다.
- * 시작할 때 한 번 시도하고, 실패하면 성공할 때까지 [JudgmentThresholdRetry]가 다시 시도한다. 실패해도 앱은 뜬다.
- */
+/** 매매 엔진은 설정 파일이 아니라 judgment_threshold와 판정에 저장된 기준값만 본다. */
 class JudgmentThresholdPublisher(
     private val models: () -> Collection<String>,
     private val policy: ThresholdPolicy,
@@ -25,7 +22,6 @@ class JudgmentThresholdPublisher(
     @Volatile var published: Boolean = false
         private set
 
-    /** 한 번 시도한다. 성공하면 true. 실패는 로그만 남긴다. */
     fun publish(): Boolean {
         published =
             try {
@@ -42,7 +38,6 @@ class JudgmentThresholdPublisher(
     fun runner() = ApplicationRunner { publish() }
 }
 
-/** 시작할 때 발행하지 못했다면 30초마다 성공할 때까지 다시 발행한다. 스케줄러가 꺼져 있으면 없다. */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class JudgmentThresholdRetry(

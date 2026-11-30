@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.DayOfWeek
 
-/** fake 프로필용 히트맵 시세. 종목 코드로 정한 -3%~+3% 사이의 같은 값을 낸다. 일부 종목은 시세 없음(null)으로 둔다. */
 @Component
 @Profile("fake")
 class FakeHeatmapQuotes(
@@ -33,6 +32,6 @@ class FakeHeatmapQuotes(
     private companion object {
         const val MISSING_EVERY = 23
         const val SPREAD = 7001
-        const val SCALE = SPREAD / 2 * 33.0 // 반폭 3500 -> 약 +-3%
+        const val SCALE = SPREAD / 2 * 33.0
     }
 }

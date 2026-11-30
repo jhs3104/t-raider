@@ -20,10 +20,6 @@ import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import java.time.Clock
 
-/**
- * 미국 지수·원자재·금리는 한투를 먼저 쓰고, 꺼져 있거나 실패하면 기존 출처(FRED·토스 ETF)로 내려간다.
- * 보드는 목록에서 맡을 수 있는 첫 출처를 고르므로 가장 앞에 오도록 순서를 준다.
- */
 @Configuration
 @Profile("!fake")
 class KisMarketConfig {

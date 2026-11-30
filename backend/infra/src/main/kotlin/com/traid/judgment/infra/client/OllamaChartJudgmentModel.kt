@@ -14,15 +14,10 @@ import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.time.Duration
 
-/**
- * 로컬 Ollama로 차트 판정을 받는다. 출력은 JSON 스키마(format)로 묶고, 받은 뒤에도 다시 검증한다.
- * 스키마에 맞지 않으면 [InvalidModelOutputException]으로 버린다.
- */
 class OllamaChartJudgmentModel(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
-    /** 로컬 LLM 호출이 모두 지나는 문. 차트 판정은 비교용 판정과 같은 P4로 둔다(ADR-0021 12절의 표에 없는 일). */
     private val gate: LocalLlmGate = LocalLlmGate(),
 ) : ChartJudgmentModel {
     override val modelId: String = "ollama:$modelName"
@@ -76,7 +71,6 @@ class OllamaChartJudgmentModel(
                 "required" to listOf("direction", "probability", "reasons"),
             )
 
-        /** 스키마 검증. 맞지 않으면 [InvalidModelOutputException]. */
         fun parse(node: JsonNode): ChartAnswer {
             fun bad(why: String): Nothing = throw InvalidModelOutputException(why)
             if (!node.isObject) bad("not an object")

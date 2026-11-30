@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 종목명·코드 검색. 예: /api/stocks?q=하이닉스 → SK하이닉스. 상장 종목(코스피·코스닥·나스닥 주식)만 찾는다. */
 @RestController
 class StockSearchController(
     private val stocks: ListedStockQuery,

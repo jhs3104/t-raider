@@ -29,14 +29,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 돌파 경로(B), 하루 한 번 훑기, 지지선 손절 정책을 엔진 순환 전체로 시험한다(메모리 시험대, 실제 주문 없음). */
 class BreakoutCycleTest {
     private val hynix = Symbol("000660")
     private val naver = Symbol("035420")
     private val kakao = Symbol("035720")
     private val lg = Symbol("051910")
 
-    /** 두 경로가 같은 청산 정책을 따르는 규칙(경로마다 다른 경우는 따로 시험한다). */
     private fun rules(
         breakout: BreakoutRule = BreakoutRule(enabled = true),
         policy: ExitPolicy = ExitPolicy.LEVEL,
@@ -52,7 +50,6 @@ class BreakoutCycleTest {
 
     private fun rig(r: RuleSet = rules()) = Rig(rules = r).also { it.watch.clear() }
 
-    /** 코스피200 구성 종목. 앞에 있을수록 비중이 크다. */
     private fun Rig.setMembers(symbols: List<Symbol>) {
         members =
             IndexMembership(
@@ -83,10 +80,6 @@ class BreakoutCycleTest {
         BigDecimal.valueOf(volume),
     )
 
-    /**
-     * [end]까지 40개 일봉. 100원 근처에서 거의 움직이지 않다가 두 번 110원 근처까지 올랐던 저항선을 마지막 봉이 거래량과 함께 넘는다
-     * (domain의 BreakoutDetectorTest와 같은 모양이다).
-     */
     private fun breakoutSeries(
         end: LocalDate,
         lastClose: Double = 112.0,
@@ -110,7 +103,6 @@ class BreakoutCycleTest {
     private val Rig.entries get() = store.orders.all().filter { it.kind == OrderKind.ENTRY }
     private val Rig.protective get() = store.orders.all().filter { it.kind == OrderKind.PROTECTIVE }
 
-    /** 삼성전자에 돌파 신호가 있는 장면을 만든다. 훑기(순환 1) -> 진입(순환 2) -> 체결·보호 주문(순환 3). */
     private fun Rig.breakoutScene() {
         setMembers(listOf(SAMSUNG, hynix, naver))
         quotes.candles[SAMSUNG] = breakoutSeries(wed)
@@ -120,13 +112,11 @@ class BreakoutCycleTest {
         quotes.closes[SAMSUNG] = (0 until 20).map { DailyClose(wed.minusDays((19 - it).toLong()), BigDecimal("100")) }
     }
 
-    // 진입
-
     @Test
     fun `a breakout becomes an entry with its path and inputs and a level based protective stop`() {
         val rig = rig()
         rig.breakoutScene()
-        rig.cycle.run() // 훑는다. 신호는 다음 순환부터 쓴다.
+        rig.cycle.run()
         assertTrue(rig.entries.isEmpty(), "the scan runs at the end of a cycle; exits and protection never wait for it")
         val second = rig.cycle.run()
         val entry = rig.entries.single()
@@ -139,12 +129,12 @@ class BreakoutCycleTest {
         assertEquals("breakout:005930:2026-11-18", v["hitId"])
         assertEquals("LEVEL", v["exitPolicy"])
         assertEquals("108", v["stopPrice"]) // 지지선 110.15 - 0.5 x ATR 2.75 = 108.775 -> 108
-        assertEquals("123", v["targetPrice"]) // 위에 저항선이 없어 +10%
+        assertEquals("123", v["targetPrice"])
         assertEquals(emptyList(), entry.inputSnapshot.judgmentIds)
         // 위험 4원(112 - 108)으로 위험 예산 15,000원을 나눈 수량(종목당 한도로는 4,464주).
         assertEquals(3750, entry.quantity)
 
-        rig.cycle.run() // 체결과 보호 주문
+        rig.cycle.run()
         val position = assertNotNull(rig.store.positions.find(SAMSUNG))
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         assertEquals(BigDecimal("108"), position.stopPrice)
@@ -159,12 +149,10 @@ class BreakoutCycleTest {
         rig.breakoutScene()
         repeat(3) { rig.cycle.run() }
         assertEquals(1, rig.entries.size)
-        // 포지션이 닫혀도 같은 신호(같은 완결 일봉)로 다시 사지 않는다.
         rig.store.positions.delete(SAMSUNG)
         rig.broker.cancel(rig.protective.single().id)
         repeat(3) { rig.cycle.run() }
         assertEquals(1, rig.entries.size)
-        // 돌파 신호 ID는 판정 ID 집합이 아니라 돌파 신호 집합에 있고, 탈락 사유도 따로 센다.
         val portfolio = rig.portfolios.load(rig.clock.now)
         assertEquals(setOf("breakout:005930:2026-11-18"), portfolio.usedBreakoutHitIds)
         assertTrue(portfolio.usedJudgmentIds.none { it.startsWith("breakout:") })
@@ -197,7 +185,6 @@ class BreakoutCycleTest {
         assertTrue(scan.finished)
         assertEquals(3, scan.total)
         assertEquals(1, scan.hits)
-        // 신호를 못 낸 두 종목은 사유와 함께 센다(평평한 일봉이라 돌파가 없다).
         assertEquals(2, scan.rejections["no_breakout"])
     }
 
@@ -218,7 +205,6 @@ class BreakoutCycleTest {
 
     @Test
     fun `in one run a judgment entry gets fixed exits and a breakout entry gets level exits`() {
-        // 운영 모양: 판정 경로는 고정 청산, 돌파 경로는 지지선 청산.
         val base = rules()
         val rig =
             rig(
@@ -260,16 +246,12 @@ class BreakoutCycleTest {
         assertTrue(rig.entries.isEmpty())
     }
 
-    // 하루 한 번 훑기
-
     @Test
     fun `the scan runs once per market per day and the next session uses the cached candidates`() {
         val rig = rig()
         rig.breakoutScene()
         repeat(6) { rig.cycle.run() }
-        // 종목마다 한 번씩만 일봉을 받았다(순환마다 받지 않는다).
         assertEquals(listOf(SAMSUNG, hynix, naver), rig.quotes.candleCalls)
-        // 다음 날 장이 끝난 뒤에는 새 완결 일봉이 생겼으므로 다시 훑는다.
         rig.clock.now = Instant.parse("2026-11-19T07:00:00Z") // 목 16:00 KST, 장 마감 뒤
         rig.cycle.run()
         assertEquals(6, rig.quotes.candleCalls.size)
@@ -292,7 +274,6 @@ class BreakoutCycleTest {
 
     @Test
     fun `the scan comes after exits and protective orders in a cycle`() {
-        // 한 순환에 세 종목 중 하나씩만 훑게 해서, 청산이 필요한 순환에도 훑기가 아직 남아 있게 한다.
         val rig = rig(rules(policy = ExitPolicy.FIXED, breakout = BreakoutRule(enabled = true, scanBatchPerCycle = 1)))
         rig.setMembers(listOf(SAMSUNG, hynix, naver))
         listOf(SAMSUNG, hynix, naver).forEach { rig.quotes.candles[it] = flatSeries(wed) }
@@ -303,7 +284,6 @@ class BreakoutCycleTest {
         rig.cycle.run()
         assertNotNull(rig.store.positions.find(SAMSUNG))
         assertEquals(2, rig.quotes.candleCalls.size)
-        // 악재 판정이 나와서 청산해야 하는 순환. 일봉을 처음 받는 순간에 청산 주문은 이미 나가 있어야 한다.
         rig.clock.now = rig.clock.now.plusSeconds(120)
         rig.judge("j2", JudgmentDirection.NEGATIVE, at = rig.clock.now.minusSeconds(30))
         var submitsAtFetch = -1
@@ -347,7 +327,6 @@ class BreakoutCycleTest {
     fun `a forming bar is never used and a bar that has completed is`() {
         val rig = rig()
         rig.setMembers(listOf(SAMSUNG))
-        // 수요일까지는 평범하고, 목요일(오늘) 봉이 돌파 모양이다. 공급자는 진행 중인 봉까지 내준다.
         rig.quotes.candles[SAMSUNG] = breakoutSeries(thu)
         rig.quotes.leakFormingBar = true
         rig.price("112")
@@ -373,15 +352,12 @@ class BreakoutCycleTest {
         assertEquals(1, hits)
     }
 
-    // 보호 주문 바꾸기와 추적 손절
-
-    /** 신호 진입이 체결되어 LEVEL 보유 종목과 보호 주문(108)이 있고, 다음 날(11/20 10:00 KST)이 된 장면. */
     private fun Rig.heldNextDay() {
         breakoutScene()
         repeat(3) { cycle.run() }
         assertNotNull(store.positions.find(SAMSUNG))
         clock.now = Instant.parse("2026-11-20T01:00:00Z")
-        // 11/19 종가가 120이었다: 진입가 112 + 1 x ATR 2.75 = 114.75를 넘었으니 추적이 시작되고 손절은 120 - 2 x 2.75 = 114.5 -> 114.
+        // 11/19 종가 120: 진입가 112 + 1 x ATR 2.75 = 114.75를 넘어 추적 시작, 손절은 120 - 2 x 2.75 = 114.5 -> 114.
         quotes.closes[SAMSUNG] =
             (0 until 20).map { DailyClose(thu.minusDays((19 - it).toLong()), if (it == 19) BigDecimal("120") else BigDecimal("100")) }
         price("121")
@@ -407,12 +383,10 @@ class BreakoutCycleTest {
                 .find(old.id)!!
                 .status,
         )
-        // 새 주문을 먼저 내고 그다음에 옛 주문을 취소했다: 보호가 끊기는 순간이 없다.
         val events = rig.broker.events
         val placed = events.indexOfLast { it.startsWith("submit:PROTECTIVE:114") }
         val cancelled = events.indexOfLast { it == "cancel:${old.id.value}" }
         assertTrue(placed in 0 until cancelled, "new protective order first, then cancel the old one: $events")
-        // 한 번 올린 뒤에는 같은 일봉으로 다시 올리지 않는다.
         val again = rig.cycle.run()
         assertTrue(again.raisedStops.isEmpty())
         assertEquals(1, rig.protective.count { it.status == OrderStatus.SUBMITTED })
@@ -440,7 +414,6 @@ class BreakoutCycleTest {
                 .stopPrice!!
                 .setScale(0),
         )
-        // 증권사가 다시 받으면 다음 순환이 같은 일을 마친다.
         rig.broker.mode = SpyMode.NORMAL
         rig.cycle.run()
         assertEquals(
@@ -461,7 +434,6 @@ class BreakoutCycleTest {
             rig.store.positions
                 .find(SAMSUNG)!!
                 .stopPrice!!
-        // 다음 날 종가가 되돌아와도(최고 종가는 120) 손절은 그대로다.
         rig.clock.now = Instant.parse("2026-11-23T01:00:00Z") // 월 10:00 KST
         rig.quotes.closes[SAMSUNG] = rig.quotes.closes[SAMSUNG]!! + DailyClose(LocalDate.of(2026, 11, 20), BigDecimal("116"))
         rig.price("118")
@@ -477,7 +449,6 @@ class BreakoutCycleTest {
 
     @Test
     fun `an old position keeps the fixed policy and its protective order when level exits are switched on`() {
-        // 옛 규칙(레벨 청산 꺼짐)으로 연 보유 종목.
         val old = rig(rules(policy = ExitPolicy.FIXED, breakout = BreakoutRule(enabled = false)))
         old.setMembers(listOf(SAMSUNG))
         days(old)
@@ -488,7 +459,6 @@ class BreakoutCycleTest {
         val held = assertNotNull(old.store.positions.find(SAMSUNG))
         assertEquals(ExitPolicy.FIXED, held.exitPolicy)
         val protective = old.protective.single()
-        // 같은 저장소에 새 규칙(레벨 청산 켜짐, 돌파 켜짐)으로 엔진을 다시 올린다.
         val next = rules()
         val cycle =
             RunTradingCycle(
@@ -519,7 +489,6 @@ class BreakoutCycleTest {
         assertNull(still.stopPrice)
         assertEquals(protective.id, old.protective.single { it.status == OrderStatus.SUBMITTED }.id)
         assertFalse(old.broker.cancels.contains(protective.id), "an existing position is never re-planned")
-        // 손절 선(옛 -5%)이 그대로 쓰인다: 94에서 옛 보호 주문이 체결된다.
         old.price("94")
         cycle.run()
         assertNull(old.store.positions.find(SAMSUNG))

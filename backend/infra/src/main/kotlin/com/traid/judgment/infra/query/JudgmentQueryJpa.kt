@@ -37,7 +37,6 @@ class JudgmentQueryJpa(
     private val counters: CallCounterStore,
     private val clock: Clock,
 ) : JudgmentQuery {
-    /** 기동할 때 한 번 정한다. 모델의 켜짐 여부는 설정으로만 바뀌므로 실행 중에는 같다. */
     private val primary: String =
         registry.primaryModelId(props.judgment.primaryModel).also {
             if (it != props.judgment.primaryModel) {

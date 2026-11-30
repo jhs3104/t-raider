@@ -16,7 +16,6 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 import java.time.Instant
 
-/** fake 프로필용. 화면에 보일 고정 기사 몇 건을 낸다. 키가 고정이라 다시 돌려도 중복으로 걸러진다. */
 @Component
 @Profile("fake")
 class FakeArticleFeed : ArticleFeed {

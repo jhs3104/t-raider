@@ -34,14 +34,11 @@ class EngineContextTest {
     @Test
     fun bootsOnlyTheTradingBeansAndNoAppSchedulersOrWebServer() {
         boot().use { ctx ->
-            // trading 빈은 있다
             assertNotNull(ctx.getBean(RunTradingCycle::class.java))
             assertNotNull(ctx.getBean(EngineRunner::class.java))
-            // 주문 포트 구현은 PaperBroker 하나다
             val brokers = ctx.getBeansOfType(Broker::class.java)
             assertEquals(1, brokers.size)
             assertTrue(brokers.values.single() is PaperBroker)
-            // app의 수집기, 판정기, 스케줄러는 없다
             listOf(
                 "com.traid.news.infra.scheduler.CollectArticlesScheduler",
                 "com.traid.judgment.infra.scheduler.JudgeScheduler",
@@ -51,7 +48,6 @@ class EngineContextTest {
             ).forEach { name ->
                 assertTrue(ctx.getBeanNamesForType(Class.forName(name)).isEmpty(), "$name must not be in the engine context")
             }
-            // 웹 서버는 없다
             assertFalse(ctx.javaClass.name.contains("Web"), "no web application context: ${ctx.javaClass.name}")
         }
     }
@@ -93,7 +89,7 @@ class EngineContextTest {
         assertTrue(rootMessage(assertFailsWith<Exception> { boot("--TRADING_RULES_FILE=$unknownKey") }).contains("unknown key"))
     }
 
-    /** 분위기 관문과 나스닥 반감을 함께 켜면 같은 나스닥 등락으로 두 번 줄인다. 엔진은 시작하지 않는다 (ADR-0021 10절). */
+    /** ADR-0021 10절: 분위기 관문과 나스닥 반감을 함께 켜면 같은 등락으로 두 번 줄이므로 엔진은 시작하지 않는다. */
     @Test
     fun theMoodGateTogetherWithNasdaqHalvingRefusesToStart() {
         val both =
@@ -109,7 +105,6 @@ class EngineContextTest {
         assertTrue(message.contains("nasdaqHalving"), message)
     }
 
-    /** 출고 규칙 파일(의견 경로와 분위기 관문이 켜짐)로 엔진이 뜨고, 의견과 분위기는 계약 뷰로만 읽는다. */
     @Test
     fun theShippedRulesWithTheOpinionPathBootAndReadTheContractViews() {
         boot().use { ctx ->

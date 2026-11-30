@@ -4,10 +4,7 @@ import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.max
 
-/**
- * 계산용 봉. 가격은 Double이다. 이 계산의 결과는 매매 컨텍스트가 손절·목표·진입 신호를 정하는 데도 쓰이므로
- * 주문에 닿는다: 호출하는 쪽이 값을 BigDecimal로 바꾸고 호가 단위(시장별 가격 칸)에 맞춰 반올림해서 쓴다.
- */
+/** 가격이 Double이라 주문에 쓸 때는 호출하는 쪽이 BigDecimal로 바꾸고 호가 단위에 맞춰 반올림한다. */
 data class Bar(
     val time: Instant,
     val open: Double,
@@ -19,7 +16,6 @@ data class Bar(
 
 enum class SwingKind { HIGH, LOW }
 
-/** 고점·저점. index는 봉 목록에서의 자리다. */
 data class Pivot(
     val index: Int,
     val time: Instant,
@@ -44,7 +40,6 @@ data class ChartPoint(
 
 enum class TrendDirection { RISING, FALLING }
 
-/** 두 저점(고점)을 잇는 선. slope는 봉 하나당 가격 변화, last는 마지막 봉 자리까지 늘린 끝점이다. */
 data class TrendLine(
     val direction: TrendDirection,
     val from: ChartPoint,
@@ -68,10 +63,7 @@ data class ChartLevelsResult(
     val summary: LevelSummary?,
 )
 
-/**
- * 봉에서 계산한 차트 선. 모두 고점·저점에서 나온 계산값이고 AI 판단이 아니다.
- * 봉은 오래된 것부터 들어온다.
- */
+/** 고점·저점에서 계산한 값이고 AI 판단이 아니다. 봉은 오래된 것부터 받는다. */
 object ChartLevels {
     const val DAILY_SWING = 3
     const val MINUTE_SWING = 5
@@ -109,7 +101,6 @@ object ChartLevels {
         return ChartLevelsResult(levels, lines, summary)
     }
 
-    /** 좌우 n개 봉보다 높은(낮은) 봉. 왼쪽은 엄격하게, 오른쪽은 같은 값까지 허용해 평평한 꼭대기가 두 번 잡히지 않게 한다. */
     fun pivots(
         bars: List<Bar>,
         n: Int,
@@ -128,7 +119,6 @@ object ChartLevels {
         return out
     }
 
-    /** 단순 평균 ATR. 봉이 period+1개보다 적으면 null. */
     fun atr(
         bars: List<Bar>,
         period: Int = ATR_PERIOD,
@@ -148,7 +138,6 @@ object ChartLevels {
         atr: Double? = atr(bars),
     ): Double = if (atr != null && atr > 0) ATR_TOLERANCE * atr else bars.last().close * FALLBACK_TOLERANCE
 
-    /** 가까운 고점·저점 가격을 묶는다. 닿은 횟수와 최근성으로 순위를 매겨 현재가 위·아래 각각 상위 3개. */
     fun levels(
         bars: List<Bar>,
         pivots: List<Pivot>,
@@ -185,10 +174,6 @@ object ChartLevels {
         return LevelKind.entries.flatMap { kind -> ranked.filter { it.first.kind == kind }.take(TOP_PER_SIDE).map { it.first } }
     }
 
-    /**
-     * 최근 저점(고점) 둘을 잇는다. 저점은 올라가는 쪽, 고점은 내려가는 쪽만 본다.
-     * 뒤따르는 봉의 종가가 선을 tolerance 넘게 벗어난 비율이 10%를 넘으면 버린다(마지막 봉은 이탈 판정에만 쓴다).
-     */
     fun trendLine(
         bars: List<Bar>,
         pivots: List<Pivot>,

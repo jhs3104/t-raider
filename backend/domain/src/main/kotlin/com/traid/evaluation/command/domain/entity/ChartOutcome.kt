@@ -6,7 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 차트 판정 하나의 5거래일 결과. 한 번 저장하면 고치지 않는다. */
+/** 한 번 저장하면 고치지 않는다. */
 data class ChartOutcome(
     val judgmentId: UUID,
     val modelId: String,

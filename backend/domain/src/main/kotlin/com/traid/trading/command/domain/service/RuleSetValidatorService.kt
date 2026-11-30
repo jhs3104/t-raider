@@ -5,15 +5,12 @@ import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingScope
 import java.math.BigDecimal
 
-/** 규칙 묶음과 한도를 함께 보고 앞뒤가 맞지 않는 곳을 찾는다. 하나라도 있으면 엔진은 시작하지 않는다(fail closed). */
+/** 하나라도 문제가 있으면 엔진은 시작하지 않는다(fail closed). */
 object RuleSetValidatorService {
     fun problems(
         rules: RuleSet,
         limits: TradingLimits,
-        /**
-         * 백테스트가 한 번의 실행에만 쓰는 사본을 검사하는가. 반등 경로(ADR-0024)는 이때만 켤 수 있다.
-         * 운영 규칙 파일을 읽을 때는 false이고, 그때 `rebound.enabled: true`는 문제다(엔진은 시작하지 않는다).
-         */
+        /** 반등 경로(ADR-0024)는 백테스트 사본에서만 켤 수 있다. 운영 규칙 파일에서 켜면 엔진은 시작하지 않는다. */
         backtestVariant: Boolean = false,
     ): List<String> {
         val out = mutableListOf<String>()
@@ -30,7 +27,7 @@ object RuleSetValidatorService {
         rules.exit.negativeJudgmentMinProbability?.let {
             if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.negativeJudgmentMinProbability must be in (0, 1]"
         }
-        // 규칙 ID는 주문 기록과 경로별 성적의 열쇠다. 둘이 같으면 경로를 갈라 잴 수 없으므로 읽을 때 실패한다.
+        // 규칙 ID가 겹치면 경로별 성적을 갈라 잴 수 없으므로 읽을 때 실패한다.
         val ids =
             listOf(
                 rules.entry.id,
@@ -74,7 +71,7 @@ object RuleSetValidatorService {
         return out
     }
 
-    /** 의견 경로의 설정 (ADR-0021 10절, fail closed). */
+    /** ADR-0021 10절, fail closed. */
     private fun opinionProblems(rules: RuleSet): List<String> {
         val o = rules.opinion
         val out = mutableListOf<String>()
@@ -85,12 +82,11 @@ object RuleSetValidatorService {
         return out
     }
 
-    /** 분위기 관문의 설정 (ADR-0021 10절, fail closed). 나스닥 반감과 함께 켜면 같은 나스닥 등락으로 두 번 줄이므로 시작하지 않는다. */
+    /** ADR-0021 10절. 나스닥 반감과 함께 켜면 같은 나스닥 등락으로 두 번 줄이므로 시작하지 않는다. */
     private fun moodGateProblems(rules: RuleSet): List<String> {
         val g = rules.moodGate
         val out = mutableListOf<String>()
-        // 관문은 지금 의견 경로에만 연결돼 있다. 다른 경로를 적으면 문구와 달리 막지 못하므로(fail open) 시작하지 않는다.
-        // 다른 경로에 붙이는 일은 새 version으로 따로 정한다(ADR-0021 10절).
+        // 관문은 의견 경로에만 연결돼 있다. 다른 경로를 적으면 막지 못하므로(fail open) 시작하지 않는다(ADR-0021 10절).
         val gated = setOf(rules.opinion.id)
         if (g.paths.isEmpty()) out += "moodGate.paths must not be empty"
         g.paths.filter { it !in gated }.forEach {
@@ -105,10 +101,7 @@ object RuleSetValidatorService {
         return out
     }
 
-    /**
-     * 의견 경로의 진입 확률 기준이 의견에 저장된 판단 보류 기준값보다 낮으면 문제를 돌려준다(ADR-0021 10절 실행 중 확인).
-     * 시작을 막지 않는다. 그 경로의 신규 진입만 끈다.
-     */
+    /** ADR-0021 10절 실행 중 확인. 시작을 막지 않고 그 경로의 신규 진입만 끈다. */
     fun opinionThresholdProblem(
         rules: RuleSet,
         threshold: BigDecimal,
@@ -120,11 +113,7 @@ object RuleSetValidatorService {
             null
         }
 
-    /**
-     * 진입 확률 기준이 주 판정자의 판단 보류 기준값보다 낮으면 문제를 돌려준다(판단 보류인 판정으로 사게 된다).
-     * 기준값은 app이 정하므로 규칙 파일을 읽는 시점이 아니라 기준값을 알 때(엔진이 시작할 때와 실행 중) 확인한다.
-     * 이 문제는 엔진을 시작하지 못하게 하지 않는다. 신규 진입만 막고 청산과 보호 주문은 계속 돈다.
-     */
+    /** 기준값보다 낮으면 판단 보류인 판정으로 사게 된다. 신규 진입만 막고 청산과 보호 주문은 계속 돈다. */
     fun thresholdProblem(
         rules: RuleSet,
         threshold: BigDecimal,

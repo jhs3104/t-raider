@@ -12,13 +12,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-/** FRED 시계열 관측값 읽기. 지수 어댑터와 글로벌 지표 어댑터가 함께 쓴다. */
 internal class FredObservations(
     private val config: TraidProperties.Fred,
 ) {
     private val client = HttpClients.restClient(config.baseUrl)
 
-    /** 최신 순, "." 값은 제외. */
     fun fetch(
         seriesId: String,
         limit: Int,
@@ -50,7 +48,6 @@ internal class FredObservations(
     }
 
     companion object {
-        /** 관측일의 미국 장 마감 시각(16:00 뉴욕). */
         fun usClose(date: LocalDate): Instant = ZonedDateTime.of(date, LocalTime.of(16, 0), Market.US.zone()).toInstant()
     }
 }

@@ -48,17 +48,11 @@ data class NewsItemDto(
     val publishedAt: Instant,
     val symbols: List<NewsSymbolDto>,
     val owned: Boolean,
-    /** 주 판정자의 판정. 아직 없으면 null("판정 대기"). */
     val judgment: JudgmentDto?,
     val otherJudgments: List<JudgmentDto>,
-    /**
-     * 이 기사를 준 출처들(ADR-0025). 첫 항목은 기사 줄 자신(대표), 그 뒤는 같은 기사의 다른 출처(수집 순).
-     * 기사 url이 비어 있으면 화면은 여기서 처음으로 url이 있는 것을 원문 링크로 쓴다.
-     */
     val sources: List<ArticleSourceDto>,
 )
 
-/** 기사를 준 출처 하나. 다른 출처의 발행사는 저장하지 않아 null이다. */
 data class ArticleSourceDto(
     val sourceType: String,
     val publisher: String?,

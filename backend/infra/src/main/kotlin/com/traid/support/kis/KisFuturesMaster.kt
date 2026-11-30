@@ -6,7 +6,6 @@ import java.io.ByteArrayInputStream
 import java.net.URI
 import java.util.zip.ZipInputStream
 
-/** 지수선물옵션 마스터(zip, cp949, `|` 구분)에서 코스피200 최근월 선물의 단축코드를 찾는다. */
 object KisFuturesMaster {
     private const val PRODUCT_FUTURES = "1"
     private const val NEAREST_MONTH = "1"
@@ -53,7 +52,6 @@ object KisFuturesMaster {
         }
 }
 
-/** 구독할 종목코드. 설정값이 우선이고 없으면 마스터의 최근월이다. 최근월이 바뀌므로 캐시하지 않는다. */
 class KisFuturesCodeResolver(
     private val props: TraidProperties.Kis,
     private val loadMaster: () -> ByteArray = { KisFuturesMaster.download(props.masterUrl) },

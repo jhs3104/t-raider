@@ -30,10 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 
-/**
- * 규칙 파일을 한 번 읽어 둔 것. 읽기에 실패해도 객체는 만들어진다: app은 규칙이 깨져도 떠야 하고(조회 API는 503),
- * engine은 [require]에서 실패해서 시작하지 않는다(fail closed).
- */
+/** 읽기에 실패해도 객체는 만든다. app은 떠야 하고, engine은 [require]에서 실패해 시작하지 않는다(fail closed). */
 class TradingRulesHolder(
     externalPath: String?,
 ) {
@@ -45,12 +42,11 @@ class TradingRulesHolder(
 
     fun problem(): String? = result.exceptionOrNull()?.message
 
-    /** 주문에 남기는 규칙 버전과 해시. 규칙을 읽지 못한 프로세스는 주문을 내지 않으므로 자리 표시만 둔다. */
+    /** 규칙을 읽지 못한 프로세스는 주문을 내지 않으므로 자리 표시만 둔다. */
     fun fingerprint(): RulesFingerprint =
         loadedOrNull()?.let { RulesFingerprint(it.version, it.hash) } ?: RulesFingerprint("unloaded", "unloaded")
 }
 
-/** trading 컨텍스트의 저장소와 규칙 파일. app(조회·비상 정지·백테스트)과 engine이 함께 쓴다. */
 @Configuration
 class TradingPersistenceConfig {
     @Bean

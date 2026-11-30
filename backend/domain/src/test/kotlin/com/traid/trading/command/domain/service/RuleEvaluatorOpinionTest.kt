@@ -29,9 +29,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 의견 경로(entry.opinion)와 분위기 관문 (ADR-0021 10절). */
 class RuleEvaluatorOpinionTest {
-    private val now = Instant.parse("2026-11-25T01:00:00Z") // 수 10:00 KST
+    private val now = Instant.parse("2026-11-25T01:00:00Z")
     private val today = LocalDate.parse("2026-11-25")
     private val sym = Symbol("005930")
     private val model = "ollama:qwen3:30b"
@@ -96,7 +95,7 @@ class RuleEvaluatorOpinionTest {
         val i = e.intents.single()
         assertEquals("entry.opinion", i.ruleId)
         assertEquals(Side.BUY, i.side)
-        assertEquals(2830, i.quantity) // 300000 / 106, 위험 선호는 1배
+        assertEquals(2830, i.quantity)
         assertEquals(listOf("op-1", "mood-kr"), i.snapshot.agentMessageIds)
         assertTrue(i.snapshot.judgmentIds.isEmpty())
         val v = i.snapshot.values
@@ -114,7 +113,7 @@ class RuleEvaluatorOpinionTest {
     @Test
     fun aNeutralMoodHalvesTheSize() {
         val i = eval(moods = listOf(mood(MoodState.NEUTRAL))).intents.single()
-        assertEquals(1415, i.quantity) // 150000 / 106
+        assertEquals(1415, i.quantity)
         assertEquals("NEUTRAL", i.snapshot.values["moodState"])
         assertEquals("0.5", i.snapshot.values["moodFactor"])
     }
@@ -131,9 +130,9 @@ class RuleEvaluatorOpinionTest {
         for (moods in listOf(
             listOf(mood(MoodState.UNKNOWN)),
             emptyList(),
-            listOf(mood(date = today.minusDays(1))), // 지난 매매일의 분위기는 쓰지 않는다
+            listOf(mood(date = today.minusDays(1))),
             listOf(mood(promptVersion = "mood-v2")),
-            listOf(mood(at = now.plusSeconds(60))), // 아직 없는 분위기(시점 기준)
+            listOf(mood(at = now.plusSeconds(60))),
         )) {
             val e = eval(moods = moods)
             assertTrue(e.intents.isEmpty(), "no entry for $moods")
@@ -143,7 +142,6 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun theGateAppliesOnlyToTheChosenPathsAndNeverToTheJudgmentPath() {
-        // 판정 경로는 관문 대상이 아니다: 위험 회피여도 판정 경로는 그대로 산다
         val judgment =
             JudgmentInput(
                 "j1",
@@ -166,7 +164,6 @@ class RuleEvaluatorOpinionTest {
                 judgments = listOf(judgment),
             )
         assertEquals(listOf("entry.judgment_sma"), withJudgment.intents.map { it.ruleId })
-        // 관문이 꺼져 있으면 의견 경로도 분위기를 보지 않는다
         val off = eval(moods = emptyList(), r = rules.copy(moodGate = MoodGate(enabled = false)))
         val i = off.intents.single()
         assertEquals("NOT_GATED", i.snapshot.values["moodState"])
@@ -179,7 +176,6 @@ class RuleEvaluatorOpinionTest {
         val e = eval(portfolio = used)
         assertTrue(e.intents.isEmpty())
         assertEquals(mapOf(Rejection.OPINION_USED to 1), e.opinionRejections)
-        // 판정 ID와 섞지 않는다: 같은 문자열이 판정 ID로 쓰였어도 의견은 산다
         assertEquals(1, eval(portfolio = Portfolio(usedJudgmentIds = setOf("op-1"))).intents.size)
     }
 
@@ -239,7 +235,6 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun aSymbolOnlyTheOpinionPathRaisedIsNotAJudgmentPathCandidate() {
-        // 의견 경로를 켜도 판정 경로가 고르는 종목은 바뀌지 않는다: 의견만이 후보로 올린 종목에 판정이 있어도 판정 경로는 사지 않는다
         val judgment =
             JudgmentInput(
                 "j1",
@@ -278,7 +273,6 @@ class RuleEvaluatorOpinionTest {
     @Test
     fun exitsAndProtectiveOrdersIgnoreTheMood() {
         val pos = Position(sym, Market.KR, 10, bd("120"), BigDecimal.ZERO, now.minus(Duration.ofDays(1)), "entry.opinion", OrderId("e1"))
-        // 손절(-5%) 아래, 분위기 없음: 청산은 그대로 나온다
         val e = eval(opinions = emptyList(), moods = emptyList(), portfolio = Portfolio(positions = listOf(pos)))
         assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), e.intents.map { it.ruleId })
         assertNull(
@@ -295,11 +289,9 @@ class RuleEvaluatorOpinionTest {
             bd("0.5"),
             MoodGatePolicyService.decide(gateOn, "entry.opinion", Market.KR, listOf(mood(MoodState.NEUTRAL)), now).factor,
         )
-        // 다른 경로는 관문을 지나지 않는다
         val other = MoodGatePolicyService.decide(gateOn, "entry.breakout", Market.KR, emptyList(), now)
         assertEquals(false, other.applied)
         assertEquals(BigDecimal.ONE, other.factor)
-        // 미국 분위기는 국내 종목에 쓰지 않는다
         val us =
             MoodInput("m-us", Market.US, LocalDate.parse("2026-11-24"), "mood-v1", MoodState.RISK_ON, false, now.minus(Duration.ofHours(2)))
         assertEquals(Rejection.MOOD_UNAVAILABLE, MoodGatePolicyService.decide(gateOn, "entry.opinion", Market.KR, listOf(us), now).reason)
@@ -307,7 +299,6 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun unfilteredOpinionsThatReachTheEvaluatorAreStillNotBought() {
-        // 앞 단계 필터를 거치지 않고 들어와도(예: 다른 호출자) 매도·보류·판단 보류·늦음·확률 미달·다른 프롬프트 버전은 사지 않는다.
         val bad =
             listOf(
                 opinion(action = OpinionAction.SELL),

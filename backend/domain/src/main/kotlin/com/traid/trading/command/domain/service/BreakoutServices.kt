@@ -21,12 +21,7 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
-/**
- * 돌파 신호 탐지 (ADR-0020). 입력은 완결된 일봉(오래된 것부터)뿐이고 마지막 봉이 신호를 보는 봉이다. 진행 중인 봉은 넘기지 않는다.
- * - 저항선은 마지막 봉을 뺀 봉으로 계산한다. 마지막 봉이 선을 넘는 순간 선은 지지선으로 바뀌기 때문이다.
- * - 종가가 가장 가까운 저항선(닿은 횟수 minTouches 이상)을 breakoutAtr x ATR 넘게 넘었거나, 내려오는 추세선을 막 이탈했다.
- * - 거래량 비율은 [ChartLevels]의 정의(마지막 봉을 포함한 20봉 평균 대비)를 그대로 쓴다.
- */
+/** 돌파 신호 탐지(ADR-0020). 완결된 일봉만 받는다. 진행 중인 봉은 넘기지 않는다. */
 object BreakoutDetectorService {
     fun detect(
         rule: BreakoutRule,
@@ -45,7 +40,7 @@ object BreakoutDetectorService {
         val atr = summary.atr ?: return BreakoutResult.Rejected(Rejection.SHORT_HISTORY)
         if (atr <= 0.0) return BreakoutResult.Rejected(Rejection.SHORT_HISTORY)
 
-        // 저항선 돌파: 마지막 봉 전까지 계산한 저항선 가운데 가장 가까운 것.
+        // 마지막 봉이 선을 넘으면 그 선은 지지선이 되므로 저항선은 마지막 봉을 빼고 계산한다.
         val prior = ChartLevels.compute(bars.dropLast(1), ChartLevels.DAILY_SWING)
         val resistance =
             prior.levels
@@ -54,7 +49,6 @@ object BreakoutDetectorService {
         val margin = rule.breakoutAtr.toDouble() * atr
         val byLevel = resistance != null && last.close > resistance.price + margin
 
-        // 추세선 이탈: 내려오는 고점선이 이 봉에서 막 깨졌다(앞 봉에서는 아직 아니었다).
         val line = full.trendLines.firstOrNull { it.direction == TrendDirection.FALLING && it.broken }
         val alreadyBroken = prior.trendLines.any { it.direction == TrendDirection.FALLING && it.broken }
         val byLine = line != null && !alreadyBroken
@@ -81,18 +75,13 @@ object BreakoutDetectorService {
                 sma = sma,
                 levels = full.levels.map { it.price },
             )
-        // 손절을 정한 뒤 위로 남은 자리가 충분한지 본다. 신호 일봉의 종가를 진입가로 본다(주문 때는 그때의 가격으로 다시 본다).
         val plan = LevelPlannerService.plan(exits, market, BigDecimal.valueOf(hit.close), hit.atr, hit.levels)
         if (!LevelPlannerService.hasRoom(plan, rule)) return BreakoutResult.Rejected(Rejection.NO_ROOM)
         return BreakoutResult.Hit(hit)
     }
 }
 
-/**
- * 지지선 손절과 저항선 목표 (ADR-0020 3절). 순수 함수다.
- * 손절 = 진입가 아래 가장 가까운 지지선 - stopAtr x ATR을 진입가 -minStopPct ~ -maxStopPct% 안으로 맞춘 값(지지선이 없으면 -fallbackStopPct%).
- * 목표 = 진입가 위 가장 가까운 저항선(없으면 +fallbackTargetPct%). 선은 진입가를 기준으로 가른다: 가격이 선을 넘으면 그 선은 지지선이다.
- */
+/** 지지선 손절과 저항선 목표(ADR-0020 3절). */
 object LevelPlannerService {
     private val HUNDRED = BigDecimal(100)
 
@@ -128,16 +117,12 @@ object LevelPlannerService {
         )
     }
 
-    /** 위로 남은 자리가 충분한가: 저항선이 없으면 통과, 있으면 손익비가 [BreakoutRule.minRewardRisk] 이상이어야 한다. */
     fun hasRoom(
         plan: LevelPlan,
         rule: BreakoutRule,
     ): Boolean = plan.rewardRisk == null || plan.rewardRisk >= rule.minRewardRisk
 
-    /**
-     * 수량 = min(종목당 한도로 살 수 있는 수량, 위험 예산 / (진입가 - 손절)) x [factor], 내림. 금액은 원화로 맞춘다.
-     * 한도 검사는 이 수량에도 그대로 적용된다(여기서는 상한만 맞춘다).
-     */
+    /** 한도 검사는 이 수량에도 그대로 적용된다. 여기서는 상한만 맞춘다. */
     fun quantity(
         exits: LevelExitRules,
         limits: TradingLimits,
@@ -157,7 +142,6 @@ object LevelPlannerService {
             .toInt()
     }
 
-    /** 일봉으로 계획한다. ATR을 낼 수 없으면(봉이 모자라면) null이다. */
     fun planFromCandles(
         exits: LevelExitRules,
         market: Market,
@@ -171,12 +155,8 @@ object LevelPlannerService {
     }
 }
 
-/** 추적 손절 (ADR-0020 3절). 순수 함수이고 손절은 올라가기만 한다. */
+/** 추적 손절(ADR-0020 3절). 손절은 올라가기만 한다. */
 object TrailingStopService {
-    /**
-     * [position]이 LEVEL 정책이면 완결된 일봉 종가([closes])로 최고 종가, 추적 시작, 손절을 새로 계산해 돌려준다. 바뀐 것이 없으면 null이다.
-     * 종가가 진입가 + trailStartAtr x ATR 이상이 되면 추적이 시작되고(되돌려지지 않는다), 손절 = max(현재 손절, 진입 이후 최고 종가 - trailAtr x ATR)이다.
-     */
     fun update(
         exits: LevelExitRules,
         position: Position,

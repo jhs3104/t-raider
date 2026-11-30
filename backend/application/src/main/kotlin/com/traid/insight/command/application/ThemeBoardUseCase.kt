@@ -12,7 +12,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/** 테마별 최근 7일 기사 수, 직전 7일 대비 증감, 호재 비율(기본 판정 모델, 판단 보류 제외), 대표 종목. */
 class ThemeBoardUseCase(
     private val catalog: ThemeCatalog,
     private val assignments: ThemeAssignmentRepository,

@@ -32,7 +32,6 @@ class NewsController(
         if (verdict == null) return assembler.newsItems(articles.recent(filter, page, size))
         val lookups = assembler.newsLookups()
 
-        // 판정은 news 밖에 있어 DB에서 못 거른다. 기사를 묶음으로 읽어 가며 맞는 것만 모은다.
         val matches = mutableListOf<NewsItemDto>()
         val needed = (page + 1) * size
         var scan = 0

@@ -9,12 +9,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 종목 마스터에 없는 종목(예: 뉴욕·아멕스 티커)의 이름을 토스 `GET /api/v1/stocks`로 묶음 조회한다.
- * 결과는 메모리에 [ttl] 동안 두고, 못 찾은 종목도 같은 시간 동안 다시 묻지 않는다.
- * 토스 호출이 실패하면 [failureCooldown] 동안 호출을 건너뛰고 빈 결과를 준다(화면은 코드를 보인다).
- * 키가 비어 있으면 요청을 보내지 않는다.
- */
 class TossStockNameLookup(
     private val toss: TossClient,
     private val clock: Clock,

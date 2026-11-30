@@ -32,9 +32,7 @@ class CollectArticlesUseCaseTest {
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
 
     private class FakeArticles(
-        /** 저장이 실패하는 기사 키. 실패하면 기사도 그 다른 출처도 남지 않는다(한 트랜잭션). */
         val rejects: Set<String> = emptySet(),
-        /** existingKeys에는 안 보였지만 저장할 때는 이미 있는 다른 출처 키(그 사이 다른 곳에서 들어온 경우). */
         val takenMeanwhile: Set<String> = emptySet(),
         val failAttach: Boolean = false,
     ) : ArticleRepository {

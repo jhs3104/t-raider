@@ -14,12 +14,10 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.time.Duration
 
-/** Ollama /api/chat에 JSON 스키마(format)를 줘서 판정을 받는다. 스키마에 맞지 않는 출력은 예외로 버린다. */
 class OllamaDecisionModel(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = DEFAULT_TIMEOUT,
-    /** 로컬 LLM 호출이 모두 지나는 문. 비교용 로컬 판정은 P4다(ADR-0021 12절). */
     private val gate: LocalLlmGate = LocalLlmGate(),
 ) : DecisionModel {
     override val modelId: String = "ollama:$modelName"
@@ -33,7 +31,6 @@ class OllamaDecisionModel(
             try {
                 OllamaChat.call(client, modelName, SYSTEM_PROMPT, userPayload(input), FORMAT, gate, LlmPriority.P4)
             } catch (e: ResourceAccessException) {
-                // 연결 거부·타임아웃: 응답을 받지 못했다.
                 throw ModelUnreachableException("$modelId unreachable: ${(e.cause ?: e).javaClass.simpleName}")
             }
         return parse(answer)
@@ -69,7 +66,7 @@ class OllamaDecisionModel(
     }
 
     companion object {
-        /** v2: target이 종목 코드만에서 "종목명(코드)"로 바뀌었다. */
+        /** 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다. v2: target이 "종목명(코드)"로 바뀌었다. */
         const val PROMPT_VERSION = "ollama-impact-v2"
         val DEFAULT_TIMEOUT: Duration = OllamaChat.DEFAULT_TIMEOUT
         private const val REASON_MAX = 120

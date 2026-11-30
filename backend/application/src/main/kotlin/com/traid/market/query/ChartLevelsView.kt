@@ -9,7 +9,6 @@ data class ChartPointView(
     val price: Double,
 )
 
-/** kind는 SUPPORT 또는 RESISTANCE. */
 data class PriceLevelView(
     val kind: String,
     val price: Double,
@@ -18,7 +17,6 @@ data class PriceLevelView(
     val lastTouch: Instant,
 )
 
-/** direction은 RISING 또는 FALLING. last는 선을 마지막 봉 자리까지 늘린 끝점, slope는 봉 하나당 가격 변화. */
 data class TrendLineView(
     val direction: String,
     val from: ChartPointView,
@@ -36,14 +34,13 @@ data class LevelSummaryView(
     val volumeRatio: Double?,
 )
 
-/** 고점·저점에서 계산한 선. AI 판단이 아닌 계산값이다. */
+/** AI 판단이 아닌 계산값이다. */
 data class ChartLevelsView(
     val levels: List<PriceLevelView>,
     val trendLines: List<TrendLineView>,
     val summary: LevelSummaryView?,
 )
 
-/** 봉(오래된 것부터)에서 지지·저항선과 추세선을 계산한다. interval은 "1d" 또는 "1m". */
 fun chartLevelsOf(
     candles: List<CandleView>,
     interval: String,

@@ -52,16 +52,14 @@ data class CycleReport(
     val killLevel: KillLevel,
     val fillsApplied: Int,
     val reconciled: List<OrderId>,
-    /** 대사로도 풀지 못한 주문. 사람이 봐야 한다. */
     val unresolved: List<OrderId>,
     val cancelled: List<OrderId>,
     val protectiveOrders: List<OrderId>,
     val intents: List<IntentResult>,
-    /** 실패한 단계. 한 단계가 실패해도 나머지 단계는 계속 돈다. */
+    /** 한 단계가 실패해도 나머지 단계는 계속 돈다. */
     val failures: List<String> = emptyList(),
     val alerts: List<String> = emptyList(),
     val selection: SelectionStatus? = null,
-    /** 이번 순환에 추적 손절이 올라가서 보호 주문을 바꾼 종목. */
     val raisedStops: List<String> = emptyList(),
 ) {
     val killSwitchStopped: Boolean get() = killLevel != KillLevel.NONE
@@ -73,9 +71,9 @@ data class CycleReport(
 }
 
 /**
- * 엔진 한 번의 순환. 순서는 비상 정지 확인, 취소, 체결·대사, 보호 주문과 청산, 진입, 한도, 제출, 기록이다.
+ * 순서: 비상 정지 확인, 취소, 체결·대사, 보호 주문과 청산, 진입, 한도, 제출, 기록.
  * 정지 단계의 취소는 체결을 가져오기 전에 한다(정지를 읽은 뒤 진입이 체결되어 보호 없이 남지 않게).
- * 단계마다 실패를 가둔다. 입력(판정, 관심 종목, 환율, 일봉, 시세)이 실패하면 빈 입력으로 이어 가서 청산과 보호 주문은 계속 평가한다.
+ * 입력이 실패하면 빈 입력으로 이어 가서 청산과 보호 주문은 계속 평가한다.
  * 주문은 모두 [OrderGateway]를 거친다. 이 클래스는 [Broker.submit]을 직접 부르지 않는다.
  */
 class RunTradingCycle(
@@ -86,7 +84,6 @@ class RunTradingCycle(
     private val killSwitch: KillSwitch,
     private val quotes: QuoteSource,
     private val judgmentSource: JudgmentSource,
-    /** 관심 종목 범위(`WATCHLIST`)일 때만 읽는다. */
     private val watchlist: WatchlistSource,
     private val calendar: TradingCalendar,
     private val orders: OrderRepository,
@@ -94,33 +91,24 @@ class RunTradingCycle(
     private val portfolios: PortfolioAssembler,
     private val statusStore: EngineStatusStore,
     private val clock: Clock,
-    /** 신규 진입이 막혔는지(기준값 등) 묻는다. 막혀도 청산과 보호 주문은 계속 돈다. 읽지 못하면 막힌 것으로 본다. */
+    /** 읽지 못하면 막힌 것으로 본다. 막혀도 청산과 보호 주문은 계속 돈다. */
     private val entryGate: EntryGate,
-    /** 환율을 몰라서 미룬 체결의 원화 금액을 환율이 오면 확정한다. */
     private val fxSettler: FxSettler,
-    /** 순환 밖에서 이어지는 알림(시작할 때의 대사 차이 등). 해결될 때까지 순환마다 상태에 함께 쓴다. */
     private val standingAlerts: () -> List<String> = { emptyList() },
-    /** 지수 구성 종목(`INDEX_MEMBERS` 범위). DB 계약 뷰 `trading_index_member_v`로만 읽는다. */
+    /** DB 계약 뷰 `trading_index_member_v`로만 읽는다. */
     private val membership: IndexMembershipSource = IndexMembershipSource { IndexMembership.EMPTY },
-    /** 이번 순환에 시세를 볼 후보. 시세 공급자가 한꺼번에 묶어 받도록 알려 준다. */
     private val onCandidates: (List<Instrument>) -> Unit = {},
-    /** 수량을 종목당 한도에 맞출 때 쓴다(지지선 손절 정책). 한도 검사는 [OrderGateway]가 한다. */
     private val limits: TradingLimits = TradingLimits(),
-    /** 돌파 경로(B)의 하루 한 번 훑기(ADR-0020). 경로가 꺼져 있으면 없다. */
     private val breakoutScanner: BreakoutScanner? = if (rules.breakout.enabled) BreakoutScanner(rules, quotes, calendar) else null,
-    /** 의견 경로(C)의 매매 의견. DB 계약 뷰 `trading_opinion_v`로만 읽는다(ADR-0021). */
+    /** DB 계약 뷰 `trading_opinion_v`로만 읽는다(ADR-0021). */
     private val opinionSource: OpinionSource = OpinionSource.NONE,
-    /** 분위기 관문의 시장 분위기. DB 계약 뷰 `trading_mood_v`로만 읽는다(ADR-0021). */
+    /** DB 계약 뷰 `trading_mood_v`로만 읽는다(ADR-0021). */
     private val moodSource: MoodSource = MoodSource.NONE,
-    /**
-     * 반등 경로(ADR-0024 2절)의 훑기. **백테스트만 넘긴다.** 운영 엔진의 조립은 넘기지 않으므로(기본값 null) `rebound.enabled`가 true여도
-     * 순환은 반등 신호를 훑지 않고 그 경로로 주문을 내지 않는다. 엔진에 연결하려면 ADR을 따로 쓴다.
-     */
+    /** 백테스트만 넘긴다(ADR-0024 2절). 운영 엔진은 넘기지 않으므로 `rebound.enabled`가 true여도 반등 경로로 주문하지 않는다. 엔진에 연결하려면 ADR을 따로 쓴다. */
     private val reboundScanner: ReboundScanner? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
-    /** 일봉 종가를 몇 개 받는가: 이동평균, 보유일 계산(경로별 최대 보유일)에 모두 닿는 만큼. 순환과 추적 손절이 같은 값을 쓴다(시세 공급자의 캐시 키가 같아진다). */
     private val closesCount =
         maxOf(
             rules.entry.smaDays,
@@ -135,10 +123,7 @@ class RunTradingCycle(
             if (reboundScanner != null) rules.rebound.maxHoldingTradingDays + 1 else 0,
         )
 
-    /**
-     * 판정 경로·의견 경로의 후보가 쓰는 완결 일봉(종목 -> 받은 거래일과 일봉). 완결 일봉은 그 시장의 날짜가 바뀔 때까지 달라지지 않으므로
-     * 같은 날짜 안에서는 다시 받지 않는다(ADR-0024: 차트 거름망이 순환마다 토스를 부르지 않게). 받지 못했거나 빈 결과는 기억하지 않는다.
-     */
+    /** 완결 일봉은 같은 날짜 안에서 다시 받지 않는다(ADR-0024: 차트 거름망이 순환마다 토스를 부르지 않게). 받지 못했거나 빈 결과는 기억하지 않는다. */
     private val completedCandles = HashMap<Symbol, Pair<LocalDate, List<com.traid.trading.command.domain.vo.DailyCandle>>>()
 
     private class Run {
@@ -153,7 +138,6 @@ class RunTradingCycle(
         var selection: SelectionStatus? = null
         val raised = mutableListOf<String>()
 
-        /** 이번 순환에 읽은 지수 구성 종목. 읽지 못했으면 비어 있다. */
         var members: IndexMembership = IndexMembership.EMPTY
     }
 
@@ -163,7 +147,6 @@ class RunTradingCycle(
         val breakoutRejections: Map<String, Int>,
         val opinionRejections: Map<String, Int> = emptyMap(),
         val moodDecisions: Map<Market, com.traid.trading.command.domain.vo.MoodDecision> = emptyMap(),
-        /** 의견 경로가 켜졌는데 의견이나 분위기를 읽지 못했다. */
         val opinionReadFailed: Boolean = false,
         val moods: List<com.traid.trading.command.domain.vo.MoodInput> = emptyList(),
         val reboundRejections: Map<String, Int> = emptyMap(),
@@ -204,7 +187,7 @@ class RunTradingCycle(
             }
         }
 
-        // 환율이 돌아왔으면 미뤄 둔 체결의 원화 금액을 확정한다(장부 정리라서 정지 중에도 한다).
+        // 장부 정리라서 정지 중에도 한다.
         r.guarded("settleFx", 0) { fxSettler.settle() }
 
         if (ks.level != KillLevel.HALT) {
@@ -212,7 +195,7 @@ class RunTradingCycle(
             val polled = r.guarded("pollFills", emptyList()) { broker.pollFills() }
             for (f in polled) r.guarded("applyFill ${f.fillId}", Unit) { if (fillProcessor.apply(f)) r.fills++ }
             r.guarded("reconcile", Unit) { reconcileOpenOrders(r, now) }
-            // 2-1. 추적 손절: 새 일봉 종가로 손절을 올린다(내리지 않는다). 올린 손절은 아래 보호 주문 단계가 주문으로 옮긴다.
+            // 2-1. 추적 손절: 손절은 올리기만 한다. 주문으로 옮기는 일은 다음 보호 주문 단계가 한다.
             r.guarded("trailStops", Unit) { raiseTrailingStops(r, now) }
             // 3. 보호 주문. 전체 정지에서 풀린 뒤 첫 순환이 가장 먼저 빠진 보호 주문을 다시 건다.
             r.guarded("protection", Unit) { ensureProtection(r, now) }
@@ -224,7 +207,7 @@ class RunTradingCycle(
                     val nasdaq = r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) }
                     val portfolio = portfolios.load(now)
                     val open = openMarkets(now)
-                    // 의견과 분위기는 의견 경로(C)가 켜졌을 때만 읽는다. 읽지 못하면 "없음"이다: 의견 경로만 사지 않고 나머지는 그대로 돈다.
+                    // 의견이나 분위기를 읽지 못하면 "없음"으로 본다. 의견 경로만 사지 않고 나머지는 그대로 돈다.
                     val opinionsOn = rules.opinion.enabled && !rules.priceOnly
                     val opinionFailures = r.failures.size
                     val opinions =
@@ -283,10 +266,10 @@ class RunTradingCycle(
                     if (intent.kind == OrderKind.ENTRY) entryOutcomes += result
                 }
             }
-            // 돌파 훑기는 순환의 맨 끝에서 한다: 청산과 보호 주문은 훑기를 기다리지 않는다. 신규 진입이 막힌 동안에는 훑지 않는다.
+            // 돌파 훑기는 순환의 맨 끝에서 한다. 신규 진입이 막힌 동안에는 훑지 않는다.
             val scanner = breakoutScanner
             if (scanner != null && !entriesBlocked) r.guarded("breakoutScan", Unit) { scanner.advance(r.members, now) }
-            // 반등 훑기는 백테스트에서만 있다(운영 엔진의 조립은 넘기지 않는다).
+            // 반등 훑기는 백테스트에만 있다.
             val rebounds = reboundScanner
             if (rebounds != null && !entriesBlocked) r.guarded("reboundScan", Unit) { rebounds.advance(r.members, now) }
             val ev = evaluation
@@ -357,7 +340,6 @@ class RunTradingCycle(
         }
     }
 
-    /** 체결 알림을 놓쳤거나 응답이 없던 주문을 증권사 조회로 맞춘다. */
     private fun reconcileOpenOrders(
         r: Run,
         now: Instant,
@@ -366,7 +348,7 @@ class RunTradingCycle(
             when (val found = runCatching { broker.find(order.id) }.getOrDefault(BrokerLookup.Error)) {
                 // 조회가 실패했다. UNKNOWN은 UNKNOWN으로 둔다.
                 BrokerLookup.Error -> if (order.status == OrderStatus.UNKNOWN) r.unresolved += order.id
-                // 증권사가 확실히 모른다고 답했다: 주문은 도착하지 않았다. 끝난 상태로 풀어서 보호 주문이 다시 걸리게 한다.
+                // 증권사가 모른다고 답했으니 주문은 도착하지 않았다. 끝난 상태로 풀어서 보호 주문이 다시 걸리게 한다.
                 BrokerLookup.NotFound -> close(r, order, Resolution.Cancelled("never arrived at broker"), now)
                 is BrokerLookup.Found -> {
                     val st = found.state
@@ -428,10 +410,8 @@ class RunTradingCycle(
     }
 
     /**
-     * 보유 종목마다 손절 보호 주문을 둔다. 없으면 만든다.
-     * 손절이 올라가서(추적 손절) 살아 있는 보호 주문보다 높아졌다면 새 주문을 먼저 내고, 받아들여진 뒤에야 옛 주문을 취소한다.
-     * 새 주문이 실패하면 옛 주문이 그대로 남으므로 보호가 끊기는 순간이 없다. 잠깐 두 주문이 함께 살아 있을 수 있고,
-     * 어느 쪽이 먼저 체결되든 [FillProcessor]가 포지션이 닫히면 나머지를 취소한다.
+     * 손절이 올라가면 새 보호 주문을 먼저 내고, 받아들여진 뒤에야 옛 주문을 취소한다. 그래서 보호가 끊기는 순간이 없다.
+     * 잠깐 두 주문이 함께 살아 있을 수 있고, 한쪽이 체결되면 [FillProcessor]가 나머지를 취소한다.
      */
     private fun ensureProtection(
         r: Run,
@@ -462,7 +442,6 @@ class RunTradingCycle(
         }
     }
 
-    /** 새 보호 주문을 내고, 받아들여졌을 때만 [cancel]의 옛 주문을 취소한다. */
     private fun placeProtective(
         r: Run,
         position: Position,
@@ -473,7 +452,7 @@ class RunTradingCycle(
     ) {
         r.guarded("protect ${position.symbol.value}", Unit) {
             val last = runCatching { quotes.lastPrice(position.symbol, position.market)?.price }.getOrNull() ?: position.avgCost
-            // 보호 주문(매도)은 환율에 기대지 않는다. 못 받으면 null로 두고 기록에 fxMissing이 남는다(1로 채우지 않는다).
+            // 보호 주문은 환율에 기대지 않는다. 못 받으면 null로 두고 fxMissing을 기록한다(1로 채우지 않는다).
             val fx: BigDecimal? = runCatching { FxService.rate(position.market) { quotes.usdKrw() } }.getOrNull()
             val intent = RuleEvaluatorService.protectiveOrder(rules, position, last, fx, now)
             val outcome = submit(r, intent, now)
@@ -483,7 +462,7 @@ class RunTradingCycle(
                     .findByStatus(setOf(OrderStatus.SUBMITTED))
                     .filter { it.kind == OrderKind.PROTECTIVE && it.symbol == position.symbol && it.id !in before }
                     .forEach { r.protective += it.id }
-                // 새 보호 주문이 자리를 잡았으니 옛 주문을 거둔다. 취소가 안 되면(이미 체결 등) 다음 순환의 체결·대사가 정리한다.
+                // 취소가 안 되면(이미 체결 등) 다음 순환의 체결·대사가 정리한다.
                 cancelProtectives(existing, cancel, now, "replaced by a protective order at ${desired.toPlainString()}")
             } else {
                 log.warn("protective order for {} not placed: {}", position.symbol, outcome.outcome)
@@ -502,16 +481,13 @@ class RunTradingCycle(
         }
     }
 
-    /**
-     * 새로 연 보유 종목(LEVEL)의 손절을 완결된 일봉 종가로 올린다. 올라가기만 한다. 바뀐 값은 저장하고,
-     * 주문으로 옮기는 일은 [ensureProtection]이 한다(그 사이에 죽어도 다음 순환이 같은 일을 한다).
-     */
+    /** 손절은 올라가기만 한다. 주문으로 옮기는 일은 [ensureProtection]이 한다(그 사이에 죽어도 다음 순환이 같은 일을 한다). */
     private fun raiseTrailingStops(
         r: Run,
         now: Instant,
     ) {
         for (p in positions.findAll().filter { it.exitPolicy == ExitPolicy.LEVEL }.sortedBy { it.symbol.value }) {
-            // 종목마다 따로 가둔다: 한 종목이 실패해도 다른 종목의 손절은 올라간다.
+            // 종목마다 따로 가둔다. 한 종목이 실패해도 다른 종목의 손절은 올라간다.
             r.guarded("trail ${p.symbol.value}", Unit) {
                 val today = MarketSessions.tradingDateOf(p.market, now)
                 val closes = quotes.dailyCloses(p.symbol, p.market, today, closesCount)
@@ -522,7 +498,6 @@ class RunTradingCycle(
         }
     }
 
-    /** 이번 순환에는 후보를 평가하지 않았다. 지난 순환의 값이 남지 않도록 이 상태를 새로 쓴다. */
     private fun notEvaluated(
         reason: String,
         now: Instant,
@@ -547,10 +522,6 @@ class RunTradingCycle(
                     SessionStatus.OPEN
             }.toSet()
 
-    /**
-     * 범위에 따라 진입 후보를 고른다. 관심 종목 범위는 관심 종목이고, 지수 구성 종목 범위는 판정과 구성 종목으로 정한다.
-     * 판정 경로(A)가 꺼져 있으면 판정을 보지 않는다.
-     */
     private fun chooseCandidates(
         r: Run,
         allJudgments: List<JudgmentInput>,
@@ -572,7 +543,7 @@ class RunTradingCycle(
                 CandidateSelectorService.selectWatchlist(rules, judgments, listed, now, open)
             }
             TradingScope.INDEX_MEMBERS -> {
-                // 구성 종목을 못 읽으면 없는 것으로 본다: 신규 진입만 막히고 청산은 돈다.
+                // 구성 종목을 못 읽으면 없는 것으로 본다. 신규 진입만 막히고 청산은 돈다.
                 val members = r.guarded("membership", IndexMembership.EMPTY) { membership.read() }
                 r.members = members
                 if (rules.priceOnly && rules.entry.enabled) {
@@ -584,10 +555,7 @@ class RunTradingCycle(
         }
     }
 
-    /**
-     * 의견 경로(C)의 매수 의견을 후보에 합친다 (ADR-0021 10절). 후보 상한은 세 경로가 같이 쓰고 의견 경로는 맨 뒤에 채운다.
-     * 관심 종목 범위면 관심 종목만이다(판정 경로가 꺼져 있어도 의견 경로를 위해 관심 종목을 읽는다).
-     */
+    /** ADR-0021 10절: 후보 상한은 세 경로가 같이 쓰고 의견 경로는 맨 뒤에 채운다. */
     private fun withOpinions(
         r: Run,
         selection: EntrySelection,
@@ -608,7 +576,6 @@ class RunTradingCycle(
             }
         val withList =
             if (rules.scope == TradingScope.WATCHLIST && !rules.entry.enabled) {
-                // 판정 경로가 꺼져 있으면 관심 종목 후보가 비어 있다. 의견 경로의 후보가 될 수 있게 관심 종목을 올린다(상한 없음).
                 selection.copy(
                     candidates =
                         listed
@@ -630,7 +597,6 @@ class RunTradingCycle(
         }
     }
 
-    /** 돌파 경로(B)의 신호를 후보에 합친다. 후보 상한은 판정 경로와 함께 쓴다. */
     private fun withBreakouts(
         r: Run,
         selection: EntrySelection,
@@ -650,7 +616,6 @@ class RunTradingCycle(
         }
     }
 
-    /** 반등 신호를 후보에 합친다(백테스트 전용, ADR-0024). 훑기가 없으면(운영 엔진) 아무것도 하지 않는다. */
     private fun withRebounds(
         r: Run,
         selection: EntrySelection,
@@ -679,15 +644,13 @@ class RunTradingCycle(
         val sel = ev.selection
         val breakoutId = rules.breakout.id
         val opinionId = rules.opinion.id
-        // 반등 경로는 백테스트에서만 있다. 훑기가 없으면(운영 엔진) 이 ID로 나오는 주문도, 상태의 경로 항목도 없다.
+        // 반등 경로는 백테스트에만 있다. 운영 엔진에서는 이 ID로 나오는 주문도, 상태의 경로 항목도 없다.
         val reboundId = rules.rebound.id.takeIf { reboundScanner != null }
-        // 위의 숫자는 판정 경로(A)의 것이다. 돌파 경로(B)와 의견 경로(C)는 paths에 따로 센다.
         val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId && it.ruleId != opinionId && it.ruleId != reboundId }
         val breakoutOutcomes = entryOutcomes.filter { it.ruleId == breakoutId }
         val opinionOutcomes = entryOutcomes.filter { it.ruleId == opinionId }
         val reasons = linkedMapOf<String, Int>()
         sel.rejections.forEach { (k, v) -> reasons.add(k, v) }
-        // 평가기가 보는 판정에는 후보가 아닌 종목도 있다. 그 종목은 선정 단계에서 이미 센 것이다.
         ev.evaluatorRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
         val entered = reasons.addOutcomes(judgmentOutcomes)
         reasons.add(
@@ -756,7 +719,6 @@ class RunTradingCycle(
         )
     }
 
-    /** 반등 경로의 숫자(백테스트 전용). 훑기가 없으면(운영 엔진) null이라서 상태에 이 경로가 나오지 않는다. */
     private fun reboundPath(
         ev: Evaluated,
         entryOutcomes: List<IntentResult>,
@@ -780,7 +742,6 @@ class RunTradingCycle(
         )
     }
 
-    /** 시장별 오늘 분위기와 관문 결과. 관문이 꺼져 있거나 의견 경로가 꺼져 있으면 비어 있다. */
     private fun moodStatuses(
         ev: Evaluated,
         now: Instant,
@@ -809,7 +770,6 @@ class RunTradingCycle(
         if (n > 0) this[reason] = (this[reason] ?: 0) + n
     }
 
-    /** 주문 결과를 사유로 센다. 주문이 나간 종목 수를 돌려준다. */
     private fun MutableMap<String, Int>.addOutcomes(outcomes: List<IntentResult>): Int {
         var entered = 0
         for (o in outcomes) {
@@ -825,13 +785,11 @@ class RunTradingCycle(
 
     private fun Map<String, Int>.sorted(): Map<String, Int> = entries.sortedByDescending { it.value }.associate { it.key to it.value }
 
-    /** 시세를 볼 종목: 후보, 보유 종목, 살아 있는 주문의 종목. 그 밖의 종목은 부르지 않는다. */
     private fun buildSnapshot(
         r: Run,
         now: Instant,
         open: Set<Market>,
         selection: EntrySelection,
-        /** 의견 경로를 합치기 전의 선정. 의견 경로만이 올린 종목을 가른다. */
         beforeOpinions: EntrySelection = selection,
     ): MarketSnapshot {
         val candidates = selection.candidates.map { Instrument(it.symbol, it.market, it.name) }
@@ -839,11 +797,10 @@ class RunTradingCycle(
         val openOrders =
             orders.findByStatus(OrderStatus.entries.filter { it.open }.toSet()).map { Instrument(it.symbol, it.market, it.symbol.value) }
         val targets = (candidates + held + openOrders).filter { it.market in open }.distinctBy { it.symbol }
-        // 환율은 미국 종목이 있을 때만 묻는다. 못 받으면 보유 중인 미국 종목(청산 평가용)만 남기고 나머지 미국 종목은 건너뛴다.
+        // 환율을 못 받으면 보유 중인 미국 종목(청산 평가용)만 남기고 나머지 미국 종목은 건너뛴다.
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
-        // 환율을 전혀 모르면 보유 중인 미국 종목만 본다(청산은 환율 없이 평가한다). 진입 후보는 금액을 정할 수 없어 건너뛴다.
+        // 청산은 환율 없이 평가한다. 진입 후보는 금액을 정할 수 없어 건너뛴다.
         val heldSymbols = held.map { it.symbol }.toSet()
-        // 가격 신호 경로(돌파, 그리고 백테스트에서만 있는 반등)의 후보. 판정 경로의 후보가 아니다.
         val breakoutSymbols = (selection.breakouts.map { it.symbol } + selection.rebounds.map { it.symbol }).toSet()
         val opinionOnlySymbols = candidates.map { it.symbol }.toSet() - beforeOpinions.candidates.map { it.symbol }.toSet()
         val opinionSymbols = selection.opinions.map { it.symbol }.toSet()
@@ -859,7 +816,6 @@ class RunTradingCycle(
                         "closes ${inst.symbol.value}",
                         emptyList(),
                     ) { quotes.dailyCloses(inst.symbol, inst.market, today, closesCount) }
-                // 판정 경로의 청산 정책이 지지선(LEVEL)이거나 차트 거름망(ADR-0024)이 켜져 있으면 그 경로의 후보는 일봉(시가·고가·저가·종가·거래량)이 필요하다.
                 val candles =
                     if ((rules.judgmentNeedsCandles && inst.symbol in judgmentSymbols) ||
                         (rules.opinionNeedsCandles && inst.symbol in opinionSymbols)
@@ -881,26 +837,23 @@ class RunTradingCycle(
         )
     }
 
-    /** [today] 이전에 끝난 일봉. 같은 거래일 안에서는 한 번만 받는다([completedCandles]). */
     private fun completedCandlesOf(
         inst: Instrument,
         today: LocalDate,
     ): List<com.traid.trading.command.domain.vo.DailyCandle> {
         completedCandles[inst.symbol]?.let { (date, candles) -> if (date == today) return candles }
         val candles = quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
-        // 마지막 봉이 직전 거래일의 것일 때만 기억한다. 공급자가 전일 일봉을 아직 내지 않았으면 하루 묵은 목록이 그날 내내 쓰이지 않게
-        // 기억하지 않고 다음 순환에서 다시 받는다(DailyBarScanner의 STALE_BAR와 같은 기준).
+        // 공급자가 전일 일봉을 아직 내지 않았으면 기억하지 않고 다음 순환에서 다시 받는다(DailyBarScanner의 STALE_BAR와 같은 기준).
         if (candles.isNotEmpty() &&
             candles.last().date == previousTradingDay(inst.market, today)
         ) {
             completedCandles[inst.symbol] = today to candles
         }
-        // 시장마다 날짜가 하루 어긋날 수 있으므로 이틀보다 오래된 것만 버린다(캐시가 계속 자라지 않게).
+        // 시장마다 날짜가 하루 어긋날 수 있어 이틀보다 오래된 것만 버린다.
         completedCandles.values.removeIf { it.first.isBefore(today.minusDays(MEMO_DAYS)) }
         return candles
     }
 
-    /** [today] 앞의 마지막 거래일. 캘린더를 읽지 못하면 평일로 본다. */
     private fun previousTradingDay(
         market: Market,
         today: LocalDate,
@@ -919,7 +872,6 @@ class RunTradingCycle(
         const val MAX_REJECTS = 3
         const val MEMO_DAYS = 2L
 
-        /** 직전 거래일을 찾을 때 거슬러 올라가는 최대 일수(긴 연휴보다 넉넉하게). */
         const val MAX_HOLIDAY_RUN = 10
         val REJECT_WINDOW: Duration = Duration.ofHours(1)
     }

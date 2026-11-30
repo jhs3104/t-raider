@@ -10,10 +10,10 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/** DB_UNREADABLE: DB에 줄은 있는데 마스터 키가 없거나 맞지 않아 풀 수 없다. 이때 토스는 꺼진 상태이고 환경변수로 돌아가지 않는다. */
+/** DB_UNREADABLE이면 토스는 꺼진다. 환경변수로 돌아가지 않는다(fail closed). */
 enum class CredentialSource { DB, ENV, NONE, DB_UNREADABLE }
 
-/** 토스 키 한 쌍. toString은 값을 드러내지 않는다. */
+/** toString은 값을 드러내지 않는다. */
 data class TossCredential(
     val clientId: String,
     val clientSecret: String,
@@ -29,7 +29,6 @@ data class TossCredential(
     }
 }
 
-/** DB에 암호화해서 둔 키 한 줄. */
 data class EncryptedCredential(
     val clientIdEnc: String,
     val clientSecretEnc: String,
@@ -99,11 +98,7 @@ class JdbcTossCredentialStore(
     }
 }
 
-/**
- * 토스 키를 찾는 한 곳. 순서는 DB(복호화) -> 환경변수 -> 없음이다. 결과는 30초 메모리에 두어
- * 다른 프로세스가 바꾼 키가 재시작 없이 닿는다. 마스터 키가 없거나 복호화가 실패하면 DB 키는 없는 것으로 보고
- * WARN을 한 번만 남긴다(값 없이). 키와 비밀은 로그에 남기지 않는다.
- */
+/** 찾는 순서는 DB, 환경변수, 없음(ADR-0017). 키와 비밀은 로그에 남기지 않는다. */
 class TossCredentialProvider(
     private val env: TraidProperties.Toss,
     private val store: TossCredentialStore?,
@@ -127,7 +122,6 @@ class TossCredentialProvider(
 
     @Volatile private var warned = false
 
-    /** 지금 쓸 키. 없으면 null이고 토스 어댑터는 꺼진 상태다. */
     fun current(): TossCredential? = resolved().credential
 
     val enabled: Boolean get() = current() != null
@@ -145,7 +139,6 @@ class TossCredentialProvider(
         cached = null
     }
 
-    /** DB에 줄이 없고 환경변수에 둘 다 있으면 한 번 암호화해서 넣는다. */
     fun importFromEnvIfEmpty() {
         if (store == null || !env.enabled) return
         try {
@@ -157,10 +150,7 @@ class TossCredentialProvider(
         }
     }
 
-    /**
-     * 키를 암호화해서 저장한다. 마스터 키 파일은 DB에 줄이 없을 때만 새로 만든다. 줄이 있는데 풀 수 없으면
-     * replaceUnreadable=true로 명시해야 바꾼다(그때 이미 있는 마스터 키 파일은 덮어쓰지 않고 그대로 쓴다).
-     */
+    /** 줄이 있는데 풀 수 없으면 replaceUnreadable=true일 때만 바꾼다. */
     fun save(
         clientId: String,
         clientSecret: String,
@@ -197,7 +187,6 @@ class TossCredentialProvider(
         invalidate()
     }
 
-    /** 줄이 있으면 DB만 본다(풀 수 없으면 꺼진 상태). 환경변수는 줄이 아예 없을 때만 쓴다. */
     private fun resolve(): Resolved {
         val row = loadRow()
         if (row ==

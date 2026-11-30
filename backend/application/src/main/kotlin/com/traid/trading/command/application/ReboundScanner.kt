@@ -9,11 +9,7 @@ import com.traid.trading.command.domain.vo.ReboundResult
 import com.traid.trading.command.domain.vo.RuleSet
 import java.time.Duration
 
-/**
- * 반등 신호 훑기 (ADR-0024 2절). **백테스트 전용이다**: [Backtester]만 만들어서 순환에 넘긴다. 운영 엔진의 조립(engine 모듈)은 이 클래스를 만들지 않으므로
- * 엔진의 순환은 반등 신호를 훑지도, 그 경로로 주문하지도 않는다. 엔진에 연결하는 일은 기준을 넘은 뒤 ADR을 따로 써서 정한다.
- * 대상과 훑는 방식은 돌파 경로와 같다([DailyBarScanner]): 지수 구성 종목(비중 순 `breakout.scanMaxPerMarket`개), 마지막 완결 일봉, 하루 한 번.
- */
+/** 백테스트 전용이다(ADR-0024 2절). [Backtester]만 만든다. 운영 엔진은 이 클래스를 만들지 않으므로 반등 신호로 주문하지 않는다. 엔진에 연결하려면 기준을 넘은 뒤 ADR을 따로 쓴다. */
 class ReboundScanner(
     rules: RuleSet,
     quotes: QuoteSource,

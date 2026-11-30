@@ -9,12 +9,7 @@ import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 
-/**
- * 확정 대기([com.traid.trading.command.domain.entity.PendingFxSettlement])의 원화 금액을 환율이 오면 확정한다.
- * - 신선한 환율로만 확정한다(낡은 환율은 기다린다). 어떤 환율을 언제 받은 값으로 확정했는지 기록한다.
- * - 확정 하나는 한 트랜잭션이고, 대기 줄을 먼저 지워서 정확히 한 줄이 지워졌을 때만 장부와 거래에 반영한다.
- *   그래서 두 곳에서 동시에 확정해도 한 번만 반영한다(멱등).
- */
+/** 신선한 환율로만 확정한다. 대기 줄을 먼저 지워서 정확히 한 줄이 지워졌을 때만 장부와 거래에 반영하므로, 두 곳에서 동시에 확정해도 한 번만 반영한다(멱등). */
 class FxSettler(
     private val pending: PendingFxRepository,
     private val quotes: QuoteSource,
@@ -26,10 +21,8 @@ class FxSettler(
 ) {
     private val log = LoggerFactory.getLogger(FxSettler::class.java)
 
-    /** 확정한 건수. 대기가 없으면 환율을 묻지도 않는다. 신선한 환율을 못 받으면 0이다. */
     fun settle(): Int = settle(pending.findAll())
 
-    /** 이미 읽어 둔 대기 목록으로 확정한다(읽은 뒤 다른 곳이 먼저 확정했을 수 있다). */
     internal fun settle(waiting: List<com.traid.trading.command.domain.entity.PendingFxSettlement>): Int {
         if (waiting.isEmpty()) return 0
         val quote = runCatching { quotes.usdKrwQuote() }.getOrNull() ?: return 0
@@ -63,6 +56,5 @@ class FxSettler(
         return done
     }
 
-    /** 확정하지 못한 건수. */
     fun waiting(): Int = pending.findAll().size
 }

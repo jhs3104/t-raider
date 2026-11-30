@@ -143,7 +143,7 @@ class ChartJudgmentRepositoryJpaTest : DbTest() {
         )
         val first = outcome(hit = true, withheld = false)
         listOf(first, outcome(true, false), outcome(false, false), outcome(true, true)).forEach { outcomes.save(it) }
-        outcomes.save(first.copy(hit = false)) // 이미 채점한 판정은 덮어쓰지 않는다
+        outcomes.save(first.copy(hit = false))
         assertEquals(setOf(first.judgmentId), outcomes.evaluatedIds(listOf(first.judgmentId, UUID.randomUUID())))
         val row = accuracy.byModel().single { it.modelId == model }
         assertEquals(3, row.judged)

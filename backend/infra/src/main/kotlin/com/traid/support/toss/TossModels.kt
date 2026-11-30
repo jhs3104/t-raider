@@ -7,7 +7,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-/** 토스 응답 모델. 숫자는 전부 문자열(decimal)로 오므로 BigDecimal로 읽는다. 모르는 필드는 무시한다. */
+/** 토스는 숫자를 문자열(decimal)로 준다. */
 data class TossPrice(
     val symbol: String,
     val timestamp: OffsetDateTime?,
@@ -25,13 +25,12 @@ data class TossCandle(
     val currency: String?,
 )
 
-/** candles는 최신 봉부터. nextBefore가 null이면 더 이전 봉이 없다. */
+/** 토스 candles는 최신 봉부터다. */
 data class TossCandlePage(
     val candles: List<TossCandle>,
     val nextBefore: OffsetDateTime?,
 )
 
-/** 종목 기본 정보. 이름 조회에만 쓴다. */
 data class TossStock(
     val symbol: String,
     val name: String,
@@ -60,11 +59,10 @@ data class TossExchangeRate(
     val validFrom: OffsetDateTime?,
 )
 
-/** tradingDay: KR은 integrated 세션이 있을 때, US는 어느 세션이든 하나라도 있을 때 true. 휴장이면 false. */
+/** tradingDay: KR은 integrated 세션이 있을 때, US는 세션이 하나라도 있을 때 true. */
 data class TossCalendarDay(
     val date: LocalDate,
     val tradingDay: Boolean,
-    /** 미국 데이마켓(주간거래) 시작·종료. 응답에 없거나 읽지 못하면 null. */
     val dayMarket: Pair<Instant, Instant>? = null,
 )
 
@@ -130,7 +128,6 @@ internal fun JsonNode.toCalendarDay(sessionNames: List<String>?): TossCalendarDa
     return TossCalendarDay(date, trading, dayMarket)
 }
 
-/** dayMarket{startTime, endTime}. 모양이 다르면 null이라 정규장 규칙만 쓴다. */
 private fun JsonNode.dayMarketWindow(): Pair<Instant, Instant>? =
     try {
         val node = path("dayMarket")

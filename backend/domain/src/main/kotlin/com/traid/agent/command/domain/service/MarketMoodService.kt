@@ -23,10 +23,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * 분위기 점수 `mood-score-v1` (ADR-0021 7절). 규칙이 계산하는 숫자이며 AI 판단이 아니다. 순수 함수다.
- * 성분마다 [-1, 1]로 자른 값 c와 가중치 w로 S = Σ(w x c) / W. W(쓸 수 있는 성분의 가중치 합) < 0.6이면 S를 만들 수 없다.
- */
+/** 분위기 점수 mood-score-v1(ADR-0021 7절). 규칙이 계산하는 숫자이며 AI 판단이 아니다. */
 object MoodScoreService {
     const val RULE_VERSION = "mood-score-v1"
     const val NASDAQ = "NASDAQ_COMPOSITE"
@@ -60,7 +57,6 @@ object MoodScoreService {
         val w = WEIGHTS.getValue(market)
         val components = mutableListOf<MoodComponent>()
 
-        // 나스닥: 마지막으로 끝난 미국 정규장의 등락률, 그 정규장 마감 30분 전 이후 관측된 값.
         components +=
             component("nasdaq", NASDAQ, w.getValue(NASDAQ), r.nasdaq, at) { p ->
                 val rate = p.changeRate?.toDouble() ?: return@component Skip("no change rate")
@@ -68,7 +64,6 @@ object MoodScoreService {
                 Use(rate, clip(rate / 0.02))
             }
         if (market == Market.KR) {
-            // 야간선물: 직전 국내 거래일 18:00 ~ 당일 07:00(서울)에 관측된 마지막 등락률.
             components +=
                 component("nightFutures", NIGHT_FUTURES, w.getValue(NIGHT_FUTURES), r.nightFutures, at) { p ->
                     val window = r.nightWindow ?: return@component Skip("no night session")
@@ -80,7 +75,6 @@ object MoodScoreService {
                     Use(rate, clip(rate / 0.015))
                 }
         }
-        // VIX: 가장 최근 값(수준), 만드는 시각에서 4일 안.
         components +=
             component("vix", VIX, w.getValue(VIX), r.vix, at) { p ->
                 if (Duration.between(p.observedAt, at) > VIX_MAX_AGE) return@component Skip("older than 4 days")
@@ -88,7 +82,7 @@ object MoodScoreService {
                 Use(v, clip((20.0 - v) / 10.0))
             }
         if (market == Market.KR) {
-            // 원/달러: 24시간 변화율. 두 점이 각각 t와 t - 24h에서 2시간 안. 오르면(원화 약세) 국내에 나쁜 쪽.
+            // 원/달러가 오르면(원화 약세) 국내에 나쁜 쪽이다.
             val now = r.usdKrwNow
             val ago = r.usdKrwDayAgo
             val weight = w.getValue(USD_KRW)
@@ -132,7 +126,6 @@ object MoodScoreService {
         return NumericMood(score?.let(::round6), round6(available), components)
     }
 
-    /** 문턱 0.25로 상태를 정한다. */
     fun stateOf(x: Double): MoodState =
         when {
             x >= THRESHOLD -> MoodState.RISK_ON
@@ -140,7 +133,6 @@ object MoodScoreService {
             else -> MoodState.NEUTRAL
         }
 
-    /** LLM 부분 L = d x p. 확률이 기준값보다 낮거나 없으면 0. */
     fun llmScore(
         llm: MoodLlmReading?,
         threshold: BigDecimal,
@@ -155,10 +147,7 @@ object MoodScoreService {
         return d * llm.probability.toDouble()
     }
 
-    /**
-     * 합치기 (고정). C = 0.7 x S + 0.3 x L, LLM이 없으면 C = 0.7 x S(가중치를 다시 나누지 않는다).
-     * 확률(보정되지 않은 강도): 위험 선호·회피는 min(1, 0.5 + |C|), 중립은 1 - 2|C|. S를 만들 수 없으면 unknown, 확률 0.
-     */
+    /** 합치는 식은 고정이다. LLM이 없어도 가중치를 다시 나누지 않는다. 확률은 보정되지 않은 강도다. */
     fun combine(
         numeric: NumericMood,
         llm: MoodLlmReading?,
@@ -208,7 +197,6 @@ object MoodScoreService {
     }
 }
 
-/** 시장 분위기 메시지를 만든다 (ADR-0021 7절). */
 object MarketMoodService {
     const val PROMPT_VERSION = "mood-v1"
 
@@ -220,7 +208,7 @@ object MarketMoodService {
         numeric: NumericMood,
         llm: MoodLlmReading?,
         threshold: BigDecimal,
-        /** 그 매매일의 정규장 시작. 이 뒤에 만든 분위기는 늦음이다. */
+        /** 이 뒤에 만든 분위기는 늦음이다. */
         regularOpen: Instant,
         triggerKind: TriggerKind,
         news: List<Pair<UUID, UUID>>,
@@ -271,7 +259,6 @@ object MarketMoodService {
             triggerKind = triggerKind,
             latencyMs = latencyMs,
             createdAt = createdAt,
-            // 지표도 뉴스도 없으면 링크가 없다. 그때는 무엇을 보고 unknown이 됐는지(아무것도 없음)를 시장 자체로 남긴다.
             inputs = links.distinct().ifEmpty { listOf(AgentMessageInput(InputKind.INDICATOR, "none@$createdAt")) },
         )
     }

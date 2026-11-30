@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 차트 판정(AI 의견). 계산한 선은 사실이고 이 판정은 그것을 모델이 해석한 의견이다. */
 @RestController
 class ChartJudgmentController(
     private val service: JudgeChartUseCase,
@@ -37,7 +36,6 @@ class ChartJudgmentController(
         )
     }
 
-    /** 동기로 판정한다(모델 호출은 최대 약 60초). 같은 기준 봉을 이미 판정했으면 그 기록을 돌려주고 created=false다. */
     @PostMapping("/api/instruments/{symbol}/chart-judgments")
     fun judge(
         @PathVariable symbol: String,

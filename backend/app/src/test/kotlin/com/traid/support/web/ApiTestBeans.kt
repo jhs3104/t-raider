@@ -23,7 +23,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** 컨트롤러 테스트용 가짜 빈. 쿼리 인터페이스는 MockK로 만들고 테스트마다 every로 채운다. */
 @TestConfiguration
 @EnableConfigurationProperties(TraidProperties::class)
 class ApiTestBeans {
@@ -72,7 +71,6 @@ class ApiTestBeans {
     @Bean fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)
 }
 
-/** 토스 이름 조회 대신 쓰는 가짜. names에 넣은 종목만 찾는다. */
 class StubNameLookup : StockNameLookup {
     var names: Map<com.traid.common.Symbol, String> = emptyMap()
 

@@ -9,10 +9,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.junit.jupiter.api.Test
 import kotlin.test.assertFailsWith
 
-/**
- * 엔진은 app과 DB 계약 뷰로만 주고받는다 (ADR-0002, 0018). 앱의 ArchitectureTest는 엔진 모듈을 보지 못하므로 엔진 쪽에서 검사한다.
- * 엔진은 trading 컨텍스트와 common, support만 쓴다. 다른 컨텍스트의 패키지(command, query, infra 어느 것이든)는 import하지 않는다.
- */
+/** ADR-0002, 0018: 엔진은 app과 DB로만 주고받는다. app의 ArchitectureTest는 engine 모듈을 보지 못해서 여기서 검사한다. */
 @AnalyzeClasses(packages = ["com.traid"], importOptions = [ImportOption.DoNotIncludeTests::class])
 class EngineArchitectureTest {
     @ArchTest
@@ -20,7 +17,7 @@ class EngineArchitectureTest {
         noOtherContexts("com.traid.engine..").check(classes)
     }
 
-    // 규칙이 실제로 위반을 잡는지 본다: 판정 컨텍스트의 infra는 계정·뉴스·시장 컨텍스트를 쓰므로 같은 규칙이 실패해야 한다.
+    // 규칙이 위반을 실제로 잡는지 본다. judgment.infra는 다른 컨텍스트를 쓰므로 실패해야 한다.
     @Test
     fun theRuleFailsOnAPackageThatDoesReachIntoOtherContexts() {
         val classes =

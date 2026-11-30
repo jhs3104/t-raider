@@ -5,8 +5,8 @@ import org.springframework.stereotype.Component
 import java.net.InetAddress
 
 /**
- * 서버가 받는 주소가 루프백이 아니면 기동하지 않는다. SERVER_ADDRESS를 빈 값으로 내보내면 모든 주소에 묶이기 때문에
- * 빈 값도 막는다. 일부러 열 때만 TRAID_ALLOW_NON_LOOPBACK=true로 허용한다.
+ * 루프백이 아닌 주소에는 TRAID_ALLOW_NON_LOOPBACK=true 없이 기동하지 않는다.
+ * SERVER_ADDRESS가 빈 값이면 모든 주소에 묶이므로 빈 값도 막는다.
  */
 @Component
 class BindAddressGuard(

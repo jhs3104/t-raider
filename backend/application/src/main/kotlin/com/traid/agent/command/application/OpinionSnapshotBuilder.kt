@@ -32,10 +32,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * 매매 의견의 입력(`OpinionInputSnapshot`, ADR-0021 5절)을 만든다. 한 번짜리 의견과 협의(ADR-0022)가 같은 코드로 같은 모양의 입력을 만든다.
- * 모두 코드가 계산한 값이다. 기사 글과 다른 에이전트의 근거는 넣지 않는다. 이전 의견도 넣지 않는다.
- */
+/** ADR-0021 5절. 모두 코드가 계산한 값이다. 기사 글, 다른 에이전트의 근거, 이전 의견은 넣지 않는다. */
 class OpinionSnapshotBuilder(
     private val clusters: EventClusterQuery,
     private val judgments: JudgmentQuery,
@@ -43,10 +40,8 @@ class OpinionSnapshotBuilder(
     private val names: () -> Map<Symbol, String>,
     private val messages: AgentMessageRepository,
     private val calendar: MarketCalendar,
-    /** 공시 판정을 낸 로컬 LLM의 모델 ID(같은 모델의 공시 판정만 싣는다). */
     private val llmModelId: () -> String,
 ) {
-    /** 한 번의 훑기에서 여러 종목이 함께 쓰는 사실. */
     class Facts(
         val now: Instant,
         val primaryModel: String,
@@ -98,9 +93,6 @@ class OpinionSnapshotBuilder(
             VerdictView.NEUTRAL -> JudgmentDirection.NEUTRAL
         }
 
-    /**
-     * 종목 하나의 입력. [triggerClusterId]가 이 의견을 부른 묶음이고 [jobClusterIds]는 그것과 쉬는 시간에 함께 모인 묶음(부른 묶음 포함)이다.
-     */
     fun build(
         symbol: Symbol,
         m: Market,
@@ -173,7 +165,7 @@ class OpinionSnapshotBuilder(
             j.modelId,
         )
 
-    /** 공시 판정 메시지를 의견 입력의 사실로. 판단 보류면 방향과 확률을 싣지 않는다. */
+    /** 판단 보류면 방향과 확률을 싣지 않는다. */
     fun disclosureFacts(m: AgentMessage): DisclosureFacts? {
         val d = DisclosureAssessment.fromPayload(m.payload) ?: return null
         return DisclosureFacts(
@@ -191,7 +183,6 @@ class OpinionSnapshotBuilder(
         return (if (n.isNullOrEmpty()) symbol.value else n).take(OpinionInputSnapshot.NAME_MAX)
     }
 
-    /** 모의 보유 종목이 기준이다. 계좌(토스) 보유는 우선순위에만 쓴다. */
     private fun holding(
         positions: List<PositionView>,
         symbol: Symbol,
@@ -215,7 +206,7 @@ class OpinionSnapshotBuilder(
         )
     }
 
-    /** 최근 5거래일 동안 그 종목에 대한 주 판정자의 판정 수(반복 기사 제외, 소급 제외). */
+    /** 반복 기사와 소급은 뺀다. */
     private fun recentCounts(
         facts: Facts,
         symbol: Symbol,

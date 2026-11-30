@@ -42,7 +42,6 @@ class EvaluateChartJudgmentsUseCaseTest {
         close: String,
     ) = DailyBarView(LocalDate.parse(date), BigDecimal(close), BigDecimal(close), BigDecimal(close), BigDecimal(close), BigDecimal.ONE)
 
-    // 기준 봉 11-02(월). 5번째 거래일 뒤는 11-09(월)이다.
     private fun stockBars(end: String) =
         listOf(
             bar("2026-11-02", "100"),
@@ -119,7 +118,6 @@ class EvaluateChartJudgmentsUseCaseTest {
 
     @Test
     fun upIsMissInsideTheBand() {
-        // 초과 +0.5%는 상승으로 치지 않는다.
         assertFalse(run(view("UP"), stockBars("101.5"), benchBars("1010"))!!.hit)
     }
 

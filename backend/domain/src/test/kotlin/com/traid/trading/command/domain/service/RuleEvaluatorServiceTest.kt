@@ -34,13 +34,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class RuleEvaluatorServiceTest {
-    private val now = Instant.parse("2026-11-19T01:00:00Z") // 목 10:00 KST
+    private val now = Instant.parse("2026-11-19T01:00:00Z")
     private val sym = Symbol("005930")
     private val rules = RuleSet(version = "v1", primaryModel = "jev")
 
     private fun bd(s: String) = BigDecimal(s)
 
-    /** 19개 100원 뒤에 마지막 종가가 [lastClose]인 20일 종가. */
     private fun closes(lastClose: String = "105"): List<DailyClose> {
         val days = generateSequence(LocalDate.of(2026, 11, 18)) { it.minusDays(1) }.take(20).toList().reversed()
         return days.mapIndexed { i, d -> DailyClose(d, if (i == 19) bd(lastClose) else bd("100")) }
@@ -83,8 +82,6 @@ class RuleEvaluatorServiceTest {
         r: RuleSet = rules,
     ) = RuleEvaluatorService.evaluate(r, snap, inputs, portfolio, now)
 
-    // 진입
-
     @Test
     fun entersOnPositiveJudgmentAboveSma() {
         val intents = eval()
@@ -93,7 +90,7 @@ class RuleEvaluatorServiceTest {
         assertEquals("entry.judgment_sma", i.ruleId)
         assertEquals(Side.BUY, i.side)
         assertEquals(OrderKind.ENTRY, i.kind)
-        assertEquals(2830, i.quantity) // 300000 / 106 내림
+        assertEquals(2830, i.quantity)
     }
 
     @Test
@@ -143,8 +140,6 @@ class RuleEvaluatorServiceTest {
         assertTrue(eval(inputs = RuleInputs(listOf(judgment(direction = JudgmentDirection.NEGATIVE)))).isEmpty())
         assertTrue(eval(inputs = RuleInputs(listOf(judgment(direction = JudgmentDirection.NEUTRAL)))).isEmpty())
     }
-
-    // 시점 기준 입력
 
     @Test
     fun rejectsWithheldLateBackfillAndNonActionable() {
@@ -202,8 +197,6 @@ class RuleEvaluatorServiceTest {
         assertEquals(listOf("b"), i.snapshot.judgmentIds)
     }
 
-    // 크기 조절
-
     @Test
     fun nasdaqHalvingIsOffByDefault() {
         val inputs = RuleInputs(listOf(judgment()), IndicatorReading(bd("-2"), now.minus(Duration.ofHours(8))))
@@ -232,8 +225,6 @@ class RuleEvaluatorServiceTest {
     fun noEntryWhenTargetAmountBuysLessThanOneShare() {
         assertTrue(eval(snapshot(last = "400000")).isEmpty())
     }
-
-    // 청산
 
     private fun exitFor(
         last: String,
@@ -285,7 +276,6 @@ class RuleEvaluatorServiceTest {
 
     @Test
     fun maxHoldingDaysExit() {
-        // 11-17 진입, 11-18 종가 1개 + 오늘 = 2일. 3일째까지는 안 판다.
         assertTrue(exitFor("100").isEmpty())
         val r = rules.copy(exit = ExitRules(maxHoldingTradingDays = 2))
         assertEquals(RuleEvaluatorService.MAX_HOLDING, exitFor("100", r = r).single().ruleId)
@@ -318,7 +308,7 @@ class RuleEvaluatorServiceTest {
     @Test
     fun exitSellLimitSitsBelowLastWithinPriceBand() {
         val i = exitFor("94").single()
-        assertEquals(0, bd("93").compareTo(i.limitPrice)) // 94 * 0.995 = 93.53 -> 내림
+        assertEquals(0, bd("93").compareTo(i.limitPrice))
     }
 
     @Test
@@ -371,8 +361,6 @@ class RuleEvaluatorServiceTest {
     fun protectiveOrderPriceFollowsStopLoss() {
         assertEquals(0, bd("95").compareTo(RuleEvaluatorService.protectiveOrderPrice(rules, position())))
     }
-
-    // --- 종목 코드 모양이 달라도 같은 종목이다 ---
 
     private val brkDash = Symbol("BRK-B")
     private val brkDot = Symbol("BRK.B")
@@ -493,10 +481,8 @@ class RuleEvaluatorServiceTest {
         val both = Portfolio(positions = listOf(held(brkDash, 3), held(brkDot, 5)))
         assertEquals(5, both.position(Market.US, brkDot)!!.quantity)
         assertEquals(3, both.position(Market.US, brkDash)!!.quantity)
-        assertEquals(2, LimitCheckService.holdingsCount(both)) // 다른 모양의 옛 행도 둘로 센다(적게 세지 않는다)
-        // 정확히 같은 행이 없을 때만 같은 종목의 다른 모양으로 내려간다.
+        assertEquals(2, LimitCheckService.holdingsCount(both))
         assertEquals(3, Portfolio(positions = listOf(held(brkDash, 3))).position(Market.US, brkDot)!!.quantity)
-        // 매도 수량 한도도 정확한 행으로 본다: BRK.B 5주를 파는 주문은 BRK-B 3주 때문에 거절되지 않는다.
         val sell =
             OrderIntent(
                 RuleEvaluatorService.NEGATIVE_JUDGMENT,
@@ -521,10 +507,8 @@ class RuleEvaluatorServiceTest {
         assertTrue(Symbol.same(Market.KR, Symbol("A005930"), Symbol("005930")))
         assertTrue(Symbol.same(Market.US, Symbol("BRK-B"), Symbol("BRK.B")))
         assertTrue(Symbol.same(Market.US, Symbol("brkb".replace("brkb", "BRKb")), Symbol("BRKB")))
-        // 미국에는 0 채움도 접두어 떼기도 없다.
         assertTrue(!Symbol.same(Market.US, Symbol("5930"), Symbol("005930")))
         assertTrue(!Symbol.same(Market.US, Symbol("A005930"), Symbol("005930")))
-        // 국내에는 점 바꾸기가 없다.
         assertTrue(!Symbol.same(Market.KR, Symbol("BRK-B"), Symbol("BRK.B")))
     }
 }

@@ -4,10 +4,6 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * SPDR 보유 종목 xlsx와 같은 구조(공유 문자열 + 1번 시트, 3행 날짜, 5행 머리글, 6행부터 종목)로 만든 작은 파일.
- * 실제 파일(2026-11-10 내려받음)의 셀 모양을 그대로 따른다. 종목 줄은 (이름, 티커, 비중).
- */
 fun spdrXlsx(
     asOf: String,
     rows: List<Triple<String, String, String>>,

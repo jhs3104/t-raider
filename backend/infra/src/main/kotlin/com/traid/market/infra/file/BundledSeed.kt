@@ -7,10 +7,6 @@ import com.traid.market.command.domain.entity.IndexConstituent
 import com.traid.market.command.domain.vo.HeatmapIndex
 import com.traid.market.infra.client.SectorNames
 
-/**
- * `heatmap/<slug>.csv`(symbol,name,sector,weight)에서 읽는 번들 시드. 이름에 쉼표가 있으면 큰따옴표로 감싼다.
- * sector가 영문 GICS 이름이면 한글로 바꾸고, 이미 한글이면 그대로 둔다.
- */
 class BundledSeed(
     private val sectors: SectorNames = SectorNames.load(),
     private val read: (String) -> String? = { path ->
@@ -60,7 +56,6 @@ class BundledSeed(
     companion object {
         private const val COLUMNS = 4
 
-        /** 번들한 시드는 S&P500뿐이다. 받은 파일의 스냅샷이다. */
         val SEED_SOURCE = mapOf(HeatmapIndex.SP500 to "SPY 보유 종목(State Street) 2026-11-09 기준 스냅샷, 갱신 전")
     }
 }

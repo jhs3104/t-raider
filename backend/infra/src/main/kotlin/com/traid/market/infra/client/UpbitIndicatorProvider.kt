@@ -20,7 +20,6 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-/** 비트코인·이더리움 원화 시세(업비트 공개 API, 키 없음). 현재가는 두 마켓을 묶어서 한 번에 받는다. */
 @Component
 @Profile("!fake")
 class UpbitIndicatorProvider(
@@ -72,7 +71,7 @@ class UpbitIndicatorProvider(
         }
     }
 
-    /** 10분봉 144개(24시간). 응답은 최신 먼저라 뒤집어서 오래된 것부터 돌려준다. 추세선만 실패하면 빈 목록이다. */
+    /** 업비트 응답은 최신 먼저다. */
     private fun series(market: String): List<SeriesPoint> =
         try {
             get("/v1/candles/minutes/10?market={m}&count={c}", market, SERIES_SIZE)

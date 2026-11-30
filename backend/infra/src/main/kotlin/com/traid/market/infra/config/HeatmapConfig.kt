@@ -33,10 +33,8 @@ import java.time.Clock
 import java.time.Duration
 
 /**
- * 자동으로 받는 출처 (2026-11-10 확인, docs/reference/external-apis.md):
- * - S&P500: State Street SPY와 업종 ETF 11개의 공개 xlsx.
- * - 코스피200: 한투 종목 마스터(kospi_code.mst)의 코스피200 편입 표시와 시가총액.
- * - 나스닥100: 한투 해외 지수 구성 마스터(frgn_code.mst)의 나스닥100 편입 표시(2026-11-23 확인). 비중은 없다.
+ * 출처(docs/reference/external-apis.md): S&P500은 State Street SPY와 업종 ETF 11개의 공개 xlsx,
+ * 코스피200은 한투 kospi_code.mst, 나스닥100은 한투 frgn_code.mst(비중 없음).
  */
 class IssuerHoldingsSource(
     private val sp500: () -> ConstituentSnapshot,
@@ -79,7 +77,6 @@ class HeatmapConfig {
             nasdaq100 = { KisOverseasIndexMaster.parseNasdaq100(KisFuturesMaster.download(props.kis.overseasIndexMasterUrl)) },
         )
 
-    /** fake 프로필은 외부에서 받지 않고 번들 시드만 쓴다. */
     @Bean
     @Profile("fake")
     fun fakeIndexConstituentSource(): IndexConstituentSource = IndexConstituentSource { null }
@@ -109,7 +106,6 @@ class HeatmapConfig {
     ): HeatmapQuery = HeatmapService(constituents, quotes)
 }
 
-/** 매주 월요일 07:40 KST에 갱신하고(나스닥100은 매일 07:30 KST 따로),  앱이 뜰 때 비어 있는 지수는 시드로 채우고 바로 내려받아 본다. */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class IndexConstituentRefreshScheduler(
@@ -120,7 +116,7 @@ class IndexConstituentRefreshScheduler(
     @Scheduled(cron = "0 40 7 * * MON", zone = "Asia/Seoul")
     fun weekly() = run { service.seedEmpty() + service.refresh().keys }
 
-    /** 한투 해외 지수 마스터는 매일(05:58 KST 무렵) 갱신된다. 나스닥100만 받아 본다. 실패하면 마지막 정상 데이터를 둔다. */
+    /** 한투 해외 지수 마스터는 매일 05:58 KST 무렵 갱신된다. */
     @Scheduled(cron = "0 30 7 * * *", zone = "Asia/Seoul")
     fun dailyNasdaq100() = run { service.refresh(listOf(HeatmapIndex.NASDAQ100)) }
 

@@ -14,7 +14,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-/** 미국 지수의 일별 종가(FRED). 장중 값이 아니라 "어젯밤 미국장 마감" 용도다. */
 @Component
 @Profile("!fake")
 class FredIndexProvider(
@@ -46,7 +45,6 @@ class FredIndexProvider(
         )
     }
 
-    /** 나스닥 종합 일별 종가를 from..to로 잘라 시가=고가=저가=종가, 거래량 0인 일봉으로 돌려준다. 오래된 날짜부터. */
     fun benchmarkBars(
         from: LocalDate,
         to: LocalDate,

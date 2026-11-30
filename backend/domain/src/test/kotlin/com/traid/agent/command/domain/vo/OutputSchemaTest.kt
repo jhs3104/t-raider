@@ -90,13 +90,11 @@ class OutputSchemaTest {
         )
         assertEquals(RejectionReason.SCHEMA_INVALID, reasonOf(OutputSchema.OPINION.validate(opinion("basis" to emptyList<String>()))))
         assertEquals(RejectionReason.SCHEMA_INVALID, reasonOf(OutputSchema.OPINION.validate(opinion("basis" to listOf("news", "news")))))
-        // 120자 정확히는 통과한다
         assertIs<Validation.Valid>(OutputSchema.OPINION.validate(opinion("reasons" to listOf("가".repeat(120)))))
     }
 
     @Test
     fun theOrderIsRequiredThenEnumThenRangeThenLength() {
-        // 여러 곳이 틀리면 앞 단계의 이유가 남는다
         assertEquals(
             RejectionReason.ENUM_UNKNOWN,
             reasonOf(OutputSchema.OPINION.validate(opinion("action" to "x", "probability" to 5, "reasons" to listOf("가".repeat(200))))),
@@ -145,7 +143,6 @@ class OutputSchemaTest {
                 ),
             )
         assertEquals(MoodState.RISK_OFF, MoodLlmReading.from(m as Validation.Valid).direction)
-        // 분위기의 drivers는 비어 있어도 된다(minItems 없음), 중복은 안 된다
         assertIs<Validation.Valid>(
             OutputSchema.MOOD.validate(
                 mapOf(

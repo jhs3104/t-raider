@@ -39,7 +39,6 @@ enum class GlobalIndicatorId(
     ETHEREUM("이더리움", IndicatorGroup.COMMODITY_CRYPTO, "원", "업비트 원화 · 24시간 거래"),
 }
 
-/** INTRADAY는 분 단위 추세선, DAILY는 일별 값이다. */
 enum class Granularity { INTRADAY, DAILY }
 
 data class SeriesPoint(
@@ -47,10 +46,7 @@ data class SeriesPoint(
     val value: BigDecimal,
 )
 
-/**
- * 글로벌 지표 카드 한 장. changeRate는 소수 비율(0.0084 = 0.84%)이고 금리(%)는 null이다(change가 %p 차이).
- * configured=false는 출처가 설정되지 않은 것이고, configured=true인데 value가 null이면 조회에 실패한 것이다.
- */
+/** changeRate는 소수 비율(0.0084 = 0.84%)이고, 금리는 change가 %p 차이라서 changeRate가 null이다. */
 data class GlobalIndicatorSnapshot(
     val id: GlobalIndicatorId,
     val value: BigDecimal?,
@@ -58,20 +54,16 @@ data class GlobalIndicatorSnapshot(
     val changeRate: BigDecimal?,
     val asOf: Instant?,
     val granularity: Granularity,
-    /** 오래된 것부터. */
     val series: List<SeriesPoint>,
     val source: String,
     val configured: Boolean,
-    /** 시장 상태. 장이 없는 지표(FRED, 환율, 코인)는 null. */
     val status: SessionStatus? = null,
-    /** 카드에 적는 주석. 기본은 id.note이고, 실제 지수처럼 주석이 필요 없으면 null을 넣는다. */
     val note: String? = DEFAULT_NOTE,
 ) {
-    /** 출처가 대신 쓴 값이면 그 사실을, 아니면 지표 기본 주석을 돌려준다. */
     fun displayNote(): String? = if (note === DEFAULT_NOTE) id.note else note
 
     companion object {
-        /** 참조 비교용 표식. 값이 아니라 "기본값을 쓴다"는 뜻이다. */
+        /** 참조 비교(===)용 표식이라 리터럴이 아닌 새 문자열로 만든다. */
         private val DEFAULT_NOTE: String = String(charArrayOf('d', 'e', 'f', 'a', 'u', 'l', 't'))
 
         const val UNCONFIGURED_SOURCE = "출처 미설정"

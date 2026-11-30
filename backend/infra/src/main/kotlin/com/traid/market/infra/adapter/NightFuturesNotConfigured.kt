@@ -7,7 +7,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 
-/** 한투 키(KIS_APP_KEY, KIS_APP_SECRET)가 없으면 코스피200 야간선물 출처가 없다. 화면에는 "출처 미설정"으로 보인다. */
 @Component
 @Profile("!fake")
 @ConditionalOnExpression("'\${traid.kis.app-key:}' == '' or '\${traid.kis.app-secret:}' == ''")

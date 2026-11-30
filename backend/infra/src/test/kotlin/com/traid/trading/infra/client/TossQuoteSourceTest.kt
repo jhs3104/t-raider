@@ -54,10 +54,10 @@ class TossQuoteSourceTest {
         val q = TossQuoteSource(t, clock, trackedSymbols = { listOf(samsung, hynix) })
         assertEquals(BigDecimal("100"), q.lastPrice(samsung, Market.KR)!!.price)
         assertEquals(BigDecimal("200"), q.lastPrice(hynix, Market.KR)!!.price)
-        verify(exactly = 1) { t.prices(any()) } // 한 번에 받았다
+        verify(exactly = 1) { t.prices(any()) }
         clock.now = clock.now.plus(Duration.ofSeconds(6))
         q.lastPrice(samsung, Market.KR)
-        verify(exactly = 2) { t.prices(any()) } // 캐시가 지났다
+        verify(exactly = 2) { t.prices(any()) }
     }
 
     @Test
@@ -70,7 +70,7 @@ class TossQuoteSourceTest {
         clock.now = clock.now.plus(Duration.ofSeconds(30))
         val second = q.lastPrice(samsung, Market.KR)!!
         assertEquals(first.price, second.price)
-        assertEquals(first.at, second.at) // 낡은 값은 낡았다고 드러난다
+        assertEquals(first.at, second.at)
         assertEquals("IllegalStateException", q.lastError)
         assertEquals(start, q.lastPriceFetchAt)
     }
@@ -122,7 +122,6 @@ class TossQuoteSourceTest {
         every { t.candles(samsung, "1d", any(), null) } returns
             TossCandlePage(listOf(candle("2026-11-19", "105"), candle("2026-11-18", "104"), candle("2026-11-17", "103")), null)
         val q = TossQuoteSource(t, clock)
-        // 2026-11-19(오늘, 진행 중)은 빠진다.
         val bars = q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5)
         assertEquals(listOf(LocalDate.of(2026, 11, 17), LocalDate.of(2026, 11, 18)), bars.map { it.date })
         assertEquals(BigDecimal("114"), bars.last().high)
@@ -130,7 +129,6 @@ class TossQuoteSourceTest {
         assertEquals(BigDecimal("1234"), bars.last().volume)
         q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5)
         verify(exactly = 1) { t.candles(samsung, "1d", any(), null) }
-        // 키가 없으면 빈 목록이고 아무것도 부르지 않는다.
         assertTrue(TossQuoteSource(toss(false), clock).dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 5).isEmpty())
     }
 
@@ -164,18 +162,17 @@ class TossQuoteSourceTest {
         assertEquals(Quote(BigDecimal("1400"), start), q.usdKrwQuote())
         every { t.exchangeRate(any()) } throws IllegalStateException("down")
         clock.now = clock.now.plus(Duration.ofMinutes(5))
-        // 마지막 값은 받은 시각 그대로라서 5분 묵었다고 드러난다.
         assertEquals(Quote(BigDecimal("1400"), start), q.usdKrwQuote())
         val fresh = TossQuoteSource(t, clock, fallbackFx = { history })
-        assertEquals(history, fresh.usdKrwQuote()) // 지표 이력은 그 기록의 시각을 그대로 담는다
+        assertEquals(history, fresh.usdKrwQuote())
         assertFailsWith<IllegalStateException> { TossQuoteSource(t, clock).usdKrwQuote() }
     }
 
     @Test
     fun theCalendarTreatsWeekendsAsClosedWithoutAKey() {
         val cal = TossTradingCalendar(null, clock)
-        assertTrue(cal.isTradingDay(Market.KR, LocalDate.of(2026, 11, 19))) // 목요일
-        assertEquals(false, cal.isTradingDay(Market.KR, LocalDate.of(2026, 11, 21))) // 토요일
+        assertTrue(cal.isTradingDay(Market.KR, LocalDate.of(2026, 11, 19)))
+        assertEquals(false, cal.isTradingDay(Market.KR, LocalDate.of(2026, 11, 21)))
         assertEquals(ZoneOffset.UTC, ZoneOffset.UTC)
     }
 }

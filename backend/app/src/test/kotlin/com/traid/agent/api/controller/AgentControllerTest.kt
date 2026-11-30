@@ -83,7 +83,6 @@ class AgentControllerTest {
 
     @Autowired lateinit var names: OverviewAssembler
 
-    // ApiTestBeans의 고정 시계와 같은 시각.
     private val now = Instant.parse("2026-11-07T00:00:00Z")
     private val opinionId = UUID.fromString("00000000-0000-0000-0000-0000000000a1")
     private val moodId = UUID.fromString("00000000-0000-0000-0000-0000000000a2")

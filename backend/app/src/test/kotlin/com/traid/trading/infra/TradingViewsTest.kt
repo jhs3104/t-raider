@@ -23,13 +23,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 계약 뷰(trading_*_v) 위의 읽기. 시점 기준과 필터 하나하나를 증명한다. */
 class TradingViewsTest : DbTest() {
     @Autowired lateinit var jdbc: JdbcTemplate
 
     private val source get() = ViewJudgmentSource(jdbc, "jev")
 
-    // 2026-11-19 목요일. 10:00 KST = 01:00Z. 국내 정규장은 00:00Z~06:30Z.
     private val asOf = Instant.parse("2026-11-19T01:00:00Z")
     private val from = asOf.minusSeconds(3600)
 
@@ -57,7 +55,6 @@ class TradingViewsTest : DbTest() {
         model: String = "jev",
         verdict: String = "POSITIVE",
         probability: String = "0.9",
-        // 장중(09:30 KST)에 나온 기사: 가장 이른 기준 가격 시각은 그날 종가(06:30Z)다.
         published: String = "2026-11-19T00:30:00Z",
         judged: String = "2026-11-19T00:40:00Z",
         late: Boolean = false,
@@ -66,7 +63,6 @@ class TradingViewsTest : DbTest() {
         outcomeWithheld: Boolean? = null,
         outcomeActionable: Boolean? = null,
         withOutcome: Boolean = outcomeWithheld != null || outcomeActionable != null,
-        // 판정할 때 app이 적용한 기준값. recorded가 false면 옛 행처럼 기준값과 보류 여부를 저장하지 않는다.
         threshold: String = "0.6",
         recorded: Boolean = true,
     ): String {
@@ -149,16 +145,14 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun withheldJudgmentsAreExcludedWithAndWithoutAnOutcome() {
-        judgment(id(), probability = "0.5") // 결과 없음: 확률이 기준값보다 낮다
-        judgment(id(), probability = "0.9", threshold = "0.95") // 판정할 때 적용한 기준값(0.95)으로는 보류였다
+        judgment(id(), probability = "0.5")
+        judgment(id(), probability = "0.9", threshold = "0.95")
         assertTrue(read().isEmpty())
     }
 
     @Test
     fun judgmentsThatCouldNotBeActedOnAreExcluded() {
-        // 장 시작 전(08:30 KST) 기사 -> 기준 가격은 09:00 시가(00:00Z). 00:10Z에 끝난 판정은 시가 뒤다.
         judgment(id(), published = "2026-11-18T23:30:00Z", judged = "2026-11-19T00:10:00Z")
-        // 결과가 매매 가능하지 않다고 말한다.
         judgment(id(), outcomeWithheld = false, outcomeActionable = false)
         assertTrue(read().isEmpty())
     }
@@ -183,7 +177,7 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun theWindowIsHonoured() {
-        judgment(id(), judged = "2026-11-18T23:00:00Z") // 창보다 이전
+        judgment(id(), judged = "2026-11-18T23:00:00Z")
         assertTrue(read().isEmpty())
     }
 
@@ -207,7 +201,7 @@ class TradingViewsTest : DbTest() {
             BigDecimal(rate),
         )
         obs("2026-11-19T00:00:00Z", "-0.0120")
-        obs("2026-11-19T05:00:00Z", "0.0500") // asOf 이후: 보이면 안 된다
+        obs("2026-11-19T05:00:00Z", "0.0500")
         obs("2026-11-18T00:00:00Z", "0.0010", id = "global:VIX")
         assertNull(source.nasdaqChangePct(Instant.parse("2026-11-18T23:00:00Z")))
         val r = assertNotNull(source.nasdaqChangePct(asOf))
@@ -229,7 +223,6 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun earliestReferenceTimeFollowsTheSession() {
-        // 장 시작 전 -> 그날 시가, 장중 -> 그날 종가, 마감 뒤 -> 다음 날 시가
         assertEquals(
             Instant.parse("2026-11-19T00:00:00Z"),
             ViewJudgmentSource.earliestReferenceTime(Market.KR, Instant.parse("2026-11-18T23:30:00Z")),
@@ -246,13 +239,12 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun theThresholdAppliedAtJudgmentTimeDecidesAndAnOldRowIsNeverTraded() {
-        val held = judgment(id(), probability = "0.65", threshold = "0.7") // 0.65 < 0.7: 판단 보류
+        val held = judgment(id(), probability = "0.65", threshold = "0.7")
         val taken = judgment(id(), probability = "0.75", threshold = "0.7")
-        judgment(id(), probability = "0.99", recorded = false) // 옛 행: 저장된 보류 여부가 없다
+        judgment(id(), probability = "0.99", recorded = false)
         val ids = read().map { it.id }
         assertEquals(listOf(taken), ids)
         assertTrue(held !in ids)
-        // 계약 뷰가 저장된 값을 그대로 낸다.
         val row = jdbc.queryForMap("select withheld, threshold from trading_judgment_v where judgment_id = ?", UUID.fromString(held))
         assertEquals(true, row["withheld"])
         assertEquals(0, BigDecimal("0.7").compareTo(row["threshold"] as BigDecimal))
@@ -269,11 +261,9 @@ class TradingViewsTest : DbTest() {
         assertNull(newest("jev"))
         judgment(id(), threshold = "0.7", judged = "2026-11-19T00:10:00Z")
         judgment(id(), threshold = "0.8", judged = "2026-11-19T00:20:00Z")
-        assertEquals(0, BigDecimal("0.8").compareTo(newest("jev"))) // 가장 최근 판정
-        // app이 나중에 남긴 값이 더 새롭다.
+        assertEquals(0, BigDecimal("0.8").compareTo(newest("jev")))
         jdbc.update("insert into judgment_threshold (model_id, threshold, updated_at) values ('jev', 0.75, current_timestamp)")
         assertEquals(0, BigDecimal("0.75").compareTo(newest("jev")))
-        // 표의 값이 오래되었고(발행에 실패했다) 더 새로운 판정이 다른 기준값을 썼다면 판정의 값이 이긴다.
         jdbc.update("update judgment_threshold set updated_at = '2026-11-19T00:15:00Z'")
         assertEquals(0, BigDecimal("0.8").compareTo(newest("jev")))
         jdbc.update("delete from judgment_threshold")
@@ -315,8 +305,8 @@ class TradingViewsTest : DbTest() {
         constituent("SP500", "AAPL", 6.5)
         constituent("SP500", "BRK.B", 1.6)
         constituent("KOSPI200", "005930", 20.0)
-        constituent("KOSPI200", "5930", 1.0) // 모양이 다른 줄도 같은 종목으로 맞춰진다
-        constituent("SP500", "BAD TICKER!", 1.0) // 코드 모양이 아니면 버린다
+        constituent("KOSPI200", "5930", 1.0)
+        constituent("SP500", "BAD TICKER!", 1.0)
         val m = ViewIndexMembershipSource(jdbc).read()
         assertNotNull(m.member(Market.US, Symbol("AAPL")))
         assertNotNull(m.member(Market.US, Symbol("BRK.B")))
@@ -332,8 +322,8 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun constituentsWithoutASetRowAndUnsourcedIndexesAreNotInTheView() {
-        constituent("SP500", "AAPL") // 묶음 줄 없음: 언제 받은 것인지 모른다
-        constituentSet("DOW30", "2026-11-18T00:00:00Z") // 계약에 없는 지수는 나오지 않는다
+        constituent("SP500", "AAPL")
+        constituentSet("DOW30", "2026-11-18T00:00:00Z")
         constituent("DOW30", "NVDA")
         val m = ViewIndexMembershipSource(jdbc).read()
         assertTrue(m.members(Market.US).isEmpty())
@@ -344,7 +334,7 @@ class TradingViewsTest : DbTest() {
     @Test
     fun nasdaq100IsInTheViewAsUsMembersWithItsOwnFreshness() {
         constituentSet("SP500", "2026-11-17T22:40:00Z")
-        constituentSet("NASDAQ100", "2026-10-01T00:00:00Z") // 낡았다
+        constituentSet("NASDAQ100", "2026-10-01T00:00:00Z")
         constituent("SP500", "AAPL", 6.5)
         jdbc.update("insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'PDD', 'PDD', '-', null)")
         jdbc.update(
@@ -355,7 +345,7 @@ class TradingViewsTest : DbTest() {
         val age = java.time.Duration.ofDays(14)
         assertNotNull(m.member(Market.US, Symbol("PDD")))
         val a = m.assess(Market.US, now, age)
-        assertTrue(a.usable) // 낡은 나스닥100이 S&P500을 막지 않는다
+        assertTrue(a.usable)
         assertTrue(a.reason!!.contains("NASDAQ100"))
         val fresh = m.fresh(now, age)
         assertNotNull(fresh.member(Market.US, Symbol("AAPL")))
@@ -364,8 +354,8 @@ class TradingViewsTest : DbTest() {
 
     @Test
     fun onlyTheNasdaq100SetBeingFreshStillMakesItsMembersUsable() {
-        constituentSet("SP500", "2026-10-01T00:00:00Z") // 낡았다
-        constituentSet("NASDAQ100", "2026-11-17T22:00:00Z") // 신선하다
+        constituentSet("SP500", "2026-10-01T00:00:00Z")
+        constituentSet("NASDAQ100", "2026-11-17T22:00:00Z")
         constituent("SP500", "JPM", 1.0)
         jdbc.update("insert into index_constituent (index_id, symbol, name, sector, weight) values ('NASDAQ100', 'PDD', 'PDD', '-', null)")
         val m = ViewIndexMembershipSource(jdbc).read()
@@ -393,7 +383,6 @@ class TradingViewsTest : DbTest() {
         assertEquals(6.5, aapl.weight)
         assertEquals("nAAPL", aapl.name)
         assertEquals(null, m.member(Market.US, Symbol("PDD"))!!.weight)
-        // 가격만 쓰는 선정은 비중이 있는 종목을 먼저, 비중 없는 종목은 뒤에 둔다.
         val rules =
             com.traid.trading.command.domain.vo
                 .RuleSet("v", "jev")

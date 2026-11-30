@@ -48,7 +48,7 @@ class BacktesterTest {
         return BacktestSeries(sym, Market.KR, bars)
     }
 
-    /** A: 익절 시나리오. D 종가 107에 진입 주문, D+1 시가 체결, D+2 종가 118에서 익절, D+3 시가 118 체결. */
+    /** D 종가 107에 진입 주문, D+1 시가 체결, D+2 종가 118에서 익절, D+3 시가 118 체결. */
     private fun seriesA() =
         hist(a).let {
             it.copy(
@@ -63,7 +63,7 @@ class BacktesterTest {
             )
         }
 
-    /** B: 같은 진입, D+2 시가 90으로 갭하락해 보호 주문이 발동. */
+    /** D+2 시가 90으로 갭하락해 보호 주문이 발동. */
     private fun seriesB() =
         hist(b).let {
             it.copy(
@@ -152,7 +152,7 @@ class BacktesterTest {
 
     @Test
     fun noTradeEverEntersBeforeItsJudgmentExisted() {
-        val fresh = judgment(a, "j1", at(d1, "10:00")) // D+1 오전에 나온 판정
+        val fresh = judgment(a, "j1", at(d1, "10:00"))
         val r = Backtester().run(input(listOf(seriesA()), listOf(fresh)))
         assertTrue(r.trades.isEmpty() || r.trades.all { it.entryAt.isAfter(fresh.decidedAt) })
         // D+1 종가 틱(15:29)에 처음 쓸 수 있으므로 진입 체결은 D+2 시가 이후다.
@@ -177,7 +177,6 @@ class BacktesterTest {
     @Test
     fun limitRefusalsAreCounted() {
         val tight = TradingLimits(maxOrdersPerDay = 1)
-        // 같은 날 두 종목 진입: 하나는 주문 수 한도에 막힌다.
         val judgments = listOf(judgment(a, "ja", at(d, "10:00")), judgment(b, "jb", at(d, "10:00")))
         val r = Backtester().run(input(listOf(seriesA(), seriesB()), judgments).copy(limits = tight))
         assertEquals(1, r.refusals["ORDER_COUNT"])

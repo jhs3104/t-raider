@@ -8,7 +8,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class KisMessagesTest {
-    /** 49개 필드 한 레코드. 1~6번째만 의미가 있고 나머지는 자리 채움이다. */
     private fun record(
         code: String = "A01612",
         hour: String = "180001",
@@ -41,7 +40,6 @@ class KisMessagesTest {
         assertEquals(0, BigDecimal("-0.0045").compareTo(falling.changeRate))
         val limitDown = KisMessages.parseTicks(frame(record(change = "3.00", sign = "4", rate = "1.00")))[0]
         assertEquals(0, BigDecimal("-3.00").compareTo(limitDown.change))
-        // 이미 음수로 오면 그대로 둔다.
         val alreadyNegative = KisMessages.parseTicks(frame(record(change = "-1.25", sign = "5", rate = "-0.45")))[0]
         assertEquals(0, BigDecimal("-1.25").compareTo(alreadyNegative.change))
         assertEquals(0, BigDecimal("-0.0045").compareTo(alreadyNegative.changeRate))
@@ -65,7 +63,6 @@ class KisMessagesTest {
         assertTrue(KisMessages.parseTicks("0|H0MFCNT0|1|A01612^짧음").isEmpty())
         assertTrue(KisMessages.parseTicks("0|H0MFCNT0|x|a").isEmpty())
         assertTrue(KisMessages.parseTicks("").isEmpty())
-        // 숫자가 깨진 레코드는 건너뛰고 나머지는 살린다.
         val mixed = KisMessages.parseTicks(frame(record(price = "abc"), record(hour = "180009")))
         assertEquals(listOf(LocalTime.of(18, 0, 9)), mixed.map { it.tradedAt })
     }

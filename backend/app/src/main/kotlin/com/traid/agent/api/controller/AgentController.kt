@@ -36,10 +36,6 @@ import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 
-/**
- * 에이전트 팀(ADR-0021)의 상태, 메시지, 흐름, 적중률. 읽기만 한다(쓰기 API는 없다).
- * 각 컨텍스트의 query 패키지만 쓴다.
- */
 @RestController
 class AgentController(
     private val messages: AgentMessageQuery,
@@ -92,7 +88,6 @@ class AgentController(
             clusters
                 .clusters((triggerIds + inputs.uuids(InputKindView.CLUSTER)).distinct())
                 .sortedBy { it.firstPublishedAt }
-        // 기사(사실): 입력 링크의 기사, 판정이 본 기사, 묶음의 첫 기사, 앞선 공시 판정의 대상 기사.
         val articleIds =
             (
                 inputs.uuids(InputKindView.ARTICLE) +
@@ -103,7 +98,6 @@ class AgentController(
             ).distinct()
         val articleList = if (articleIds.isEmpty()) emptyList() else articles.byIds(articleIds).sortedBy { it.publishedAt }
 
-        // 주문은 agentMessageIds로 이 메시지나 이 메시지를 입력으로 쓴 메시지(의견)를 가리킨다. 최근 주문만 훑는다.
         val related = (listOf(message) + downstream).map { it.id.toString() }.toSet()
         val recentOrders = trading.orders(ORDER_SCAN)
         val orderList = recentOrders.filter { o -> o.agentMessageIds.any { it in related } }.sortedBy { it.createdAt }
@@ -259,7 +253,6 @@ class AgentController(
         const val MAX_MESSAGES = 200
         const val MAX_SINCE_HOURS = 24 * 30
 
-        /** 흐름에서 주문을 찾을 때 훑는 최근 주문 수. */
         const val ORDER_SCAN = 500
     }
 }

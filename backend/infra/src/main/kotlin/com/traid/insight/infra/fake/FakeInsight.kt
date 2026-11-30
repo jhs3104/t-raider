@@ -10,7 +10,6 @@ import com.traid.insight.command.domain.vo.Theme
 import com.traid.news.query.ArticleView
 import java.time.Clock
 
-/** fake 프로필용. 제목·요약에 테마 키워드가 있으면 그 테마에 배정한다. */
 class FakeThemeClassifier : ThemeClassifier {
     override val enabled: Boolean = true
     override val promptVersion: String = "fake-theme-v1"
@@ -25,7 +24,6 @@ class FakeThemeClassifier : ThemeClassifier {
     }
 }
 
-/** fake 프로필용. 카테고리마다 고정된 한국어 요약을 낸다. */
 class FakeBriefingWriter(
     private val clock: Clock,
 ) : BriefingWriter {

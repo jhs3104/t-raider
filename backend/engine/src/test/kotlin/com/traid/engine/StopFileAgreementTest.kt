@@ -9,7 +9,6 @@ import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** app, engine, 스크립트가 정지 파일 경로에서 서로 어긋나지 않는다. */
 class StopFileAgreementTest {
     @TempDir lateinit var home: Path
 
@@ -35,12 +34,10 @@ class StopFileAgreementTest {
     fun theDefaultIsTheSameInTheEngineTheAppAndTheScripts() {
         unixOnly()
         val expected = home.resolve(".t-raider").resolve("STOP")
-        // 엔진과 app은 같은 StopFile.resolve로 정하고, 비어 있으면 ${user.home}/.t-raider/STOP이다.
         val userHome = System.getProperty("user.home")
         assertEquals(Path.of(userHome, ".t-raider", "STOP"), StopFile.defaultPath())
         assertEquals(StopFile.defaultPath(), StopFile.resolve(""))
         assertEquals(StopFile.defaultPath(), StopFile.resolve(null))
-        // 스크립트는 HOME 아래 같은 위치를 만들고, 출력한 경로가 그 파일이다.
         val (code, out) = run("engine-stop.sh")
         assertEquals(0, code, out)
         assertTrue(Files.exists(expected), out)
@@ -60,7 +57,6 @@ class StopFileAgreementTest {
         val (code, out) = run("engine-stop.sh")
         assertEquals(0, code, out)
         assertTrue(Files.exists(expected), out)
-        // 엔진과 app도 같은 값을 같은 경로로 푼다(홈은 user.home).
         assertEquals(Path.of(System.getProperty("user.home"), "custom/STOP"), StopFile.resolve("~/custom/STOP"))
         assertEquals(Path.of("/var/stop"), StopFile.resolve("/var/stop"))
         run("engine-resume.sh")

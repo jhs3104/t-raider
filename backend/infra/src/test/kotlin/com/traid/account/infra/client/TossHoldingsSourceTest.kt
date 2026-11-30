@@ -85,7 +85,6 @@ class TossHoldingsSourceTest {
         assertEquals(1, first.size)
         assertEquals("005930", first[0].symbol.value)
         assertEquals(Market.KR, first[0].market)
-        // (71200-68000.5)/68000.5 = 0.04705...
         assertEquals(0, first[0].profitRate.setScale(4, java.math.RoundingMode.HALF_UP).compareTo("0.0471".toBigDecimal()))
         assertTrue(first[0].profitRate.signum() > 0)
         s.holdings()

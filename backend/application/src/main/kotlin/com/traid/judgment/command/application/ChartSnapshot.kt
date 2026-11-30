@@ -10,10 +10,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.round
 
-/**
- * 차트 판정 모델에 주는 입력. 뉴스 없이 숫자 사실만 담는다:
- * 계산한 지지·저항선과 추세선, 최근 종가 변화율, 사용자가 직접 그은 선.
- */
+/** 뉴스 없이 숫자 사실만 담는다. */
 object ChartSnapshot {
     const val RECENT_CLOSES = 20
 
@@ -76,7 +73,6 @@ object ChartSnapshot {
         )
     }
 
-    /** 사용자가 그은 선을 가격으로 풀어 쓴다. 추세선은 마지막 봉 자리까지 늘린 가격을 덧붙인다. */
     private fun describe(
         d: ChartDrawingView,
         lastMs: Long,

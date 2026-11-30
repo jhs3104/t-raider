@@ -10,11 +10,6 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * 채점된 판정(outcome, 평가 컨텍스트의 표)에서 표본을 모은다. 종목은 판정 컨텍스트의 공개 조회([JudgmentQuery])로 붙이고
- * judgment 표를 직접 읽지 않는다. 소급 판정은 결과 자체를 만들지 않으므로 outcome에 들어오지 않는다.
- * 평균과 신뢰구간은 평가 도메인의 [SampleSummary]가 계산한다.
- */
 @Repository
 class GoLiveSampleQueryJdbc(
     private val jdbc: JdbcTemplate,
@@ -44,8 +39,7 @@ class GoLiveSampleQueryJdbc(
             )
         if (rows.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
         val views = viewsOf(rows.map { it.id }.toSet())
-        // 소급 판정은 결과가 만들어지지 않지만, 판정 쪽 표시도 한 번 더 확인한다. 판정을 찾지 못한 행은 소급이 아니라는 것도
-        // 종목도 알 수 없으므로 표본에서 뺀다.
+        // 소급 판정과 판정을 찾지 못한 행은 표본에서 뺀다.
         val kept = rows.filter { views[it.id]?.backfill == false }
         if (kept.isEmpty()) return GoLiveSampleView(0, null, null, 0, 0)
         val net = kept.map { SampleSummary.netOfCost(it.excess, if (it.market == "US") costUsPct else costKrPct) }
@@ -59,10 +53,7 @@ class GoLiveSampleQueryJdbc(
         )
     }
 
-    /**
-     * 조건 2b의 표본 (ADR-0021 11절): 채점된 buy 의견(5거래일, main), 그 모델·프롬프트 버전, 확률 기준 이상, 판단 보류·늦음 아님.
-     * evaluation 자기 표(`agent_outcome`)에서 센다. 프롬프트 버전이 바뀌면 다른 버전의 줄은 세지 않는다(처음부터 다시 센다).
-     */
+    /** ADR-0021 11절 조건 2b. 프롬프트 버전이 바뀌면 처음부터 다시 센다. */
     override fun opinionSample(
         modelId: String,
         promptVersion: String,
@@ -94,6 +85,5 @@ class GoLiveSampleQueryJdbc(
         val day: LocalDate,
     )
 
-    /** 판정 컨텍스트의 공개 조회로 판정 ID의 판정을 찾는다. */
     private fun viewsOf(ids: Set<UUID>) = judgments.byIds(ids).associateBy { it.id }
 }

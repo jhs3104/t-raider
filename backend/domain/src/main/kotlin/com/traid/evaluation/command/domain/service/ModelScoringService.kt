@@ -14,7 +14,6 @@ private fun LabelValue.matches(v: ModelVerdict) = name == v.name
 
 private fun ModelVerdict.sameAs(l: LabelValue) = name == l.name
 
-/** 정답과 모델 판정을 맞대어 보는 순수 함수. */
 object ModelScoringService {
     private val BUCKETS =
         listOf(
@@ -99,7 +98,6 @@ object ModelScoringService {
         val low = bucket("0.0-0.5") { it < 0.5 }
         val main =
             BUCKETS.mapIndexed { i, (key, lo, hi) ->
-                // 마지막 구간만 1.0을 포함한다.
                 bucket(key) { it >= lo && (it < hi || (i == BUCKETS.lastIndex && it <= hi)) }
             }
         return if (low.n > 0) listOf(low) + main else main

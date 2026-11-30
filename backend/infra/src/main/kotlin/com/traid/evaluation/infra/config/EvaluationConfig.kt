@@ -48,7 +48,6 @@ class EvaluationConfig {
     @Bean
     fun agentOutcomeStore(jdbc: JdbcTemplate): AgentOutcomeRepository = JdbcAgentOutcomeStore(jdbc)
 
-    /** 에이전트 메시지 채점 (ADR-0021 9절). agent는 AgentScoringQuery로만 읽는다. */
     @Bean
     fun evaluateAgentMessagesService(
         scoring: AgentScoringQuery,

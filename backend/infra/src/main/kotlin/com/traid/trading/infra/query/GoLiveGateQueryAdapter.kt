@@ -16,10 +16,7 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 
-/**
- * 실거래 통과 기준(ADR-0016)의 진행. 숫자만 모아서 도메인의 [GoLiveGateService]에 넘기고, 판단(기준 숫자와 "채웠다"의 정의)은 도메인이 한다.
- * 읽기 전용이다.
- */
+/** ADR-0016 통과 기준. 숫자만 모으고, 판단은 GoLiveGateService가 한다. */
 class GoLiveGateQueryAdapter(
     private val modelCheck: ModelCheckGateQuery,
     private val samples: GoLiveSampleQuery,
@@ -28,7 +25,7 @@ class GoLiveGateQueryAdapter(
     private val costKrPct: () -> BigDecimal,
     private val costUsPct: () -> BigDecimal,
     private val clock: Clock,
-    /** 매매에 켠 뉴스 기반 진입 경로와 의견 경로가 고정한 모델·프롬프트 버전. 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다. */
+    /** 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다(fail closed). */
     private val newsPaths: () -> NewsPaths = { NewsPaths.BOTH },
     private val opinionModel: () -> Pair<String, String>? = { null },
 ) : GoLiveGateQuery {

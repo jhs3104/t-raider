@@ -217,7 +217,6 @@ class TradingControllerTest {
                 jsonPath("$.exitPolicy") { value("LEVEL") }
             }
         verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.breakout"), "LEVEL") }
-        // 모르는 경로와 빈 목록은 실행기가 거절하고 400이 된다.
         every { backtests.run(any(), any(), any(), any(), any(), any()) } throws BacktestRequestInvalid("알 수 없는 진입 경로입니다: x")
         backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":["x"]}""").andExpect { status { isBadRequest() } }
         backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":[]}""").andExpect { status { isBadRequest() } }
@@ -237,7 +236,6 @@ class TradingControllerTest {
             jsonPath("$.chartFilter") { value(true) }
         }
         verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.judgment_sma"), "FIXED", true) }
-        // 반등 경로는 진입 경로 목록으로 고른다. chartFilter를 적지 않으면 null(규칙 파일대로)로 넘어간다.
         every { backtests.run(day1, day2, true, emptyList(), listOf("entry.rebound"), null, null) } returns mockk()
         every { query.latestBacktest() } returns summary().copy(entryPaths = listOf("entry.rebound"), exitPolicy = "LEVEL")
         backtest("""{"from":"2026-10-01","to":"2026-11-01","priceOnly":true,"entryPaths":["entry.rebound"]}""").andExpect {
@@ -246,7 +244,6 @@ class TradingControllerTest {
             jsonPath("$.chartFilter") { value(false) }
         }
         verify { backtests.run(day1, day2, true, emptyList(), listOf("entry.rebound"), null, null) }
-        // 실행기가 거절한 조합은 400이다.
         every { backtests.run(any(), any(), any(), any(), any(), any(), any()) } throws BacktestRequestInvalid("차트 거름망은 판정 경로에만 걸립니다")
         backtest("""{"from":"2026-10-01","to":"2026-11-01","entryPaths":["entry.rebound"],"chartFilter":true}""")
             .andExpect { status { isBadRequest() } }

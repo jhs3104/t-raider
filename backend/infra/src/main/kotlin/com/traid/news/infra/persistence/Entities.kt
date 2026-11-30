@@ -40,7 +40,6 @@ class ArticleEntity(
     var symbols: MutableSet<String> = mutableSetOf(),
 )
 
-/** 같은 기사의 다른 출처(ADR-0025). 합쳐진 사본의 외부 키를 기억한다. */
 @Entity
 @Table(name = "article_alias")
 class ArticleAliasEntity(

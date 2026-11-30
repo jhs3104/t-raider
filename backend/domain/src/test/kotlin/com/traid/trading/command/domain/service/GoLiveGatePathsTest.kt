@@ -12,7 +12,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 조건 2를 뉴스 기반 진입 경로마다 본다 (ADR-0016 변경, ADR-0021 11절). 2a 판정 경로, 2b 의견 경로. */
 class GoLiveGatePathsTest {
     private fun bd(s: String) = BigDecimal(s)
 
@@ -25,7 +24,6 @@ class GoLiveGatePathsTest {
         lower: String?,
     ) = OpinionSampleFacts("ollama:qwen3:30b", "opinion-v1", scored, mean?.let(::bd), lower?.let(::bd), 20, 15)
 
-    // 나머지 조건은 모두 채운 것으로 둘 수 없다(사람이 확인하는 항목은 늘 못 채운다). 조건 2의 항목만 본다.
     private val paper = PaperFacts(30, "2026-10-01", 50, 40, bd("1000"), 0, 0)
     private val check = ModelCheckFacts(100, 100, 100, true)
 
@@ -45,11 +43,9 @@ class GoLiveGatePathsTest {
     fun withOnlyTheJudgmentPathOnCriterion2IsExactlyAsBefore() {
         val c = criteria(goodJudgments, opinions(0, null, null), NewsPaths(judgment = true, opinion = false))
         assertTrue(condition2Met(c))
-        // 의견 항목은 비교용으로 보이지만 필요하지 않다
         assertFalse(c.getValue("opinion_sample_size").required)
         assertFalse(c.getValue("opinion_sample_size").met)
         assertTrue(c.getValue("judgment_sample_size").required)
-        // 옛 호출(경로를 넘기지 않음)은 판정 경로만 켠 것과 같다
         val old = GoLiveGateService.evaluate(check, goodJudgments, paper).associateBy { it.id }
         assertEquals(c.filterKeys { it.startsWith("judgment_") }, old.filterKeys { it.startsWith("judgment_") })
     }
@@ -78,7 +74,6 @@ class GoLiveGatePathsTest {
         assertEquals(300, c.getValue("opinion_sample_size").target!!.toInt())
         assertEquals(0, c.getValue("opinion_net_excess_mean").target!!.signum())
         assertEquals(0, c.getValue("opinion_net_excess_ci_lower").target!!.signum())
-        // 읽지 못한 의견 표본은 0건이다
         assertFalse(criteria(goodJudgments, null, NewsPaths.BOTH).getValue("opinion_sample_size").met)
     }
 

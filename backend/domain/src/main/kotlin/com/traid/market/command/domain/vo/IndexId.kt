@@ -2,7 +2,7 @@ package com.traid.market.command.domain.vo
 
 import com.traid.common.Market
 
-/** 선언 순서가 화면 순서다: 미국 → 야간선물 → 코스피. */
+/** 선언 순서가 화면 순서다. */
 enum class IndexId(
     val label: String,
     val market: Market,

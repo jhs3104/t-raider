@@ -23,18 +23,13 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * 토스 시세. 기존 [TossClient]의 읽기 전용 GET만 쓴다(`prices`, `candles`, `exchangeRate`).
- * - 현재가: 한 번에 묶어서(최대 200개) 받고 [priceTtl] 동안 둔다. 호출은 [trackedSymbols]의 종목을 함께 받아서 종목마다 따로 부르지 않는다.
- *   [Quote.at]은 우리가 값을 받은 시각이다(거래 시각이 아니다). 받는 데 실패하면 마지막으로 받은 값을 그 시각 그대로 돌려줘서 낡은 값은 낡았다고 드러난다.
- * - 일봉 종가: 종목·기준일마다 [closesTtl] 동안 둔다.
- * - 환율: [fxTtl] 동안 둔다. 못 받으면 마지막 값, 그것도 없으면 [fallbackFx](지표 이력의 원/달러), 그것도 없으면 예외다.
- * 토스 키가 없으면([enabled]가 false) 아무것도 부르지 않고 시세는 null이다. 엔진은 진입 주문을 내지 않는다.
+ * TossClient의 읽기 전용 GET만 쓴다. 토스 키가 없으면 시세는 null이고 엔진은 진입 주문을 내지 않는다.
+ * [Quote.at]은 받은 시각이다. 실패하면 마지막 값을 그 시각 그대로 돌려줘서 낡은 값이 드러난다.
  */
 class TossQuoteSource(
     private val toss: TossClient?,
     private val clock: Clock,
     private val trackedSymbols: () -> Collection<Symbol> = { emptyList() },
-    /** 환율을 못 받을 때 쓰는 마지막 기록(지표 이력의 원/달러). 시각을 그대로 담아서 낡았는지 드러난다. */
     private val fallbackFx: () -> Quote? = { null },
     private val priceTtl: Duration = Duration.ofSeconds(5),
     private val closesTtl: Duration = Duration.ofHours(1),
@@ -114,11 +109,6 @@ class TossQuoteSource(
         return result
     }
 
-    /**
-     * [before] 이전에 끝난 일봉(시가·고가·저가·종가·거래량). 종목·기준일마다 [closesTtl] 동안 둔다.
-     * 호출은 토스 클라이언트의 호출 제한을 그대로 지킨다(돌파 훑기가 하루 한 번만 부르고 그 상한은 규칙 파일이 정한다).
-     * 키가 없으면 빈 목록이다.
-     */
     @Synchronized
     override fun dailyCandles(
         symbol: Symbol,
@@ -129,7 +119,6 @@ class TossQuoteSource(
         val client = toss?.takeIf { it.enabled } ?: return emptyList()
         val key = Triple(symbol, before, count)
         val now = clock.instant()
-        // 오래된 기준일의 항목은 다시 쓰이지 않는다: 하루 넘게 묵은 것은 버린다(캐시가 계속 자라지 않게).
         candlesCache.values.removeIf { Duration.between(it.at, now) > EVICT_AFTER }
         closes.values.removeIf { Duration.between(it.at, now) > EVICT_AFTER }
         candlesCache[key]?.let { if (Duration.between(it.at, now) < closesTtl) return it.value }
@@ -146,10 +135,7 @@ class TossQuoteSource(
         return result
     }
 
-    /**
-     * 환율과 그 값을 받은 시각. 새로 받으면 지금 시각이고, 받지 못하면 마지막으로 받은 값을 그 시각 그대로 돌려준다.
-     * 그것도 없으면 [fallbackFx](기록의 시각 포함), 그것도 없으면 예외다. 낡은 값은 시각으로 드러나고, 주문 게이트가 신선도를 판단한다.
-     */
+    /** 낡은 값은 시각으로 드러나고, 신선도는 주문 게이트가 판단한다. */
     @Synchronized
     override fun usdKrwQuote(): Quote {
         val now = clock.instant()
@@ -175,10 +161,6 @@ class TossQuoteSource(
     }
 }
 
-/**
- * 거래일 판단. 토스 시장 캘린더(오늘, 직전·다음 영업일)를 1시간 캐시하고, 모르는 날짜나 호출 실패는 평일이면 거래일로 본다.
- * 키가 없으면 호출하지 않는다.
- */
 class TossTradingCalendar(
     private val toss: TossClient?,
     clock: Clock,
@@ -208,10 +190,7 @@ class TossTradingCalendar(
     }
 }
 
-/**
- * 백테스트용 일봉 공급. 일봉은 따로 저장하지 않고 토스에서 받는다. 한 번에 최대 200개라서 필요하면 거슬러 올라가며 이어 받는다.
- * 요청마다 [pacer]를 먼저 지난다. 이것은 토스 클라이언트의 공유 문(약 15/s) 위에 얹는 백테스트 전용 속도다(ADR-0020).
- */
+/** ADR-0020: 요청마다 pacer를 먼저 지난다. 토스 캔들은 한 번에 최대 200개다. */
 class TossBacktestBars internal constructor(
     private val pacer: RequestPacer,
     private val available: () -> Boolean,
@@ -249,11 +228,6 @@ class TossBacktestBars internal constructor(
         return bars.values.sortedBy { it.date }
     }
 
-    /**
-     * 429(또는 공유 문이 쉬는 중이라 요청 없이 실패한 호출)를 받으면 실행을 중단하지 않고 기다렸다가 같은 쪽을 다시 받는다.
-     * 기다리는 시간은 1초에서 시작해 두 배씩 늘고 [MAX_WAIT]를 넘지 않는다. 전체는 백테스트 제한 시간(5분)이 끊는다(인터럽트가 잠자기를 깬다).
-     * 요청마다 [pacer]를 다시 지나므로 다시 받을 때도 백테스트 속도를 지킨다. 이 프로세스의 문만 쓰므로 engine에 부담을 더하지 않는다.
-     */
     private fun fetchWaitingOutRateLimits(
         symbol: Symbol,
         before: java.time.OffsetDateTime?,

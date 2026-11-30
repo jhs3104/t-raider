@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 
 class DartDisclosureFeedTest {
     private lateinit var server: MockWebServer
-    private val from = Instant.parse("2026-11-06T05:00:00Z") // 2026-11-06 14:00 KST
+    private val from = Instant.parse("2026-11-06T05:00:00Z")
     private val to = Instant.parse("2026-11-07T03:00:00Z")
 
     @BeforeEach
@@ -55,7 +55,6 @@ class DartDisclosureFeedTest {
         assertEquals("DART", first.publisher)
         assertEquals(setOf(Symbol("005930")), first.symbols)
         assertEquals(Market.KR, first.market)
-        // rcept_dt 20261106 -> 한국 시간 자정
         assertEquals(Instant.parse("2026-11-05T15:00:00Z"), first.publishedAt)
     }
 
@@ -63,7 +62,6 @@ class DartDisclosureFeedTest {
     fun receivedTodayIsStampedWithTheRunsToTime() {
         server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
         server.enqueue(jsonResponse(fixture("dart/list-page2.json")))
-        // to = 2026-11-07 12:00 KST. rcept_dt 20261107(오늘)은 처음 본 시각(to), 20261106(지난날)은 그날 00:00 KST.
         val byKey = feed().fetch(from, to, targets).items.associateBy { it.externalKey.value }
         assertEquals(to, byKey.getValue("dart:20261107000045").publishedAt)
         assertEquals(Instant.parse("2026-11-05T15:00:00Z"), byKey.getValue("dart:20261106000123").publishedAt)
@@ -73,7 +71,6 @@ class DartDisclosureFeedTest {
     fun receivedBeforeTodayKeepsMidnightKst() {
         server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
         server.enqueue(jsonResponse(fixture("dart/list-page2.json")))
-        // to가 다음 날(11-08 09:00 KST)이면 rcept_dt 20261107도 지난날이라 00:00 KST다.
         val nextDay = Instant.parse("2026-11-08T00:00:00Z")
         val byKey = feed().fetch(from, nextDay, targets).items.associateBy { it.externalKey.value }
         assertEquals(Instant.parse("2026-11-06T15:00:00Z"), byKey.getValue("dart:20261107000045").publishedAt)
@@ -110,13 +107,13 @@ class DartDisclosureFeedTest {
     fun itemsBeforeStartOfFromDateAreDropped() {
         server.enqueue(jsonResponse(fixture("dart/list-page1.json")))
         server.enqueue(jsonResponse(fixture("dart/list-page2.json")))
-        val result = feed().fetch(Instant.parse("2026-11-06T16:00:00Z"), to, targets) // 11-07 01:00 KST
+        val result = feed().fetch(Instant.parse("2026-11-06T16:00:00Z"), to, targets)
         assertEquals(listOf("dart:20261107000045"), result.items.map { it.externalKey.value })
     }
 
     @Test
     fun failureMessagesNeverContainTheApiKey() {
-        server.shutdown() // 연결 거부
+        server.shutdown()
         val ex = assertFailsWith<Exception> { feed().fetch(from, to, targets) }
         var t: Throwable? = ex
         while (t != null) {

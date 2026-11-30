@@ -4,7 +4,6 @@ import java.time.Duration
 import java.time.Instant
 
 object LatePolicyService {
-    /** 발행 후 lateAfter를 초과했을 때만 true. */
     fun isLate(
         publishedAt: Instant,
         judgedAt: Instant,

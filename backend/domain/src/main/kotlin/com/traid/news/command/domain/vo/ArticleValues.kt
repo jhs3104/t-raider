@@ -7,5 +7,5 @@ enum class ArticleKind { NEWS, DISCLOSURE }
 
 enum class Language { KO, EN }
 
-/** 어떤 수집 대상으로 들어왔는지. 선언 순서가 우선순위(앞이 높다). */
+/** 선언 순서가 우선순위다(앞이 높다). */
 enum class TargetPriority { HOLDING, WATCHLIST, INDEX_MEMBER, MARKET_KEYWORD }

@@ -8,10 +8,6 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 import org.springframework.web.servlet.resource.PathResourceResolver
 
-/**
- * 빌드한 화면(classpath:/static, bootJar에 들어간다)을 내놓는다. 파일이 없고 확장자도 없는 /api·/actuator 밖의 GET은
- * index.html로 보내서 React 라우터 주소를 새로고침해도 열린다. 정적 파일도 LocalOnlyApiFilter를 그대로 거친다.
- */
 @Configuration
 class SpaWebConfig : WebMvcConfigurer {
     override fun addResourceHandlers(registry: ResourceHandlerRegistry) {

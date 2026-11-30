@@ -31,7 +31,6 @@ class IndexBoardUseCaseTest {
 
     @Test
     fun ordersUsThenNightThenKospi() {
-        // 제공자 순서를 뒤섞어도 화면 순서는 IndexId 선언 순서다.
         val a = Stub(setOf(IndexId.KOSPI, IndexId.NASDAQ100))
         val b = Stub(setOf(IndexId.KOSPI200_NIGHT_FUTURES, IndexId.SP500, IndexId.NASDAQ_COMPOSITE))
         val board = IndexBoardUseCase(listOf(a, b), clock).board()

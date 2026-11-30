@@ -149,11 +149,9 @@ class EngineStartupTest {
         s.start()
         assertEquals(KillLevel.HALT, kill.state!!.level)
         assertEquals("engine", kill.writes.single().second)
-        assertEquals(0, marker.created) // DB가 되므로 정지 파일은 만들지 않는다
+        assertEquals(0, marker.created)
         assertTrue(s.alerts().single().contains("startup reconcile mismatch"))
-        // 순환이 상태를 다시 써도 알림은 해결될 때까지 남는다.
         assertTrue(s.alerts().isNotEmpty())
-        // 사용자가 확인하고 해제하면 알림이 사라진다.
         kill.state = KillSwitchState()
         assertTrue(s.alerts().isEmpty())
     }
@@ -183,14 +181,13 @@ class EngineStartupTest {
         kill.writeFails = true
         val s = startup()
         s.start()
-        // DB가 돌아왔고 그 사이 사용자가 자기 이유로 일시 중지를 걸었다.
         kill.writeFails = false
         kill.state = KillSwitchState(KillLevel.PAUSE_ENTRIES, "my own reason", rig.clock.instant().plusSeconds(5), "db")
         s.tick()
         assertEquals("my own reason", kill.state!!.reason)
         assertEquals(KillLevel.PAUSE_ENTRIES, kill.state!!.level)
         assertTrue(kill.writes.isEmpty())
-        assertNull(pending.state) // 다시 쓰지 않는다. 정지 파일이 정지를 지킨다
+        assertNull(pending.state)
     }
 
     @Test
@@ -209,11 +206,10 @@ class EngineStartupTest {
     fun aRaisedThresholdNeverStopsTheEngineItOnlyDisablesEntriesWithTheReason() {
         reading = known("0.9")
         val s = startup()
-        s.start() // 예외 없음
+        s.start()
         val reason = s.blockedReason()!!
         assertTrue(reason.contains("withhold threshold"))
         assertTrue(beats.last!!.entriesDisabledReason!!.contains("withhold threshold"))
-        // 실행 중에 기준값이 내려가면 다시 열린다.
         reading = known("0.8")
         s.tick()
         assertNull(s.blockedReason())
@@ -241,7 +237,7 @@ class EngineStartupTest {
         status.fails = true
         beats.fails = true
         val s = startup()
-        val report = s.start() // 예외 없음
+        val report = s.start()
         assertEquals(40, report.mismatches.size)
         assertTrue(kill.state!!.reason!!.length <= 500)
         assertEquals(KillLevel.HALT, kill.state!!.level)
@@ -258,18 +254,15 @@ class EngineStartupTest {
         val s = startup()
         s.start()
         kill.writeFails = false
-        // 읽은 뒤 쓰기 전에 사용자가 바꿨다: 쓰지 않는다.
         kill.beforeCas = { kill.state = KillSwitchState(KillLevel.NONE, null, rig.clock.now.plusSeconds(1), null) }
         s.tick()
         assertEquals(KillLevel.NONE, kill.state!!.level)
-        assertNotNull(pending.state) // 다음 순환에 다시 읽는다
-        // 다음 순환: 사용자가 시작 뒤에 바꾼 줄이므로 포기한다.
+        assertNotNull(pending.state)
         kill.beforeCas = null
         s.tick()
         assertNull(pending.state)
         assertEquals(KillLevel.NONE, kill.state!!.level)
 
-        // 시작 전부터 있던 PAUSE는 HALT로 올린다.
         val other = startup()
         kill.state = KillSwitchState(KillLevel.PAUSE_ENTRIES, "old pause", rig.clock.now.minusSeconds(3600), "db")
         kill.writeFails = true

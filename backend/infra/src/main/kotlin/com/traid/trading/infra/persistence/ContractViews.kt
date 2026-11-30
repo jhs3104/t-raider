@@ -32,15 +32,10 @@ import java.sql.Timestamp
 import java.time.Instant
 
 /**
- * 판정 입력. 읽는 곳은 DB 계약 뷰 `trading_judgment_v` 하나다 (ADR-0018).
- * 시점 기준이다: 판정이 끝난 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
- * 매매에 쓸 수 있는 판정만 나간다: 주 판정 모델, 판단 보류 아님, 늦은 판정 아님, 소급 아님, 매매 가능, 기간 안.
- *
- * 판단 보류는 판정할 때 app이 적용한 기준값으로 정해 저장한 값(`withheld`)만 믿는다. 엔진은 기준값 설정을 따로 갖지 않는다.
- * 저장된 값이 없는 옛 행(null)은 판단 보류로 보고 매매에 쓰지 않는다.
- * `outcome`은 기준일 일봉이 확정된 뒤에야 채워지므로 방금 난 판정에는 없다. 매매 가능 여부는 그때
- * 기준 가격 시각의 가장 이른 후보(발행 뒤 첫 시가 또는 종가)보다 먼저 끝났는지로 보수적으로 판단한다
- * (휴장일이 끼면 실제 기준 시각은 더 늦으므로 놓치는 쪽으로만 틀린다).
+ * ADR-0018: 읽는 곳은 계약 뷰 `trading_judgment_v` 하나다. 판정이 끝난 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
+ * 매매에 쓸 수 있는 판정만 나간다: 주 판정 모델, 판단 보류·늦음·소급 아님, 매매 가능, 기간 안.
+ * 판단 보류는 app이 저장한 `withheld`만 믿는다. 값이 없는 옛 행(null)은 판단 보류로 보고 매매에 쓰지 않는다(fail closed).
+ * `outcome`이 아직 없으면 기준 가격의 가장 이른 후보 시각으로 판단한다. 틀려도 놓치는 쪽으로만 틀린다.
  */
 class ViewJudgmentSource(
     private val jdbc: JdbcTemplate,
@@ -82,7 +77,6 @@ class ViewJudgmentSource(
             Timestamp.from(to),
         )
 
-    /** 가장 최근 판정이 끝난 시각(조건과 상관없이 주 판정 모델의 것). 입력이 낡았는지 보는 데 쓴다. */
     fun latestJudgedAt(asOf: Instant): Instant? =
         jdbc
             .query(
@@ -94,10 +88,6 @@ class ViewJudgmentSource(
 
     fun latestNasdaqAt(asOf: Instant): Instant? = nasdaqChangePct(asOf)?.observedAt
 
-    /**
-     * 주 판정자의 기준값 두 가지: app이 남긴 값(`trading_judgment_threshold_v`, 갱신 시각 updated_at)과 그 모델의 가장 최근 판정에
-     * 저장된 값(판정 시각 judged_at). 어느 쪽이 더 새로운지는 도메인이 고른다. 읽는 데 실패하면 [ThresholdRead.Failed]다.
-     */
     override fun read(modelId: String): ThresholdRead =
         try {
             val published =
@@ -172,11 +162,9 @@ class ViewJudgmentSource(
     private fun Row.judgedBeforeEarliestReference(): Boolean = judgedAt.isBefore(earliestReferenceTime(market, publishedAt))
 
     companion object {
-        /** 지표 이력에서 나스닥100의 id(글로벌 지표는 "global:" + 이름). */
         const val NASDAQ_INDICATOR = "global:NASDAQ100"
         private val HUNDRED = BigDecimal(100)
 
-        /** 발행 시각 뒤 가장 이른 기준 가격 시각: 시가 전이면 그날 시가, 장중이면 그날 종가, 마감 뒤면 다음 날 시가. */
         fun earliestReferenceTime(
             market: Market,
             publishedAt: Instant,
@@ -211,7 +199,6 @@ class ViewJudgmentSource(
     }
 }
 
-/** 관심 종목. 읽는 곳은 DB 계약 뷰 `trading_watchlist_v` 하나다. */
 class ViewWatchlistSource(
     private val jdbc: JdbcTemplate,
 ) : WatchlistSource {
@@ -221,11 +208,9 @@ class ViewWatchlistSource(
         }
 }
 
-/** 지표 이력. 읽는 곳은 DB 계약 뷰 `trading_indicator_v` 하나다. */
 class ViewIndicatorSource(
     private val jdbc: JdbcTemplate,
 ) {
-    /** 그 지표의 가장 최근 값과 그 값의 시각. 시각을 그대로 담아서 낡았는지 읽는 쪽이 판단한다. */
     fun latest(indicatorId: String): Quote? =
         jdbc
             .query(
@@ -234,7 +219,6 @@ class ViewIndicatorSource(
                 indicatorId,
             ).firstOrNull()
 
-    /** 원/달러 환율의 마지막 기록. 토스 환율을 못 받을 때의 대비책이다. */
     fun usdKrw(): Quote? = latest(USD_KRW_INDICATOR)
 
     companion object {
@@ -242,11 +226,7 @@ class ViewIndicatorSource(
     }
 }
 
-/**
- * 지수 구성 종목. 읽는 곳은 DB 계약 뷰 `trading_index_member_v` 하나다 (ADR-0018 보강 5).
- * 종목 코드는 판정과 같은 모양으로 맞춘다([Symbol]): 국내 6자리, 미국 클래스 구분자는 점(BRK.B).
- * 모양이 맞지 않는 줄은 버린다. 읽지 못하면 예외를 던지고, 부르는 쪽이 "없음"으로 본다.
- */
+/** ADR-0018 보강 5. 읽지 못하면 예외를 던지고, 부르는 쪽이 "없음"으로 본다. */
 class ViewIndexMembershipSource(
     private val jdbc: JdbcTemplate,
 ) : IndexMembershipSource {
@@ -287,11 +267,7 @@ class ViewIndexMembershipSource(
     }
 }
 
-/**
- * 매매 의견. 읽는 곳은 DB 계약 뷰 `trading_opinion_v` 하나다 (ADR-0021 10절). agent 패키지를 import하지 않고 뷰의 문자열을
- * trading의 enum([OpinionAction])으로 바꾼다. 시점 기준이다: 의견 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
- * 모르는 방향(새 값)은 버린다: 매수로 읽힐 수 있는 것은 정확히 `buy`뿐이다.
- */
+/** ADR-0021 10절. 매수로 읽히는 것은 정확히 `buy`뿐이다. 모르는 방향은 버린다(fail closed). */
 class ViewOpinionSource(
     private val jdbc: JdbcTemplate,
 ) : OpinionSource {
@@ -340,11 +316,7 @@ class ViewOpinionSource(
             ).filterNotNull()
 }
 
-/**
- * 시장 분위기. 읽는 곳은 DB 계약 뷰 `trading_mood_v` 하나다 (ADR-0021 10절). 시점 기준이다(decided_at <= asOf).
- * 지금 매매일 근처(두 시장의 날짜 중 이른 날의 전날부터)의 분위기를 낸다. 어느 것을 쓸지(오늘 매매일, 프롬프트 버전)는 도메인의 관문이 정한다.
- * 모르는 상태는 unknown으로 읽는다(관문에서 `mood_unavailable`).
- */
+/** ADR-0021 10절. 모르는 상태는 unknown으로 읽는다(관문에서 `mood_unavailable`). */
 class ViewMoodSource(
     private val jdbc: JdbcTemplate,
 ) : MoodSource {

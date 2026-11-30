@@ -42,7 +42,6 @@ interface ListedStockJpaRepository : JpaRepository<ListedStockEntity, String> {
     fun countByMarket(market: String): Long
 }
 
-/** 목록은 수천 줄이라 메모리에 들고 검색한다. 바꾸면 다음 조회 때 다시 읽는다. */
 @Component
 @Transactional
 class ListedStockStore(
@@ -71,7 +70,6 @@ class ListedStockStore(
                 )
             },
         )
-        // 커밋 전에 비우면 다른 스레드가 옛 목록을 다시 읽어 하루 내내 들고 있을 수 있다. 커밋 뒤에 비운다.
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {

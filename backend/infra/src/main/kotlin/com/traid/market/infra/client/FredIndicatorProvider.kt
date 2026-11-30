@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/** VIX와 미국 국채 금리의 일별 값(FRED). 장중 값이 아니라 전 거래일 종가라 카드에 "일별"로 적는다. */
 @Component
 @Profile("!fake")
 class FredIndicatorProvider(
@@ -35,7 +34,6 @@ class FredIndicatorProvider(
             id = id,
             value = last.second,
             change = change.change,
-            // 금리는 %p 차이만 보인다.
             changeRate = if (id.unit == "%") null else change.rate,
             asOf = FredObservations.usClose(last.first),
             granularity = Granularity.DAILY,

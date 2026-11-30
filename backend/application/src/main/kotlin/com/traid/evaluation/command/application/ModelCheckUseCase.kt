@@ -34,15 +34,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 잘못된 정답 표시 요청(없는 기사, 판정이 없는 대상 등). 메시지는 화면에 그대로 보여 줘도 된다. */
 class InvalidLabelException(
     message: String,
 ) : RuntimeException(message)
 
-/**
- * 판정 모델 확인 관문(ADR-0019): 사람이 기사마다 정답을 정하고, 모델 판정을 그 정답에 맞대어 본다.
- * 대기열은 모델의 답을 싣지 않는다.
- */
+/** ADR-0019. 대기열은 모델의 답을 싣지 않는다. */
 class ModelCheckUseCase(
     private val labels: ArticleLabelRepository,
     private val judgments: JudgmentQuery,
@@ -52,11 +48,7 @@ class ModelCheckUseCase(
     private val clock: Clock,
     private val queueWindow: Duration = Duration.ofDays(QUEUE_DAYS),
 ) : ModelCheckGateQuery {
-    /**
-     * 아직 정답이 없는 (기사, 대상)을 limit개. 소급이 아닌 판정이 하나라도 있는 쌍만 후보다.
-     * 발행일(서울 기준)이 최근인 날부터, 같은 날 안에서는 쌍마다 고정된 해시 순서로 섞고, 국내와 미국을 번갈아 낸다.
-     * 같은 상태에서 부르면 같은 순서가 나온다.
-     */
+    /** 같은 상태에서 부르면 같은 순서가 나온다. */
     fun nextToLabel(
         market: Market?,
         limit: Int,
@@ -79,7 +71,6 @@ class ModelCheckUseCase(
                 )
             }
         val ordered = interleave(perMarket[Market.KR].orEmpty(), perMarket[Market.US].orEmpty())
-        // 기사가 지워졌을 수도 있으니 여유를 두고 읽는다.
         val head = ordered.take(limit * 2)
         val byId = articles.byIds(head.map { it.articleId }.toSet()).associateBy { it.id }
         val names = listed.names()
@@ -90,7 +81,6 @@ class ModelCheckUseCase(
             }.take(limit)
     }
 
-    /** 정답을 붙이거나 고친다. 그 기사에 소급이 아닌 판정이 있는 대상만 받는다. */
     fun label(
         articleId: UUID,
         symbol: String?,
@@ -119,14 +109,12 @@ class ModelCheckUseCase(
         return saved.toView(article.title, article.url, listed.names())
     }
 
-    /** 지웠으면 true. */
     fun unlabel(
         articleId: UUID,
         symbol: String?,
         market: Market,
     ): Boolean = labels.delete(articleId, LabelTarget(parseSymbol(symbol), market))
 
-    /** 최근에 표시한 정답, 최신 먼저. */
     fun recentLabels(limit: Int): List<LabelEntryView> {
         require(limit in 1..MAX_LIMIT) { "limit out of range" }
         val rows = labels.recent(limit)
@@ -135,7 +123,7 @@ class ModelCheckUseCase(
         return rows.map { l -> l.toView(byId[l.articleId]?.title, byId[l.articleId]?.url, names) }
     }
 
-    /** 정답이 붙은 쌍마다, 모델별로 가장 이른 소급이 아닌 판정을 정답과 맞댄다. */
+    /** 모델별로 가장 이른 소급이 아닌 판정을 정답과 맞댄다. */
     fun report(): ModelCheckReportView {
         val all = labels.all()
         val byArticle = judgments.forArticles(all.map { it.articleId }.toSet())
@@ -166,7 +154,6 @@ class ModelCheckUseCase(
     ) {
         fun day(): LocalDate = publishedAt.atZone(Market.KR.zone()).toLocalDate()
 
-        /** 쌍과 날짜로만 정해지는 값. 실행마다 같다. */
         fun hash(): Int = "$articleId|${symbol?.value.orEmpty()}|${day()}".hashCode()
     }
 

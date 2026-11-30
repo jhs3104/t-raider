@@ -34,13 +34,12 @@ class EvaluateJudgmentsUseCase(
     private val market: MarketQuery,
     private val listed: ListedStockQuery,
     private val outcomes: OutcomeRepository,
-    /** 이 기간 안의 판정만 평가한다 (traid.evaluation.lookback). */
     private val lookback: Duration,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 최근 lookback 안의 판정 중 5거래일 결과가 아직 없는 것을 (다시) 평가한다. 소급 판정은 건너뛴다. */
+    /** 소급 판정은 건너뛴다. */
     fun evaluatePending(): EvaluationReport {
         val now = clock.instant()
         val candidates =
@@ -65,7 +64,6 @@ class EvaluateJudgmentsUseCase(
         return EvaluationReport(saved, failed)
     }
 
-    /** 한 번 도는 동안 벤치마크(시장별)와 종목(시장·종목별) 일봉을 한 번씩만 받는다. 실패도 기억한다. */
     private inner class SeriesCache(
         pending: List<JudgmentView>,
     ) {
@@ -82,7 +80,7 @@ class EvaluateJudgmentsUseCase(
             }
         }
 
-        /** 종목의 거래소가 벤치마크를 가른다(코스닥은 코스닥 지수). 시장 전체 판정(종목 없음)과 거래소를 모르는 종목은 시장 기본값이다. */
+        /** 코스닥 종목은 코스닥 지수. 시장 전체 판정과 거래소를 모르는 종목은 시장 기본값이다. */
         fun benchmarkOf(
             m: Market,
             symbol: Symbol?,
@@ -121,7 +119,7 @@ class EvaluateJudgmentsUseCase(
         val series = if (symbol == null) bench else cache.stock(m, symbol)
 
         val found = ReferenceRuleService.reference(j.publishedAt, m, series) ?: return null
-        // 시장 전체 판정은 일봉의 시가가 믿을 수 없어(FRED는 시가=종가) 기준일 전날 종가를 쓴다.
+        // FRED 일봉은 시가=종가라서 시장 전체 판정은 기준일 전날 종가를 쓴다.
         val ref =
             if (symbol == null && found.kind == Reference.Kind.OPEN) {
                 val prev = bench.filter { it.date.isBefore(found.day) }.maxByOrNull { it.date } ?: return null
@@ -166,7 +164,6 @@ class EvaluateJudgmentsUseCase(
         )
     }
 
-    /** 시가 기준이면 기준일 전날 종가, 종가 기준이면 기준일 종가. */
     private fun benchmarkBase(
         bench: List<PriceBar>,
         ref: Reference,
@@ -178,7 +175,7 @@ class EvaluateJudgmentsUseCase(
 
     private fun List<PriceBar>.closeOn(date: LocalDate): BigDecimal? = firstOrNull { it.date == date }?.close
 
-    /** 오늘 장이 아직 끝나지 않았으면 오늘 봉은 확정 전이라 뺀다. */
+    /** 장이 끝나기 전의 오늘 봉은 확정 전이라 뺀다. */
     private fun settled(
         bars: List<DailyBarView>,
         m: Market,
@@ -191,7 +188,6 @@ class EvaluateJudgmentsUseCase(
             .map { PriceBar(it.date, it.open, it.close) }
     }
 
-    /** 벤치마크 지수를 가르는 키. exchange가 null이면 시장 기본 지수다. */
     private data class Benchmark(
         val market: Market,
         val exchange: Exchange?,

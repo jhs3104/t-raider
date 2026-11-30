@@ -42,11 +42,7 @@ data class OpinionReport(
     val skippedDisabled: Boolean = false,
 )
 
-/**
- * 매매 의견 (ADR-0021 5·8절). 판정이나 공시 판정이 저장되면 같은 프로세스의 이벤트가 깨우고, 기준은 1분마다 도는 이 훑기다:
- * 아직 의견을 부르지 않은 NEW 묶음 가운데 트리거 조건을 채운 것을 [OpinionTriggerPolicyService]로 고르고, 정해진 필드만 담은 입력으로 로컬 LLM을 부른다.
- * 의견은 주문이 아니다. 엔진은 계약 뷰로 읽고 규칙이 정한다(ADR-0005).
- */
+/** ADR-0021 5·8절. 의견은 주문이 아니다. 엔진은 계약 뷰로 읽고 규칙이 정한다(ADR-0005). */
 class TradeOpinionUseCase(
     private val llm: AgentLlm,
     private val clusters: EventClusterQuery,
@@ -66,7 +62,6 @@ class TradeOpinionUseCase(
     private val prompt = AgentPrompts.OPINION
     private val running = AtomicBoolean(false)
 
-    /** 한 번 훑는다. 이미 도는 중이면(이벤트와 주기가 겹침) 건너뛴다. */
     fun scan(): OpinionReport {
         if (!running.compareAndSet(false, true)) return OpinionReport(null, 0, 0)
         try {
@@ -105,7 +100,6 @@ class TradeOpinionUseCase(
         return OpinionReport(plan, saved, rejected)
     }
 
-    /** 훑기 한 번에 쓰는 사실. 순서: 묶음, 소비 여부, 판정, 공시 판정, 우선순위, 다시 한 횟수, 최근 의견 시각. */
     private inner class Context(
         val candidates: List<TriggerCandidate>,
         val lastOpinionAt: Map<Pair<Market, Symbol>, Instant>,
@@ -126,7 +120,7 @@ class TradeOpinionUseCase(
         val assessed = if (disclosureFirst.isEmpty()) emptyList() else messages.disclosuresFor(disclosureFirst)
         val positions = runCatching { trading.positions() }.getOrDefault(emptyList())
         val priorities = priorities(positions)
-        // 다시 한 횟수는 이 프롬프트 버전의 것만 센다(그림자 협의가 버린 출력은 한 번짜리 의견의 횟수를 쓰지 않는다).
+        // 이 프롬프트 버전의 횟수만 센다(그림자 협의가 버린 출력은 한 번짜리 의견의 횟수를 쓰지 않는다).
         val attempts = if (fresh.isEmpty()) emptyMap() else rejections.attemptsFor(setOf(prompt.version), fresh.map { it.id.toString() })
         val candidates =
             fresh.map { c ->
@@ -149,7 +143,6 @@ class TradeOpinionUseCase(
         return Context(candidates, last, snapshots.facts(now, positions))
     }
 
-    /** 우선순위 등급: 모의 보유 > 계좌 보유 > 관심 종목 > 지수 구성 종목. 읽지 못한 출처는 비어 있는 것으로 본다. */
     private fun priorities(positions: List<PositionView>): Map<Pair<Market, Symbol>, SymbolPriority> {
         val out = linkedMapOf<Pair<Market, Symbol>, SymbolPriority>()
 
@@ -177,7 +170,6 @@ class TradeOpinionUseCase(
         return TriggerDisclosure(m.id, m.probability, m.withheld, d.materiality)
     }
 
-    /** 의견 하나를 만든다. 저장했으면 true. */
     private fun runJob(
         job: OpinionJob,
         ctx: Context,
@@ -212,7 +204,7 @@ class TradeOpinionUseCase(
                         clock.instant(),
                     )
                 try {
-                    // 유일 인덱스(ux_agent_input_trigger)가 한 묶음이 의견을 두 번 부르는 것을 막는다. 걸리면 다른 실행이 먼저 소비했다.
+                    // 유일 인덱스(ux_agent_input_trigger)가 한 묶음이 의견을 두 번 부르는 것을 막는다.
                     messages.insert(message)
                 } catch (e: Exception) {
                     log.warn("opinion not saved for {}: {}", job.symbol, e.javaClass.simpleName)
@@ -223,7 +215,7 @@ class TradeOpinionUseCase(
         }
     }
 
-    /** 의견의 입력: 모두 코드가 계산한 값이다. 기사 글과 다른 에이전트의 근거는 넣지 않는다. 이전 의견도 넣지 않는다. */
+    /** 모두 코드가 계산한 값이다. 기사 글, 다른 에이전트의 근거, 이전 의견은 넣지 않는다. */
     private fun snapshot(
         job: OpinionJob,
         ctx: Context,
@@ -231,7 +223,7 @@ class TradeOpinionUseCase(
         snapshots.build(job.symbol, job.market, job.trigger.clusterId, job.clusters.map { it.clusterId }.toSet(), ctx.facts)
 
     companion object {
-        /** 대기열 후보를 찾는 기간. 늦음 기준(6시간)보다 넉넉하게 두고, 늦은 것은 정책이 센다. */
+        /** 늦음 기준(6시간)보다 넉넉하게 둔다. 늦은 것은 정책이 센다. */
         val CANDIDATE_WINDOW: Duration = Duration.ofHours(24)
     }
 }

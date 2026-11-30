@@ -9,8 +9,6 @@ import com.traid.trading.command.domain.service.LimitCheckService
 import com.traid.trading.command.domain.service.PositionBookService
 import com.traid.trading.command.domain.service.RuleEvaluatorService
 import com.traid.trading.command.domain.service.RuleSetValidatorService
-import com.traid.trading.command.domain.vo.PlanKeys
-import com.traid.trading.command.domain.vo.Rejection
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Duration
@@ -22,13 +20,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 돌파·지지선 청산 규칙의 값 검증, 체결 때 정책을 옮기는 일, 후보 상한을 두 경로가 나눠 쓰는 일. */
 class BreakoutRulesTest {
     private fun bd(s: String) = BigDecimal(s)
 
     private val limits = TradingLimits()
-
-    // 설정 검증
 
     @Test
     fun `breakout and level exit values are range checked`() {
@@ -93,11 +88,9 @@ class BreakoutRulesTest {
         assertTrue(RuleSetValidatorService.problems(watchlist, limits).any { "breakout.enabled requires scope" in it })
         val rich = ok.copy(levelExits = LevelExitRules(riskBudgetKrw = bd("40000")))
         assertTrue(RuleSetValidatorService.problems(rich, limits).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it })
-        // 지지선 청산을 쓰는 경로가 없으면 값이 서로 어긋나도 막지 않는다(쓰지 않는 값이다).
         assertTrue(
             RuleSetValidatorService.problems(rich.copy(breakout = rich.breakout.copy(exitPolicy = ExitPolicy.FIXED)), limits).isEmpty(),
         )
-        // 판정 경로만 지지선 청산을 써도 같은 검사가 걸린다.
         val viaJudgment =
             rich.copy(
                 breakout = rich.breakout.copy(exitPolicy = ExitPolicy.FIXED),
@@ -105,8 +98,6 @@ class BreakoutRulesTest {
             )
         assertTrue(RuleSetValidatorService.problems(viaJudgment, limits).any { "riskBudgetKrw exceeds limits.dailyLossKrw" in it })
     }
-
-    // 체결로 정책을 옮긴다
 
     private val t0 = Instant.parse("2026-11-19T01:00:00Z")
     private val sym = Symbol("005930")
@@ -166,18 +157,14 @@ class BreakoutRulesTest {
         assertEquals(ExitPolicy.FIXED, p.exitPolicy)
         assertNull(p.stopPrice)
         assertNull(p.maxHoldingTradingDays)
-        // 정책은 LEVEL인데 손절이 없으면 손절 없는 보유 종목이 되지 않게 옛 규칙으로 둔다.
         val (o2, f2) = buy(mapOf(PlanKeys.EXIT_POLICY to "LEVEL"))
         val p2 = assertNotNull(PositionBookService.apply(null, o2, f2, BigDecimal.ONE).position)
         assertEquals(ExitPolicy.FIXED, p2.exitPolicy)
-        // 정책을 정한 breakout + 옛 규칙(FIXED)은 최대 보유일만 옮긴다.
         val (o3, f3) = buy(mapOf(PlanKeys.EXIT_POLICY to "FIXED", PlanKeys.MAX_HOLDING to "10"))
         val p3 = assertNotNull(PositionBookService.apply(null, o3, f3, BigDecimal.ONE).position)
         assertEquals(ExitPolicy.FIXED, p3.exitPolicy)
         assertEquals(10, p3.maxHoldingTradingDays)
     }
-
-    // 후보 상한
 
     private val now = Instant.parse("2026-11-19T01:00:00Z")
     private val rules =
@@ -235,7 +222,6 @@ class BreakoutRulesTest {
     fun `the candidate cap is shared and judgment candidates keep their place`() {
         val hits = listOf(hit("000002", 1.6), hit("000003", 3.0), hit("000004", 2.0))
         val merged = CandidateSelectorService.addBreakouts(rules, judged, hits, membership, now)
-        // 상한 3: 판정 후보 1개 + 거래량 비율이 큰 신호 2개.
         assertEquals(listOf("000001", "000003", "000004"), merged.candidates.map { it.symbol.value })
         assertEquals(listOf("000003", "000004"), merged.breakouts.map { it.symbol.value })
         assertEquals(1, merged.breakoutRejections[Rejection.OVER_CAP])
@@ -265,7 +251,6 @@ class BreakoutRulesTest {
                 open = setOf(Market.US),
             )
         assertEquals(1, closed.breakoutRejections[Rejection.MARKET_CLOSED])
-        // 구성 종목이 낡았으면 신호도 쓰지 않는다.
         val stale =
             CandidateSelectorService.addBreakouts(
                 rules,

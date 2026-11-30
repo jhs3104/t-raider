@@ -72,7 +72,6 @@ class ClusterArticlesPolicyServiceTest {
             TitleNormalizerService.normalize("[속보] 삼성전자(005930), 4분기 영업이익 10조 돌파(종합2보)", remove),
         )
         assertEquals("반도체 수출 급증", TitleNormalizerService.normalize("<특징주> ［단독］ 반도체 수출 급증 (1보)!!", emptyList()))
-        // NFKC: 전각 문자는 반각으로, 대문자는 소문자로.
         assertEquals("nvda beats", TitleNormalizerService.normalize("ＮＶＤＡ Beats", emptyList()))
     }
 
@@ -83,7 +82,6 @@ class ClusterArticlesPolicyServiceTest {
         val s = TitleSimilarityService.similarity(a, b, Language.KO)
         assertTrue(s > 0.5, "similar Korean titles: $s")
         assertEquals(0.0, TitleSimilarityService.similarity("반도체 수출", "원전 수주", Language.KO))
-        // 불용어(the, of)는 세지 않는다: {nvidia, beats, estimates} vs {nvidia, beats, estimates, again}
         assertEquals(0.75, TitleSimilarityService.similarity("nvidia beats the estimates", "nvidia beats estimates of again", Language.EN))
     }
 
@@ -120,7 +118,6 @@ class ClusterArticlesPolicyServiceTest {
 
     @Test
     fun anAmbiguousPairJoinsOnlyWithinSixHoursOfTheLastMember() {
-        // 2-gram Jaccard가 0.3~0.5 사이인 두 제목
         val a = "반도체 공장 증설 발표"
         val b = "반도체 공장 투자 계획"
         val s = TitleSimilarityService.similarity(TitleNormalizerService.normalize(a), TitleNormalizerService.normalize(b), Language.KO)
@@ -152,7 +149,6 @@ class ClusterArticlesPolicyServiceTest {
         val later = openOf(samsung, y)
         val same = article("삼성전자 4분기 영업이익 10조 돌파", t0.plusSeconds(60))
         assertEquals(early.cluster.id, assign(same, samsung, later, early).member.clusterId)
-        // 같은 유사도면 먼저 열린 묶음
         val twin = openOf(samsung, article("삼성전자 4분기 영업이익 10조 돌파", t0.plusSeconds(30)))
         assertEquals(early.cluster.id, assign(same, samsung, twin, early).member.clusterId)
     }

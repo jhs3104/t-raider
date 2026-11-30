@@ -7,7 +7,6 @@ import com.traid.common.Symbol
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
-/** 클래스패스의 index-members 폴더 CSV를 읽는다. 주석(#)과 빈 줄, 헤더는 건너뛰고 잘못된 줄은 경고만 남기고 버린다. */
 @Component
 class IndexMembersFileLoader : IndexMembers {
     private val log = LoggerFactory.getLogger(javaClass)

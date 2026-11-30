@@ -25,7 +25,6 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** fake 프로필용 지수판. 시안의 숫자를 그대로 낸다. */
 @Component
 @Profile("fake")
 class FakeMarketData(
@@ -64,7 +63,6 @@ class FakeMarketData(
     }
 }
 
-/** fake 프로필용 시세 조회. 종목과 날짜로 정해지는 결정적 봉을 만든다(평가·차트 화면 확인용). */
 @Component
 @Profile("fake")
 class FakeMarketQuery(
@@ -90,7 +88,6 @@ class FakeMarketQuery(
         exchange: Exchange?,
     ) = bars("BENCHMARK-${exchange ?: market}", from, to)
 
-    /** 가짜 봉은 과거로 끝없이 이어진다. nextBefore는 이 쪽의 가장 오래된 봉 시각이다. */
     override fun instrumentCandlePage(
         symbol: Symbol,
         interval: String,

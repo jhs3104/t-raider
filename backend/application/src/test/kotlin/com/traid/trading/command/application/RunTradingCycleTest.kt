@@ -61,7 +61,6 @@ class RunTradingCycleTest {
     fun sameJudgmentDoesNotBuyTwice() {
         val rig = Rig()
         rig.enter()
-        // 청산해도 같은 판정(j1)으로는 다시 사지 않는다.
         rig.price("120")
         rig.cycle.run()
         rig.cycle.run()
@@ -73,11 +72,11 @@ class RunTradingCycleTest {
     fun protectiveStopClosesPositionAndCancelsExitOrder() {
         val rig = Rig()
         rig.enter()
-        rig.price("100.5") // 손절(-5%) 이하, 보호 주문 발동 가격(100) 위
-        rig.cycle.run() // 청산 매도 제출
+        rig.price("100.5")
+        rig.cycle.run()
         assertEquals(RuleEvaluatorService.STOP_LOSS, rig.orders().single { it.kind == OrderKind.EXIT }.ruleId)
-        rig.price("99.5") // 보호 주문과 청산 주문이 둘 다 발동 조건
-        rig.cycle.run() // 보호 주문이 먼저 체결되고 청산 주문은 취소
+        rig.price("99.5")
+        rig.cycle.run()
         assertNull(rig.store.positions.find(SAMSUNG))
         assertTrue(rig.live().isEmpty(), "no live orders left: ${rig.live()}")
         assertEquals(
@@ -102,7 +101,7 @@ class RunTradingCycleTest {
     fun exitFillCancelsProtectiveStop() {
         val rig = Rig()
         rig.enter()
-        rig.price("118") // 익절(+10%)
+        rig.price("118")
         rig.cycle.run()
         rig.cycle.run()
         assertNull(rig.store.positions.find(SAMSUNG))
@@ -137,7 +136,6 @@ class RunTradingCycleTest {
     fun killSwitchStopsNewOrdersCancelsOpenOnesAndDoesNotAutoSell() {
         val rig = Rig()
         rig.enter()
-        // 진입 주문 하나를 더 걸어 둔다(다른 종목이 아니라 체결되지 않는 가격으로).
         val other = com.traid.common.Symbol("000660")
         rig.watch += com.traid.common.Instrument(other, Market.KR, "SK하이닉스")
         rig.quotes.closes[other] = rig.quotes.closes.getValue(SAMSUNG)
@@ -146,11 +144,11 @@ class RunTradingCycleTest {
         rig.cycle.run()
         val pending = rig.orders().single { it.symbol == other }
         assertEquals(OrderStatus.SUBMITTED, pending.status)
-        rig.price("30000", other) // 체결되지 않는 상태 유지(지정가 20,000 초과)
+        rig.price("30000", other)
         rig.broker.submits.clear()
 
         rig.killed = true
-        rig.price("101") // 보호 주문 발동 가격(100) 위. 악재 판정이 있어도 정지 중에는 자동으로 팔지 않는다.
+        rig.price("101")
         rig.judge("j3", symbol = SAMSUNG, direction = JudgmentDirection.NEGATIVE, p = "0.95")
         val report = rig.cycle.run()
 
@@ -163,9 +161,8 @@ class RunTradingCycleTest {
                 ?.status,
         )
         assertTrue(rig.broker.cancels.contains(pending.id))
-        assertNotNull(rig.store.positions.find(SAMSUNG)) // 자동 매도 없음
+        assertNotNull(rig.store.positions.find(SAMSUNG))
         assertTrue(rig.orders().none { it.kind == OrderKind.EXIT })
-        // 전체 정지(HALT)는 보호 주문까지 취소한다.
         val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(OrderStatus.CANCELLED, stop.status)
         assertTrue(
@@ -193,7 +190,7 @@ class RunTradingCycleTest {
         val rig = Rig()
         rig.enter()
         rig.clock.now = rig.clock.now.plus(Duration.ofHours(2)) // 12:00 KST. 판정은 낡았다.
-        rig.price("100.5") // 손절(-5%) 이하, 보호 주문 발동 가격(100) 위
+        rig.price("100.5")
         rig.judge("fresh-but-old", at = rig.clock.now.minus(Duration.ofHours(2)), symbol = SAMSUNG)
         rig.cycle.run()
         val exit = rig.orders().single { it.kind == OrderKind.EXIT }
@@ -293,8 +290,8 @@ class RunTradingCycleTest {
         val order = rig.orders().single()
         assertEquals(OrderStatus.UNKNOWN, order.status)
         rig.broker.mode = SpyMode.NORMAL
-        val report = rig.cycle.run() // 대사: 증권사에서 체결을 확인
-        assertEquals(1, rig.broker.submits.count { it.kind == OrderKind.ENTRY }) // 재전송 없음
+        val report = rig.cycle.run()
+        assertEquals(1, rig.broker.submits.count { it.kind == OrderKind.ENTRY })
         assertEquals(
             OrderStatus.FILLED,
             rig.store.orders
@@ -341,7 +338,7 @@ class RunTradingCycleTest {
                 ?.status,
         )
         assertTrue(report.alerts.any { it.contains("UNKNOWN") && it.contains(id.value) })
-        assertEquals(1, rig.broker.submits.size) // 같은 종목에 새 주문도, 재전송도 없다
+        assertEquals(1, rig.broker.submits.size)
     }
 
     @Test
@@ -350,7 +347,7 @@ class RunTradingCycleTest {
         rig.price("106")
         rig.judge()
         rig.cycle.run()
-        rig.price("107") // 지정가(106) 위라서 체결되지 않는다
+        rig.price("107")
         val entry = rig.orders().single()
         rig.clock.now = rig.clock.now.plus(Duration.ofMinutes(31))
         rig.cycle.run()
@@ -370,7 +367,7 @@ class RunTradingCycleTest {
         rig.cycle.run()
         rig.price("107")
         val entry = rig.orders().single()
-        rig.paper.cancel(entry.id) // 증권사 쪽에서 취소됨
+        rig.paper.cancel(entry.id)
         rig.cycle.run()
         assertEquals(
             OrderStatus.CANCELLED,
@@ -424,13 +421,13 @@ class RunTradingCycleTest {
         rig.enter()
         rig.killed = true
         rig.pauseOnly = true
-        rig.price("100.5") // 손절 이하: 청산은 계속 돈다
+        rig.price("100.5")
         rig.judge("j9", at = rig.clock.now.minusSeconds(10))
         val report = rig.cycle.run()
         assertEquals(KillLevel.PAUSE_ENTRIES, report.killLevel)
         assertEquals(OrderStatus.SUBMITTED, rig.orders().single { it.kind == OrderKind.PROTECTIVE }.status)
         assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT })
-        assertEquals(1, rig.orders().count { it.kind == OrderKind.ENTRY }) // 새 진입 없음
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.ENTRY })
     }
 
     @Test
@@ -438,13 +435,12 @@ class RunTradingCycleTest {
         val rig = Rig()
         rig.enter()
         rig.killed = true
-        rig.price("90") // 보호 주문 발동 가격 아래
+        rig.price("90")
         rig.cycle.run()
-        assertNotNull(rig.store.positions.find(SAMSUNG)) // 정지 중에는 발동하지 않는다
+        assertNotNull(rig.store.positions.find(SAMSUNG))
         assertEquals(OrderStatus.CANCELLED, rig.orders().single { it.kind == OrderKind.PROTECTIVE }.status)
         rig.killed = false
         rig.cycle.run()
-        // 풀린 뒤 첫 순환이 빠진 보호 주문부터 다시 건다.
         assertEquals(2, rig.orders().count { it.kind == OrderKind.PROTECTIVE })
     }
 
@@ -481,7 +477,7 @@ class RunTradingCycleTest {
             )
         val report = failing.run()
         assertTrue(report.failures.isNotEmpty())
-        assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT }) // 손절 청산은 판정 없이도 나간다
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT })
     }
 
     @Test
@@ -489,7 +485,7 @@ class RunTradingCycleTest {
         val rig = Rig()
         rig.price("106")
         rig.judge()
-        rig.cycle.run() // 진입 주문 제출(체결 전)
+        rig.cycle.run()
         rig.killed = true
         rig.cycle.run()
         assertTrue(rig.orders().single().status == OrderStatus.CANCELLED)
@@ -529,7 +525,7 @@ class RunTradingCycleTest {
         assertTrue(rig.gateway.submit(entry) is SubmitOutcome.Sent)
         rig.paper.pollFills().forEach { rig.fills.apply(it) }
         assertNotNull(rig.store.positions.find(aapl))
-        rig.quotes.fxFails = true // 환율이 죽었다
+        rig.quotes.fxFails = true
         rig.cycle.run()
         val protective = rig.orders().single { it.kind == OrderKind.PROTECTIVE && it.symbol == aapl }
         assertEquals(OrderStatus.SUBMITTED, protective.status)

@@ -27,7 +27,7 @@ class JudgmentThresholdPublisherTest {
         assertFalse(publisher.published)
 
         val retry = JudgmentThresholdRetry(publisher)
-        retry.retry() // 여전히 실패
+        retry.retry()
         assertFalse(publisher.published)
 
         every { store.publish(any(), any()) } returns Unit
@@ -35,8 +35,8 @@ class JudgmentThresholdPublisherTest {
         assertTrue(publisher.published)
         verify(exactly = 3) { store.publish(mapOf("jev" to BigDecimal("0.7"), "kev" to BigDecimal("0.6")), clock.instant()) }
 
-        retry.retry() // 발행했으면 더 하지 않는다
-        verify(exactly = 3) { store.publish(any(), any()) } // 성공한 뒤에는 더 부르지 않았다
+        retry.retry()
+        verify(exactly = 3) { store.publish(any(), any()) }
         assertEquals(true, publisher.published)
     }
 }

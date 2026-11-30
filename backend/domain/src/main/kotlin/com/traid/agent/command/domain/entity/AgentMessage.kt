@@ -20,11 +20,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * 에이전트 메시지 한 건 (ADR-0021 3절). 넣기만 하고 고치지 않는다. 다시 판단하면 새 메시지다.
- * [payload]는 검증을 통과한 고정 출력 전체(분위기는 코드가 만든 저장 형식)이고, [inputSnapshot]은 모델에 실제로 준 입력이다(정해진 필드만).
- * [reasons][payload]의 `reasons`는 화면 표시용 자유 글이고 어떤 프롬프트에도 들어가지 않는다.
- */
+/** 에이전트 메시지(ADR-0021 3절). 넣기만 하고 고치지 않는다. 다시 판단하면 새 메시지다. reasons는 화면 표시용이고 어떤 프롬프트에도 들어가지 않는다. */
 data class AgentMessage(
     val id: UUID,
     val agent: AgentKind,
@@ -32,7 +28,6 @@ data class AgentMessage(
     val promptVersion: String,
     val ruleVersion: String?,
     val market: Market,
-    /** 시장 전체(분위기)는 null. */
     val symbol: Symbol?,
     val sessionDate: LocalDate?,
     val subjectArticleId: UUID?,
@@ -48,11 +43,8 @@ data class AgentMessage(
     val latencyMs: Int?,
     val createdAt: Instant,
     val inputs: List<AgentMessageInput>,
-    /** 협의 하나(ADR-0022). 한 번짜리 의견과 다른 에이전트는 null. */
     val deliberationId: UUID? = null,
-    /** 협의의 단계. 초안·최종은 [AgentKind.TRADE_OPINION], 검토는 [AgentKind.OPINION_REVIEW]. 나머지는 null. */
     val step: DeliberationStep? = null,
-    /** 검토가 반박도 요청도 내지 않아 초안을 그대로 최종으로 삼았다(최종만). */
     val copiedFromDraft: Boolean = false,
 ) {
     init {
@@ -93,7 +85,7 @@ data class AgentMessage(
             require(deliberationId == null && !copiedFromDraft) { "only deliberation steps carry a deliberation" }
         } else {
             require(deliberationId != null) { "a deliberation step needs its deliberation" }
-            // 1단계(그림자): 협의는 묶음을 소비하지 않는다. 묶음 소비와 쉬는 시간은 한 번짜리 의견의 일이다(ADR-0022 8절).
+            // 1단계(그림자): 협의는 묶음을 소비하지 않는다(ADR-0022 8절).
             require(inputs.none { it.kind == InputKind.TRIGGER_CLUSTER }) { "a deliberation step does not consume clusters" }
             require(inputs.any { it.kind == InputKind.CLUSTER && it.ref == triggerClusterId.toString() }) {
                 "a deliberation step links its trigger cluster"
@@ -103,7 +95,6 @@ data class AgentMessage(
         }
     }
 
-    /** `input_snapshot` 정규화 JSON의 SHA-256. */
     val inputHash: String get() = sha256Hex(CanonicalJson.write(inputSnapshot))
 
     companion object {
@@ -111,7 +102,6 @@ data class AgentMessage(
 
         fun scaled(p: BigDecimal): BigDecimal = p.setScale(PROBABILITY_SCALE, RoundingMode.HALF_UP)
 
-        /** 판단 보류: 확률 < 기준값. */
         fun withheld(
             probability: BigDecimal,
             threshold: BigDecimal,
@@ -119,7 +109,7 @@ data class AgentMessage(
     }
 }
 
-/** 버린 출력과 실패 (운영 기록, 90일 보관). 메시지가 아니므로 불변 규칙 밖이다. */
+/** 운영 기록(90일 보관)이라 불변 규칙 밖이다. */
 data class AgentRejection(
     val id: UUID,
     val agent: AgentKind,
@@ -127,11 +117,10 @@ data class AgentRejection(
     val promptVersion: String,
     val market: Market,
     val symbol: Symbol?,
-    /** 묶음 ID나 기사 ID, 분위기는 `<시장>@<매매일>`. */
+    /** 분위기는 `<시장>@<매매일>` 형식이다. */
     val triggerRef: String,
     val inputHash: String?,
     val reason: RejectionReason,
-    /** 응답을 받았을 때만, 앞 500자. */
     val rawExcerpt: String?,
     val createdAt: Instant,
 ) {

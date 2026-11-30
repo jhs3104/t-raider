@@ -6,7 +6,6 @@ import tools.jackson.databind.json.JsonMapper
 import java.net.http.HttpClient
 import java.time.Duration
 
-/** 수집 어댑터가 공유하는 HTTP 설정. 연결·읽기 타임아웃은 모두 10초. */
 object HttpClients {
     val TIMEOUT: Duration = Duration.ofSeconds(10)
 

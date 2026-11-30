@@ -41,7 +41,6 @@ class GlobalIndicatorBoardUseCaseTest {
 
     @Test
     fun boardOrdersByEnumAndGroups() {
-        // 제공자 순서를 뒤섞어도 순서는 GlobalIndicatorId 선언 순서이고, 같은 묶음끼리 이어진다.
         val mine = setOf(GlobalIndicatorId.KOSPI, GlobalIndicatorId.BITCOIN, GlobalIndicatorId.US_2Y)
         val board = GlobalIndicatorBoardUseCase(listOf(Stub(mine), Stub(GlobalIndicatorId.entries.toSet() - mine)), clock).board()
         assertEquals(GlobalIndicatorId.entries, board.map { it.id })

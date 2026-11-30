@@ -9,7 +9,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 규칙 절 `opinion`, `moodGate` (ADR-0021 10절). 설정 검증은 fail closed: 엔진은 시작하지 않는다. */
 class TradingRulesOpinionLoaderTest {
     @TempDir lateinit var dir: Path
 
@@ -36,7 +35,6 @@ class TradingRulesOpinionLoaderTest {
         assertEquals(listOf("entry.opinion"), r.moodGate.paths)
         assertEquals("mood-v1", r.moodGate.promptVersion)
         assertEquals(0, r.moodGate.neutralFactor.compareTo("0.5".toBigDecimal()))
-        // 판정 경로와 돌파 경로는 그대로 켜져 있고, 나스닥 반감은 꺼져 있다(관문과 함께 켤 수 없다).
         assertEquals(true, r.entry.enabled)
         assertEquals(true, r.breakout.enabled)
         assertEquals(false, r.sizing.nasdaqHalving.enabled)
@@ -70,7 +68,6 @@ class TradingRulesOpinionLoaderTest {
     fun theEngineRefusesToStartWhenTheMoodGateAndNasdaqHalvingAreBothOn() {
         val m = refused(minimal + opinionOn + gateOn + "sizing:\n  nasdaqHalving:\n    enabled: true\n")
         assertTrue(m.contains("moodGate.enabled and sizing.nasdaqHalving.enabled"), m)
-        // 하나만 켜면 시작한다
         TradingRulesLoader.load(file(minimal + "sizing:\n  nasdaqHalving:\n    enabled: true\n"))
         TradingRulesLoader.load(file(minimal + opinionOn + gateOn))
     }
@@ -92,7 +89,6 @@ class TradingRulesOpinionLoaderTest {
     fun badMoodGateSettingsFailClosed() {
         assertTrue(refused(minimal + "moodGate:\n  paths: []\n").contains("moodGate.paths must not be empty"))
         assertTrue(refused(minimal + "moodGate:\n  paths: [entry.unknown]\n").contains("may only list the opinion path"))
-        // 관문은 의견 경로에만 연결돼 있으므로 다른 진입 경로를 적으면 시작하지 않는다(fail open 방지).
         assertTrue(refused(minimal + "moodGate:\n  paths: [entry.opinion, entry.breakout]\n").contains("may only list the opinion path"))
         assertTrue(refused(minimal + "moodGate:\n  paths: [entry.judgment_sma]\n").contains("may only list the opinion path"))
         assertTrue(refused(minimal + "moodGate:\n  paths: entry.opinion\n").contains("must be a list"))

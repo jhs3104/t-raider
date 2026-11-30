@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 class KisNewsFeedsTest {
     private lateinit var server: MockWebServer
     private val clock = MutableClock(Instant.parse("2026-11-09T00:00:00Z"))
-    private val from = Instant.parse("2026-11-09T00:00:00Z") // 09:00 KST
+    private val from = Instant.parse("2026-11-09T00:00:00Z")
     private val to = Instant.parse("2026-11-09T03:00:00Z")
 
     private val keepAll = NewsRelevance(listOf(""), emptyList())

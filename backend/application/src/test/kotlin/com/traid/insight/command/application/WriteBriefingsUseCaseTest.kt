@@ -102,7 +102,6 @@ class WriteBriefingsUseCaseTest {
 
     @Test
     fun runStopsAfterThreeConsecutiveFailures() {
-        // 키워드가 있는 카테고리 다섯 개에 기사를 하나씩 둔다.
         val titles = listOf("금리 인상", "환율 급등", "전쟁 확대", "관세 부과", "유가 하락")
         val articles = FakeArticles(titles.map { article(it, TargetPriorityView.MARKET_KEYWORD) })
         val failing =

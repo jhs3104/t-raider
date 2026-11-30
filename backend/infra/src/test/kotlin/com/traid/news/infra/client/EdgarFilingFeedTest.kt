@@ -58,7 +58,6 @@ class EdgarFilingFeedTest {
     fun keepsFormsOfInterest() {
         enqueueNvda()
         val result = feed().fetch(from, now, listOf(nvda))
-        // 4(Form 4)는 제외, 기간 밖(10-01)의 8-K도 제외
         assertEquals(listOf("edgar:0001045810-26-000100", "edgar:0001045810-26-000098"), result.items.map { it.externalKey.value })
         val first = result.items[0]
         assertEquals("[NVDA] 8-K Current report", first.title)
@@ -72,7 +71,6 @@ class EdgarFilingFeedTest {
 
     @Test
     fun aFilingListedLateIsStillPickedUpWithinOneDayBeforeTheCursor() {
-        // 접수(2026-11-06T21:15:30Z) 뒤에 커서가 이미 지나갔어도, SEC 목록이 늦게 갱신된 공시를 하루 겹쳐 본다. 중복은 수집 단계가 접수 번호로 거른다.
         enqueueNvda()
         val cursorAfterAcceptance = Instant.parse("2026-11-06T23:00:00Z")
         val result = feed().fetch(cursorAfterAcceptance, now, listOf(nvda))
@@ -114,6 +112,6 @@ class EdgarFilingFeedTest {
         val f = feed()
         f.fetch(from, now, listOf(nvda, target("삼성전자", "005930", Market.KR)))
         f.fetch(from, now, listOf(nvda))
-        assertEquals(3, server.requestCount) // 티커 표 1회 + 제출 목록 2회
+        assertEquals(3, server.requestCount)
     }
 }

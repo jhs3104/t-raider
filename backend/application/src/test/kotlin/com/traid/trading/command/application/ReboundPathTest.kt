@@ -29,18 +29,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * 반등 경로(ADR-0024 2절)는 백테스트 전용이다: 운영 엔진의 순환은 `rebound.enabled`가 true여도 이 경로로 주문을 내지 않고,
- * 백테스트 변형은 이 경로와 차트 거름망을 켤 수 있다. 일봉은 손으로 만든 합성 데이터이고 규칙의 수익성에 대한 증거가 아니다.
- */
+/** 일봉은 손으로 만든 합성 데이터이고 규칙의 수익성에 대한 증거가 아니다. */
 class ReboundPathTest {
     private val hynix = Symbol("000660")
     private val naver = Symbol("035420")
     private val wed = LocalDate.of(2026, 11, 18)
 
     private fun bd(v: Int) = BigDecimal(v)
-
-    // ---- 엔진 순환 ----
 
     private val reboundOn =
         RuleSet(
@@ -51,7 +46,6 @@ class ReboundPathTest {
             rebound = ReboundRule(enabled = true),
         )
 
-    /** [end]까지 50개 일봉: 30봉 10,000원, 15봉 동안 7,000원까지 내리고(저가 6,900원), 5봉 동안 7,300원까지 되오른다. */
     private fun reboundCandles(end: LocalDate): List<DailyCandle> {
         val closes =
             List(30) { 10_000 } + (1..15).map { 10_000 - 200 * it } + listOf(7_050, 7_100, 7_150, 7_200, 7_300)
@@ -101,7 +95,6 @@ class ReboundPathTest {
 
     @Test
     fun theEngineCycleNeverOrdersThroughTheReboundPathEvenWhenTheRuleSaysEnabled() {
-        // 검증기를 거치지 않고 만든 규칙이다(규칙 파일로는 이 값을 켤 수 없다). 그래도 순환은 반등 신호를 훑지도, 주문하지도 않는다.
         val rig = Rig(rules = reboundOn)
         rig.reboundScene()
         val reports = (1..4).map { rig.cycle.run() }
@@ -126,10 +119,9 @@ class ReboundPathTest {
 
     @Test
     fun theSameSceneWithTheBacktestScannerBuysThroughTheReboundPath() {
-        // 위 시험의 장면이 실제로 반등 신호라는 것과, 백테스트가 쓰는 조립에서만 주문이 나간다는 것을 보인다.
         val rig = Rig(rules = reboundOn, backtestRebound = true)
         rig.reboundScene()
-        rig.cycle.run() // 훑는다(순환의 맨 끝). 신호는 다음 순환부터 쓴다.
+        rig.cycle.run()
         assertTrue(rig.entries.isEmpty())
         val second = rig.cycle.run()
         val entry = rig.entries.single()
@@ -144,7 +136,7 @@ class ReboundPathTest {
         assertEquals(1, path.entered)
         assertEquals(2, path.scans.single().rejections["drawdown_too_small"])
 
-        rig.cycle.run() // 체결과 보호 주문
+        rig.cycle.run()
         val position = assertNotNull(rig.store.positions.find(SAMSUNG))
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         val stop = assertNotNull(position.stopPrice)
@@ -159,7 +151,6 @@ class ReboundPathTest {
                 .limitPrice,
         )
 
-        // 같은 신호로 다시 사지 않는다.
         rig.store.positions.delete(SAMSUNG)
         rig.broker.cancel(
             rig.store.orders
@@ -177,8 +168,6 @@ class ReboundPathTest {
                 .rejections["rebound_already_used"],
         )
     }
-
-    // ---- 백테스트 변형 ----
 
     private val to = LocalDate.of(2026, 11, 20)
     private val from = to.minusDays(119)
@@ -199,7 +188,6 @@ class ReboundPathTest {
             DailyBar(dates[i], bd(open), bd(close), bd(highs[i] ?: (maxOf(open, close) + range)), bd(minOf(open, close) - range), bd(1000))
         }
 
-    /** [signal]번째 봉에서 반등 신호가 나는 V자 일봉. 그 뒤로는 [after]만큼씩 움직이다가 멈춘다. */
     private fun vShape(
         signal: Int,
         after: List<Int>,
@@ -222,7 +210,6 @@ class ReboundPathTest {
     private val crowded = Symbol("000004")
     private val free = Symbol("000005")
 
-    /** 천천히 오르는 종목(종가 109,200원에서 하루 2원씩). [spikes]가 true면 20봉마다 고가 111,000원을 찍어 그 자리에 저항선이 생긴다. */
     private fun slowRise(spikes: Boolean): List<DailyBar> =
         bars(
             dates.indices.map { 109_200 + 2 * it },
@@ -276,7 +263,6 @@ class ReboundPathTest {
             ): List<IndicatorReading> = emptyList()
         }
 
-    /** 운영 규칙 모양: 판정 경로만 켜져 있고 거름망과 반등 경로는 꺼져 있다(코드 기본값). */
     private val live = RuleSet(version = "fixture", primaryModel = "jev", scope = TradingScope.INDEX_MEMBERS)
 
     private fun runner(
@@ -315,12 +301,10 @@ class ReboundPathTest {
             "got ${trades.map { it.exitRuleId }}",
         )
         assertEquals(setOf(up, down), trades.map { it.symbol }.toSet())
-        // 되밀린 종목은 저점 아래 손절로 닫힌다. 손실은 위험 예산(15,000원) 언저리다.
         val stopped = trades.first { it.symbol == down }
         assertTrue(stopped.exitRuleId in setOf("exit.level_stop", "protective.level_stop"), "got ${stopped.exitRuleId}")
         assertTrue(stopped.exitPrice < bd(6_900))
         assertTrue(stopped.netPnlKrw.signum() < 0 && stopped.netPnlKrw > bd(-20_000), "got ${stopped.netPnlKrw}")
-        // 같은 입력이면 같은 결과다.
         assertEquals(trades, runner(listOf(up, down, flat)).run(from, to, true, entryPaths = listOf("entry.rebound")).result.trades)
     }
 
@@ -357,7 +341,6 @@ class ReboundPathTest {
         assertEquals(true, on.chartFilter)
         assertEquals(judgmentPath, on.entryPaths)
         assertEquals(ExitPolicy.FIXED, on.exitPolicy)
-        // 끄면 두 종목을 모두 산다. 켜면 저항선 바로 아래에 있는 종목은 사지 않고, 위가 비어 있는 종목의 거래는 그대로다.
         assertEquals(
             setOf(crowded, free),
             off.result.trades
@@ -394,7 +377,6 @@ class ReboundPathTest {
                 .map { it.symbol }
                 .toSet(),
         )
-        // 거름망은 판정 경로에만 걸린다. 판정 경로를 끈 실행에서 켜 달라고 하면 조용히 넘어가지 않고 거절한다.
         val e =
             assertFailsWith<BacktestRequestInvalid> {
                 runner(listOf(up, down, flat)).run(from, to, true, entryPaths = listOf("entry.rebound"), chartFilter = true)

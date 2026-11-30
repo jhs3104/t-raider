@@ -7,7 +7,6 @@ import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
-// 다른 모듈(domain, application, infra)의 클래스도 classpath의 jar에서 읽는다. 테스트와 testFixtures는 뺀다.
 @AnalyzeClasses(
     packages = ["com.traid"],
     importOptions = [ImportOption.DoNotIncludeTests::class, DoNotIncludeTestFixtures::class],
@@ -25,7 +24,6 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // common·support는 컨텍스트가 아니라서 이 규칙의 대상에서 빠진다.
     @ArchTest
     fun contextsDoNotReachIntoOtherContextsCommand(classes: JavaClasses) {
         CONTEXTS.forEach { context ->
@@ -54,7 +52,6 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // 여러 영역을 모으는 웹 공통 코드는 조회(query)만 읽는다. 상태를 바꾸는 유스케이스는 각 영역의 api가 부른다.
     @ArchTest
     fun sharedWebDoesNotUseCommand(classes: JavaClasses) {
         noClasses()
@@ -67,7 +64,6 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // 영역의 api는 다른 영역의 api를 모른다. 같이 쓰는 것은 support.web에 둔다.
     @ArchTest
     fun contextApiDoesNotUseOtherContextApi(classes: JavaClasses) {
         CONTEXTS.forEach { context ->
@@ -102,7 +98,7 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // 주문이 증권사로 가는 길은 하나다. OrderGateway만 Broker.submit을 부른다(한도 검사와 비상 정지 확인을 거친다).
+    // 주문이 증권사로 가는 길은 OrderGateway 하나다(한도 검사와 비상 정지 확인을 거친다).
     @ArchTest
     fun onlyOrderGatewayCallsBrokerSubmit(classes: JavaClasses) {
         noClasses()
@@ -117,7 +113,7 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // 에이전트는 주문을 정하지 않는다 (ADR-0005, 0021). agent는 trading의 command(규칙, 주문, 한도)와 토스 클라이언트를 모른다.
+    // 에이전트는 주문을 정하지 않는다(ADR-0005, 0021).
     @ArchTest
     fun agentDoesNotReachTradingCommandOrToss(classes: JavaClasses) {
         noClasses()

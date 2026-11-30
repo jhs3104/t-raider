@@ -21,7 +21,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 차트 판정 행도 넣은 뒤 고치지 않는다. 모든 열이 updatable=false이고 저장은 persist(INSERT)만 한다. */
+/** 차트 판정 행은 넣은 뒤 고치지 않는다. 모든 열이 updatable=false이고 persist만 한다. */
 @Entity
 @Table(name = "chart_judgment")
 class ChartJudgmentEntity(
@@ -46,7 +46,6 @@ class ChartJudgmentEntity(
     var direction: String,
     @Column(updatable = false)
     var probability: BigDecimal,
-    /** JSON 배열 글자. */
     @Column(updatable = false)
     var reasons: String,
     @Column(updatable = false, name = "key_level")
@@ -55,7 +54,6 @@ class ChartJudgmentEntity(
     var inputSnapshot: String,
     @Column(updatable = false, name = "judged_at")
     var judgedAt: Instant,
-    /** 판정할 때 적용한 기준값과 판단 보류 여부. 옛 행은 null이다. */
     @Column(updatable = false)
     var threshold: BigDecimal? = null,
     @Column(updatable = false)

@@ -2,10 +2,7 @@ package com.traid.agent.command.domain.vo
 
 import com.traid.agent.command.domain.service.MarketMoodService
 
-/**
- * 고정한 프롬프트 (ADR-0021 4·5절). 지시는 system에만 두고 데이터는 user JSON으로 따로 준다. 데이터 안의 지시는 따르지 않는다.
- * 고치려면 이 값을 바꾸지 말고 `-v2`를 새로 만든다.
- */
+/** 고정한 프롬프트(ADR-0021 4·5절). 지시는 system에만, 데이터는 user JSON으로 따로 준다. 고치려면 값을 바꾸지 말고 -v2를 새로 만든다. */
 object AgentPrompts {
     val DISCLOSURE =
         AgentPrompt(
@@ -57,10 +54,7 @@ object AgentPrompts {
             OutputSchema.OPINION,
         )
 
-    /**
-     * 협의의 매매 의견 (ADR-0022). 초안과 최종이 같은 프롬프트를 쓴다. user JSON에 draft·review·followUp이 있으면 최종 단계다.
-     * `basis`는 다섯 칸을 켜고 끄므로 같은 값을 겹칠 수 없다.
-     */
+    /** 협의의 매매 의견(ADR-0022). 초안과 최종이 같은 프롬프트를 쓰고, user JSON에 draft·review·followUp이 있으면 최종 단계다. */
     val OPINION_V3 =
         AgentPrompt(
             DeliberatedOpinion.PROMPT_VERSION,
@@ -78,7 +72,7 @@ object AgentPrompts {
             OutputSchema.OPINION_V3,
         )
 
-    /** 검토 에이전트 (ADR-0022). 초안의 필드만 보고 반박 코드와 되묻기 요청을 고른다. 사라고 말할 칸은 없다. */
+    /** 검토 에이전트(ADR-0022). 사라고 말할 칸은 없다. */
     val REVIEW =
         AgentPrompt(
             OpinionReview.PROMPT_VERSION,

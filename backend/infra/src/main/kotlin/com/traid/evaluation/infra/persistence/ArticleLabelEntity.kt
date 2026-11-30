@@ -13,7 +13,6 @@ import java.util.UUID
 data class ArticleLabelKey(
     @Column(name = "article_id")
     var articleId: UUID = UUID(0, 0),
-    /** 시장 전체 대상은 빈 문자열. */
     @Column(name = "target_symbol")
     var targetSymbol: String = "",
     @Column(name = "target_market")

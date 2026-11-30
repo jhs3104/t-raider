@@ -118,9 +118,7 @@ class ArticleRepositoryJpaTest : DbTest() {
         val ids = setOf(older.id, atFrom.id, newer.id)
 
         assertEquals(listOf(newer.id, atFrom.id), query.recent(ArticleFilter(ids = ids, publishedFrom = from), 0, 20).map { it.id })
-        // 쪽 나누기도 하한을 지킨 결과 기준이다.
         assertEquals(listOf(atFrom.id), query.recent(ArticleFilter(ids = ids, publishedFrom = from), 1, 1).map { it.id })
-        // 하한이 없으면 지금처럼 전부 나온다.
         assertEquals(3, query.recent(ArticleFilter(ids = ids), 0, 20).size)
     }
 
@@ -239,7 +237,6 @@ class ArticleRepositoryJpaTest : DbTest() {
         repo.save(a, listOf(alias("taken-$tag", a.id, url = "https://a.example/$tag")))
         repo.save(b)
 
-        // 이미 있는 다른 출처 키, 이미 있는 기사 키, 목록 안의 같은 키는 건너뛰고 나머지는 넣는다.
         val added =
             repo.attachAliases(
                 b.id,
@@ -255,7 +252,6 @@ class ArticleRepositoryJpaTest : DbTest() {
         assertEquals(listOf(ArticleSourceView(SourceTypeView.KIS_NEWS_KR, "https://a.example/$tag", base)), sources[a.id])
         assertEquals(listOf(ArticleSourceView(SourceTypeView.YONHAP_RSS, "https://y.example/$tag", base)), sources[b.id])
 
-        // 새 기사와 함께 저장할 때도 충돌한 다른 출처만 빠지고 기사는 저장된다.
         val c = article("c-$tag", base)
         assertEquals(1, repo.save(c, listOf(alias("taken-$tag", c.id), alias("c2-$tag", c.id))))
         assertEquals(1, query.byIds(listOf(c.id)).size)

@@ -26,12 +26,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * 같은 기간(120일)과 같은 종목(비중 순 30개: 국내 15, 미국 15)에 네 가지 규칙 조합을 가격만으로 되돌려 본다 (ADR-0020 증거).
- * (a) 옛 규칙, (b) 돌파 진입 + 옛 고정 청산, (c) 돌파 진입 + 지지선 청산, (d) 옛 진입 + 지지선 청산.
- *
- * 일봉은 **합성 고정 데이터**다: 시드를 고정한 난수로 만든 구간 전환(횡보, 상승, 하락) 시계열이고 실제 시장 기록이 아니다.
- * 그래서 이 숫자는 규칙이 코드로 돌아가고 서로 다른 경로로 갈리는지 보여 줄 뿐, 규칙의 수익성에 대한 증거가 아니다.
- * 규칙의 기본값은 이 데이터에 맞춰 바꾸지 않았다. 실데이터 비교는 배포 뒤에 실제 일봉으로 따로 돈다.
+ * 일봉은 시드를 고정한 합성 데이터다. 규칙이 코드로 돌아가고 경로마다 갈리는지 보일 뿐, 수익성의 증거가 아니다(ADR-0020).
+ * 규칙 기본값은 이 데이터에 맞춰 바꾸지 않았다.
  */
 class LevelRulesComparisonTest {
     private val to = LocalDate.of(2026, 11, 20)
@@ -50,7 +46,6 @@ class LevelRulesComparisonTest {
             .filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
             .toList()
 
-    /** 구간 전환 시계열. 구간은 25~59일이고 횡보(되돌림), 상승, 하락 중 하나다. 거래량은 큰 움직임에 붙는다. */
     private fun series(
         seed: Long,
         startPrice: Double,
@@ -224,24 +219,18 @@ class LevelRulesComparisonTest {
         println("FIXTURE-TABLE " + row("(c) breakout + level exits", rc))
         println("FIXTURE-TABLE " + row("(d) old entry + level exits", rd))
 
-        // 같은 입력이면 같은 결과다.
         assertEquals(rc.trades, run(c).trades)
-        // 경로별 규칙 ID가 거래 기록에 남아서 경로마다 따로 잴 수 있다.
         assertTrue(ra.trades.all { it.entryRuleId == "entry.judgment_sma" })
         assertTrue(rd.trades.all { it.entryRuleId == "entry.judgment_sma" })
         assertTrue(rb.trades.all { it.entryRuleId == "entry.breakout" })
         assertTrue(rc.trades.all { it.entryRuleId == "entry.breakout" })
-        // 옛 고정 청산은 지지선 청산 ID를 쓰지 않고, 지지선 청산은 고정 손절·익절 ID를 쓰지 않는다.
         val fixedExitIds = setOf("exit.stop_loss", "exit.take_profit", "protective.stop_loss")
         val levelExitIds =
             setOf("exit.level_stop", "exit.trailing_stop", "exit.level_target", "protective.level_stop", "protective.trailing_stop")
         assertTrue((ra.trades + rb.trades).none { it.exitRuleId in levelExitIds })
         assertTrue((rc.trades + rd.trades).none { it.exitRuleId in fixedExitIds })
-        // 모든 변형이 실제로 거래를 했다(표가 비어 있으면 비교가 아니다).
         listOf(ra, rb, rc, rd).forEach { assertTrue(it.tradeCount > 0) }
     }
-
-    // ---- 백테스트 전용 변형 스위치 (진입 경로, 청산 방식). 운영 규칙은 둘 다 켠 상태로 둔다. ----
 
     private val live =
         base.copy(
@@ -285,7 +274,6 @@ class LevelRulesComparisonTest {
         assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.FIXED, a.exitPolicy)
         assertEquals(listOf(breakoutId), c.entryPaths)
         assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.LEVEL, c.exitPolicy)
-        // 둘 다 적으면 두 경로가 모두 켜진다. 적지 않으면 규칙 파일대로다.
         val both = r.run(from, to, true, entryPaths = listOf(judgmentId, breakoutId))
         assertEquals(listOf(judgmentId, breakoutId), both.entryPaths)
         assertEquals(null, both.exitPolicy, "the two paths follow different policies")
@@ -301,7 +289,6 @@ class LevelRulesComparisonTest {
         assertEquals(mapOf(judgmentId to ExitPolicy.FIXED, breakoutId to ExitPolicy.LEVEL), r.exitByPath)
         val judgmentTrades = r.result.trades.filter { it.entryRuleId == judgmentId }
         val breakoutTrades = r.result.trades.filter { it.entryRuleId == breakoutId }
-        // 두 경로가 한 실행에서 함께 사는 장면은 BreakoutCycleTest가 따로 못 박는다. 여기서는 어느 쪽 거래든 자기 경로의 청산만 쓴다.
         assertTrue(judgmentTrades.isNotEmpty() || breakoutTrades.isNotEmpty())
         assertTrue(judgmentTrades.none { it.exitRuleId in levelExitIds }, "judgment-path positions use the fixed exits")
         assertTrue(breakoutTrades.none { it.exitRuleId in fixedExitIds }, "breakout-path positions use the level exits")
@@ -344,7 +331,6 @@ class LevelRulesComparisonTest {
                 r.run(from, to, true, symbols = listOf("000001"), entryPaths = listOf(breakoutId))
             }
         assertTrue(e.message!!.contains("돌파"))
-        // 판정 경로만 고르면 종목을 직접 적어도 된다.
         r.run(from, to, true, symbols = listOf("000001"), entryPaths = listOf(judgmentId), exitPolicy = "FIXED")
     }
 }

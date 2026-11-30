@@ -43,7 +43,6 @@ class FredIndexProviderTest {
         assertEquals(0, BigDecimal("6712.80").compareTo(q.value))
         assertEquals(0, BigDecimal("-42.50").compareTo(q.change))
         assertEquals(0, BigDecimal("-0.0063").compareTo(q.changeRate))
-        // 2026-11-05 16:00 뉴욕(EST, UTC-5)
         assertEquals(Instant.parse("2026-11-05T21:00:00Z"), q.asOf)
     }
 

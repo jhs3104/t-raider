@@ -8,7 +8,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** 공시 판정의 영향. 판정의 호재/악재/중립과 같은 뜻이지만 agent가 자기 것으로 둔다. */
 enum class Impact(
     val wire: String,
 ) {
@@ -56,7 +55,7 @@ enum class Materiality(
     }
 }
 
-/** 공시 판정 (`disclosure-v1`, 용어집). 기사 판정과 따로 저장하고 채점한다. [reasons]는 화면 표시용이다. */
+/** 공시 판정(disclosure-v1). 기사 판정과 따로 저장하고 채점한다. */
 data class DisclosureAssessment(
     val impact: Impact,
     val probability: BigDecimal,
@@ -76,7 +75,7 @@ data class DisclosureAssessment(
     companion object {
         const val PROMPT_VERSION = "disclosure-v1"
 
-        /** 검증을 통과한 값에서 만든다. 검증을 거치지 않은 값은 받지 않는다. */
+        /** 검증을 거치지 않은 값은 받지 않는다. */
         fun from(valid: Validation.Valid): DisclosureAssessment {
             val v = valid.values
             return DisclosureAssessment(
@@ -88,7 +87,6 @@ data class DisclosureAssessment(
             )
         }
 
-        /** 저장된 payload를 다시 읽는다. 모양이 다르면 null. */
         fun fromPayload(p: Map<String, Any?>): DisclosureAssessment? {
             val impact = Impact.fromWire(p["impact"] as? String) ?: return null
             val probability = (p["probability"] as? Number)?.let { BigDecimal(it.toString()) } ?: return null
@@ -98,9 +96,7 @@ data class DisclosureAssessment(
             return DisclosureAssessment(impact, probability, category, materiality, reasons)
         }
 
-        /**
-         * 메시지를 만든다. 늦음: 묶음 첫 기사 발행 뒤 [lateAfter]가 지나 저장. 입력 링크: 대상 기사와 그 묶음.
-         */
+        /** 묶음 첫 기사 발행 뒤 lateAfter가 지나 저장하면 늦음이다. */
         fun message(
             id: UUID,
             assessment: DisclosureAssessment,

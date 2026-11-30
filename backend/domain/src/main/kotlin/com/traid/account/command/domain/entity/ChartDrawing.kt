@@ -7,7 +7,6 @@ import com.traid.common.Symbol
 import java.time.Instant
 import java.util.UUID
 
-/** 사용자가 차트에 직접 그은 선. 수평선은 price, 추세선은 from·to 두 점. 종목+간격마다 따로 둔다. */
 data class ChartDrawing(
     val id: UUID,
     val symbol: Symbol,

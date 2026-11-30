@@ -43,7 +43,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 협의 1단계(그림자, ADR-0022)의 흐름. LLM은 정해진 답을 차례로 돌려주는 가짜다(실제 Ollama를 부르지 않는다). */
 class DeliberationUseCaseTest {
     private val now = Instant.parse("2026-11-25T01:30:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -51,7 +50,6 @@ class DeliberationUseCaseTest {
     private val trigger = UUID.randomUUID()
     private val pending = UUID.randomUUID()
 
-    /** 정해진 답을 차례로 돌려준다. 받은 요청을 남긴다. */
     private class ScriptedLlm(
         replies: List<Map<String, Any?>?>,
     ) : AgentLlm {
@@ -146,7 +144,6 @@ class DeliberationUseCaseTest {
             mood = null,
         )
 
-    /** 쉬는 시간에 두 묶음을 소비한 한 번짜리 의견(opinion-v2). */
     private fun oneShot(): AgentMessage =
         TradeOpinion.message(
             UUID.randomUUID(),
@@ -275,14 +272,11 @@ class DeliberationUseCaseTest {
         assertTrue(final.inputs.contains(AgentMessageInput.of(InputKind.REPLY_TO, rev.id)))
         assertFalse(final.copiedFromDraft)
         assertEquals(0, BigDecimal("0.74").compareTo(final.probability))
-        // 협의는 묶음을 소비하지 않는다(한 번짜리 의견의 대기열과 쉬는 시간은 그대로다).
         assertTrue(f.messages.saved.all { m -> m.inputs.none { it.kind == InputKind.TRIGGER_CLUSTER } })
-        // 되묻기는 하나만, 나머지는 건너뛴 것으로 최종 입력에 남는다.
         @Suppress("UNCHECKED_CAST")
         val followUp = final.inputSnapshot["followUp"] as Map<String, Any?>
         assertEquals("LONGER_CHART", followUp["request"])
         assertEquals(listOf("SECTOR_MOVE"), followUp["skipped"])
-        // LLM 3번: 초안, 검토, 최종. 모두 그 의견의 등급(보유 아님 → P3)이고, 앞 단계의 근거는 프롬프트에 들어가지 않는다.
         assertEquals(3, f.llm.requests.size)
         assertTrue(f.llm.requests.all { it.work == AgentWork.OPINION_OTHER })
         assertTrue(f.llm.requests.none { CanonicalJson.write(it.user).contains("CANARY") })
@@ -373,7 +367,6 @@ class DeliberationUseCaseTest {
             fixture(listOf(opinion("0.81"), review(listOf("MOOD_AGAINST"), listOf("LONGER_CHART"), "-0.1"), opinion("0.75")), held = true)
         f.service.scan()
         assertEquals(3, f.llm.requests.size)
-        // 그림자 단계: 엔진이 쓰는 한 번짜리 의견(P1)과 공시 판정(P2)을 앞지르지 않는다.
         assertTrue(f.llm.requests.all { it.work == AgentWork.OPINION_OTHER })
         verify {
             f.followUps.run(

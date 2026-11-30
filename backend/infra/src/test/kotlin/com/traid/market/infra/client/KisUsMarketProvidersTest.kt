@@ -149,7 +149,7 @@ class KisUsMarketProvidersTest {
         assertNull(ndx.displayNote())
         assertEquals(Granularity.INTRADAY, ndx.granularity)
         assertEquals(2, ndx.series.size)
-        assertEquals(Instant.parse("2026-11-06T14:30:00Z"), ndx.series.first().time) // 09:30 뉴욕(EST)
+        assertEquals(Instant.parse("2026-11-06T14:30:00Z"), ndx.series.first().time)
         assertEquals(SessionStatus.OPEN, ndx.status)
         assertTrue(paths.any { it.contains("FID_INPUT_ISCD=NDX") })
 

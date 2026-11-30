@@ -11,27 +11,22 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 
-/** 주 판정자의 판단 보류 기준값을 읽은 결과. 못 읽은 것과 아직 없는 것을 구별한다. */
+/** 읽지 못한 것(Failed)과 값이 없는 것(Unknown)을 구별한다. */
 sealed interface ThresholdReading {
     data class Known(
         val value: BigDecimal,
     ) : ThresholdReading
 
-    /** 읽는 데는 성공했지만 app이 남긴 값도 저장된 판정도 없다. */
     data object Unknown : ThresholdReading
 
-    /** 읽지 못했다(DB 오류 등). */
     data class Failed(
         val cause: String,
     ) : ThresholdReading
 }
 
-/** 기준값 출처가 읽은 두 값. 어느 쪽을 따를지는 도메인([ThresholdSample.newest])이 정한다. 읽지 못한 것과 값이 없는 것은 다르다. */
 sealed interface ThresholdRead {
     data class Samples(
-        /** app이 남긴 값(갱신 시각). */
         val published: ThresholdSample?,
-        /** 그 모델의 가장 최근 판정에 저장된 값(판정 시각). */
         val latestJudged: ThresholdSample?,
     ) : ThresholdRead
 
@@ -44,7 +39,7 @@ fun interface ThresholdSource {
     fun read(modelId: String): ThresholdRead
 }
 
-/** 신규 진입을 막을 이유. null이면 열려 있다. 청산과 보호 주문에는 영향이 없다. */
+/** 신규 진입만 막는다. 청산과 보호 주문에는 영향이 없다. */
 fun interface EntryGate {
     fun blockedReason(): String?
 
@@ -53,17 +48,15 @@ fun interface EntryGate {
     }
 }
 
-/** DB 대신 파일로 남기는 전체 정지의 영속 표지(정지 파일). 만들지 못하면 예외. */
+/** DB에 못 쓴 전체 정지를 파일로 남긴다. 만들지 못하면 예외. */
 fun interface HaltMarker {
     fun create()
 }
 
-/** DB에 아직 쓰지 못한 시작 시 전체 정지. 쓰기에 성공하거나 포기하면 비운다. */
 interface PendingHalt {
     var state: KillSwitchState?
 }
 
-/** 심장박동에 함께 쓰는 실행 정보. */
 data class EngineRuntime(
     val rulesVersion: String?,
     val rulesHash: String?,
@@ -80,34 +73,29 @@ interface EngineHeartbeatStore {
     )
 }
 
-/** 입력마다 마지막으로 받은 시각. 없으면 null. 낡았는지는 [EngineStartup]이 규칙의 기준 시간으로 판단한다. */
 data class InputTimes(
     val quotesAt: Instant?,
     val judgmentsAt: Instant?,
     val indicatorsAt: Instant?,
 )
 
-/** 시세와 입력의 상태를 엔진 밖에서 알려 주는 포트. 시각만 돌려주고 판단하지 않는다. */
 interface EngineInputsProbe {
     fun tossConfigured(): Boolean
 
     fun inputTimes(now: Instant): InputTimes
 }
 
-/** 전체 정지를 어디에도 남기지 못했다. 이 상태로 순환을 돌리면 안 되므로 엔진이 시작하지 않는다. */
+/** 전체 정지를 어디에도 남기지 못하면 엔진은 시작하지 않는다. */
 class StartupAbortedException(
     message: String,
     cause: Throwable? = null,
 ) : IllegalStateException(message, cause)
 
 /**
- * 엔진을 시작할 때의 정책 (ADR-0018 보강 4).
- * - 대사에 차이가 있으면 전체 정지(HALT)로 시작한다. DB에 쓰고, 못 쓰면 정지 파일을 만든다. 둘 다 못 하면 시작하지 않는다.
- *   이 일은 어떤 순환이 상태를 바꾸기 전에 끝난다.
- * - 규칙의 진입 확률이 주 판정자의 판단 보류 기준값보다 낮으면 시작을 막지 않고 신규 진입만 끈다. 청산·보호 주문·심장박동은 계속 돈다.
- *   기준값은 시작할 때와 실행 중에 계속 다시 읽는다.
- * - 상태와 심장박동 쓰기는 실패해도 시작을 막지 않는다.
- * 순환은 [EntryGate]로 진입이 열려 있는지 묻는다.
+ * ADR-0018 보강 4
+ * - 대사에 차이가 있으면 HALT로 시작한다. DB에 쓰고, 못 쓰면 정지 파일을 만들고, 둘 다 못 하면 시작하지 않는다. 어떤 순환보다 먼저 끝난다.
+ * - 진입 확률이 주 판정자의 판단 보류 기준값보다 낮으면 신규 진입만 끈다. 기준값은 실행 중에도 계속 다시 읽는다.
+ * - 상태와 심장박동 쓰기 실패는 시작을 막지 않는다.
  */
 class EngineStartup(
     private val reconcile: ReconcileOnStartup,
@@ -135,7 +123,6 @@ class EngineStartup(
 
     @Volatile private var haltAttemptedAt: Instant? = null
 
-    /** 대사를 하고 차이가 있으면 전체 정지를 영속시킨 뒤 기준값 확인과 첫 심장박동을 한다. 전체 정지를 남기지 못하면 예외다. */
     fun start(): ReconciliationReport {
         val report = reconcile.run()
         if (report.clean) {
@@ -175,17 +162,12 @@ class EngineStartup(
         log.error("startup HALT was made durable as a stop file; remove it after checking the mismatches")
     }
 
-    /** 순환마다 부른다: 못 쓴 HALT를 다시 쓰고 기준값을 다시 읽는다. */
     fun tick() {
         runCatching { retryPendingHalt() }.onFailure { log.error("retrying the startup HALT failed: {}", it.javaClass.simpleName) }
         refreshThreshold()
     }
 
-    /**
-     * 사용자의 상태를 덮어쓰지 않는다. 지금 DB가 이미 전체 정지(HALT)이거나 시작 시도 뒤에 바뀌었으면(사용자가 만졌다) 쓰지 않고 포기한다.
-     * 포기해도 정지 파일이 정지를 지킨다. 시작 전부터 있던 신규 매수 중지(PAUSE_ENTRIES)는 HALT로 올린다.
-     * 쓰기는 비교 후 교체다: 읽은 뒤 바뀌었으면 쓰지 않고 다음 순환에 다시 읽는다.
-     */
+    /** 사용자의 상태를 덮어쓰지 않는다. DB가 이미 HALT이거나 시작 뒤에 바뀌었으면 포기한다(정지 파일이 정지를 지킨다). 시작 전의 PAUSE_ENTRIES는 HALT로 올린다. 쓰기는 비교 후 교체다. */
     private fun retryPendingHalt() {
         val halt = pending.state ?: return
         val current = runCatching { killStore.read() }.getOrElse { return } // 아직 DB를 못 읽는다. 계속 시도한다.
@@ -235,7 +217,7 @@ class EngineStartup(
 
     override fun blockedReason(): String? = thresholdBlock
 
-    /** 사람이 봐야 하는 일. 시작할 때의 대사 차이는 사용자가 확인하고 해제(전체 정지가 NONE)할 때까지 남는다. */
+    /** 시작할 때의 대사 차이는 사용자가 확인하고 해제할 때까지 남는다. */
     fun alerts(): List<String> {
         val out = mutableListOf<String>()
         startupAlert?.let {
@@ -246,7 +228,7 @@ class EngineStartup(
         return out
     }
 
-    /** 심장박동을 쓴다. 실패해도 예외를 내지 않는다. */
+    /** 실패해도 예외를 내지 않는다. */
     fun heartbeat() {
         runCatching {
             val now = clock.instant()

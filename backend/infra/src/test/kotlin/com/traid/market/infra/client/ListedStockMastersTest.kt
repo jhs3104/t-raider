@@ -12,7 +12,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ListedStockMastersTest {
-    /** 실제 마스터와 같은 모양의 줄: 단축코드 9자 | 표준코드 12자 | 종목명(공백 채움) | 그룹 코드로 시작하는 뒷부분 227자. */
     private fun line(
         code: String,
         name: String,
@@ -102,7 +101,6 @@ class ListedStockMastersTest {
         assertTrue(KospiStockMaster.parse(out.toByteArray()).isEmpty())
     }
 
-    /** 나스닥 마스터와 같은 모양의 줄: 탭 구분 24열. 4 티커, 6 한글명, 7 영문명, 8 종류. */
     private fun nasdaq(
         ticker: String,
         korean: String,

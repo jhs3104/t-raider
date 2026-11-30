@@ -14,10 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 토스 키 관리. 로컬 전용 검사는 LocalOnlyApiFilter가 /api 전체에 건다. 비밀은 응답에도 로그에도 내지 않는다.
- * 키를 저장하기 전에 그 키로 토큰을 발급해 보고, 실패하면 저장하지 않는다.
- */
+/** 비밀은 응답에도 로그에도 내지 않는다. 로컬 전용 검사는 LocalOnlyApiFilter가 맡는다. */
 @RestController
 class TossCredentialController(
     private val credentials: TossCredentialProvider,

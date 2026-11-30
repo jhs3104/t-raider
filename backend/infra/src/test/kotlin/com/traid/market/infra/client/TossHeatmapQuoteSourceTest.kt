@@ -28,9 +28,8 @@ import kotlin.test.assertTrue
 class TossHeatmapQuoteSourceTest {
     private lateinit var server: MockWebServer
     private val paths = Collections.synchronizedList(mutableListOf<String>())
-    private val clock = MutableClock(Instant.parse("2026-11-10T15:00:00Z")) // 화요일 10:00 뉴욕
+    private val clock = MutableClock(Instant.parse("2026-11-10T15:00:00Z"))
 
-    /** 이 심볼은 일봉 호출이 실패한다. */
     private val brokenCandles = setOf("BAD")
 
     @BeforeEach
@@ -70,7 +69,6 @@ class TossHeatmapQuoteSourceTest {
         return TossHeatmapQuoteSource(toss, clock, TossSessionStatus(toss, clock), batchSize = 200, timeout = Duration.ofSeconds(20))
     }
 
-    /** 현재가 110, 전일 종가 100 이면 +10%. */
     private fun prices(symbols: String) =
         symbols.split(",").joinToString(",", """{"result":[""", "]}") {
             """{"symbol":"$it","timestamp":"2026-11-10T10:00:00-05:00","lastPrice":"110.00","currency":"USD"}"""
@@ -121,7 +119,6 @@ class TossHeatmapQuoteSourceTest {
         clock.now = clock.now.plus(Duration.ofSeconds(31))
         val snapshot = source.quotes(Market.US, list)
         assertEquals(pricesAfterFirst + 1, count("/api/v1/prices"))
-        // 전일 종가는 같은 날이면 다시 받지 않는다.
         assertEquals(candlesAfterFirst, count("/api/v1/candles"))
         assertEquals(10, snapshot.changeRates.size)
     }
@@ -139,7 +136,7 @@ class TossHeatmapQuoteSourceTest {
 
         clock.now = clock.now.plus(Duration.ofSeconds(61))
         source.quotes(Market.US, both)
-        assertEquals(1, badCandles()) // 10분 안에는 다시 부르지 않는다
+        assertEquals(1, badCandles())
 
         clock.now = clock.now.plus(Duration.ofMinutes(10))
         source.quotes(Market.US, both)
@@ -171,7 +168,7 @@ class TossHeatmapQuoteSourceTest {
         val first =
             java.util.concurrent.CompletableFuture
                 .supplyAsync { source.quotes(Market.US, list) }
-        Thread.sleep(200) // 첫 요청이 가격을 기다리는 중
+        Thread.sleep(200)
         val second = source.quotes(Market.US, list)
 
         assertTrue(second.changeRates.isEmpty())

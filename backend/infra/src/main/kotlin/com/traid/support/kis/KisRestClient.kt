@@ -17,7 +17,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** 현재 시세 머리. changeRate는 소수 비율(0.0084 = 0.84%)이고 하락이면 change와 changeRate가 음수다. */
 data class KisQuoteHead(
     val price: BigDecimal,
     val change: BigDecimal?,
@@ -35,24 +34,22 @@ data class KisMinuteRow(
     val price: BigDecimal,
 )
 
-/** 기간별 시세. rows는 오래된 날짜부터. */
 data class KisDailyChart(
     val head: KisQuoteHead,
     val rows: List<KisDailyRow>,
 )
 
-/** 뉴스 제목 한 건. 원문 링크는 없다. symbols는 응답 그대로의 비어 있지 않은 종목 코드. */
 data class KisNewsRow(
     val key: String,
     val title: String,
     val publisher: String?,
     val publishedAt: Instant,
     val symbols: List<String>,
-    /** news_lrdv_code. 뜻이 문서화되어 있지 않아 진단 집계에만 쓴다. 해외는 빈 문자열. */
+    /** news_lrdv_code는 뜻이 문서화되어 있지 않아 진단 집계에만 쓴다. */
     val lrdvCode: String = "",
 )
 
-/** 뉴스 제목 한 쪽(최신순). hasMore는 응답 헤더 tr_cont가 M·F일 때 true. */
+/** 한투는 응답 헤더 tr_cont가 M·F이면 다음 쪽이 있다. */
 data class KisNewsPage(
     val rows: List<KisNewsRow>,
     val hasMore: Boolean,
@@ -60,9 +57,8 @@ data class KisNewsPage(
 )
 
 /**
- * 한국투자증권 해외지수·원자재·금리 시세(읽기 전용 GET). 접근 토큰은 메모리에 두고 만료 10분 전까지 재사용한다.
- * 토큰은 1분에 한 번만 새로 발급되므로 발급 시도 사이에 60초를 두고, 발급은 하나의 잠금 안에서만 한다.
- * 예외 메시지에는 경로와 상태 코드만 담고 키·토큰·원본 예외는 담지 않는다.
+ * 한투 토큰은 1분에 한 번만 발급되므로 발급 시도 사이에 60초를 둔다.
+ * 예외 메시지에 키·토큰·원본 예외를 담지 않는다.
  */
 class KisRestClient(
     private val props: TraidProperties.Kis,
@@ -108,7 +104,6 @@ class KisRestClient(
         return KisDailyChart(head, rows)
     }
 
-    /** 정규장 분봉. 시각은 거래소 현지 시각으로 추정한다. 오래된 것부터. */
     fun indexMinuteChart(code: String): List<KisMinuteRow> {
         val root =
             get(
@@ -131,10 +126,7 @@ class KisRestClient(
             }.sortedWith(compareBy({ it.date }, { it.time }))
     }
 
-    /**
-     * 국내 종합 시황·공시 제목(FHKST01011800). 종목 필터 없이 전체 시장의 최신 제목을 최신순으로 준다.
-     * 다음 쪽은 직전 쪽의 가장 오래된 작성 시각을 date·hour(YYYYMMDD, HHMMSS)로 넘기고 continuation=true로 부른다. 실키로 확인 필요.
-     */
+    /** FHKST01011800. 다음 쪽은 직전 쪽의 가장 오래된 작성 시각을 date·hour로 넘긴다(실키로 확인 필요). */
     fun domesticNews(
         date: String = "",
         hour: String = "",
@@ -177,10 +169,7 @@ class KisRestClient(
         return KisNewsPage(rows, reply.hasMore, reply.body.text("cts"))
     }
 
-    /**
-     * 해외뉴스 종합 제목(HHPSTH60100C1). nation으로 US를 주면 미국 뉴스. 응답 행 배열의 이름은 문서에 없어 outblock1·output 순으로 찾는다. 실키로 확인 필요.
-     * 다음 쪽은 직전 쪽의 가장 오래된 작성 시각과 응답의 cts(있으면)를 넘긴다.
-     */
+    /** HHPSTH60100C1. 응답 행 배열 이름이 문서에 없어 outblock1·output 순으로 찾는다(실키로 확인 필요). */
     fun overseasNews(
         nation: String,
         date: String = "",
@@ -244,7 +233,6 @@ class KisRestClient(
             try {
                 send(path, trId, query, accessToken(), continuation)
             } catch (e: Unauthorized) {
-                // 서버가 토큰을 거부했다. 버리고 한 번만 다시 시도한다.
                 dropToken()
                 try {
                     send(path, trId, query, accessToken(), continuation)
@@ -261,7 +249,6 @@ class KisRestClient(
         return Reply(HttpFailures.parseJson(response.body, "한투 응답 없음: $path"), trCont == "M" || trCont == "F")
     }
 
-    /** 초당 건수 제한(EGW00201)에 걸리면 잠시 쉬고 한 번만 다시 보낸다. */
     private fun send(
         path: String,
         trId: String,
@@ -280,7 +267,6 @@ class KisRestClient(
             }
         }
 
-    /** 요청 사이에 minRequestInterval을 둔다. 여러 스레드가 같이 불러도 한 줄로 선다. */
     private fun pace() {
         val interval = props.minRequestInterval.toNanos()
         if (interval <= 0) return
@@ -390,7 +376,7 @@ class KisRestClient(
     }
 
     private fun parseHead(output1: JsonNode): KisQuoteHead? {
-        // 코드가 틀려도 한투는 오류 대신 0을 줄 때가 있다(금 NYGOLD). 0 이하는 값 없음으로 보고 대체 출처로 넘긴다.
+        // 코드가 틀려도 한투는 오류 대신 0을 줄 때가 있다(금 NYGOLD). 0 이하는 값 없음으로 본다.
         val price = output1.text("ovrs_nmix_prpr").toDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
         val falling = output1.text("prdy_vrss_sign") in FALLING_SIGNS
         return KisQuoteHead(
@@ -406,10 +392,7 @@ class KisRestClient(
         )
     }
 
-    /**
-     * 오류 응답에서 한투 오류 코드(msg_cd)와 메시지(msg1)만 꺼낸다. 본문의 다른 필드는 담지 않는다.
-     * msg1은 외부 문자열이라 제어 문자를 지우고, 혹시 키·시크릿을 되풀이하면 가린다.
-     */
+    /** msg1은 외부 문자열이라 제어 문자를 지우고, 키·시크릿을 되풀이하면 가린다. */
     private fun kisError(body: ByteArray): Pair<String, String> =
         runCatching {
             val root = HttpClients.json.readTree(body)

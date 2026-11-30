@@ -18,9 +18,7 @@ data class CollectionReport(
     val skippedDuplicates: Int,
     val gaps: Int,
     val skippedFeeds: List<SourceType>,
-    /** 저장하다 실패한 기사 수. 실패한 기사는 건너뛰고 커서는 그대로 나아간다. */
     val failed: Int = 0,
-    /** 새 줄 없이 같은 기사의 다른 출처로 기억한 사본 수(ADR-0025). */
     val merged: Int = 0,
 )
 
@@ -40,7 +38,7 @@ class CollectArticlesUseCase(
         val result: FeedResult,
     )
 
-    /** 켜진 출처를 모두 받은 뒤, 외부 키가 같은 것은 버리고 다른 출처에서 온 같은 기사는 한 줄로 합쳐 저장한다(ADR-0025). */
+    /** 다른 출처에서 온 같은 기사는 한 줄로 합쳐 저장한다(ADR-0025). */
     fun collect(): CollectionReport {
         val now = clock.instant()
         val operationStartedAt = state.operationStartedAt()
@@ -67,7 +65,6 @@ class CollectArticlesUseCase(
             }
         }
 
-        // 외부 키가 같은 것은 하나만 남긴다. 우선순위가 높은 것, 같으면 먼저 받은 것.
         val best = LinkedHashMap<String, RawArticle>()
         for (item in fetched.flatMap { it.result.items }) {
             val existing = best[item.externalKey.value]
@@ -93,7 +90,7 @@ class CollectArticlesUseCase(
             )
         for (group in groups) {
             val storedId = SameArticleService.keyOf(group.first())?.let { stored[it] }
-            // 한 건 때문에 나머지와 커서를 잃지 않는다. 기사 내용은 로그에 남기지 않는다.
+            // 기사 내용은 로그에 남기지 않는다.
             try {
                 if (storedId != null) {
                     val late = SameArticleService.attachLate(storedId, group)

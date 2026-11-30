@@ -41,18 +41,16 @@ data class AgentEvaluationReport(
 )
 
 /**
- * 에이전트 메시지 채점 (ADR-0021 9절). agent의 표나 command를 읽지 않고 [AgentScoringQuery]로만 읽는다.
- * 공시 판정: 기사 발행 시각 기준(ADR-0009), 1·5거래일 초과수익(거래소 벤치마크, ADR-0013), [HitRuleService].
- * 매매 의견: 의견 저장 시각을 발행 시각 자리에 넣는다, 1·5거래일 초과수익, [HitRuleService] 같은 뜻(buy > 0, sell < 0, hold ±1%).
- * 시장 분위기: 그 매매일 하루, 국내는 코스피 시가 → 종가, 미국은 나스닥 전날 종가 → 그날 종가, [MoodHitRuleService]. 합친 상태·숫자만·LLM만을 따로.
- * 채점은 (메시지, 변형, 지평)마다 한 번만 넣고 고치지 않는다. 해당 일봉이 아직 없으면 넣지 않고 다음 실행을 기다린다.
+ * ADR-0021 9절. 채점은 (메시지, 변형, 지평)마다 한 번만 넣고 고치지 않는다.
+ * 공시 판정: 기사 발행 시각 기준(ADR-0009), 1·5거래일 초과수익(거래소 벤치마크, ADR-0013).
+ * 매매 의견: 의견 저장 시각을 발행 시각 자리에 넣는다. buy > 0, sell < 0, hold ±1%.
+ * 시장 분위기: 국내는 코스피 시가 → 종가, 미국은 나스닥 전날 종가 → 그날 종가.
  */
 class EvaluateAgentMessagesUseCase(
     private val scoring: AgentScoringQuery,
     private val market: MarketQuery,
     private val listed: ListedStockQuery,
     private val outcomes: AgentOutcomeRepository,
-    /** 이 기간 안에 저장된 메시지만 본다. */
     private val lookback: Duration,
     private val clock: Clock,
 ) {
@@ -88,7 +86,7 @@ class EvaluateAgentMessagesUseCase(
         return AgentEvaluationReport(items.size, saved, failed)
     }
 
-    /** 채점할 (변형, 지평). 협의의 초안은 `draft`로 같은 방법으로 재고, 검토는 방향이 없어 재지 않는다(ADR-0022 4절). */
+    /** 협의의 초안은 `draft`로 재고, 검토는 방향이 없어 재지 않는다(ADR-0022 4절). */
     private fun wanted(item: AgentScoringItemView): List<Pair<ScoredVariant, Int>> =
         when (item.agent) {
             AgentKindView.DISCLOSURE -> listOf(ScoredVariant.MAIN to 1, ScoredVariant.MAIN to 5)
@@ -141,7 +139,6 @@ class EvaluateAgentMessagesUseCase(
             OpinionActionView.HOLD -> Direction.NEUTRAL
         }
 
-    /** 종목 메시지(공시 판정, 의견): ADR-0009 기준일·기준 가격, 거래소 벤치마크 초과수익. */
     private fun scoreStock(
         item: AgentScoringItemView,
         wanted: List<Pair<ScoredVariant, Int>>,
@@ -193,7 +190,7 @@ class EvaluateAgentMessagesUseCase(
         }
     }
 
-    /** 분위기: 그 매매일 하루의 지수 방향. 국내는 코스피 시가 → 종가, 미국은 나스닥 전날 종가 → 그날 종가(FRED 시가는 믿을 수 없다). */
+    /** FRED 일봉의 시가는 믿을 수 없어 미국은 나스닥 전날 종가 → 그날 종가로 본다. */
     private fun scoreMood(
         item: AgentScoringItemView,
         wanted: List<Pair<ScoredVariant, Int>>,
@@ -230,7 +227,7 @@ class EvaluateAgentMessagesUseCase(
                 symbol = "",
                 label = mood.wire,
                 probability = item.probability,
-                // 판단 보류와 unknown은 채점하되 적중률에서 뺀다. 숫자만·LLM만은 그 상태가 unknown일 때만 보류다.
+                // 판단 보류와 unknown은 채점하되 적중률에서 뺀다.
                 withheld = if (variant == ScoredVariant.COMBINED) item.withheld else mood == ScoredMood.UNKNOWN,
                 late = item.late,
                 referenceDay = day,
@@ -256,7 +253,6 @@ class EvaluateAgentMessagesUseCase(
 
     private fun List<PriceBar>.closeOn(date: LocalDate): BigDecimal? = firstOrNull { it.date == date }?.close
 
-    /** 한 번 도는 동안 일봉을 종목·벤치마크마다 한 번씩만 받는다. 오늘 장이 끝나지 않았으면 오늘 봉은 확정 전이라 뺀다. */
     private inner class Bars(
         private val now: Instant,
     ) {
@@ -270,7 +266,6 @@ class EvaluateAgentMessagesUseCase(
             symbol: Symbol,
         ): Exchange? = exchanges[m to symbol]?.takeIf { it == Exchange.KOSDAQ }
 
-        /** 한 실행에서 받는 일봉의 시작: 거슬러 보는 기간의 첫날에서 열흘 앞. 메시지마다 다시 받지 않는다. */
         private fun from(m: Market): LocalDate = MarketSessions.tradingDateOf(m, now.minus(lookback)).minusDays(LOOKBEHIND_DAYS)
 
         fun stock(

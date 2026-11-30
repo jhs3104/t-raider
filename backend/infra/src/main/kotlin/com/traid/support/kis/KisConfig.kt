@@ -26,7 +26,6 @@ class KisConfig {
     fun kisFuturesCodeResolver(props: TraidProperties) = KisFuturesCodeResolver(props.kis)
 }
 
-/** 스케줄링이 꺼져 있으면(테스트) 스트림 빈이 없다. 키가 없어도 시작하지 않는다. */
 @Configuration
 @Profile("!fake")
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)

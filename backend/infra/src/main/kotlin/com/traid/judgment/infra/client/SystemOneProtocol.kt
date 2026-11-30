@@ -5,14 +5,12 @@ import com.traid.judgment.command.domain.vo.Verdict
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 
-/** System One(Jev, Kev, Laya 공통) 요청·응답 형식. 프롬프트 버전의 내용은 바꾸지 않는다. */
 internal object SystemOneProtocol {
-    /** v2: target이 종목 코드만에서 "종목명(코드)"로 바뀌었다. */
+    /** 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다. v2: target이 "종목명(코드)"로 바뀌었다. */
     const val PROMPT_VERSION = "sysone-impact-v2"
     const val PATH = "/v1/systemone"
     private const val QUESTION_ID = "impact"
 
-    /** model이 있으면(호스팅 Jev의 "jev-latest" 등) 요청에 넣는다. 로컬 Kev·Laya는 비워 둔다. 질문 내용은 바뀌지 않는다. */
     fun request(
         input: JudgmentInput,
         model: String = "",
@@ -46,7 +44,6 @@ internal object SystemOneProtocol {
                 ),
         )
 
-    /** 모르는 라벨이거나 형식이 다르면 IllegalStateException. */
     fun parse(body: JsonNode?): Pair<Verdict, Map<Verdict, BigDecimal>> {
         val answer = body?.get("answers")?.get(QUESTION_ID) ?: error("System One response has no answer")
         val verdict = verdictOf(answer.get("choice")?.asString())

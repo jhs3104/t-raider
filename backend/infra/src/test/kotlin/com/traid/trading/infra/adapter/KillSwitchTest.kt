@@ -69,7 +69,6 @@ class KillSwitchTest {
         assertEquals(KillLevel.HALT, s.level)
         assertTrue(s.source!!.contains("file"))
         file.remove()
-        // 파일이 없어도 DB를 읽지 못하면 정지다.
         assertEquals(KillLevel.HALT, ks.state().level)
         assertEquals("unreadable", ks.state().source)
     }
@@ -84,7 +83,6 @@ class KillSwitchTest {
         assertEquals(KillLevel.HALT, ks.state().level)
         store.state = KillSwitchState(KillLevel.NONE)
         assertEquals(KillLevel.NONE, ks.state().level)
-        // 파일은 DB가 풀려 있어도 이긴다.
         file.create()
         assertEquals(KillLevel.HALT, ks.state().level)
     }

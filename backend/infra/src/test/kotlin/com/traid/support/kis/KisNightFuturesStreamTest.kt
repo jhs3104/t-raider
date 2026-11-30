@@ -16,7 +16,6 @@ class KisNightFuturesStreamTest {
 
     @Test
     fun nextRefreshIsDailyAt1750Kst() {
-        // 17:50 KST = 08:50 UTC
         assertEquals(Instant.parse("2026-11-07T08:50:00Z"), KisNightFuturesStream.nextRefreshAt(Instant.parse("2026-11-07T02:00:00Z")))
         assertEquals(Instant.parse("2026-11-08T08:50:00Z"), KisNightFuturesStream.nextRefreshAt(Instant.parse("2026-11-07T08:50:00Z")))
         assertEquals(Instant.parse("2026-11-08T08:50:00Z"), KisNightFuturesStream.nextRefreshAt(Instant.parse("2026-11-07T20:00:00Z")))

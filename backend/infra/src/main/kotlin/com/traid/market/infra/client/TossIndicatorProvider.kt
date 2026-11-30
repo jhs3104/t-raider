@@ -24,11 +24,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-/**
- * 토스에서 받는 글로벌 지표: 대신 쓰는 미국 ETF 5종과 한국 ETF(EWY), 코스피·코스닥, 한국 국채 3·10년, 원/달러.
- * 등락의 기준은 현재가가 속한 날짜보다 앞선 마지막 일봉 종가다(휴장·시간외에도 0이 되지 않게).
- * 현재가는 지표마다 부르지 않고 묶어서 한 번에 받는다.
- */
 @Component
 @Profile("!fake")
 class TossIndicatorProvider(
@@ -99,7 +94,6 @@ class TossIndicatorProvider(
         return GlobalIndicatorSnapshot(
             id = id,
             value = price.lastPrice,
-            // 금리는 %p 차이만 보이고 등락률은 없다.
             change = changeFrom(price.lastPrice, previousClose).change,
             changeRate = null,
             asOf = price.timestamp?.toInstant() ?: clock.instant(),
@@ -152,7 +146,6 @@ class TossIndicatorProvider(
     private fun toSeries(candles: List<TossCandle>) =
         candles.sortedBy { it.timestamp.toInstant() }.map { SeriesPoint(it.timestamp.toInstant(), it.close) }
 
-    /** 값은 midRate. 24시간 전 값과 비교하고, 추세선은 24시간을 4시간 간격 7점으로 잇는다. */
     private fun usdKrwSnapshot(): GlobalIndicatorSnapshot {
         val now = clock.instant()
         val current = toss.exchangeRate()

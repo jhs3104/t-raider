@@ -24,15 +24,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/**
- * 토스 `GET /api/v1/prices`(한 번에 최대 200종목)로 현재가를 받고, 전일 종가는 일봉 캔들로 구해 등락률을 만든다.
- * - 종목별 결과는 60초 캐시한다. 모자란 종목만 묶음(배치)으로 병렬로 받는다. 전일 종가는 날짜가 바뀌기 전까지 다시 받지 않는다.
- * - 호출 한도는 TossClient의 문이 지킨다(일봉 15/s, 시세 10/s). 여기서는 따로 간격을 두지 않는다.
- * - 이미 받는 중인 종목은 건너뛴다(요청이 겹쳐도 같은 종목을 두 번 부르지 않는다). 작업 대기열은 크기가 정해져 있고 넘치면 건너뛴다.
- * - 실패한 종목과 전일 종가를 못 구한 종목은 failureTtl(10분) 동안 다시 부르지 않는다.
- * - 한 요청이 기다리는 시간은 timeout까지이고, 그때까지 못 받은 종목은 null로 두되 받는 일은 이어져 다음 요청에서 채워진다.
- * 키가 비어 있으면 요청을 보내지 않고 빈 등락률을 돌려준다.
- */
+/** 토스 `GET /api/v1/prices`는 한 번에 최대 200종목이다. 호출 한도는 TossClient가 지킨다(일봉 15/s, 시세 10/s). */
 class TossHeatmapQuoteSource internal constructor(
     private val toss: TossClient,
     private val clock: Clock,
@@ -75,7 +67,7 @@ class TossHeatmapQuoteSource internal constructor(
                 val failedRecently = failures[s]?.let { Duration.between(it, now) < failureTtl } == true
                 !fresh && !failedRecently
             }
-        val missing = wanted.filter { inFlight.add(it) } // 이미 받는 중인 종목은 건너뛴다
+        val missing = wanted.filter { inFlight.add(it) }
         if (missing.isNotEmpty()) load(market, missing)
         val result = symbols.mapNotNull { s -> rates[s]?.let { s to it.second } }.toMap()
         return QuoteSnapshot(result, status, now)
@@ -86,7 +78,6 @@ class TossHeatmapQuoteSource internal constructor(
         missing: List<Symbol>,
     ) {
         val deadline = System.nanoTime() + timeout.toNanos()
-        // 묶음 작업이 받은 가격으로 종목별 계산 작업을 직접 이어 넣는다. 기다리는 쪽이 시간을 넘겨도 받는 일은 끝까지 간다.
         val batches =
             missing.chunked(batchSize).map { chunk ->
                 submit(chunk) { fetchBatch(market, chunk) }.also { if (it == null) chunk.forEach { s -> inFlight.remove(s) } }
@@ -111,7 +102,6 @@ class TossHeatmapQuoteSource internal constructor(
         }
     }
 
-    /** 대기열이 가득 차면 null: 호출한 종목의 받는 중 표시를 풀고 건너뛴다. */
     private fun <T> submit(
         symbols: List<Symbol>,
         task: () -> T,
@@ -151,7 +141,6 @@ class TossHeatmapQuoteSource internal constructor(
                     .toDouble()
             rates[symbol] = clock.instant() to rate
         } catch (e: TossRateLimitedException) {
-            // 쉬는 중: 실패로 기록하지 않는다. 쉬는 시간이 지나면 다음 요청에서 다시 받는다.
         } catch (e: Exception) {
             failures[symbol] = clock.instant()
             log.debug("Heatmap change failed for {}: {}", symbol, e.javaClass.simpleName)

@@ -60,7 +60,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 주문마다 남기는 규칙 버전과 내용 해시. 규칙 파일을 읽을 때 정해진다. */
 data class RulesFingerprint(
     val version: String,
     val hash: String,
@@ -80,7 +79,7 @@ private fun JsonNode.str(name: String): String? = path(name).takeIf { !it.isNull
 
 private fun JsonNode.dec(name: String): BigDecimal = BigDecimal(str(name) ?: error("missing $name"))
 
-/** 서비스 메서드를 Spring 트랜잭션으로 묶는다. 여러 애그리거트를 함께 바꾸는 쓰기에만 쓴다 (ADR-0018). */
+/** ADR-0018: 여러 애그리거트를 함께 바꾸는 쓰기에만 쓴다. */
 class SpringTransactionRunner(
     txManager: PlatformTransactionManager,
 ) : TransactionRunner {
@@ -89,7 +88,6 @@ class SpringTransactionRunner(
     override fun <T> inTransaction(block: () -> T): T = template.execute { block() } as T
 }
 
-/** trading_order. 체결은 주문 행의 일부로 함께 저장한다. 같은 주문 ID의 save는 갱신이다(멱등). */
 class JdbcOrderRepository(
     private val jdbc: JdbcTemplate,
     private val fingerprint: () -> RulesFingerprint,
@@ -162,7 +160,6 @@ class JdbcOrderRepository(
     override fun findCreatedSince(from: Instant): List<Order> =
         jdbc.query("select * from trading_order where created_at >= ? order by created_at, id", ROW, ts(from))
 
-    /** 규칙 버전·해시와 함께 읽는 감사용 조회. */
     fun fingerprintOf(id: OrderId): RulesFingerprint? =
         jdbc
             .query(
@@ -237,7 +234,6 @@ class JdbcOrderRepository(
                             Instant.parse(snap.str("at")),
                             snap.path("values").properties().associate { it.key to it.value.asString() },
                             snap.path("judgmentIds").values().map { it.asString() },
-                            // 옛 주문에는 없다(빈 목록으로 읽는다).
                             snap.path("agentMessageIds").values().map { it.asString() },
                         ),
                     limitsState =
@@ -341,7 +337,7 @@ class JdbcPositionRepository(
                     OrderId(rs.getString("entry_order_id")),
                     rs.getInt("initial_quantity"),
                     rs.getBigDecimal("realized_native"),
-                    // 이 변경 전의 줄은 열 기본값(FIXED)이라서 옛 고정 규칙을 그대로 따른다.
+                    // 이 변경 전의 줄은 열 기본값(FIXED)이라 옛 고정 규칙을 그대로 따른다.
                     ExitPolicy.valueOf(rs.getString("exit_policy")),
                     rs.getBigDecimal("stop_price"),
                     rs.getBigDecimal("target_price"),
@@ -387,11 +383,9 @@ class JdbcDailyLedgerRepository(
     }
 }
 
-/** 확정 대기(trading_fx_pending, 주문마다 한 줄)와 확정 기록(trading_fx_settled). */
 class JdbcPendingFxRepository(
     private val jdbc: JdbcTemplate,
 ) : PendingFxRepository {
-    /** 단순 INSERT다. 같은 주문의 줄이 있으면 키 위반으로 실패한다. */
     override fun save(pending: PendingFxSettlement) {
         val t = pending.trade
         jdbc.update(
@@ -445,7 +439,7 @@ class JdbcPendingFxRepository(
             )
         }
 
-    /** 먼저 지운다. 정확히 한 줄이 지워졌을 때만 true라서, 동시에 확정하려는 둘 중 하나만 반영한다. */
+    /** 정확히 한 줄이 지워졌을 때만 true라서 동시에 확정하려는 둘 중 하나만 반영한다. */
     override fun take(orderId: OrderId): Boolean = jdbc.update("delete from trading_fx_pending where order_id = ?", orderId.value) == 1
 
     override fun recordSettled(settled: FxSettled) {
@@ -502,7 +496,6 @@ class JdbcClosedTradeRepository(
         )
 }
 
-/** trading_engine_status(한 줄). 순환 요약([save])과 심장박동([heartbeat])은 서로 다른 열을 갱신한다. */
 class JdbcEngineStatusStore(
     private val jdbc: JdbcTemplate,
 ) : EngineStatusStore,
@@ -630,7 +623,6 @@ class JdbcEngineStatusStore(
                 },
         )
 
-    /** 저장된 JSON이 비었거나 모양이 다르면 null이다(읽는 쪽은 "아직 없음"으로 본다). */
     private fun selectionFromJson(node: JsonNode): SelectionStatus? =
         runCatching {
             if (!node.has("scope")) return null
@@ -655,7 +647,6 @@ class JdbcEngineStatusStore(
                 rejected = node.path("rejected").asInt(),
                 rejections = node.path("rejections").properties().associate { it.key to it.value.asInt() },
                 notEvaluated = node.str("notEvaluated"),
-                // 옛 JSON에는 paths가 없다(빈 목록으로 읽는다).
                 paths =
                     node.path("paths").values().map { p ->
                         PathStatus(
@@ -679,7 +670,6 @@ class JdbcEngineStatusStore(
                             },
                         )
                     },
-                // 옛 JSON에는 moods가 없다(빈 목록으로 읽는다).
                 moods =
                     node.path("moods").values().map {
                         MoodStatus(
@@ -694,7 +684,7 @@ class JdbcEngineStatusStore(
             )
         }.getOrNull()
 
-    /** 열 길이(V17)를 넘는 글자는 저장소가 자른다. 길다고 쓰기가 실패하면 안 된다. */
+    /** 열 길이(V17)를 넘는 글자는 자른다. 길다고 쓰기가 실패하면 안 된다. */
     private companion object {
         const val REASON_MAX = 500
         const val KILL_SOURCE_MAX = 20
@@ -709,7 +699,7 @@ class JdbcEngineStatusStore(
     }
 }
 
-/** trading_kill_switch(한 줄). 읽지 못하면 예외가 나고, 읽는 쪽이 정지로 본다. */
+/** 읽지 못하면 예외가 나고, 읽는 쪽이 정지로 본다(fail closed). */
 class JdbcKillSwitchStore(
     private val jdbc: JdbcTemplate,
 ) : KillSwitchStore {
@@ -727,7 +717,7 @@ class JdbcKillSwitchStore(
                 },
             ).firstOrNull()
 
-    /** `update ... where id = 1 and level = ? and changed_at = ?`: 읽은 뒤 바뀌었으면 0줄이라 false다. */
+    /** 읽은 뒤 바뀌었으면 0줄이라 false다. */
     override fun writeIfUnchanged(
         expected: KillSwitchState?,
         state: KillSwitchState,
@@ -783,7 +773,6 @@ class JdbcKillSwitchStore(
     }
 }
 
-/** 백테스트 결과. 결과 본문은 JSON 한 칸에 둔다(거래 목록과 자산 곡선 포함). 열린 포지션은 저장하지 않는다. */
 class JdbcBacktestResultStore(
     private val jdbc: JdbcTemplate,
 ) : BacktestResultStore {
@@ -840,7 +829,6 @@ class JdbcBacktestResultStore(
     private fun readVariantPolicy(text: String): ExitPolicy? =
         TradingJson.read(text).str("exitPolicy")?.let { name -> ExitPolicy.entries.firstOrNull { it.name == name } }
 
-    /** 변형(진입 경로, 청산 방식, 차트 거름망)은 결과 JSON 안에 둔다. 칸을 더하지 않으므로 마이그레이션이 없고, 옛 기록은 빈 값으로 읽힌다. */
     private fun resultJson(record: BacktestRecord): String {
         val r = record.result
         return TradingJson.write(
@@ -924,7 +912,6 @@ class JdbcBacktestResultStore(
     }
 }
 
-/** 모의 증권사 상태 저장소. 미체결 주문, 보호 주문, 보유 종목, 체결 번호를 남긴다. */
 class JdbcPaperBrokerStore(
     private val jdbc: JdbcTemplate,
 ) : PaperBrokerStore {

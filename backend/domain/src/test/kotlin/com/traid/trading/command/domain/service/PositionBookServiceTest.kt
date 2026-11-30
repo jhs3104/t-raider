@@ -88,7 +88,6 @@ class PositionBookServiceTest {
         val c = PositionBookService.apply(open, order(Side.SELL, "exit.take_profit"), fill(Side.SELL, 10, "110", "1.65"), BigDecimal.ONE)
         assertNull(c.position)
         val trade = assertNotNull(c.closedTrade)
-        // (110-100)*10 - 1.65 - 1.5 = 96.85
         assertEquals(0, bd("96.85").compareTo(trade.netPnlKrw))
         assertEquals("exit.take_profit", trade.exitRuleId)
         assertEquals("entry.judgment_sma", trade.entryRuleId)
@@ -116,7 +115,7 @@ class PositionBookServiceTest {
         val p = assertNotNull(c.position)
         assertEquals(6, p.quantity)
         assertEquals(0, bd("1.2").compareTo(p.entryFee))
-        assertEquals(0, bd("39.2").compareTo(c.realizedNative)) // 40 - 0.8
+        assertEquals(0, bd("39.2").compareTo(c.realizedNative))
         assertNull(c.closedTrade)
     }
 

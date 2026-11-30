@@ -23,7 +23,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LevelPlannerServiceTest {
-    // 수량 시험은 위험 예산 6,000원 기준의 계산이다(기본값 15,000원과 무관하게 값을 못 박는다).
     private val exits = LevelExitRules(riskBudgetKrw = BigDecimal("6000"))
 
     private fun bd(s: String) = BigDecimal(s)
@@ -35,8 +34,6 @@ class LevelPlannerServiceTest {
         market: Market = Market.US,
     ) = LevelPlannerService.plan(exits, market, bd(entry), atr, levels)
 
-    // 손절
-
     @Test
     fun `stop sits half an atr under the nearest support`() {
         val p = plan("100", 2.0, listOf(95.0, 90.0, 110.0))
@@ -46,7 +43,6 @@ class LevelPlannerServiceTest {
 
     @Test
     fun `a support right under the entry is clamped to the minimum stop distance`() {
-        // 지지선 99.5 - 0.5 x 1 = 99.0은 진입가에서 1%뿐이다. 최소 2%로 맞춘다.
         assertEquals(bd("98.00"), plan("100", 1.0, listOf(99.5)).stop)
     }
 

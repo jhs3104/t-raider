@@ -24,9 +24,8 @@ data class HoldingsFile(
 )
 
 /**
- * State Street(SPDR) 일별 보유 종목 xlsx를 읽는다. 외부 라이브러리 없이 JDK의 zip과 StAX만 쓴다.
- * 형식(2026-11-10 확인): 1번 시트. 3행 B열 "As of 09-Nov-2026", 5행이 머리글(Name, Ticker, Identifier, SEDOL, Weight, Sector, ...),
- * 6행부터 종목. Weight는 퍼센트 숫자이고 Sector 열은 "-"라서 업종은 이 파일에서 알 수 없다.
+ * SPDR 보유 종목 xlsx 형식(2026-11-10 확인): 1번 시트, 3행 B열 "As of 09-Nov-2026", 5행 머리글, 6행부터 종목.
+ * Weight는 퍼센트 숫자다. Sector 열은 "-"라서 업종은 이 파일에서 알 수 없다.
  */
 object SpdrHoldingsParser {
     private val DATE = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH)
@@ -119,7 +118,6 @@ object SpdrHoldingsParser {
     }
 }
 
-/** 업종 영문명 -> 한글명. 리소스 `heatmap/sector-ko.csv`. 모르는 이름은 그대로 둔다. */
 class SectorNames(
     private val map: Map<String, String>,
 ) {
@@ -142,10 +140,6 @@ class SectorNames(
     }
 }
 
-/**
- * S&P500 구성: SPY 파일이 종목과 비중을 주고, 업종은 SPDR 업종 ETF 11개(XLK 등)의 보유 종목 파일에서 구한다.
- * 업종 ETF 파일에 없는 종목은 "기타"로 두되 비중이 아주 작은 줄은 뺀다.
- */
 class SpdrSp500Source(
     private val download: (String) -> ByteArray,
     private val sectors: SectorNames = SectorNames.load(),

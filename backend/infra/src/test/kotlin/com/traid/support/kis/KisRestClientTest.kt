@@ -44,7 +44,6 @@ class KisRestClientTest {
         return KisRestClient(props, HttpClients.restClient(props.restBaseUrl), clock)
     }
 
-    // 2026-11-09 09:00 KST = 00:00Z 이므로 만료는 하루 뒤 같은 시각.
     private fun token(value: String = "tok-1") =
         jsonResponse("""{"access_token":"$value","access_token_token_expired":"2026-11-10 09:00:00","expires_in":86400}""")
 
@@ -84,7 +83,7 @@ class KisRestClientTest {
         server.enqueue(daily())
         val c = client()
         fetch(c)
-        clock.now = Instant.parse("2026-11-09T23:51:00Z") // 만료 9분 전
+        clock.now = Instant.parse("2026-11-09T23:51:00Z")
         fetch(c)
         server.takeRequest()
         server.takeRequest()
@@ -165,7 +164,7 @@ class KisRestClientTest {
         val chart = fetch(c)
         assertEquals(0, BigDecimal("6850.50").compareTo(chart.head.price))
         repeat(2) { server.takeRequest() }
-        server.takeRequest() // 401
+        server.takeRequest()
         assertEquals("/oauth2/tokenP", server.takeRequest().path)
         assertEquals("Bearer tok-2", server.takeRequest().getHeader("authorization"))
     }
@@ -175,7 +174,6 @@ class KisRestClientTest {
         server.enqueue(token("tok-1"))
         server.enqueue(MockResponse().setResponseCode(401))
         val e = assertFailsWith<IllegalStateException> { fetch(client()) }
-        // 재발급은 1분 제한에 걸리므로 두 번째 호출은 일어나지 않는다.
         assertEquals(2, server.requestCount)
         assertFalse(e.message!!.contains("tok-1"))
     }
@@ -209,8 +207,7 @@ class KisRestClientTest {
         assertEquals("D", url.queryParameter("FID_PERIOD_DIV_CODE"))
         assertEquals(0, BigDecimal("6850.50").compareTo(chart.head.price))
         assertEquals(0, BigDecimal("-12.30").compareTo(chart.head.change))
-        assertEquals(0, BigDecimal("-0.0018").compareTo(chart.head.changeRate)) // -0.18%
-        // 오래된 날짜부터 정렬된다.
+        assertEquals(0, BigDecimal("-0.0018").compareTo(chart.head.changeRate))
         assertEquals(listOf(LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 6)), chart.rows.map { it.date })
         assertEquals(0, BigDecimal("6862.80").compareTo(chart.rows.first().close))
     }

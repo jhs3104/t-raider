@@ -2,7 +2,7 @@ package com.traid.agent.command.domain.vo
 
 import java.math.BigDecimal
 
-/** 버린 출력의 이유 (ADR-0021 3절 `agent_rejection.reason`). [wire]가 표에 남는 값이다. */
+/** 버린 출력의 이유(ADR-0021 3절). 표에는 wire가 남는다. */
 enum class RejectionReason(
     val wire: String,
 ) {
@@ -21,7 +21,6 @@ enum class RejectionReason(
     }
 }
 
-/** 고정 출력 스키마의 필드 하나. 스키마에 쓰는 모양은 ADR-0021 5절 그대로다. */
 sealed interface FieldSpec {
     fun jsonSchema(): Map<String, Any>
 
@@ -35,7 +34,7 @@ sealed interface FieldSpec {
         val min: BigDecimal,
         val max: BigDecimal,
     ) : FieldSpec {
-        // 정수 경계(0, 1)는 지금까지처럼 정수로 쓴다(고정한 프롬프트 지문이 바뀌지 않게). 소수 경계(-0.3, 0.1)만 소수로 쓴다.
+        // 정수 경계(0, 1)는 정수로 쓴다. 바꾸면 고정한 프롬프트의 fingerprint가 바뀐다.
         override fun jsonSchema(): Map<String, Any> = mapOf("type" to "number", "minimum" to bound(min), "maximum" to bound(max))
 
         private fun bound(b: BigDecimal): Any = if (b.stripTrailingZeros().scale() <= 0) b.toInt() else b
@@ -57,10 +56,7 @@ sealed interface FieldSpec {
             }
     }
 
-    /**
-     * 켜고 끄는 칸 묶음(ADR-0022 2절의 `basis`). 모든 칸이 있어야 하고 켜진 칸 수가 [minTrue]..[maxTrue]다.
-     * 배열과 달리 같은 값을 두 번 쓸 수 없다.
-     */
+    /** 켜고 끄는 칸 묶음(ADR-0022 2절의 basis). 배열과 달리 같은 값을 두 번 쓸 수 없다. */
     data class FlagObject(
         val names: List<String>,
         val minTrue: Int,
@@ -84,7 +80,7 @@ sealed interface FieldSpec {
     }
 }
 
-/** 검증 결과. 통과하면 값을 그대로 돌려주고, 아니면 이유와 짧은 설명(필드 이름만, 값은 싣지 않는다)을 돌려준다. */
+/** 실패 설명에는 필드 이름만 싣고 값은 싣지 않는다. */
 sealed interface Validation {
     data class Valid(
         val values: Map<String, Any?>,
@@ -96,11 +92,7 @@ sealed interface Validation {
     ) : Validation
 }
 
-/**
- * 에이전트의 고정 출력 스키마 (ADR-0021 5절). Ollama `format`에 그대로 거는 JSON Schema를 만들고([format]),
- * 받은 출력을 같은 규칙으로 다시 검사한다([validate]). Ollama가 어디까지 강제하는지 모르므로(확인 필요) 이 검사가 기준이다.
- * 검사 순서: JSON으로 읽힘 → 필수 필드 → enum 값 → 숫자 범위 → 배열 길이와 글자 수. 하나라도 어긋나면 버린다. 고쳐서 살리지 않는다.
- */
+/** 에이전트의 고정 출력 스키마(ADR-0021 5절). Ollama가 format을 어디까지 강제하는지 확인되지 않아서 validate가 기준이다. 하나라도 어긋나면 버리고, 고쳐서 살리지 않는다. */
 class OutputSchema(
     val fields: LinkedHashMap<String, FieldSpec>,
 ) {
@@ -112,12 +104,9 @@ class OutputSchema(
             "additionalProperties" to false,
         )
 
-    /** [parsed]는 JSON을 읽은 값이다(객체는 Map, 배열은 List, 숫자는 Number). JSON으로 읽히지 않았으면 null을 넘긴다. */
     fun validate(parsed: Any?): Validation {
-        // 1. JSON으로 읽힘(객체여야 한다)
         val obj = parsed as? Map<*, *> ?: return Validation.Invalid(RejectionReason.NOT_JSON, "not a JSON object")
         val values = obj.entries.associate { (k, v) -> k.toString() to v }
-        // 2. 필수 필드, 모르는 필드, 형
         fields.keys.firstOrNull { it !in values }?.let { return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "missing $it") }
         values.keys.firstOrNull { it !in fields }?.let { return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "unknown field") }
         for ((name, spec) in fields) {
@@ -132,7 +121,6 @@ class OutputSchema(
                 }
             if (!ok) return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "wrong type for $name")
         }
-        // 3. enum 값
         for ((name, spec) in fields) {
             val v = values[name]
             val bad =
@@ -143,13 +131,11 @@ class OutputSchema(
                 }
             if (bad) return Validation.Invalid(RejectionReason.ENUM_UNKNOWN, "unknown value in $name")
         }
-        // 4. 숫자 범위
         for ((name, spec) in fields) {
             if (spec !is FieldSpec.NumberRange) continue
             val n = decimal(values[name] as Number) ?: return Validation.Invalid(RejectionReason.OUT_OF_RANGE, "$name is not finite")
             if (n < spec.min || n > spec.max) return Validation.Invalid(RejectionReason.OUT_OF_RANGE, "$name out of range")
         }
-        // 5. 배열 길이와 글자 수
         for ((name, spec) in fields) {
             when (spec) {
                 is FieldSpec.EnumArray -> {
@@ -214,7 +200,6 @@ class OutputSchema(
 
         private fun schema(vararg f: Pair<String, FieldSpec>) = OutputSchema(linkedMapOf(*f))
 
-        /** 공시 판정 `disclosure-v1`. */
         val DISCLOSURE: OutputSchema =
             schema(
                 "impact" to FieldSpec.EnumValue(listOf("positive", "negative", "neutral")),
@@ -239,7 +224,6 @@ class OutputSchema(
                 "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
             )
 
-        /** 시장 분위기의 LLM 부분 `mood-v1`. */
         val MOOD: OutputSchema =
             schema(
                 "direction" to FieldSpec.EnumValue(listOf("risk_on", "neutral", "risk_off")),
@@ -249,7 +233,6 @@ class OutputSchema(
                 "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
             )
 
-        /** 매매 의견 `opinion-v3`(협의의 초안과 최종, ADR-0022 2절). `basis`는 다섯 칸을 켜고 끄며 1~3개가 켜진다. */
         val OPINION_V3: OutputSchema =
             schema(
                 "action" to FieldSpec.EnumValue(listOf("buy", "sell", "hold")),
@@ -258,7 +241,6 @@ class OutputSchema(
                 "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
             )
 
-        /** 검토 `review-v1` (ADR-0022 2절). 반박 코드 0~3개, 되묻기 요청 0~2개(겹치면 버림), 확률 조정 -0.30~+0.10. */
         val REVIEW: OutputSchema =
             schema(
                 "challenges" to FieldSpec.EnumArray(ReviewChallenge.entries.map { it.name }, null, 3, true),
@@ -267,7 +249,6 @@ class OutputSchema(
                 "reasons" to FieldSpec.TextArray(REASON_MAX_LENGTH, MAX_REASONS),
             )
 
-        /** 매매 의견 `opinion-v1`. */
         val OPINION: OutputSchema =
             schema(
                 "action" to FieldSpec.EnumValue(listOf("buy", "sell", "hold")),

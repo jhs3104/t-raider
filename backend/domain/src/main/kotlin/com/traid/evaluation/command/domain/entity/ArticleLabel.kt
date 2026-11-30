@@ -5,10 +5,7 @@ import com.traid.evaluation.command.domain.vo.LabelValue
 import java.time.Instant
 import java.util.UUID
 
-/**
- * 정답 표시. (기사, 대상)마다 현재 값 하나만 둔다. 고치면 값과 labeledAt이 바뀌고 revision이 오른다.
- * 모델 판정과 달리 사람이 정한 사실이라 고칠 수 있다.
- */
+/** 모델 판정과 달리 사람이 정한 사실이라 고칠 수 있다. 고치면 revision이 오른다. */
 class ArticleLabel(
     val articleId: UUID,
     val target: LabelTarget,

@@ -21,7 +21,6 @@ class KillSwitchDisplayTest {
 
     @Test
     fun resumeAfterAHaltRowIsNotRevivedByTheEnginesOlderReport() {
-        // 사용자가 10초 전에 RESUME했다. 엔진의 마지막 순환은 20초 전이라 RESUME보다 앞선다.
         val d = KillSwitchPolicyService.displayed(none, now.minusSeconds(10), engine(KillLevel.HALT, 20), now, maxAge)
         assertEquals(KillLevel.NONE, d.level)
         assertEquals(KillLevel.NONE, d.requested)

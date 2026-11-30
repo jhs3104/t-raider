@@ -199,7 +199,6 @@ class TradingQueryServiceTest {
         assertEquals(3, view.rejected)
         assertEquals(mapOf("not_index_member" to 2, "membership_missing_or_stale" to 1), view.rejections)
         assertEquals(listOf(true, false), view.markets.map { it.usable })
-        // 낡은 시장은 신규 진입이 없다는 이유가 상태에 붙는다. 사용할 수 있는 시장은 붙지 않는다.
         assertTrue(s.entriesDisabledReason!!.contains("US"))
         assertTrue(!s.entriesDisabledReason!!.contains("KR"))
     }
@@ -216,7 +215,6 @@ class TradingQueryServiceTest {
         val rig = Rig()
         val halt = KillSwitchState(KillLevel.HALT, "startup mismatch", rig.clock.now, "memory")
         rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now, "s", heartbeatAt = rig.clock.now))
-        // 이 쪽(app)이 읽은 DB와 정지 파일은 NONE이지만 살아 있는 엔진이 전체 정지라고 말한다.
         val s = service(rig).status()
         assertEquals("HALT", s.killLevel)
         assertTrue(s.killSwitchStopped)
@@ -239,7 +237,6 @@ class TradingQueryServiceTest {
     fun resumeAfterAHaltRowIsNotRevivedByTheEnginesOlderStatusRow() {
         val rig = Rig()
         val store = MemKillStore()
-        // 엔진이 HALT를 보고했고(순환 10초 전) 사용자가 5초 전에 RESUME했다. 엔진은 아직 다음 순환을 쓰지 않았다.
         val halt = KillSwitchState(KillLevel.HALT, "stop", rig.clock.now, "db")
         rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(10), "s", heartbeatAt = rig.clock.now))
         store.write(KillSwitchState(), "app", rig.clock.now.minusSeconds(5))
@@ -247,7 +244,6 @@ class TradingQueryServiceTest {
         assertEquals("NONE", s.killLevel)
         assertEquals("NONE", s.requestedKillLevel)
         assertEquals(false, s.killSwitchStopped)
-        // 엔진이 RESUME 뒤에 또 HALT를 보고하면(메모리 정지 등) 그때는 센 쪽을 따른다.
         rig.store.status.save(EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(1), "s", heartbeatAt = rig.clock.now))
         assertEquals("HALT", service(rig, killStore = store).status().killLevel)
         assertEquals("NONE", service(rig, killStore = store).status().requestedKillLevel)
@@ -256,7 +252,6 @@ class TradingQueryServiceTest {
     @Test
     fun heartbeatsAloneDoNotKeepAnOldHaltAliveWhenTheStatusSavesFail() {
         val rig = Rig()
-        // 순환이 상태를 쓰지 못한다(마지막 순환 기록이 오래됨). 심장박동만 계속 온다.
         val halt = KillSwitchState(KillLevel.HALT, "old", rig.clock.now.minusSeconds(600), "db")
         rig.store.status.save(
             EngineStatus(TradingMode.PAPER, halt, rig.clock.now.minusSeconds(600), "s", heartbeatAt = rig.clock.now.minusSeconds(2)),
@@ -293,7 +288,6 @@ class TradingQueryServiceTest {
         assertTrue(v.optimistic)
         assertEquals(false, v.chartFilter)
         assertTrue("chart filter" !in v.note.lowercase())
-        // 차트 거름망을 켠 실행은 그 사실이 조회 모델과 설명에 남는다(ADR-0024).
         store.save(BacktestRecord(Instant.EPOCH, "v1", null, null, result, entryPaths = listOf("entry.judgment_sma"), chartFilter = true))
         val filtered = assertNotNull(service(rig, store).latestBacktest())
         assertEquals(true, filtered.chartFilter)

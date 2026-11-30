@@ -19,7 +19,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** app의 실제 배선(조회, 비상 정지 쓰기, 통과 기준)을 내장 PostgreSQL 위에서 확인한다. */
 class TradingApiDbTest : DbTest() {
     @Autowired lateinit var jdbc: JdbcTemplate
 
@@ -45,7 +44,6 @@ class TradingApiDbTest : DbTest() {
             "trading_order",
             "trading_closed_trade",
         ).forEach { jdbc.update("delete from $it") }
-        // 마이그레이션이 채우는 줄을 되돌려 놓는다(줄이 없으면 전체 정지다).
         jdbc.update(
             "insert into trading_kill_switch (id, level, reason, changed_at, changed_by) values (1, 'NONE', 'test', current_timestamp, 'test')",
         )
@@ -142,16 +140,15 @@ class TradingApiDbTest : DbTest() {
 
     @Test
     fun theGoLiveSampleCountsOnlyQualifyingScoredJudgmentsAndSubtractsCosts() {
-        scoredJudgment("0.020") // 포함
-        scoredJudgment("0.010", symbol = "000660") // 포함
-        scoredJudgment("0.050", probability = "0.7") // 확률 미달
-        scoredJudgment("0.050", model = "kev") // 다른 모델
+        scoredJudgment("0.020")
+        scoredJudgment("0.010", symbol = "000660")
+        scoredJudgment("0.050", probability = "0.7")
+        scoredJudgment("0.050", model = "kev")
         scoredJudgment("0.050", withheld = true)
         scoredJudgment("0.050", late = true)
         scoredJudgment("0.050", actionable = false)
         scoredJudgment("0.050", actionable = null)
-        scoredJudgment("0.050", backfill = true) // 판정 쪽이 소급이라고 말하면 뺀다
-        // 판정을 찾을 수 없는 결과 행(소급인지 종목이 무엇인지 모른다)도 표본에서 뺀다.
+        scoredJudgment("0.050", backfill = true)
         jdbc.update(
             """insert into outcome (judgment_id, model_id, market, probability, withheld, late, reference_day, reference_price, excess_5d, hit_5d, evaluated_at, actionable)
                values (?, 'jev', 'KR', 0.9, false, false, ?, 100, 0.05, true, now(), true)""",
@@ -161,7 +158,6 @@ class TradingApiDbTest : DbTest() {
         val s = samples.primaryModelSample("jev", BigDecimal("0.8"), BigDecimal("0.3"), BigDecimal("0.5"))
         assertEquals(2, s.scored)
         assertEquals(2, s.distinctSymbols)
-        // (0.020 - 0.003 + 0.010 - 0.003) / 2 = 0.012
         assertEquals(0, BigDecimal("0.012").compareTo(s.meanNetExcess5d))
         assertNotNull(s.ci95LowerNetExcess5d)
         assertTrue(s.ci95LowerNetExcess5d!! < s.meanNetExcess5d!!)
@@ -192,7 +188,6 @@ class TradingApiDbTest : DbTest() {
         )
         assertEquals(false, g.allMet)
         assertTrue(g.criteria.none { it.met })
-        // 사람이 확인하는 항목은 숫자가 없고 met=false다.
         val manual = g.criteria.filter { it.unit == "manual" }
         assertEquals(3, manual.size)
         assertTrue(manual.all { !it.met && it.current == null })

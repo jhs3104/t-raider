@@ -93,7 +93,7 @@ class ReconcileOnStartupTest {
         val mismatches = startup(rig).mismatches
         assertTrue(Mismatch.UnknownOrder(id) in mismatches)
         assertTrue(mismatches.any { it is Mismatch.OrderMissingAtBroker && it.orderId == id })
-        assertEquals(1, rig.broker.submits.size) // 보고만 하고 다시 내지 않는다
+        assertEquals(1, rig.broker.submits.size)
         assertEquals(Symbol("005930"), SAMSUNG)
     }
 }

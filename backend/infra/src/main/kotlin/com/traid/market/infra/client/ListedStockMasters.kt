@@ -8,15 +8,14 @@ import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
 /**
- * 한투 코스피 종목 마스터(`kospi_code.mst.zip`, cp949, 고정 폭)에서 주식만 꺼낸다.
- * 줄 = 앞부분(단축코드 0~9 | 표준코드 9~21 | 한글 종목명) + 뒷부분 고정 227자. 뒷부분 첫 2자가 증권 그룹 코드다.
- * 형식 근거는 docs/reference/external-apis.md "국내 종목 마스터".
+ * 한투 `kospi_code.mst.zip`(cp949, 고정 폭): 단축코드 0~9 | 표준코드 9~21 | 한글 종목명 + 뒷부분 고정 227자.
+ * 뒷부분 첫 2자가 증권 그룹 코드다. docs/reference/external-apis.md "국내 종목 마스터".
  */
 object KospiStockMaster {
     fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 227, exchange = Exchange.KOSPI)
 }
 
-/** 한투 코스닥 종목 마스터(`kosdaq_code.mst.zip`). 코스피와 같은 모양이고 뒷부분만 221자다. */
+/** 한투 `kosdaq_code.mst.zip`. 코스피와 같은 모양이고 뒷부분만 221자다. */
 object KosdaqStockMaster {
     fun parse(zipBytes: ByteArray): List<ListedStock> = KrStockMaster.parse(zipBytes, rearLength = 221, exchange = Exchange.KOSDAQ)
 }
@@ -26,7 +25,7 @@ private object KrStockMaster {
     private const val STANDARD_CODE_END = 21
     private const val GROUP_LENGTH = 2
 
-    /** 주식(ST), 외국주식(FS), 주식예탁증서(DR). ETF(EF)·ETN(EN)·수익증권(BC)·리츠(RT)·워런트(SW, SR) 등은 뺀다. */
+    /** 주식(ST), 외국주식(FS), 주식예탁증서(DR). ETF(EF)·ETN(EN)·리츠(RT) 등은 뺀다. */
     private val STOCK_GROUPS = setOf("ST", "FS", "DR")
     private const val SPAC = "스팩"
 
@@ -61,8 +60,8 @@ private object KrStockMaster {
 }
 
 /**
- * 한투 해외 종목 마스터(`nasmst.cod.zip`, `nysmst.cod.zip`, `amsmst.cod.zip`; cp949, 탭 구분 24열)에서 주식만 꺼낸다.
- * 세 파일의 열 배치가 같다. 열: 4 티커, 6 한글명, 7 영문명, 8 종류(2 주식, 3 ETF). 형식 근거는 docs/reference/external-apis.md "해외 종목 마스터".
+ * 한투 `nasmst.cod.zip`·`nysmst.cod.zip`·`amsmst.cod.zip`(cp949, 탭 구분 24열, 셋 다 같은 배치).
+ * 열: 4 티커, 6 한글명, 7 영문명, 8 종류(2 주식, 3 ETF). docs/reference/external-apis.md "해외 종목 마스터".
  */
 private class UsStockMaster(
     private val exchange: Exchange,

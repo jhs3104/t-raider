@@ -30,9 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 백테스트의 일봉 요청이 공유 문 위에 얹은 자기 속도를 지킨다. 시계와 잠자기는 가짜라서 실제로 자지 않는다. 토스를 부르지 않는다. */
 class TossBacktestBarsPaceTest {
-    /** 가짜 시계: 잠자면 시계가 그만큼 간다. */
     private class FakeTime {
         var nanos = 0L
         val sleeps = mutableListOf<Long>()
@@ -71,7 +69,6 @@ class TossBacktestBarsPaceTest {
             at += time.nanos
         }
         assertEquals(List(9) { 250_000_000L }, at.zipWithNext { a, b -> b - a })
-        // 요청 사이에 이미 간격이 지났으면 자지 않는다.
         time.nanos += 5_000_000_000L
         val before = time.sleeps.size
         pacer.acquire()
@@ -91,7 +88,6 @@ class TossBacktestBarsPaceTest {
         repeat(200) { bars.bars(Symbol("%06d".format(it)), Market.KR, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 11, 13)) }
         assertEquals(200, requestAt.size)
         assertTrue(requestAt.zipWithNext { a, b -> b - a }.all { it >= 250_000_000L }, "at most 4 requests per second")
-        // 200건 / (초당 4건) = 약 50초(첫 요청은 기다리지 않는다).
         assertEquals(199 * 250_000_000L, requestAt.last() - requestAt.first())
     }
 
@@ -127,7 +123,6 @@ class TossBacktestBarsPaceTest {
         assertTrue(out.isNotEmpty())
         assertEquals(4, calls)
         assertEquals(listOf(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4)), waits)
-        // 다른 오류는 기다리지 않고 그대로 실패한다.
         val broken = TossBacktestBars(time.pacer(Duration.ofMillis(250)), { true }, { waits += it }) { _, _ -> error("status=500") }
         assertFailsWith<IllegalStateException> {
             broken.bars(
@@ -138,7 +133,6 @@ class TossBacktestBarsPaceTest {
             )
         }
         assertEquals(3, waits.size)
-        // 계속 429면 상한 뒤에 포기한다(제한 시간이 먼저 끊는 것이 보통이다).
         val always = TossBacktestBars(time.pacer(Duration.ZERO), { true }, { }) { _, _ -> error("status=429") }
         assertFailsWith<IllegalStateException> {
             always.bars(
@@ -218,7 +212,6 @@ class TossBacktestBarsPaceTest {
         assertEquals(200, asked.toSet().size)
         assertEquals(100, asked.count { it.value.startsWith("US") })
         assertTrue(requestAt.zipWithNext { a, b -> b - a }.all { it >= 250_000_000L }, "never faster than 4 requests per second")
-        // 응용 쪽은 요청을 늘리지 않는다: 종목마다 한 번이다(일봉이 한 쪽에 다 들어온다).
         assertEquals(200, requestAt.size)
         assertTrue(Duration.ofNanos(requestAt.last() - requestAt.first()) >= Duration.ofSeconds(49))
     }

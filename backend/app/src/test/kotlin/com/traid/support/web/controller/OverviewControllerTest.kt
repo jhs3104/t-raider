@@ -124,7 +124,6 @@ class OverviewControllerTest {
             jsonPath("$.indices[4].id") { value("KOSPI") }
             jsonPath("$.usImpact.nasdaqChangeRate") { value(-0.0112) }
             jsonPath("$.usImpact.nightFuturesChangeRate") { value(null) }
-            // t0 = 2026-11-06T23:00Z = 뉴욕 11월 6일 18:00. FRED 종가의 날짜를 그대로 적는다.
             jsonPath("$.usImpact.text") { value("나스닥 -1.12% (11월 6일 종가), 야간선물 출처 미설정") }
             jsonPath("$.news.length()") { value(0) }
             jsonPath("$.themes.length()") { value(0) }

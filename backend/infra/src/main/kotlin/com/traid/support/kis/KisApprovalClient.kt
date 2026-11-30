@@ -6,10 +6,7 @@ import com.traid.support.http.HttpFailures
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
 
-/**
- * 웹소켓 접속키 발급(POST /oauth2/Approval). 접속키는 24시간 쓴다.
- * 예외 메시지에는 경로와 상태 코드만 담고 키·접속키·원본 예외는 담지 않는다.
- */
+/** 예외 메시지에 키·접속키·원본 예외를 담지 않는다. */
 class KisApprovalClient(
     private val props: TraidProperties.Kis,
     private val http: RestClient,

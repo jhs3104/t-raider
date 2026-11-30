@@ -132,7 +132,7 @@ class AccuracyQueryTest : DbTest() {
     fun actionableStatsCountOnlyActionableJudgments() {
         save("0.8", true, actionable = true)
         save("0.8", false, actionable = false)
-        save("0.8", true) // 옛 행: null
+        save("0.8", true)
         save("0.8", true, model = "kev", actionable = true, withheld = true)
         val s = query.summary(5, true)
         assertEquals(3, s.byModel.single { it.key == "jev" }.judged)

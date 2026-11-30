@@ -1,6 +1,5 @@
 package com.traid.news.command.domain.vo
 
-import com.traid.news.command.domain.vo.ExternalKey
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
@@ -38,7 +37,6 @@ class ExternalKeyTest {
                 .joinToString("") { "%02x".format(it) }
         assertEquals("h:$sha", key.value)
         assertEquals(66, key.value.length)
-        // 정규화한 뒤에 해시하므로 추적 파라미터나 대소문자가 달라도 같은 키다.
         assertEquals(key, ExternalKey.ofUrl("https://NEWS.example.com/a/?q=" + "x".repeat(3000) + "&utm_source=y"))
     }
 

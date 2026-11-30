@@ -6,7 +6,6 @@ import java.math.BigDecimal
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** 모델 답을 Map·List로 바꾸는 부분. 배열이 들어간 실제 답 모양에서 재귀가 끝나야 한다(배포 뒤 StackOverflowError로 드러남). */
 class OllamaAgentLlmParseTest {
     @Test
     fun arraysAndNestedObjectsAreConverted() {
@@ -31,7 +30,6 @@ class OllamaAgentLlmParseTest {
     }
 }
 
-/** 저장한 jsonb를 읽는 쪽도 같은 모양을 끝까지 읽는다. */
 class JsonbPlainTest {
     @Test
     fun storedArraysAreRead() {

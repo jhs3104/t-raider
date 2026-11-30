@@ -8,12 +8,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
-/** 잘못된 요청. 메시지는 화면에 그대로 보여줄 한국어 문장이다. */
 class BadRequestException(
     message: String,
 ) : RuntimeException(message)
 
-/** 상태 코드를 정해서 돌려주는 오류. 모델이 꺼져 있거나 응답하지 않을 때처럼 요청 자체는 올바른 경우에 쓴다. */
 class ApiStatusException(
     val status: HttpStatus,
     message: String,
@@ -23,7 +21,6 @@ class NotFoundException(
     message: String,
 ) : RuntimeException(message)
 
-// 컨트롤러는 영역마다 ui.controller에 있다. 이 앱(com.traid)의 모든 컨트롤러에 건다.
 @RestControllerAdvice(basePackages = ["com.traid"])
 class ApiErrors {
     @ExceptionHandler(BadRequestException::class)

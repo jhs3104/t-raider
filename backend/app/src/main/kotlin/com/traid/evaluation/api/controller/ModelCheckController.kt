@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
-/** 판정 모델 확인 관문(ADR-0019). 정답 표시 대기열에는 모델의 답이 없다. */
+/** ADR-0019: 정답 표시 대기열에는 모델의 답을 싣지 않는다. */
 @RestController
 class ModelCheckController(
     private val service: ModelCheckUseCase,

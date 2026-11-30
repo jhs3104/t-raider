@@ -9,7 +9,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 규칙 파일의 차트 거름망(entry.chartFilter)과 반등 경로(rebound) 절을 읽고 검증한다 (ADR-0024). */
 class TradingRulesChartFilterLoaderTest {
     @TempDir lateinit var dir: Path
 
@@ -67,11 +66,9 @@ class TradingRulesChartFilterLoaderTest {
                 .compareTo("1.5".toBigDecimal()),
         )
         assertEquals(false, r.entry.chartFilter.rejectBelowFallingTrendline)
-        // 거름망은 청산 정책을 바꾸지 않는다: 고정 청산 그대로이고 exits 절이 없어도 된다.
         assertEquals(ExitPolicy.FIXED, r.entry.exitPolicy)
         assertEquals(true, r.judgmentNeedsCandles)
         assertEquals(false, r.usesLevelExits)
-        // enabled만 적으면 나머지는 기본값이다.
         val onlyEnabled = TradingRulesLoader.load(file(minimal + "entry:\n  chartFilter:\n    enabled: true\n")).rules
         assertEquals(
             0,
@@ -90,7 +87,6 @@ class TradingRulesChartFilterLoaderTest {
         assertTrue("true or false" in fails("entry:\n  chartFilter:\n    enabled: yes please\n"))
         assertTrue("true or false" in fails("entry:\n  chartFilter:\n    rejectBelowFallingTrendline: 1\n"))
         assertTrue("must be a mapping" in fails("entry:\n  chartFilter: true\n"))
-        // 절의 자리가 틀리면(최상위) 모르는 키다.
         assertTrue("unknown key" in fails("chartFilter:\n  enabled: true\n"))
     }
 
@@ -112,7 +108,6 @@ class TradingRulesChartFilterLoaderTest {
         assertEquals(10, r.rebound.smaDays)
         assertEquals(7, r.rebound.maxHoldingTradingDays)
         assertEquals(ExitPolicy.FIXED, r.rebound.exitPolicy)
-        // 운영 규칙 파일에서 켜면 엔진은 시작하지 않는다(백테스트가 실행마다 고른다).
         val exits = "exits:\n  stopAtr: 0.5\n"
         assertTrue("rebound.enabled is backtest-only" in fails("rebound:\n  enabled: true\n" + exits))
         assertTrue("rebound.enabled is backtest-only" in fails("rebound:\n  enabled: true\n  exitPolicy: FIXED\n"))

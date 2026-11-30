@@ -26,13 +26,13 @@ private const val MINUTE_SERIES_SIZE = 120
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 private val log = LoggerFactory.getLogger("com.traid.market.infra.client.KisUsMarketProviders")
 
-/** 첫째 출처 실패를 남긴다. 한투 예외 메시지에는 경로, 상태 코드, 한투 오류 코드(msg_cd)와 정리한 msg1만 있고 키·토큰은 없다. */
+/** 한투 예외 메시지에는 키·토큰이 없다(경로, 상태 코드, msg_cd, msg1만). */
 private fun logFallback(
     id: String,
     e: Throwable,
 ) = log.warn("first source failed id={} cause={}: {}", id, e.javaClass.simpleName, e.message)
 
-/** 지수 자체는 데이마켓(주간거래)이 없으므로 그 구간은 마감으로 본다. */
+/** 지수는 데이마켓(주간거래)이 없어 그 구간은 마감으로 본다. */
 private fun indexStatus(status: () -> SessionStatus): SessionStatus =
     status().let { if (it == SessionStatus.DAY_MARKET) SessionStatus.CLOSED else it }
 
@@ -44,7 +44,6 @@ private fun KisRestClient.recentDaily(
     return dailyChart(item.marketDiv, item.code, today.minusDays(LOOKBACK_DAYS), today)
 }
 
-/** 한투 REST로 받는 미국 지수 3개(나스닥 종합, S&P500, 나스닥100). 꺼져 있으면 unconfigured를 돌려줘 대체 출처가 맡는다. */
 class KisIndexProvider(
     private val kis: KisRestClient,
     private val codes: TraidProperties.Codes,
@@ -79,7 +78,6 @@ class KisIndexProvider(
     ): Instant = if (status == SessionStatus.OPEN || lastDate == null) clock.instant() else FredObservations.usClose(lastDate)
 }
 
-/** 한투 REST로 받는 글로벌 지표: 나스닥100·SOX·VIX·미 10년물·금·WTI. */
 class KisIndicatorProvider(
     private val kis: KisRestClient,
     private val codes: TraidProperties.Codes,
@@ -115,7 +113,6 @@ class KisIndicatorProvider(
             id = id,
             value = chart.head.price,
             change = chart.head.change,
-            // 금리는 %p 차이만 보인다.
             changeRate = if (id.unit == "%") null else chart.head.changeRate,
             asOf = if (status == SessionStatus.OPEN || series.isEmpty()) clock.instant() else series.last().time,
             granularity = if (intraday) Granularity.INTRADAY else Granularity.DAILY,
@@ -127,7 +124,6 @@ class KisIndicatorProvider(
         )
     }
 
-    /** 분봉을 못 받으면 빈 목록이고, 호출한 쪽이 일별 값으로 대신한다. */
     private fun minuteSeries(code: String): List<SeriesPoint> =
         try {
             kis
@@ -144,10 +140,6 @@ class KisIndicatorProvider(
     }
 }
 
-/**
- * 첫째 출처로 받고, 꺼져 있거나(unconfigured) 값이 없거나 예외가 나면 대체 출처 중 맡을 수 있는 첫 번째로 받는다.
- * 지수·지표 id를 따로 다루지 않는다.
- */
 class FallbackIndexQuoteProvider(
     private val primary: IndexQuoteProvider,
     private val fallbacks: List<IndexQuoteProvider>,

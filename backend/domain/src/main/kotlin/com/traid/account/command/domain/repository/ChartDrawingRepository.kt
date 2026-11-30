@@ -8,7 +8,6 @@ import java.util.UUID
 interface ChartDrawingRepository {
     fun save(drawing: ChartDrawing)
 
-    /** 만든 순서(오래된 것부터). */
     fun find(
         symbol: Symbol,
         interval: DrawingInterval,

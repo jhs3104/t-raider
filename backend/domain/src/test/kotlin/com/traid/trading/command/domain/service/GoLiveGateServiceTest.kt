@@ -103,7 +103,6 @@ class GoLiveGateServiceTest {
                 "judgment_sample_size",
                 "judgment_net_excess_mean",
                 "judgment_net_excess_ci_lower",
-                // ADR-0021 11절: 조건 2b(의견 경로). 의견 경로가 꺼져 있으면 비교용(required = false)이다.
                 "opinion_sample_size",
                 "opinion_net_excess_mean",
                 "opinion_net_excess_ci_lower",

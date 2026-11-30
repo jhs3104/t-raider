@@ -21,7 +21,6 @@ class OrderGatewayTest {
         val o = refused(rig.gateway.submit(rig.intent()))
         assertEquals(RejectReason.KILL_SWITCH, o.reason)
         assertTrue(rig.broker.submits.isEmpty())
-        // 거절도 사유와 함께 기록한다.
         val stored = assertNotNull(rig.store.orders.find(o.order.id))
         assertEquals(OrderStatus.REJECTED, stored.status)
         assertTrue(stored.reason!!.contains("KILL_SWITCH"))
@@ -119,7 +118,7 @@ class OrderGatewayTest {
         assertEquals(1, rig.broker.submits.size)
         rig.cycle.run()
         rig.cycle.run()
-        assertEquals(1, rig.broker.submits.size) // 맹목적 재시도 없음
+        assertEquals(1, rig.broker.submits.size)
     }
 
     @Test
@@ -148,7 +147,7 @@ class OrderGatewayTest {
     fun entryWithoutAFreshQuoteIsRefused() {
         val rig = Rig()
         val intent = rig.intent()
-        rig.quotes.prices.clear() // 시세가 없다
+        rig.quotes.prices.clear()
         val o = refused(rig.gateway.submit(intent))
         assertEquals(RejectReason.QUOTE_STALE, o.reason)
         assertTrue(rig.broker.submits.isEmpty())
@@ -221,7 +220,7 @@ class OrderGatewayTest {
         val rig = Rig()
         rig.quotes.fxFails = true
         assertEquals(RejectReason.QUOTE_STALE, refused(rig.gateway.submit(usIntent(rig, Side.BUY, OrderKind.ENTRY))).reason)
-        assertIs<SubmitOutcome.Sent>(rig.gateway.submit(rig.intent())) // 국내 종목은 환율이 필요 없다
+        assertIs<SubmitOutcome.Sent>(rig.gateway.submit(rig.intent()))
     }
 
     @Test
@@ -236,7 +235,6 @@ class OrderGatewayTest {
         val protective =
             assertIs<SubmitOutcome.Sent>(rig.gateway.submit(usIntent(rig, Side.SELL, OrderKind.PROTECTIVE).copy(limitPrice = bd("95"))))
         assertTrue(protective.order.limitsState.quoteStale)
-        // 환율을 모르면 1로 채우지 않고 원화 금액을 비우고 표시한다.
         assertTrue(protective.order.limitsState.fxMissing)
         assertEquals(null, protective.order.limitsState.symbolExposureKrw)
     }
@@ -245,7 +243,7 @@ class OrderGatewayTest {
     fun kindAndSideMustMatchBeforeAnyOtherCheck() {
         val rig = Rig()
         rig.killed = true
-        rig.pauseOnly = true // 신규 매수 중지: 종류를 믿고 거르므로, 매수인데 청산이라고 속인 의도도 막아야 한다
+        rig.pauseOnly = true
         val sneaky = rig.intent(Side.BUY).copy(kind = OrderKind.EXIT)
         assertEquals(RejectReason.INVALID_ORDER, refused(rig.gateway.submit(sneaky)).reason)
         rig.killed = false

@@ -3,11 +3,7 @@ package com.traid.news.infra.file
 import org.springframework.beans.factory.config.YamlMapFactoryBean
 import org.springframework.core.io.ClassPathResource
 
-/**
- * 시장과 관련 없는 기사를 거르는 규칙(news-relevance.yml). 한투의 종목 코드는 느슨해서 코드만으로는 남기지 않는다.
- * 종목 코드가 있고 그 종목명(또는 짧은 형태)이 제목에 있으면 남긴다. 아니면 제목에 시장 용어가 있고
- * 비시장 용어가 없을 때만 남긴다. 종목명 표를 얻지 못하면(비어 있으면) 코드가 있으면 남기는 옛 규칙으로 돌아간다.
- */
+/** 한투 뉴스의 종목 코드는 느슨해서 코드만으로는 기사를 남기지 않는다. */
 class NewsRelevance(
     marketTerms: List<String>,
     excludeTerms: List<String>,
@@ -16,7 +12,6 @@ class NewsRelevance(
     private val market = marketTerms.map { it.lowercase() }
     private val exclude = excludeTerms.map { it.lowercase() }
 
-    /** 코드 -> 종목명 한 장. 요청이나 수집마다 한 번만 만들어 keep에 넘긴다. */
     fun names(): Map<String, String> = nameSource()
 
     fun keep(

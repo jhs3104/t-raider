@@ -12,13 +12,11 @@ import tools.jackson.databind.JsonNode
 import java.time.Clock
 import java.time.Duration
 
-/** 카테고리별 기사 제목·요약으로 한국어 브리핑과 한국·미국 시장 영향 방향을 받는다. 스키마에 어긋난 출력은 예외로 버린다. */
 class OllamaBriefingWriter(
     private val baseUrl: String,
     private val modelName: String,
     private val clock: Clock,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
-    /** 로컬 LLM 호출이 모두 지나는 문. 국제 정세는 P6이다(ADR-0021 12절). */
     private val gate: LocalLlmGate = LocalLlmGate(),
 ) : BriefingWriter {
     override val enabled: Boolean get() = baseUrl.isNotBlank() && modelName.isNotBlank()

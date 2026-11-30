@@ -9,10 +9,7 @@ import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.RuleSet
 import java.time.Duration
 
-/**
- * 돌파 신호를 하루 한 번(시장마다, 그 시장의 장이 끝난 뒤) 훑는다 (ADR-0020). 훑는 틀은 [DailyBarScanner]이고 여기서는 신호 판단만 정한다.
- * 한 순환에 받는 일봉은 `scanBatchPerCycle`개이고 [wallBudget]을 넘으면 멈춘다. 나머지는 다음 순환이 이어서 한다.
- */
+/** ADR-0020: 시장마다 장이 끝난 뒤 하루 한 번 훑는다. */
 class BreakoutScanner(
     rules: RuleSet,
     quotes: QuoteSource,

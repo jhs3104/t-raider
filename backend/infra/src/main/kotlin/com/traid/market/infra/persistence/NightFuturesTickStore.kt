@@ -11,7 +11,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
-/** 계약마다 마지막 체결 한 줄을 덮어쓴다. 스트림이 쓰고 제공자가 읽는다. */
 @Component
 @Transactional
 class NightFuturesTickStore(
@@ -38,7 +37,7 @@ class NightFuturesTickStore(
     fun latest(): StoredNightTick? =
         jpa.findFirstByOrderByReceivedAtDesc()?.let { StoredNightTick(it.contractCode, it.price, it.change, it.changeRate, it.tradedAt) }
 
-    /** 체결 시각은 시분초뿐이라 받은 시각의 KST 날짜를 붙이고, 그게 미래면(자정 직전 체결) 전날로 본다. */
+    /** 한투 체결 시각은 시분초뿐이라 받은 시각의 KST 날짜를 붙인다. 그게 미래면(자정 직전 체결) 전날로 본다. */
     private fun tradedInstant(
         tick: NightFuturesTick,
         receivedAt: Instant,

@@ -16,12 +16,9 @@ import com.traid.trading.command.domain.vo.TradingMode
 import java.math.BigDecimal
 import java.time.Instant
 
-/**
- * 주문. 불변 값이고 상태 전이는 새 값을 돌려준다. 허용하지 않는 전이는 예외다.
- * CREATED -> SUBMITTED -> FILLED | CANCELLED | REJECTED, SUBMITTED -> UNKNOWN -> (대사로만) 나머지.
- */
+/** 불변 값이고 허용하지 않는 상태 전이는 예외다. UNKNOWN은 대사로만 푼다. */
 data class Order(
-    /** engine이 만든 ID. 멱등 키다. */
+    /** 멱등 키다. */
     val id: OrderId,
     val mode: TradingMode,
     val kind: OrderKind,
@@ -30,7 +27,7 @@ data class Order(
     val market: Market,
     val side: Side,
     val quantity: Int,
-    /** 지정가. 보호 주문이면 발동 가격. */
+    /** 보호 주문이면 발동 가격. */
     val limitPrice: BigDecimal,
     val lastPriceAtDecision: BigDecimal,
     val protects: OrderId?,
@@ -65,7 +62,6 @@ data class Order(
         reason: String,
     ): Order = move(OrderStatus.REJECTED, at, setOf(OrderStatus.CREATED, OrderStatus.SUBMITTED), reason)
 
-    /** UNKNOWN을 푼다. UNKNOWN이 아니면 예외. */
     fun resolve(
         resolution: Resolution,
         at: Instant,

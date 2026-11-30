@@ -14,7 +14,6 @@ class ChartDrawingUseCase(
     private val repository: ChartDrawingRepository,
     private val clock: Clock,
 ) {
-    /** 간격 코드(1d, 1m)를 검사해 그대로 돌려준다. 모르는 코드면 IllegalArgumentException. */
     fun requireInterval(code: String): String = interval(code).code
 
     fun addHorizontal(

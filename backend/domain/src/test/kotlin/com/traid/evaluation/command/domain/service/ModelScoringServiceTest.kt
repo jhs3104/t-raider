@@ -38,7 +38,6 @@ class ModelScoringServiceTest {
             LabeledCase(LabelValue.POSITIVE, Market.KR, listOf(ans(ModelVerdict.NEGATIVE, 0.7))),
             LabeledCase(LabelValue.NEGATIVE, Market.US, listOf(ans(ModelVerdict.NEGATIVE, 0.65))),
             LabeledCase(LabelValue.NEUTRAL, Market.KR, listOf(ans(ModelVerdict.POSITIVE, 0.55, withheld = true))),
-            // 같은 모델이 두 번 답했다: 이른 것(NEGATIVE)만 쓴다.
             LabeledCase(
                 LabelValue.NEGATIVE,
                 Market.US,
@@ -61,7 +60,6 @@ class ModelScoringServiceTest {
 
     @Test
     fun confusionMatrixIsActualByPredicted() {
-        // 순서는 POSITIVE, NEGATIVE, NEUTRAL. 판단 보류는 뺀다.
         assertEquals(listOf(listOf(1, 1, 0), listOf(0, 2, 0), listOf(0, 0, 0)), jev.confusion)
     }
 

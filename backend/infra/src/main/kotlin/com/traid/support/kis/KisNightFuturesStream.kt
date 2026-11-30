@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-/** 받은 체결을 저장하는 쪽. 구현은 market 영역의 infra에 있다. */
 fun interface NightFuturesTickSink {
     fun accept(
         tick: NightFuturesTick,
@@ -30,12 +29,7 @@ fun interface NightFuturesTickSink {
     )
 }
 
-/**
- * 코스피200 야간선물 실시간 체결 구독. 자기 스레드 하나(kis-night-futures)에서 연결을 관리하고,
- * 웹소켓 콜백은 JDK가 부르므로 스케줄러 스레드를 막지 않는다.
- * 끊기면 5초부터 2배씩 최대 5분 간격으로 다시 붙고, 매일 17:50 KST에 접속키와 종목코드를 새로 받아 다시 붙는다.
- * 접속키·키는 로그에 남기지 않는다(예외는 클래스 이름만 남긴다).
- */
+/** 접속키·키는 로그에 남기지 않는다(예외는 클래스 이름만). */
 class KisNightFuturesStream(
     private val props: TraidProperties.Kis,
     private val approval: KisApprovalClient,
@@ -178,7 +172,6 @@ class KisNightFuturesStream(
             }
         }
 
-        // buildAsync가 끝나기 전에 온 콜백(owner 미설정)도 현재 소켓의 것으로 본다.
         private fun isCurrent(webSocket: WebSocket) = running && (socket.get() === webSocket || owner == null)
     }
 
@@ -212,10 +205,8 @@ class KisNightFuturesStream(
         private val KST: ZoneId = Market.KR.zone()
         private val REFRESH_AT: LocalTime = LocalTime.of(17, 50)
 
-        /** 5초부터 2배씩, 최대 5분. */
         fun reconnectDelay(attempt: Int): Duration = Duration.ofSeconds(minOf(BASE_SECONDS shl attempt.coerceIn(0, MAX_SHIFT), MAX_SECONDS))
 
-        /** 지금 이후의 첫 17:50 KST. */
         fun nextRefreshAt(now: Instant): Instant {
             val today =
                 now

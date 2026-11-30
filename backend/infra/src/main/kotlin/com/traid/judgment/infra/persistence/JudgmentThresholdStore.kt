@@ -5,7 +5,7 @@ import java.math.BigDecimal
 import java.sql.Timestamp
 import java.time.Instant
 
-/** 모델별로 지금 적용하는 판단 보류 기준값(judgment_threshold). 판정 행은 고치지 않지만 이 표는 시작할 때마다 갱신한다. */
+/** 판정 행과 달리 이 표는 시작할 때마다 갱신한다. */
 class JudgmentThresholdStore(
     private val jdbc: JdbcTemplate,
 ) {

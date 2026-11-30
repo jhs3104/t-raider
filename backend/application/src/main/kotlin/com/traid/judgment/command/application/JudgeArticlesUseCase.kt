@@ -25,16 +25,12 @@ data class JudgeReport(
     val failed: Int,
     val skippedBudget: List<String>,
     val skippedDisabled: List<String>,
-    /** 연속 실패가 MAX_CONSECUTIVE_FAILURES번 나서 이번 실행에서 멈춘 모델. 다음 실행에서 다시 시도한다. */
     val stoppedAfterFailures: List<String> = emptyList(),
-    /** 로컬 LLM 문이 밀려서(매매에 가까운 일이 오래 기다림) 이번 실행에서 미룬 모델. 다음 실행에서 다시 한다(ADR-0021 12절). */
+    /** 로컬 LLM이 밀려서 미룬 모델(ADR-0021 12절). 다음 실행에서 다시 한다. */
     val deferredBacklog: List<String> = emptyList(),
 )
 
-/**
- * 판정을 저장한 뒤 알린다 (ADR-0021 8절). 구현은 infra가 같은 프로세스 안의 이벤트로 한다.
- * 알림이 실패해도 판정은 이미 저장됐다. 받는 쪽(매매 의견)은 1분마다 도는 조회로 다시 확인한다.
- */
+/** ADR-0021 8절. 알림이 실패해도 판정은 이미 저장됐다. 받는 쪽은 1분마다 도는 조회로 다시 확인한다. */
 fun interface JudgmentSavedPublisher {
     fun publish(event: JudgmentSaved)
 
@@ -50,12 +46,10 @@ class JudgeArticlesUseCase(
     private val budget: CallBudget,
     private val account: AccountQuery,
     private val listed: ListedStockQuery,
-    /** 이 기간 안의 기사만 판정 후보로 본다 (traid.judgment.lookback). */
     private val lookback: Duration,
-    /** 기사 발행 뒤 이 시간이 지나서 한 판정은 늦은 판정이다 (traid.judgment.late-after). */
     private val lateAfter: Duration,
     private val clock: Clock,
-    /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
+    /** 판정마다 적용한 기준값과 판단 보류 여부를 함께 저장한다. */
     private val thresholds: ThresholdPolicy,
     private val saved: JudgmentSavedPublisher = JudgmentSavedPublisher.NONE,
 ) {
@@ -63,13 +57,12 @@ class JudgeArticlesUseCase(
 
     private enum class Outcome { SAVED, FAILED }
 
-    /** [defer]가 true인 모델(모델 ID)은 이번 실행에서 부르지 않는다. 어느 모델을 미룰지는 infra가 정한다. */
     fun judgePending(
         batchSize: Int = 50,
         defer: (String) -> Boolean = { false },
     ): JudgeReport {
         val now = clock.instant()
-        // 설계 8절: 판정 처리량이 모자라면 보유 → 관심 → 지수 구성 종목 → 시장 키워드 순서, 같은 순위면 최신 기사부터.
+        // 설계 8절: 처리량이 모자라면 보유 → 관심 → 지수 구성 종목 → 시장 키워드 순서, 같은 순위면 최신 기사부터.
         val candidates =
             articles
                 .recentCandidates(now.minus(lookback), batchSize * CANDIDATE_FACTOR)
@@ -143,11 +136,11 @@ class JudgeArticlesUseCase(
             try {
                 model.judge(input)
             } catch (e: ModelUnreachableException) {
-                // 응답을 받지 못했으므로 호출 예산을 쓰지 않는다. 다음 실행에서 다시 시도한다.
+                // 응답을 받지 못했으므로 호출 예산을 쓰지 않는다.
                 log.warn("judgment failed model={} article={} cause=unreachable", model.modelId, article.id)
                 return Outcome.FAILED
             } catch (e: Exception) {
-                // 응답(오류 응답 포함)을 받은 호출은 비용이므로 센다. 기사 내용과 비밀값은 남기지 않는다.
+                // 응답(오류 응답 포함)을 받은 호출은 비용이므로 센다. 기사 내용과 비밀값은 로그에 남기지 않는다.
                 budget.record(model.modelId, now)
                 log.warn("judgment failed model={} article={} cause={}", model.modelId, article.id, e.javaClass.simpleName)
                 return Outcome.FAILED
@@ -177,7 +170,6 @@ class JudgeArticlesUseCase(
             notifySaved(judgment, target)
             Outcome.SAVED
         } catch (e: Exception) {
-            // 저장하지 않았으므로 다음 실행에서 다시 시도한다.
             log.warn("judgment failed model={} article={} cause={}", model.modelId, article.id, e.javaClass.simpleName)
             Outcome.FAILED
         }
@@ -210,7 +202,6 @@ class JudgeArticlesUseCase(
             article.symbols.map { JudgmentTarget.Stock(it, article.market ?: Market.inferFrom(it.value)) }
         }
 
-    /** 종목 이름: 계좌 이름 먼저, 없으면 상장 종목 이름. 조회가 실패하면 있는 만큼만 쓰고 나머지는 코드로 쓴다. */
     private fun instrumentNames(): Map<Symbol, String> {
         val fromAccount =
             try {

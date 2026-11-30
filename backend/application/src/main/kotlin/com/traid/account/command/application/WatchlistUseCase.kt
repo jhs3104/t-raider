@@ -10,7 +10,6 @@ class WatchlistUseCase(
     private val repository: WatchlistRepository,
     private val clock: Clock,
 ) {
-    /** 이미 있는 종목이면 아무것도 바꾸지 않는다. */
     fun add(
         symbol: Symbol,
         market: Market,

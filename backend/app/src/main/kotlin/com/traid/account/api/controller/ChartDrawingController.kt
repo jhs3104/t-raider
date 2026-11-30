@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
-/** 사용자가 차트에 직접 그은 선. 종목+봉 간격마다 따로 저장한다. */
 @RestController
 class ChartDrawingController(
     private val service: ChartDrawingUseCase,

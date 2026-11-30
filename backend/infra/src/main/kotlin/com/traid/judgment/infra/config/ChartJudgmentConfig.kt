@@ -24,7 +24,6 @@ import java.time.Clock
 
 @Configuration
 class ChartJudgmentConfig {
-    /** OLLAMA_BASE_URL·OLLAMA_MODEL이 비면 꺼진 모델이다. 앱은 그대로 뜬다. */
     @Bean
     fun chartJudgmentModel(
         props: TraidProperties,
@@ -54,7 +53,6 @@ class ChartJudgmentConfig {
     )
 }
 
-/** 장이 끝난 뒤 관심·보유 종목의 차트를 판정한다. 국내는 평일 16:10, 미국은 06:30(한국 시간, 미국 평일 마감 다음 날 아침). */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class ChartJudgmentScheduler(

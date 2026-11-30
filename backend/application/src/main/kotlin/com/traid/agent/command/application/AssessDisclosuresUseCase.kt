@@ -28,10 +28,7 @@ data class DisclosureReport(
     val skippedDisabled: Boolean = false,
 )
 
-/**
- * 공시 판정 (ADR-0021 2·5절). 공시 묶음을 연 첫 기사(NEW)마다 로컬 LLM을 한 번 부른다(반복 공시는 부르지 않는다).
- * 입력은 공시 목록 정보(출처, 제목, 요약, 제출자, 시각, 대상)뿐이고 원문은 받지 않는다. 지시와 데이터는 나눈다.
- */
+/** ADR-0021 2·5절. 공시 묶음을 연 첫 기사(NEW)마다 로컬 LLM을 한 번 부른다. 공시 원문은 받지 않고 목록 정보만 쓴다. 지시와 데이터는 나눈다. */
 class AssessDisclosuresUseCase(
     private val llm: AgentLlm,
     private val clusters: EventClusterQuery,
@@ -41,7 +38,6 @@ class AssessDisclosuresUseCase(
     private val rejections: AgentRejectionRepository,
     private val settings: AgentSettings,
     private val clock: Clock,
-    /** 저장한 뒤 의견 작업자를 깨운다(같은 프로세스 안의 일). */
     private val onSaved: () -> Unit = {},
 ) {
     private val log = LoggerFactory.getLogger(AssessDisclosuresUseCase::class.java)
@@ -79,12 +75,7 @@ class AssessDisclosuresUseCase(
         return DisclosureReport(opened.size, saved, rejected)
     }
 
-    /**
-     * 협의의 되묻기 `DISCLOSURE_CHECK`(ADR-0022 2절): 공시 묶음 하나의 첫 기사를 같은 프롬프트(`disclosure-v1`)로 판정한다.
-     * LLM 1번이고 등급은 그 협의의 등급([work])이다. 1단계(그림자)에서는 공시 판정 메시지로 저장하지 않는다: 저장하면 엔진이 쓰는
-     * 한 번짜리 의견의 입력(공시 사실, 트리거 조건)이 그림자 때문에 바뀐다. 버린 출력은 협의의 부른 묶음([triggerRef])으로 남겨
-     * 공시 판정의 다시 할 횟수(기사 ID로 센다)를 쓰지 않는다. 실패하면 null.
-     */
+    /** ADR-0022 2절. 그림자 단계에서는 공시 판정 메시지로 저장하지 않는다. 저장하면 엔진이 쓰는 한 번짜리 의견의 입력이 그림자 때문에 바뀐다. */
     fun assessForFollowUp(
         cluster: EventClusterView,
         work: AgentWork,
@@ -130,13 +121,11 @@ class AssessDisclosuresUseCase(
             val message: AgentMessage,
         ) : Assessed
 
-        /** 유일 인덱스에 걸렸다(다른 실행이 먼저 판정했다). */
         data object AlreadyThere : Assessed
 
         data object Failed : Assessed
     }
 
-    /** 공시 하나를 판정해 저장한다. */
     private fun assess(
         c: EventClusterView,
         article: ArticleView,

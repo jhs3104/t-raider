@@ -20,14 +20,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** 지수 구성 종목 범위(ADR-0018 보강 5)에서 엔진이 후보를 스스로 고르는 순환. */
 class IndexScopeCycleTest {
     private val hynix = Symbol("000660")
     private val naver = Symbol("035420")
 
     private fun rig(options: SelectionOptions = SelectionOptions()) =
         Rig(rules = RuleSet(version = "v1", primaryModel = "jev", scope = TradingScope.INDEX_MEMBERS, selection = options)).also {
-            it.watch.clear() // 관심 종목은 비어 있다. 이 범위에서는 쓰지 않는다.
+            it.watch.clear()
         }
 
     private fun Rig.setAll(symbols: List<Symbol>) {
@@ -45,7 +44,6 @@ class IndexScopeCycleTest {
             )
     }
 
-    /** 20일 종가가 마지막만 105인 종목(진입 조건을 채운다)을 시세와 함께 준비한다. */
     private fun Rig.stock(
         symbol: Symbol,
         last: String = "106",
@@ -102,9 +100,8 @@ class IndexScopeCycleTest {
         rig.stock(SAMSUNG)
         rig.judge()
         rig.cycle.run()
-        rig.cycle.run() // 체결: 보유 종목과 보호 주문
+        rig.cycle.run()
         assertNotNull(rig.store.positions.find(SAMSUNG))
-        // 삼성전자가 지수에서 빠지고(다른 종목만 남음) 가격이 손절 선까지 내려간다.
         rig.setAll(listOf(hynix))
         rig.price("100.5")
         rig.quotes.priceCalls.clear()
@@ -116,7 +113,6 @@ class IndexScopeCycleTest {
         assertEquals(RuleEvaluatorService.STOP_LOSS, exit.ruleId)
         assertEquals(SAMSUNG, exit.symbol)
         assertTrue(SAMSUNG in rig.quotes.priceCalls, "a held stock is quoted whether or not it is a member")
-        // 보호 주문도 그대로다.
         assertEquals(
             1,
             rig.store.orders
@@ -135,7 +131,6 @@ class IndexScopeCycleTest {
         rig.cycle.run()
         rig.cycle.run()
         assertNotNull(rig.store.positions.find(SAMSUNG))
-        // 구성 종목을 15일 전에 받은 것이 되었다. 다른 종목의 호재 판정이 나온다.
         rig.members =
             IndexMembership(
                 listOf(
@@ -172,7 +167,7 @@ class IndexScopeCycleTest {
         val rig = rig()
         rig.stock(SAMSUNG)
         rig.judge()
-        val report = rig.cycle.run() // 구성 종목이 비어 있다
+        val report = rig.cycle.run()
         assertTrue(rig.entries.isEmpty())
         val kr = assertNotNull(report.selection).markets.single { it.market == Market.KR }
         assertFalse(kr.usable)
@@ -222,7 +217,7 @@ class IndexScopeCycleTest {
         val syms = (1..5).map { Symbol("00000$it") }
         rig.setAll(syms)
         syms.forEach { rig.stock(it) }
-        syms.forEachIndexed { i, s -> rig.judge("j$i", symbol = s, p = "0.${81 + i}") } // 000005가 가장 높다
+        syms.forEachIndexed { i, s -> rig.judge("j$i", symbol = s, p = "0.${81 + i}") }
         val report = rig.cycle.run()
         assertEquals(setOf(Symbol("000005"), Symbol("000004")), rig.entries.map { it.symbol }.toSet())
         assertEquals(setOf(Symbol("000005"), Symbol("000004")), rig.quotes.priceCalls.toSet(), "only candidates are quoted")
@@ -241,7 +236,6 @@ class IndexScopeCycleTest {
         rig.setAll(listOf(SAMSUNG, hynix, naver))
         rig.stock(SAMSUNG)
         rig.stock(hynix)
-        // 네이버는 이동평균 아래(내리막): 마지막 종가가 100보다 낮다.
         val days = generateSequence(LocalDate.of(2026, 11, 18)) { it.minusDays(1) }.take(20).toList().reversed()
         rig.quotes.closes[naver] = days.mapIndexed { i, d -> DailyClose(d, if (i == 19) bd("90") else bd("100")) }
         rig.price("92", naver)
@@ -255,7 +249,6 @@ class IndexScopeCycleTest {
         assertEquals(2, sel.entered, "samsung and hynix pass the SMA test; naver does not")
         assertEquals(1, sel.rejected)
         assertEquals(mapOf(Rejection.NOT_ABOVE_SMA to 1), sel.rejections)
-        // 상태 저장소에도 같은 값이 남는다.
         assertEquals(
             sel,
             rig.store.status
@@ -281,7 +274,6 @@ class IndexScopeCycleTest {
 
     @Test
     fun aJudgmentWithTheKoreanPrefixStillMatchesTheConstituent() {
-        // 한투 접두어 A가 붙은 코드로 판정이 와도 같은 종목이다(미국 BRK-B와 BRK.B는 도메인 시험에서 본다).
         val rig = rig()
         rig.setAll(listOf(SAMSUNG))
         rig.stock(SAMSUNG)
@@ -292,7 +284,7 @@ class IndexScopeCycleTest {
 
     @Test
     fun watchlistScopeStillWorksAndReportsItsOwnScope() {
-        val rig = Rig() // 기본 시험대는 관심 종목 범위다
+        val rig = Rig()
         rig.price("106")
         rig.judge()
         val report = rig.cycle.run()
@@ -308,7 +300,7 @@ class IndexScopeCycleTest {
         rig.judge()
         val first = assertNotNull(rig.cycle.run().selection)
         assertEquals(1, first.entered)
-        rig.killed = true // 전체 정지
+        rig.killed = true
         rig.clock.now = rig.clock.now.plusSeconds(10)
         val halted = assertNotNull(rig.cycle.run().selection)
         assertNotNull(halted.notEvaluated)

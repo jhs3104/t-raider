@@ -29,10 +29,6 @@ import java.util.UUID
 
 private const val IN_CHUNK = 500
 
-/**
- * 에이전트 적중률과 판정 경로와의 비교 (ADR-0021 9절). 자기 표(`agent_outcome`, `outcome`)를 읽고, 판정의 방향·종목은 판정 컨텍스트의
- * 공개 조회로, 의견을 부른 묶음은 agent·news의 공개 조회로 붙인다. 다른 컨텍스트의 표를 직접 읽지 않는다.
- */
 class JdbcAgentAccuracyQuery(
     private val jdbc: JdbcTemplate,
     private val judgments: JudgmentQuery,
@@ -125,9 +121,8 @@ class JdbcAgentAccuracyQuery(
                 .chunked(IN_CHUNK)
                 .flatMap { scoring.scoringItems(it) }
                 .associateBy { it.messageId }
-        // 판정 경로와의 비교는 한 번짜리 의견만 쓴다. 협의의 최종은 같은 사건의 짝이라 넣으면 두 번 센다(협의는 아래 표가 따로 잰다).
+        // 한 번짜리 의견만 쓴다. 협의의 최종은 같은 사건의 짝이라 넣으면 두 번 센다.
         val opinions5 = mainOpinions5.filter { items[it.messageId]?.step == null }
-        // 비교 기간: 의견 opinion-v1을 처음 저장한 날부터(채점된 의견 가운데 가장 이른 것).
         val since =
             opinions5
                 .filter { it.promptVersion == PathComparisonPolicyService.FIRST_OPINION_PROMPT_VERSION }
@@ -152,10 +147,7 @@ class JdbcAgentAccuracyQuery(
         )
     }
 
-    /**
-     * 협의의 초안 vs 최종 (ADR-0022 4절). 같은 협의의 초안(`draft`)과 최종(`main`)을 둘 다 5거래일로 채점한 짝만 센다. 늦은 것은 뺀다.
-     * 판단 보류는 방향이 있으므로 짝에 넣는다(최종이 확률을 내려 보류가 된 경우를 빼면 검토의 효과가 가려진다).
-     */
+    /** ADR-0022 4절. 판단 보류도 짝에 넣는다. 빼면 최종이 확률을 내린 효과가 가려진다. */
     private fun deliberation(
         all: List<Row>,
         mainOpinions5: List<Row>,
@@ -306,7 +298,6 @@ class JdbcAgentAccuracyQuery(
         )
     }
 
-    /** 의견을 부른 묶음마다 (첫 기사의 주 판정자 판정, 그 의견). 판정의 5거래일 적중은 판정 채점(outcome)에서 읽는다. */
     private fun sameEvent(opinions5: List<Row>): List<SameEventCellView> {
         if (opinions5.isEmpty()) return emptyList()
         val items =

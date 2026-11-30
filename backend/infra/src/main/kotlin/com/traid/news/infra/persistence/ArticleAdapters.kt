@@ -64,10 +64,6 @@ class ArticleRepositoryJpa(
         return insertAliases(aliases)
     }
 
-    /**
-     * 다른 출처는 넣기만 한다(persist, 덮어쓰지 않는다). 같은 트랜잭션에서 키가 이미 있는지(기사 줄·다른 출처) 먼저 보고
-     * 있는 것은 건너뛴다. 그래서 키 충돌로 트랜잭션이 깨져 기사까지 되돌려지는 일이 없다. 수집기는 하나만 돈다.
-     */
     private fun insertAliases(list: List<ArticleAlias>): Int {
         val fresh = list.distinctBy { it.externalKey }
         if (fresh.isEmpty()) return 0
@@ -93,7 +89,6 @@ class ArticleRepositoryJpa(
         return added
     }
 
-    /** 시장이 같고 발행 시각이 키의 초 안([t, t+1s))에 드는 뉴스를 읽어, 정규화한 제목까지 키가 맞는 줄만 돌려준다. */
     @Transactional(readOnly = true)
     override fun findSameArticleCandidates(keys: Collection<SameArticleKey>): List<StoredSameArticle> {
         val wanted = keys.toSet()
@@ -101,7 +96,6 @@ class ArticleRepositoryJpa(
         for ((market, group) in wanted.groupBy { it.market }) {
             for (seconds in group.map { it.publishedAt.truncatedTo(ChronoUnit.SECONDS) }.distinct().chunked(RANGE_CHUNK)) {
                 val ranges = seconds.indices.joinToString(" or ") { "(a.publishedAt >= :from$it and a.publishedAt < :to$it)" }
-                // 예전 네이버 기사는 읽을 때 숨기므로 붙일 대상에서 뺀다.
                 val jpql =
                     "select a.id, a.title, a.publishedAt, a.collectedAt from ArticleEntity a " +
                         "where a.kind = :kind and a.sourceType <> :hidden and " +

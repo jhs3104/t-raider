@@ -11,11 +11,9 @@ import java.time.Duration
 data class BriefingReport(
     val written: Int,
     val failed: Int,
-    /** 연속 실패가 MAX_CONSECUTIVE_FAILURES번 나서 이번 실행을 멈췄으면 true. */
     val stopped: Boolean = false,
 )
 
-/** 카테고리마다 최근 24시간 시장 키워드 기사 중 제목에 카테고리 키워드가 있는 최대 15건으로 브리핑을 한 건씩 쓴다. */
 class WriteBriefingsUseCase(
     private val articles: ArticleQuery,
     private val writer: BriefingWriter,

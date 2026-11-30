@@ -13,7 +13,6 @@ import java.time.Clock
 @Configuration
 @Profile("!fake")
 class TossConfig {
-    /** DataSource가 있으면 DB로 토큰을 다른 프로세스와 공유하고, 없으면 메모리에만 둔다. */
     @Bean
     fun tossTokenStore(
         jdbc: ObjectProvider<JdbcTemplate>,

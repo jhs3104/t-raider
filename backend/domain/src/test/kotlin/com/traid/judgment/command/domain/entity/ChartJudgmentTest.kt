@@ -55,7 +55,7 @@ class ChartJudgmentTest {
     fun theDecisionIsStoredAtJudgmentTimeAndWinsOverALaterPolicy() {
         val decided = judgment("0.65").decidedWith(ThresholdPolicy(BigDecimal("0.7")))
         assertTrue(decided.withheld == true)
-        assertTrue(decided.isWithheld(ThresholdPolicy(BigDecimal("0.1")))) // 나중에 기준값을 낮춰도 그때의 결정이다
+        assertTrue(decided.isWithheld(ThresholdPolicy(BigDecimal("0.1"))))
         assertFailsWith<IllegalStateException> { decided.decidedWith(ThresholdPolicy(BigDecimal("0.1"))) }
         assertFailsWith<IllegalArgumentException> { judgment("0.9").copy(threshold = BigDecimal("0.6")) }
     }

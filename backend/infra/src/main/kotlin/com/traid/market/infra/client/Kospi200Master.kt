@@ -7,11 +7,9 @@ import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
 /**
- * 한투 코스피 종목 마스터(`kospi_code.mst.zip`)에서 코스피200 편입 종목을 뽑는다. 새 출처가 아니라 상장 종목 갱신이 받는 파일과 같다.
- * 뒷부분 고정 227자의 필드 위치는 공식 저장소 `stocks_info/kis_kospi_code_mst.py`의 field_specs와 `종목마스터정보(코스피).h`로 확인했다
- * (2026-11-10, docs/reference/external-apis.md "코스피200 구성"):
- * 0~2 증권그룹(ST=주권), 18번째 글자 KOSPI200 섹터업종(0=해당없음, 그 외 편입), 끝에서 다섯째 필드 전일기준 시가총액(억원, 9자).
- * 비중 = 편입 종목 시가총액의 몫(%)이다. 유동비율을 반영한 지수 공식 비중이 아니다.
+ * 한투 `kospi_code.mst.zip` 뒷부분 고정 227자(2026-11-10 확인, docs/reference/external-apis.md "코스피200 구성"):
+ * 0~2 증권그룹(ST=주권), 18번째 글자 KOSPI200 섹터업종(0=해당없음), 끝에서 다섯째 필드 전일기준 시가총액(억원, 9자).
+ * 비중은 시가총액의 몫이고, 유동비율을 반영한 지수 공식 비중이 아니다.
  */
 object Kospi200Master {
     private const val PERCENT = 100.0
@@ -23,7 +21,7 @@ object Kospi200Master {
     private const val CAP_LENGTH = 9
     private const val AFTER_CAP = 3 + 1 + 1 + 1 // 그룹사코드 3, 회사신용한도초과·담보대출가능·대주가능 각 1
 
-    /** 코스피200 섹터업종 코드(한 글자) → 이름. `종목마스터정보(코스피).h`의 주석 그대로다. */
+    /** `종목마스터정보(코스피).h`의 섹터 코드. */
     val SECTORS =
         mapOf(
             '1' to "건설",
@@ -72,6 +70,6 @@ object Kospi200Master {
                 ?.takeIf { it > 0 } ?: return null
         val symbol = runCatching { Symbol(line.substring(0, SHORT_CODE_END).trim()) }.getOrNull() ?: return null
         val name = line.substring(NAME_START, rearStart).trim().ifEmpty { return null }
-        return IndexConstituent(symbol, name, sector, cap.toDouble()) // 시가총액(억원). parse에서 합이 100이 되게 바꾼다
+        return IndexConstituent(symbol, name, sector, cap.toDouble())
     }
 }

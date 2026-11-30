@@ -29,10 +29,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 매매 엔진(모의 모드)의 조회와 비상 정지, 백테스트. 쓰기는 비상 정지와 백테스트 실행뿐이고 주문을 내는 길은 없다.
- * trading.query와 application 서비스만 쓴다.
- */
+/** 쓰기는 비상 정지와 백테스트 실행뿐이다. 주문을 내는 API는 없다. */
 @RestController
 class TradingController(
     private val query: TradingQuery,
@@ -71,7 +68,6 @@ class TradingController(
     @GetMapping("/api/trading/backtests/latest")
     fun latestBacktest(): ResponseEntity<String> {
         val latest = query.latestBacktest()
-        // 돌린 백테스트가 없으면 200과 JSON null이다(204가 아니다).
         val body = if (latest == null) "null" else json.writeValueAsString(latest)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
     }
@@ -113,7 +109,7 @@ class TradingController(
                 "백테스트가 제한 시간(${e.limit.toMinutes().coerceAtLeast(1)}분) 안에 끝나지 않았습니다. 기간이나 종목 수를 줄이고 다시 시도하세요",
             )
         } catch (e: IllegalStateException) {
-            // 규칙 파일을 읽지 못했거나 토스 키가 없어 일봉을 받을 수 없다. 메시지에 비밀값은 없다.
+            // 메시지에 비밀값을 넣지 않는다.
             throw ApiStatusException(HttpStatus.SERVICE_UNAVAILABLE, "백테스트를 돌릴 수 없습니다: ${e.message}")
         }
         return query.latestBacktest() ?: throw ApiStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "백테스트 결과를 저장하지 못했습니다")

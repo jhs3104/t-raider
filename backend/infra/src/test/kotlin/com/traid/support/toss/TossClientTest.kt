@@ -71,19 +71,19 @@ class TossClientTest {
 
     @Test
     fun reusesTokenUntilNearExpiry() {
-        server.enqueue(jsonResponse(fixture("toss/token.json"))) // expires_in 3600
+        server.enqueue(jsonResponse(fixture("toss/token.json")))
         repeat(2) { server.enqueue(jsonResponse(fixture("toss/accounts.json"))) }
         server.enqueue(jsonResponse("""{"access_token":"tok-2","token_type":"Bearer","expires_in":3600}"""))
         server.enqueue(jsonResponse(fixture("toss/accounts.json")))
         val c = client()
 
         c.accounts()
-        clock.now = clock.now.plusSeconds(3539) // 만료 61초 전
+        clock.now = clock.now.plusSeconds(3539)
         c.accounts()
-        assertEquals(3, server.requestCount) // 토큰 1 + 조회 2
-        clock.now = clock.now.plusSeconds(2) // 만료 59초 전
+        assertEquals(3, server.requestCount)
+        clock.now = clock.now.plusSeconds(2)
         c.accounts()
-        assertEquals(5, server.requestCount) // 토큰 재발급 + 조회
+        assertEquals(5, server.requestCount)
         server.takeRequest()
         server.takeRequest()
         server.takeRequest()
@@ -191,7 +191,6 @@ class TossClientTest {
             .setResponseCode(401)
             .setBody("""{"client_secret":"my-secret"}""")
 
-    /** 토큰은 tok-1, tok-2, ... 순서로 발급한다. accept에 든 토큰만 조회를 통과하고 나머지는 401. */
     private fun authServer(accept: Set<String>): Pair<AtomicInteger, AtomicInteger> {
         val issued = AtomicInteger()
         val apiCalls = AtomicInteger()
@@ -210,7 +209,6 @@ class TossClientTest {
                     apiCalls.incrementAndGet()
                     val bearer = request.getHeader("Authorization")?.removePrefix("Bearer ")
                     if (bearer in accept) return jsonResponse(fixture("toss/accounts.json"))
-                    // 발급 직후 거절은 재발급하지 않는 규칙(60초)을 넘기도록 시계를 민다.
                     clock.now = clock.now.plusSeconds(61)
                     return unauthorized
                 }
@@ -225,7 +223,6 @@ class TossClientTest {
         assertEquals(1, c.accounts().size)
         assertEquals(2, issued.get())
         assertEquals(2, apiCalls.get())
-        // 새 토큰은 캐시에 남아 다음 호출에 다시 쓴다.
         c.accounts()
         assertEquals(2, issued.get())
         assertEquals(3, apiCalls.get())

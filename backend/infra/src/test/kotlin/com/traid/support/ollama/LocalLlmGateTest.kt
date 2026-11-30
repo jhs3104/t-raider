@@ -19,7 +19,6 @@ class LocalLlmGateTest {
         val order = Collections.synchronizedList(mutableListOf<String>())
         val release = CountDownLatch(1)
         val started = CountDownLatch(1)
-        // 첫 호출이 문을 잡고 있는 동안 낮은 등급, 높은 등급, 같은 높은 등급 순으로 줄을 선다.
         val holder =
             thread {
                 gate.call(LlmPriority.P5) {

@@ -48,13 +48,13 @@ class TossPriceHistoryTest {
             bars.map { it.date },
         )
         assertEquals(0, BigDecimal("105").compareTo(bars[2].close))
-        server.takeRequest() // token
+        server.takeRequest()
         val first = server.takeRequest().requestUrl!!
         val second = server.takeRequest().requestUrl!!
         assertEquals("200", first.queryParameter("count"))
         assertEquals(null, first.queryParameter("before"))
         assertEquals("2026-11-05T00:00:00+09:00", second.queryParameter("before"))
-        assertEquals(3, server.requestCount) // from이 덮이면 더 받지 않는다
+        assertEquals(3, server.requestCount)
     }
 
     @Test
@@ -70,7 +70,7 @@ class TossPriceHistoryTest {
         server.enqueue(jsonResponse("""{"result":{"candles":[],"nextBefore":null}}"""))
         val page = history().candlePage(Symbol("005930"), "1d", 50, OffsetDateTime.parse("2026-11-05T00:00:00+09:00"))
         assertEquals(null, page.nextBefore)
-        server.takeRequest() // token
+        server.takeRequest()
         val req = server.takeRequest().requestUrl!!
         assertEquals("2026-11-05T00:00:00+09:00", req.queryParameter("before"))
         assertEquals("50", req.queryParameter("count"))

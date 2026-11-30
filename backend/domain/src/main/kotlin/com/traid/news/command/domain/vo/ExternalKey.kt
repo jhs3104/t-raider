@@ -3,7 +3,6 @@ package com.traid.news.command.domain.vo
 import com.traid.common.sha256Hex
 import java.net.URI
 
-/** 출처가 준 기사 키를 정규화한 값. 같은 키면 같은 기사다(수집 중복 제거). */
 @JvmInline
 value class ExternalKey(
     val value: String,
@@ -32,7 +31,6 @@ value class ExternalKey(
 
         fun ofDart(rceptNo: String): ExternalKey = bounded("dart:${rceptNo.trim()}")
 
-        /** 한투 뉴스. scope는 kr·us. */
         fun ofKis(
             scope: String,
             key: String,

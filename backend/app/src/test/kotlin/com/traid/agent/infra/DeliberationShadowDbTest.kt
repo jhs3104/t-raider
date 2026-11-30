@@ -34,11 +34,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * 협의 1단계(그림자, ADR-0022)의 DB 보장. 엔진은 계약 뷰 `trading_opinion_v`로만 의견을 읽는다:
- * 초안과 검토는 뷰에 보이지 않고, 최종은 보이지만 출고 규칙 파일이 `opinion-v2`를 고정하므로 엔진이 고르는 의견은 그대로다.
- * agent_message는 지울 수 없으므로(트리거) 테스트마다 새 ID를 쓰고 그 ID로만 본다.
- */
+/** agent_message는 트리거로 지울 수 없어서 테스트마다 새 ID를 쓴다. */
 class DeliberationShadowDbTest : DbTest() {
     @Autowired lateinit var jdbc: JdbcTemplate
 
@@ -71,7 +67,6 @@ class DeliberationShadowDbTest : DbTest() {
         val finalId: UUID?,
     )
 
-    /** 같은 묶음에 한 번짜리 의견(v2, 매수 0.83)과 협의(v3 초안 0.95 → 검토 → 최종 0.90)를 넣는다. */
     private fun saveShadowPair(
         symbol: String = "005930",
         withFinal: Boolean = true,
@@ -139,10 +134,8 @@ class DeliberationShadowDbTest : DbTest() {
     fun draftsAndReviewsAreNeverVisibleToTheEngine() {
         val saved = saveShadowPair()
         val all = listOf(saved.oneShotId, saved.draftId, saved.reviewId, saved.finalId!!)
-        // 뷰에는 최종과 단계 없는 옛 의견만 나온다.
         assertEquals(setOf(saved.oneShotId, saved.finalId), viewIds(all))
 
-        // 엔진의 읽기 어댑터 그대로 읽고, 엔진이 쓰는 것처럼 출고 규칙 파일의 모델·프롬프트 버전으로 거른다(RuleEvaluator와 같은 조건).
         assertEquals("opinion-v2", rules.opinion.promptVersion, "stage 1 keeps the engine pinned to the one-shot opinion")
         val read =
             ViewOpinionSource(jdbc).opinions(now.minus(Duration.ofHours(1)), now.plusSeconds(60)).filter {
@@ -152,7 +145,6 @@ class DeliberationShadowDbTest : DbTest() {
         assertEquals(setOf(saved.oneShotId, saved.finalId), read.map { UUID.fromString(it.id) }.toSet())
         val engineUses = read.filter { it.modelId == rules.opinion.model && it.promptVersion == rules.opinion.promptVersion }
         assertEquals(listOf(saved.oneShotId), engineUses.map { UUID.fromString(it.id) })
-        // 초안의 확률(0.95)이 더 높아도 엔진 쪽에는 나타나지 않는다.
         assertTrue(read.none { it.probability.compareTo(BigDecimal("0.95")) == 0 })
     }
 
@@ -173,12 +165,9 @@ class DeliberationShadowDbTest : DbTest() {
             )
         val draft = DeliberatedOpinion(OpinionAction.HOLD, BigDecimal("0.7"), setOf(OpinionBasis.CHART), emptyList())
         val review = OpinionReview(listOf(ReviewChallenge.NONE), emptyList(), BigDecimal.ZERO, emptyList())
-        // 다시 한 협의의 초안은 넣을 수 있다(실패한 협의를 다시 하면 초안이 여러 개다).
         val d = other.draft(UUID.randomUUID(), draft, null, now.plusSeconds(10))
         assertTrue(store.insert(d))
-        // 같은 협의의 같은 단계는 두 번 넣지 못한다.
         assertFalse(store.insert(other.draft(UUID.randomUUID(), draft, null, now.plusSeconds(11))))
-        // 같은 묶음에 opinion-v3 최종은 하나뿐이다(DB 유일 인덱스로도 막힌다).
         val f = other.final(UUID.randomUUID(), d.id, draft, FinalInput(s, draft, review, null), true, null, now.plusSeconds(12))
         assertFalse(store.insert(f))
         assertFailsWith<Exception> {
@@ -194,7 +183,6 @@ class DeliberationShadowDbTest : DbTest() {
                 UUID.randomUUID(),
             )
         }
-        // 단계와 에이전트가 맞지 않으면 CHECK가 거절한다(검토 단계의 의견).
         assertFailsWith<Exception> {
             jdbc.update(
                 """insert into agent_message (id, agent, model_id, prompt_version, market, symbol, trigger_cluster_id, label, probability,
@@ -208,7 +196,6 @@ class DeliberationShadowDbTest : DbTest() {
                 UUID.randomUUID(),
             )
         }
-        // 협의 메시지도 넣기만 한다.
         assertFailsWith<Exception> { jdbc.update("update agent_message set probability = 0.1 where id = ?", saved.draftId) }
     }
 
@@ -225,9 +212,7 @@ class DeliberationShadowDbTest : DbTest() {
         val summary = store.deliberations(listOfNotNull(steps.first().deliberationId)).single()
         assertEquals(done.finalId, summary.finalMessageId)
         assertEquals(listOf("MOOD_AGAINST"), summary.challenges)
-        // 한 번짜리 의견과 협의 단계가 같은 묶음으로 짝지어진다.
         assertEquals(4, store.byTriggerCluster(done.trigger).size)
-        // 쉬는 시간은 한 번짜리 의견만 본다(협의 단계의 시각이 더 늦어도 같은 값).
         val last = store.latestOpinionAt(listOf(Market.KR to Symbol("035420")))[Market.KR to Symbol("035420")]
         assertEquals(now, last)
     }
@@ -256,7 +241,6 @@ class DeliberationShadowDbTest : DbTest() {
         )
         reject(AgentKind.TRADE_OPINION, "opinion-v3")
         reject(AgentKind.OPINION_REVIEW, "review-v1")
-        // 협의의 실패는 한 번짜리 의견의 다시 할 횟수를 쓰지 않는다.
         assertEquals(emptyMap(), rejections.attemptsFor(setOf("opinion-v2"), listOf(ref)))
         assertEquals(mapOf(ref to 2), rejections.attemptsFor(setOf("opinion-v3", "review-v1"), listOf(ref)))
     }

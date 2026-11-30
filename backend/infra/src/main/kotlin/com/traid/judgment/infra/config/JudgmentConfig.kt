@@ -74,7 +74,6 @@ class JudgmentConfig {
         SpringJudgmentSavedPublisher(events),
     )
 
-    /** 시작할 때 기준값을 발행하고, 실패하면 [com.traid.judgment.infra.scheduler.JudgmentThresholdRetry]가 다시 시도한다. */
     @Bean
     fun judgmentThresholdPublisher(
         registry: DecisionModelRegistry,

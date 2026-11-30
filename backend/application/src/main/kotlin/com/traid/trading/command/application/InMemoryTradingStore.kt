@@ -17,7 +17,6 @@ import com.traid.trading.command.domain.vo.OrderStatus
 import java.time.Instant
 import java.time.LocalDate
 
-/** 백테스트와 테스트가 쓰는 메모리 저장소. 운영 저장소는 infra가 DB로 구현한다. */
 class InMemoryTradingStore {
     val orders = InMemoryOrders()
     val positions = InMemoryPositions()

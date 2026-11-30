@@ -26,7 +26,6 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/** 한투 종목 마스터(키 없는 공개 파일)에서 코스피·코스닥·나스닥·NYSE·AMEX 주식 목록을 받는다. 국내는 코스피와 코스닥을 합쳐 한 시장(KR)으로 쓴다. */
 class KisListedStockSource(
     private val props: TraidProperties.Kis,
     private val download: (String) -> ByteArray = KisFuturesMaster::download,
@@ -70,7 +69,6 @@ class ListedStockConfig {
     ) = RefreshListedStocksUseCase(source, repository, clock)
 }
 
-/** 매일 07:30 KST(국내장 시작 전)에 갱신한다. 앱이 뜰 때 목록이 빈 시장은 바로 채운다. */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class ListedStockRefreshScheduler(

@@ -62,7 +62,7 @@ class ArticleQueryJpa(
         if (filter.symbols != null) {
             where += "a.id in (select b.id from ArticleEntity b join b.symbols s where s in :symbols)"
         }
-        // 예전에 저장된 네이버 기사는 읽을 때 숨긴다. 행은 지우지 않는다(판정이 참조한다).
+        // 예전 네이버 기사는 읽을 때 숨긴다. 판정이 참조하므로 행은 지우지 않는다.
         where += "a.sourceType <> '${SourceType.NAVER_NEWS.name}'"
         val jpql =
             "select a from ArticleEntity a" +
@@ -73,7 +73,6 @@ class ArticleQueryJpa(
         filter.ids?.let { q.setParameter("ids", it) }
         filter.publishedFrom?.let { q.setParameter("publishedFrom", it) }
         filter.symbols?.let { q.setParameter("symbols", it.map(Symbol::value)) }
-        // 저장된 한투 국내 뉴스 중 시장과 무관한 제목은 메모리에서 거른다(행은 그대로). 쪽 위치가 어긋나지 않도록 걸러진 결과 기준으로 쪽을 자른다.
         val skip = page.toLong() * size
         val out = mutableListOf<ArticleView>()
         var seen = 0L

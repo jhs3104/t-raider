@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
 
-/** Spring Boot 컨텍스트 없이 정적 파일 처리와 LocalOnlyApiFilter만 본다. 화면은 src/test/resources/static/index.html. */
 @SpringJUnitWebConfig(SpaWebConfigTest.Cfg::class)
 class SpaWebConfigTest {
     @EnableWebMvc
@@ -35,7 +34,7 @@ class SpaWebConfigTest {
 
     @Test
     fun rootForwardsToIndexAndIndexIsServed() {
-        // MockMvc는 forward를 따라가지 않으므로 두 번에 나눠 본다.
+        // MockMvc는 forward를 따라가지 않는다.
         mvc.get("/") { header("Host", "localhost:8080") }.andExpect { forwardedUrl("/index.html") }
         mvc.get("/index.html") { header("Host", "localhost:8080") }.andExpect {
             status { isOk() }

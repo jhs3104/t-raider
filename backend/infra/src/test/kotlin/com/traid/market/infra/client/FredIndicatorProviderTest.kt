@@ -42,7 +42,6 @@ class FredIndicatorProviderTest {
         val request = server.takeRequest().requestUrl!!
         assertEquals("VIXCLS", request.queryParameter("series_id"))
         assertEquals("40", request.queryParameter("limit"))
-        // 가장 최근(11-06)은 ".", 그 앞(11-05)이 최신 관측이다. 직전 관측은 11-04(18.20).
         assertEquals(0, BigDecimal("18.10").compareTo(s.value))
         assertEquals(0, BigDecimal("-0.10").compareTo(s.change))
         assertEquals(0, BigDecimal("-0.0055").compareTo(s.changeRate))
@@ -50,7 +49,7 @@ class FredIndicatorProviderTest {
         assertEquals(0, BigDecimal("18.10").compareTo(s.series.last().value))
         assertTrue(s.series.zipWithNext().all { (a, b) -> a.time.isBefore(b.time) })
         assertEquals(Granularity.DAILY, s.granularity)
-        assertEquals(Instant.parse("2026-11-05T21:00:00Z"), s.asOf) // 16:00 뉴욕(EST)
+        assertEquals(Instant.parse("2026-11-05T21:00:00Z"), s.asOf)
         assertEquals("FRED (일별)", s.source)
     }
 

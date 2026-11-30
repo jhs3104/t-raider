@@ -197,9 +197,8 @@ class JudgeArticlesUseCaseTest {
                 .ThresholdPolicy(BigDecimal("0.6"), mapOf("jev" to BigDecimal("0.85")))
         service(listOf(FakeModel("jev")), FakeArticles(listOf(article(setOf("005930")))), repo, thresholds = policy).judgePending()
         val saved = repo.saved.single()
-        assertEquals(0, BigDecimal("0.85").compareTo(saved.threshold)) // 모델별 기준값
+        assertEquals(0, BigDecimal("0.85").compareTo(saved.threshold))
         assertEquals(true, saved.withheld) // 0.8 < 0.85
-        // 기본 기준값이면 보류가 아니다
         val repo2 = FakeRepo()
         service(listOf(FakeModel("jev")), FakeArticles(listOf(article(setOf("005930")))), repo2).judgePending()
         assertEquals(false, repo2.saved.single().withheld)

@@ -5,7 +5,6 @@ import com.traid.insight.command.domain.vo.Theme
 import org.springframework.beans.factory.config.YamlMapFactoryBean
 import org.springframework.core.io.ClassPathResource
 
-/** themes.yml의 themes 목록. */
 object ThemeCatalogLoader {
     fun load(path: String = "themes.yml"): List<Theme> {
         val factory = YamlMapFactoryBean()

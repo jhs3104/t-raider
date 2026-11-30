@@ -14,11 +14,7 @@ import tools.jackson.databind.JsonNode
 import java.net.SocketTimeoutException
 import java.time.Duration
 
-/**
- * 에이전트의 로컬 LLM(Ollama, ADR-0021 2절). `think: false`, `temperature: 0`, `format`으로 스키마를 건다([OllamaChat]).
- * 호출은 모두 [LocalLlmGate]를 지난다. 어느 일이 어느 등급인지는 여기서 정한다: 분위기 P0, 의견(보유) P1, 공시 판정 P2, 의견(나머지) P3.
- * 응답은 글자 그대로 받아서 JSON으로 읽어 본다. 읽히지 않아도 버린 출력으로 남길 수 있게 글자를 함께 돌려준다.
- */
+/** LocalLlmGate 등급(ADR-0021 12절): 분위기 P0, 보유 종목 의견 P1, 공시 판정 P2, 나머지 의견 P3. */
 class OllamaAgentLlm(
     private val baseUrl: String,
     private val modelName: String,
@@ -47,7 +43,6 @@ class OllamaAgentLlm(
                 val timeout = generateSequence<Throwable>(e) { it.cause }.any { it is SocketTimeoutException }
                 return LlmReply.Failed(if (timeout) RejectionReason.TIMEOUT else RejectionReason.UNREACHABLE, elapsed())
             } catch (e: Exception) {
-                // 오류 응답이나 content가 없는 응답: 출력을 받지 못했다.
                 return LlmReply.Failed(RejectionReason.UNREACHABLE, elapsed())
             }
         return LlmReply.Answered(raw, parse(raw), elapsed())
@@ -62,7 +57,6 @@ class OllamaAgentLlm(
                 AgentWork.OPINION_OTHER -> LlmPriority.P3
             }
 
-        /** JSON으로 읽어 Map·List·BigDecimal·String·Boolean으로 바꾼다. 읽히지 않으면 null. */
         fun parse(raw: String): Any? =
             try {
                 plain(HttpClients.json.readTree(raw))

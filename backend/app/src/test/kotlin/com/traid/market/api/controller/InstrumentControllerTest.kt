@@ -78,7 +78,6 @@ class InstrumentControllerTest {
             )
         mvc.get("/api/instruments/005930/candles").andExpect {
             status { isOk() }
-            // 시각은 항상 오프셋이 붙은 UTC 문자열이다(화면이 시간대를 추측하지 않는다).
             jsonPath("$.candles[0].time") { value("2026-11-06T00:00:00Z") }
             jsonPath("$.candles[0].close") { value(1.5) }
             jsonPath("$.judgments.length()") { value(0) }
@@ -141,7 +140,6 @@ class InstrumentControllerTest {
         val inside = article(t0.plusSeconds(3_600), "첫 봉 이후")
         every { market.instrumentCandlePage(sym, "1d", 120, null) } returns
             CandlePageView(listOf(bar(t0), bar(t0.plusSeconds(86_400))), null)
-        // 하한 없이 물으면 첫 봉 이전 기사도 돌아온다. 컨트롤러가 첫 봉의 시각을 하한으로 넘겨야 한다.
         every { articles.recent(any(), any(), any()) } returns listOf(inside, before)
         every { articles.recent(ArticleFilter(symbols = setOf(sym), publishedFrom = t0), 0, 1000) } returns listOf(inside)
         stubJudgments(before, inside)
@@ -152,7 +150,6 @@ class InstrumentControllerTest {
             jsonPath("$.judgments[0].title") { value("첫 봉 이후") }
             jsonPath("$.judgments[1].title") { value("첫 봉 이후") }
             jsonPath("$.judgments[0].articleId") { value(inside.id.toString()) }
-            // 상한에 걸리지 않았으면 봉 범위 안 판정이 전부 들어 있고 judgmentsFrom은 없다.
             jsonPath("$.judgmentsFrom") { doesNotExist() }
             jsonPath("$.primaryModelId") { value("jev") }
         }
@@ -161,7 +158,6 @@ class InstrumentControllerTest {
 
     @Test
     fun judgmentsFromIsTheOldestIncludedArticleWhenTheArticleCapIsHit() {
-        // 최신 먼저 1000건(상한): 가장 오래된 것은 t0 + 1000초.
         val capped = (0 until 1000).map { article(t0.plusSeconds(1_000L + (999 - it))) }
         every { market.instrumentCandlePage(sym, "1d", 120, null) } returns CandlePageView(listOf(bar(t0)), null)
         every { articles.recent(ArticleFilter(symbols = setOf(sym), publishedFrom = t0), 0, 1000) } returns capped

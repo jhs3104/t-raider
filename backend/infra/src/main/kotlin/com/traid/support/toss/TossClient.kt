@@ -12,10 +12,8 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 토스증권 읽기 전용 클라이언트. GET과 토큰 발급만 한다. 모든 요청은 TossOrderPathGuard를 먼저 통과한다.
- * 키가 비어 있으면(enabled=false) 호출은 요청을 보내지 않고 IllegalStateException을 던진다.
- * 예외 메시지에는 경로와 상태 코드만 담고 토큰·비밀값·원본 예외는 담지 않는다.
- * 토큰은 저장소(DB)를 통해 다른 프로세스와 공유한다(TossTokenCache). 401을 받으면 캐시한 토큰을 버리고 저장소의 더 새 토큰이나 새로 발급한 토큰으로 딱 한 번 다시 보낸다. 또 401이면 그대로 실패한다.
+ * 토스는 읽기 전용이다: GET과 토큰 발급만 하고, 모든 요청은 TossOrderPathGuard를 먼저 지난다.
+ * 예외 메시지에 토큰·비밀값·원본 예외를 담지 않는다. 401이면 토큰을 바꿔 딱 한 번만 다시 보낸다.
  */
 class TossClient(
     private val props: TraidProperties.Toss,
@@ -36,7 +34,6 @@ class TossClient(
 ) {
     private val tokens = TossTokenCache(credentials, http, clock, tokenStore)
 
-    /** 키가 있는가(DB 또는 환경변수). 없으면 어떤 요청도 보내지 않는다. */
     val enabled: Boolean get() = credentials.enabled
 
     fun prices(symbols: List<Symbol>): List<TossPrice> =
@@ -61,7 +58,6 @@ class TossClient(
             gate = limits.candles,
         ).path("result").toCandlePage()
 
-    /** 종목 기본 정보(이름). 읽기 전용 GET이다. */
     fun stocks(symbols: List<Symbol>): List<TossStock> =
         if (symbols.isEmpty()) {
             emptyList()
@@ -101,7 +97,6 @@ class TossClient(
             .items()
             .map { it.toHolding() }
 
-    /** dateTime을 주면 그 시각의 환율이다. */
     fun exchangeRate(dateTime: OffsetDateTime? = null): TossExchangeRate =
         get(
             "/api/v1/exchange-rate",

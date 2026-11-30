@@ -13,7 +13,7 @@ private const val IN_CHUNK = 500
 
 private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
-/** 에이전트 채점 표(evaluation 컨텍스트 소유, ADR-0021 9절). 넣기만 한다. */
+/** 넣기만 한다(ADR-0021 9절). */
 class JdbcAgentOutcomeStore(
     private val jdbc: JdbcTemplate,
 ) : AgentOutcomeRepository {

@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다 (ADR-0021 3절, ADR-0014와 같은 방식). 프롬프트 문자열과 스키마를 해시로 고정한다.
- * 이 테스트가 깨졌다면 그 버전을 고치지 말고 `-v2`를 새로 만든다.
- */
+/** 기록에 남은 프롬프트 버전의 내용은 바꾸지 않는다(ADR-0021 3절). 이 테스트가 깨지면 그 버전을 고치지 말고 -v2를 새로 만든다. */
 class AgentPromptsTest {
     @Test
     fun pinnedPromptVersionsDoNotChange() {

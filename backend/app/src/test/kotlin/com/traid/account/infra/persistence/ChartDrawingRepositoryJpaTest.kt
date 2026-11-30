@@ -48,7 +48,7 @@ class ChartDrawingRepositoryJpaTest : DbTest() {
         assertEquals(listOf(h, trend), repository.find(sym, DrawingInterval.DAILY))
         assertEquals(listOf(minute), repository.find(sym, DrawingInterval.MINUTE))
 
-        repository.delete(other, h.id) // 다른 종목으로는 지워지지 않는다
+        repository.delete(other, h.id)
         assertEquals(2, repository.find(sym, DrawingInterval.DAILY).size)
         repository.delete(sym, h.id)
         assertEquals(listOf(trend), repository.find(sym, DrawingInterval.DAILY))

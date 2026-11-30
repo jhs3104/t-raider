@@ -7,7 +7,6 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
 
 class Kospi200MasterTest {
-    /** 실제 kospi_code.mst와 같은 모양의 줄: 단축코드 9 | 표준코드 12 | 이름, 그리고 고정 227자 뒷부분(그룹 2, 섹터업종 18번째, 시가총액 9자는 끝에서 6번째부터). */
     private fun line(
         code: String,
         name: String,

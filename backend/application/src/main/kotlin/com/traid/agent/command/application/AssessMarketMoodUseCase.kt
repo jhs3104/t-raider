@@ -30,7 +30,6 @@ import java.time.ZonedDateTime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** 한 시장의 이번 실행 결과. */
 data class MoodRunResult(
     val market: Market,
     val sessionDate: LocalDate?,
@@ -38,9 +37,8 @@ data class MoodRunResult(
 )
 
 /**
- * 시장 분위기 (ADR-0021 7절). 시장마다 그 매매일에 하루 한 번, 규칙 점수(`mood-score-v1`)와 LLM 해석(`mood-v1`)을 고정 공식으로 합친다.
- * 1분마다 불러도 된다: 만들 시각이 되지 않았거나 이미 있으면 아무것도 하지 않는다.
- * LLM이 실패하면 정규장 시작 10분 전까지 다음 실행에서 다시 부르고, 그 뒤에는 LLM 없이 만든다.
+ * ADR-0021 7절: 규칙 점수(`mood-score-v1`)와 LLM 해석(`mood-v1`)을 고정 공식으로 합친다.
+ * LLM이 실패하면 정규장 시작 10분 전까지 다시 부르고, 그 뒤에는 LLM 없이 만든다.
  */
 class AssessMarketMoodUseCase(
     private val llm: AgentLlm,
@@ -57,7 +55,6 @@ class AssessMarketMoodUseCase(
     private val caller = AgentCaller(llm, rejections, clock)
     private val prompt = AgentPrompts.MOOD
 
-    /** (시장, 매매일)마다 처음 시도한 시각. 만들 시각에서 [CATCH_UP_AFTER]가 지나 처음 시도했으면 놓쳤던 것이다(앱이 꺼져 있었다). */
     private val firstAttempt = ConcurrentHashMap<Pair<Market, LocalDate>, Instant>()
 
     fun runDue(): List<MoodRunResult> =
@@ -65,7 +62,7 @@ class AssessMarketMoodUseCase(
             runCatching {
                 runFor(m)
             }.getOrElse {
-                // 스택을 남겨야 원인을 찾는다. 같은 오류가 1분마다 나므로 앞부분만 남긴다(값·키는 들어 있지 않다).
+                // 같은 오류가 1분마다 나므로 스택은 앞부분만 남긴다(값·키는 들어 있지 않다).
                 log.warn(
                     "mood run failed for {}: {} at {}",
                     m,
@@ -76,7 +73,6 @@ class AssessMarketMoodUseCase(
             }
         }
 
-    /** 그 시장의 분위기를 만들 때가 됐으면 만든다. */
     fun runFor(market: Market): MoodRunResult {
         val now = clock.instant()
         val date = MarketSessions.tradingDateOf(market, now)
@@ -112,7 +108,6 @@ class AssessMarketMoodUseCase(
                     latency = r.latencyMs
                 }
                 is AgentCall.Rejected ->
-                    // 마감 전이면 다음 실행(1분 뒤)에서 다시 부른다. 마감이 지났으면 LLM 없이 만든다.
                     if (now.isBefore(deadline)) return MoodRunResult(market, date, "llm_retry:${r.reason.wire}")
             }
         }
@@ -150,7 +145,7 @@ class AssessMarketMoodUseCase(
         }
     }
 
-    /** 만들 시각: 국내는 거래일 08:30(서울), 미국은 정규장 시작 60분 전(뉴욕 08:30). */
+    /** 국내는 거래일 08:30(서울), 미국은 정규장 시작 60분 전(뉴욕 08:30). */
     fun scheduledAt(
         market: Market,
         date: LocalDate,
@@ -192,7 +187,6 @@ class AssessMarketMoodUseCase(
         )
     }
 
-    /** 마지막으로 끝난 미국 정규장의 마감 시각. */
     fun lastUsCloseBefore(now: Instant): Instant {
         var d = MarketSessions.tradingDateOf(Market.US, now)
         repeat(MAX_LOOKBACK_DAYS) {
@@ -220,10 +214,6 @@ class AssessMarketMoodUseCase(
         date: LocalDate,
     ): Boolean = runCatching { calendar.isTradingDay(market, date) }.getOrElse { MarketCalendar.WEEKDAYS.isTradingDay(market, date) }
 
-    /**
-     * 시장 전체 뉴스의 새 묶음마다 첫 기사(제목, 요약 300자, 언론사, 시각). 최근 것부터 30개.
-     * 국내 분위기는 국내와 미국, 미국 분위기는 미국 시장 전체 뉴스. 기간은 그 매매일 정규장 시작 18시간 전부터 지금까지.
-     */
     private fun news(
         market: Market,
         open: Instant,

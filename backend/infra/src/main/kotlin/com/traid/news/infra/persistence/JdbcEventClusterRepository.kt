@@ -27,7 +27,7 @@ private fun ClusterTarget.symbolKey() = symbol?.value ?: MARKET_WIDE
 
 private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
-/** 사건 묶음 표(news 컨텍스트 소유). 넣기만 한다(ADR-0021 6절). */
+/** 넣기만 한다(ADR-0021 6절). */
 class JdbcEventClusterRepository(
     private val jdbc: JdbcTemplate,
     transactions: PlatformTransactionManager,
@@ -147,7 +147,6 @@ class JdbcEventClusterRepository(
                 }
             }
         } catch (_: DuplicateKeyException) {
-            // 다른 실행이 같은 기사를 먼저 묶었다. 넣은 것은 모두 되돌려졌고 그쪽 배정이 남는다.
         }
     }
 

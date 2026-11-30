@@ -25,7 +25,6 @@ class TossRateGateTest {
     private lateinit var server: MockWebServer
     private val hits = Collections.synchronizedList(mutableListOf<String>())
 
-    /** 일봉 요청에 줄 상태 코드. */
     @Volatile private var candleStatus = 200
 
     private val priceBody = """{"result":[{"symbol":"AAPL","timestamp":null,"lastPrice":"1.0","currency":"USD"}]}"""
@@ -67,7 +66,6 @@ class TossRateGateTest {
         val client = client(TossRateLimits(candles = gate, quotes = TossRateGate("prices", Duration.ZERO)))
         val pool = Executors.newFixedThreadPool(4)
         val started = System.nanoTime()
-        // 종목 일봉과 지표 일봉을 여러 스레드에서 섞어 부른다. 한 문을 같이 지난다.
         val jobs =
             (1..10).map { i ->
                 pool.submit { if (i % 2 == 0) client.candles(Symbol("AAPL"), "1d", 2) else client.indicatorCandles("KOSPI", "1d", 2) }
@@ -79,7 +77,6 @@ class TossRateGateTest {
         val times = candleHits().map { it.substringAfter('@').toLong() }.sorted()
         assertEquals(10, times.size)
         assertTrue(elapsedMs >= 9 * 40 - 15, "10 calls must take at least 9 intervals, took $elapsedMs ms")
-        // 요청이 서버에 닿은 간격도 줄어들지 않는다(여유 15ms).
         assertTrue(times.zipWithNext().all { (a, b) -> (b - a) / 1_000_000 >= 40 - 15 })
     }
 
@@ -101,30 +98,26 @@ class TossRateGateTest {
         assertTrue(!first.message!!.contains("secret"))
         assertEquals(1, candleHits().size)
 
-        // 쉬는 중: 어느 일봉 호출이든 요청 없이 바로 실패한다.
         assertFailsWith<TossRateLimitedException> { client.candles(Symbol("MSFT"), "1d", 2) }
         assertFailsWith<TossRateLimitedException> { client.indicatorCandles("KOSPI", "1d", 2) }
         assertEquals(1, candleHits().size)
 
-        // 시세 호출은 같이 쉬지 않는다.
         client.prices(listOf(Symbol("AAPL")))
 
-        // 쉬는 시간(150ms)이 지나면 한 번 더 시도하고, 또 429면 쉬는 시간이 두 배(300ms)가 된다.
         Thread.sleep(200)
         assertFailsWith<IllegalStateException> { client.candles(Symbol("AAPL"), "1d", 2) }
         assertEquals(2, candleHits().size)
         Thread.sleep(200)
-        assertFailsWith<TossRateLimitedException> { client.candles(Symbol("AAPL"), "1d", 2) } // 200ms < 300ms
+        assertFailsWith<TossRateLimitedException> { client.candles(Symbol("AAPL"), "1d", 2) }
         assertEquals(2, candleHits().size)
 
-        // 풀리면 다시 호출하고, 성공하면 쉬는 시간이 처음으로 돌아간다.
         Thread.sleep(150)
         candleStatus = 200
         client.candles(Symbol("AAPL"), "1d", 2)
         assertEquals(3, candleHits().size)
         candleStatus = 429
         assertFailsWith<IllegalStateException> { client.candles(Symbol("AAPL"), "1d", 2) }
-        Thread.sleep(200) // 처음 값(150ms)으로 돌아갔으므로 200ms 뒤에는 풀린다
+        Thread.sleep(200)
         candleStatus = 200
         client.candles(Symbol("AAPL"), "1d", 2)
         assertEquals(5, candleHits().size)

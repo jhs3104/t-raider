@@ -30,23 +30,21 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 규칙 파일이 없거나 잘못됐다. 엔진은 시작하지 않는다(fail closed). */
+/** 엔진은 시작하지 않는다(fail closed). */
 class TradingRulesException(
     message: String,
 ) : IllegalStateException(message)
 
-/** 읽고 검증을 마친 규칙. [hash]는 파일 내용의 SHA-256이고 주문마다 [version]과 함께 남는다. */
+/** [hash]는 파일 내용의 SHA-256이고 주문마다 [version]과 함께 남는다. */
 data class LoadedRules(
     val rules: RuleSet,
     val limits: TradingLimits,
     val hash: String,
     val source: String,
-    /** 옛 모양(`exits.enabled`)으로 읽었으면 그 값. 아니면 null. 화면의 상태 알림에 쓴다. */
     val legacyExitsEnabled: Boolean? = null,
 ) {
     val version: String get() = rules.version
 
-    /** 규칙 파일이 옛 모양이면 상태 화면에 띄울 알림(WARN 로그만으로는 화면에 안 보인다). */
     val alerts: List<String>
         get() =
             when (legacyExitsEnabled) {
@@ -57,9 +55,8 @@ data class LoadedRules(
 }
 
 /**
- * 규칙 파일(YAML)을 읽는다. 기본값은 클래스패스의 `trading-rules.yml`(ADR-0018)이고,
- * 경로를 주면(`TRADING_RULES_FILE`) 그 파일이 대신한다. 경로를 줬는데 파일이 없으면 기본값으로 넘어가지 않고 실패한다.
- * 모르는 키, 잘못된 값, 앞뒤가 맞지 않는 규칙은 모두 실패다. engine과 백테스트가 같은 파일을 읽는다.
+ * ADR-0018. 경로를 줬는데 파일이 없으면 기본값으로 넘어가지 않고 실패한다(fail closed).
+ * 모르는 키, 잘못된 값, 앞뒤가 맞지 않는 규칙도 모두 실패다.
  */
 object TradingRulesLoader {
     const val DEFAULT_RESOURCE = "trading-rules.yml"
@@ -127,8 +124,7 @@ object TradingRulesLoader {
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
         entry?.only("enabled", "id", "minProbability", "smaDays", "exitPolicy", "chartFilter")
-        // 차트 거름망과 반등 경로 (ADR-0024). 두 절이 없는 규칙 파일은 지금과 똑같이 돈다(코드 기본값은 꺼짐).
-        // 반등 경로는 백테스트 전용이라서 여기서 enabled: true면 검증(RuleSetValidatorService)이 거절한다.
+        // ADR-0024. 반등 경로는 백테스트 전용이라 enabled: true면 RuleSetValidatorService가 거절한다.
         val chartFilter = entry?.section("chartFilter")
         chartFilter?.only("enabled", "minRoomAtr", "rejectBelowFallingTrendline")
         val rebound = root.section("rebound")
@@ -162,7 +158,6 @@ object TradingRulesLoader {
         )
         val exits = root.section("exits")
         exits?.only(
-            // `enabled`는 옛 모양(경로마다 정책을 고르기 전)이다. 있으면 두 경로에 같은 정책으로 옮기고 경고한다.
             "enabled",
             "stopAtr",
             "minStopPct",
@@ -175,13 +170,12 @@ object TradingRulesLoader {
         )
         val limits = root.section("limits")
         limits?.only("dailyLossKrw", "perSymbolMaxKrw", "maxOrdersPerDay", "maxHoldings", "priceBandPct")
-        // 의견 경로(C)와 분위기 관문 (ADR-0021). 두 절이 없는 옛 규칙 파일은 지금과 똑같이 돈다(코드 기본값은 꺼짐).
+        // ADR-0021.
         val opinion = root.section("opinion")
         opinion?.only("enabled", "id", "model", "promptVersion", "minProbability", "smaDays", "exitPolicy")
         val moodGate = root.section("moodGate")
         moodGate?.only("enabled", "paths", "promptVersion", "neutralFactor")
 
-        // 경로의 정책: 경로에 적은 값이 먼저, 없으면 옛 `exits.enabled`, 그것도 없으면 고정 청산(FIXED). 모르는 값은 실패한다.
         val legacyEnabled = exits?.bool("enabled")
         if (legacyEnabled != null && legacyWarned.compareAndSet(false, true)) {
             log.warn(
@@ -193,7 +187,6 @@ object TradingRulesLoader {
         val legacyPolicy = legacyEnabled?.let { if (it) ExitPolicy.LEVEL else ExitPolicy.FIXED }
         val entryPolicy = entry?.policy() ?: legacyPolicy ?: defaults.entry.exitPolicy
         val breakoutPolicy = breakout?.policy() ?: legacyPolicy ?: defaults.breakout.exitPolicy
-        // 의견 경로는 옛 `exits.enabled`를 따르지 않는다(그 모양이 쓰이던 때 이 경로는 없었다).
         val opinionPolicy = opinion?.policy() ?: defaults.opinion.exitPolicy
         val opinionEnabled = opinion?.bool("enabled") ?: defaults.opinion.enabled
         val anyLevel =
@@ -202,7 +195,7 @@ object TradingRulesLoader {
             throw TradingRulesException("exitPolicy LEVEL requires an 'exits' section with the level parameters")
         }
 
-        // 키가 있는데 비었거나 모르는 값이면 기본값으로 넘어가지 않고 실패한다(fail closed).
+        // 비었거나 모르는 값이면 기본값으로 넘어가지 않고 실패한다(fail closed).
         val scope =
             if ("scope" in root.map) {
                 root.text("scope") ?: throw TradingRulesException("scope must not be empty")
@@ -352,7 +345,7 @@ object TradingRulesLoader {
 
     private fun Section?.has(key: String) = this != null && key in map
 
-    /** 키가 있는데 비었으면 기본값으로 넘어가지 않고 실패한다(fail closed). 키가 없으면 null(기본값). */
+    /** 키가 있는데 비었으면 기본값으로 넘어가지 않고 실패한다(fail closed). */
     private fun Section?.textOrFail(key: String): String? {
         if (this == null || key !in map) return null
         return text(key) ?: throw TradingRulesException("'$name.$key' must not be empty")
@@ -413,7 +406,6 @@ object TradingRulesLoader {
 
         fun bool(key: String): Boolean? = map[key]?.let { it as? Boolean ?: throw TradingRulesException("'$key' must be true or false") }
 
-        /** 문자열 목록. 목록이 아니거나 빈 글자가 섞이면 실패한다. 빈 목록은 그대로 돌려주고 검증(RuleSetValidatorService)이 거절한다. */
         fun textList(key: String): List<String>? =
             map[key]?.let { v ->
                 val list = v as? List<*> ?: throw TradingRulesException("'$name.$key' must be a list")

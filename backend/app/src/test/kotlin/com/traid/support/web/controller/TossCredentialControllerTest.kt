@@ -86,7 +86,7 @@ class TossCredentialControllerTest {
         mvc.get(java.net.URI.create(path)) {
             with {
                 it.apply {
-                    remoteAddr = "127.0.0.1" // 주소와 Host는 정상. 경로 모양만으로 거절돼야 한다
+                    remoteAddr = "127.0.0.1"
                     addHeader("Host", "localhost")
                 }
             }
@@ -127,7 +127,7 @@ class TossCredentialControllerTest {
         api(remote = "10.0.0.5").andExpect { status { isForbidden() } }
         mvc.get("/assets/index-abc123.js") { with { it.apply { remoteAddr = "10.0.0.5" } } }.andExpect { status { isForbidden() } }
         mvc.get("/actuator/health") { with { it.apply { remoteAddr = "10.0.0.5" } } }.andExpect { status { isForbidden() } }
-        mvc.get("/assets/index-abc123.js").andExpect { status { isNotFound() } } // 로컬이면 필터를 지나 404(파일이 없을 뿐)
+        mvc.get("/assets/index-abc123.js").andExpect { status { isNotFound() } }
     }
 
     @Test

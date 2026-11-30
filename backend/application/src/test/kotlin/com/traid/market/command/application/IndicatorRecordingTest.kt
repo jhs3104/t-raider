@@ -54,7 +54,7 @@ class IndicatorRecordingTest {
         assertEquals(GlobalIndicatorId.entries.size, repo.rows.size)
         assertTrue(repo.rows.all { it.indicatorId.startsWith("global:") })
 
-        clock.now = clock.now.plusSeconds(61) // 캐시 만료, 값과 asOf는 그대로
+        clock.now = clock.now.plusSeconds(61)
         board.board()
         assertEquals(GlobalIndicatorId.entries.size, repo.rows.size)
 
@@ -72,7 +72,7 @@ class IndicatorRecordingTest {
         board.board()
         assertEquals(IndexId.entries.map { it.name }.toSet(), repo.rows.map { it.indicatorId }.toSet())
         clock.now = clock.now.plusSeconds(61)
-        board.board() // 같은 asOf, 같은 값
+        board.board()
         assertEquals(IndexId.entries.size, repo.rows.size)
     }
 

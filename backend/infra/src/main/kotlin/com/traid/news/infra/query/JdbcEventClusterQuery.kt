@@ -23,7 +23,6 @@ private fun symbolOf(raw: String): Symbol? = if (raw == MARKET_WIDE) null else S
 
 private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
-/** 사건 묶음의 공개 조회 (news.query). */
 class JdbcEventClusterQuery(
     private val jdbc: JdbcTemplate,
 ) : EventClusterQuery {

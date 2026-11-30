@@ -47,7 +47,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/** 화면용 조회 구현. 도메인과 저장소 타입을 알기 때문에 infra에 둔다. 화면에는 query 패키지의 View만 나간다. */
 class TradingQueryService(
     private val positions: PositionRepository,
     private val orders: OrderRepository,
@@ -85,7 +84,6 @@ class TradingQueryService(
                         ?.setScale(2, RoundingMode.HALF_UP),
                 openedAt = p.openedAt,
                 entryRuleId = p.entryRuleId,
-                // 살아 있는 보호 주문이 둘이면(손절을 올리는 중) 높은 쪽이 먼저 발동하는 가격이다.
                 protectiveOrderPrice = protective[p.symbol]?.maxOfOrNull { it.limitPrice },
                 exitPolicy = p.exitPolicy.name,
                 stopPrice = p.stopPrice,
@@ -107,7 +105,6 @@ class TradingQueryService(
     override fun limitsToday(): LimitsUsageView {
         val now = clock.instant()
         val ledger = ledgers.get(TradingDayService.of(now))
-        // 주문 기록과 같은 계산(보유 + 살아 있는 매수 주문)을 쓴다.
         val held = LimitCheckService.holdingsCount(portfolios.load(now))
         return LimitsUsageView(
             ledger.date,
@@ -128,7 +125,6 @@ class TradingQueryService(
         val now = clock.instant()
         val age = saved?.heartbeatAt?.let { Duration.between(it, now).seconds }
         val engineAlive = age != null && age <= ALIVE_SECONDS
-        // 요청(DB와 정지 파일)과 엔진이 최근 순환에서 본 단계를 따로 구하고, 우선순위는 도메인이 정한다.
         val changedAt = runCatching { killStore.read()?.since }.getOrNull()
         val shown =
             KillSwitchPolicyService.displayed(
@@ -161,14 +157,13 @@ class TradingQueryService(
         )
     }
 
-    /** 구성 종목이 없거나 낡은 시장은 신규 진입을 하지 않는다. 그 이유를 엔진이 남긴 이유에 붙여서 보인다. */
     private fun disabledReason(
         saved: String?,
         selection: SelectionStatus?,
     ): String? {
         val parts = mutableListOf<String>()
         saved?.let { parts += it }
-        // 지난 순환의 사유를 지금 것처럼 보이지 않는다: 순환이 90초 안에 있었을 때만 인용한다.
+        // 지난 순환의 사유를 지금 것처럼 보이지 않게, 순환이 90초 안에 있었을 때만 인용한다.
         val fresh = selection != null && Duration.between(selection.at, clock.instant()).seconds <= ALIVE_SECONDS
         if (selection != null && fresh) {
             selection.notEvaluated?.let { parts += "entries were not evaluated: $it" }
@@ -291,7 +286,6 @@ class TradingQueryService(
             )
         }
 
-    /** 이 실행이 쓴 진입 경로와 청산 방식. 판정 경로는 가격만 볼 때 "종가 > 이동평균"이 된다. 변형 기능 이전의 기록은 덧붙일 것이 없다. */
     private fun variantNote(r: BacktestRecord): String {
         if (r.entryPaths.isEmpty() && r.exitPolicy == null && r.exitByPath.isEmpty() && !r.chartFilter) return ""
 

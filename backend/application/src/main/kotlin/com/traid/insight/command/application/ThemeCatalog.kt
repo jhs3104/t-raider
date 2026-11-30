@@ -5,7 +5,6 @@ import com.traid.insight.command.domain.entity.ThemeCandidate
 import com.traid.insight.command.domain.repository.ThemeCandidateRepository
 import com.traid.insight.command.domain.vo.Theme
 
-/** themes.yml(base)에 DB에서 승인한 후보를 합친 테마 목록. */
 class ThemeCatalog(
     private val base: List<Theme>,
     private val candidates: ThemeCandidateRepository,
@@ -21,7 +20,6 @@ class ThemeCatalog(
     companion object {
         private const val HASH_HEX = 8
 
-        /** 영문·숫자 이름은 슬러그, 그 밖(한글 등)은 이름의 SHA-256 앞 8자리. */
         fun userThemeId(name: String): String {
             val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
             val plain = slug.isNotEmpty() && name.all { it.code < 128 }

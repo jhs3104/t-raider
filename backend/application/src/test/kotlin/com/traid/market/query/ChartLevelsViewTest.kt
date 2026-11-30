@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Instant
 
-/**
- * 계산 코드를 `com.traid.common`으로 옮긴 뒤에도 시장 컨텍스트의 차트 API 출력이 같다는 것을 못 박는다.
- * 기대값은 옮기기 전 코드(`com.traid.market.command.domain.ChartLevels`)가 같은 입력에 낸 값이다.
- */
+/** 기대값은 옮기기 전 `com.traid.market.command.domain.ChartLevels`가 같은 입력에 낸 값이다. */
 class ChartLevelsViewTest {
     private val t0 = Instant.parse("2026-01-01T00:00:00Z")
 

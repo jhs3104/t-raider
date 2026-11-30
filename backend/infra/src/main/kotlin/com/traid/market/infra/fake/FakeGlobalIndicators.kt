@@ -19,7 +19,6 @@ import java.time.Duration
 import java.time.LocalDate
 import kotlin.math.sin
 
-/** fake 프로필용 글로벌 지표. 시안의 숫자와, 지표마다 다르지만 항상 같은 모양의 추세선을 낸다. */
 @Component
 @Profile("fake")
 class FakeGlobalIndicators(
@@ -45,7 +44,6 @@ class FakeGlobalIndicators(
         val points =
             (POINTS - 1 downTo 0).map { back ->
                 val i = POINTS - 1 - back
-                // 전일 값에서 시작해 현재 값으로 걸어오는 선에 사인 흔들림을 얹는다. 마지막 점은 현재 값이다.
                 val progress = i.toDouble() / (POINTS - 1)
                 val wobble = sin((i + seed) / 3.0) * change.abs().toDouble() * 0.6 * (1 - progress)
                 val v = previous.toDouble() + change.toDouble() * progress + wobble
@@ -66,7 +64,6 @@ class FakeGlobalIndicators(
         )
     }
 
-    /** 평일만 거래일로 보는 가짜 장 상태. 미국 ETF는 정규장 밖이면 마감이다. */
     private fun statusOf(id: GlobalIndicatorId): SessionStatus? {
         val now = clock.instant()
         val weekday = { d: LocalDate -> d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY }

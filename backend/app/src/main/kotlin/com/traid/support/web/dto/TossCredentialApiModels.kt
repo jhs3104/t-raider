@@ -16,7 +16,6 @@ data class TossCredentialStatusDto(
 data class TossCredentialRequest(
     val clientId: String = "",
     val clientSecret: String = "",
-    /** 저장된 키를 풀 수 없을 때 새 키로 바꾸겠다는 명시. */
     val replaceUnreadable: Boolean = false,
 ) {
     override fun toString() = "TossCredentialRequest(***)"

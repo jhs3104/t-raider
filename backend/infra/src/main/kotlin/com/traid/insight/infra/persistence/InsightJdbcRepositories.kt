@@ -74,7 +74,6 @@ class ThemeAssignmentJdbc(
         )
 }
 
-/** 후보 기사 수는 한 문장 UPDATE로 올리고, 행이 없을 때만 INSERT한다. 동시에 겹쳐 중복 키가 나면 UPDATE를 다시 한다. */
 @Repository
 class ThemeCandidateJdbc(
     private val jdbc: JdbcTemplate,

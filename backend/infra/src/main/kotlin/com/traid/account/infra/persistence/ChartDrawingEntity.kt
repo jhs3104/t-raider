@@ -93,7 +93,6 @@ class ChartDrawingRepositoryJpa(
         symbol: Symbol,
         id: UUID,
     ) {
-        // 다른 종목의 선은 지우지 않는다.
         jpa.findById(id).filter { it.symbol == symbol.value }.ifPresent { jpa.delete(it) }
     }
 

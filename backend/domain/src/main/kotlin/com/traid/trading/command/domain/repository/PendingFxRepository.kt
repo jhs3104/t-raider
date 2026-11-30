@@ -11,7 +11,7 @@ interface PendingFxRepository {
 
     fun findAll(): List<PendingFxSettlement>
 
-    /** 지운다. 정확히 한 줄이 지워졌을 때만 true다. 동시에 확정하려는 둘 중 하나만 true를 받는다. */
+    /** 정확히 한 줄이 지워졌을 때만 true다. 동시에 확정하려는 둘 중 하나만 true를 받는다. */
     fun take(orderId: OrderId): Boolean
 
     fun recordSettled(settled: FxSettled)

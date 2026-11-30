@@ -29,10 +29,6 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/**
- * 되묻기 `DISCLOSURE_CHECK`는 1단계(그림자)에서 아무것도 저장하지 않는다(ADR-0022 1단계 구현 메모).
- * 공시 판정 메시지를 저장하면 엔진이 쓰는 한 번짜리 의견의 입력과 공시 판정의 다시 할 횟수가 바뀐다.
- */
 class FollowUpDisclosureTest {
     private val now = Instant.parse("2026-11-25T01:30:00Z")
     private val trigger = UUID.randomUUID().toString()

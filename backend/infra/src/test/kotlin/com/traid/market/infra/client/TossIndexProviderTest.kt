@@ -76,7 +76,6 @@ class TossIndexProviderTest {
 
     @Test
     fun kospiChangeFromPreviousDailyClose() {
-        // 금요일 15:30 KST. 최신 일봉(11-06)은 오늘 것이라 11-05 종가 3960을 쓴다.
         val q = provider("2026-11-06T06:30:00Z").quote(IndexId.KOSPI)
         assertEquals(0, BigDecimal("4000").compareTo(q.value))
         assertEquals(0, BigDecimal("40").compareTo(q.change))
@@ -89,7 +88,6 @@ class TossIndexProviderTest {
 
     @Test
     fun saturdayComparesFridayCloseWithThursdayClose() {
-        // 토요일: 현재가는 금요일 종가(타임스탬프 금 15:30 KST). 기준은 목요일 종가 3960이다.
         val q = provider("2026-11-07T02:00:00Z").quote(IndexId.KOSPI)
         assertEquals(0, BigDecimal("40").compareTo(q.change))
         assertEquals(0, BigDecimal("0.0101").compareTo(q.changeRate))
@@ -97,7 +95,7 @@ class TossIndexProviderTest {
 
     @Test
     fun mondayPreOpenComparesFridayCloseWithThursdayClose() {
-        val q = provider("2026-11-08T23:00:00Z").quote(IndexId.KOSPI) // 월 08:00 KST
+        val q = provider("2026-11-08T23:00:00Z").quote(IndexId.KOSPI)
         assertEquals(0, BigDecimal("40").compareTo(q.change))
         assertEquals(SessionStatus.PRE_OPEN, q.status)
     }
@@ -113,7 +111,6 @@ class TossIndexProviderTest {
     @Test
     fun nullTimestampFallsBackToTodayKst() {
         priceBody = """{"result":[{"symbol":"KOSPI","timestamp":null,"lastPrice":"3990.00"}]}"""
-        // 토요일이라 오늘(11-07)보다 앞선 최신 일봉은 11-06 종가 4000
         val q = provider("2026-11-07T02:00:00Z").quote(IndexId.KOSPI)
         assertEquals(0, BigDecimal("-10").compareTo(q.change))
     }

@@ -17,10 +17,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/**
- * 제목 정규화 (ADR-0021 6절, `cluster-v1`). NFKC → 소문자 → 대괄호·꺾쇠 안의 말머리 제거 → 판 표시((종합), (1보)) 제거 →
- * 그 대상의 종목 코드와 이름 제거 → 문장부호를 공백으로 → 공백 하나로.
- */
+/** 제목 정규화(ADR-0021 6절, cluster-v1). */
 object TitleNormalizerService {
     private val BRACKETED = Regex("\\[[^\\]]*]|<[^>]*>|【[^】]*】|〈[^〉]*〉|《[^》]*》")
     private val EDITION = Regex("\\((?:종합\\s*\\d*\\s*보?|\\d+\\s*보|속보|상보)\\)")
@@ -42,10 +39,7 @@ object TitleNormalizerService {
     }
 }
 
-/**
- * 제목 유사도 (ADR-0021 6절). 한국어는 공백을 뺀 정규화 제목의 글자 2-gram 집합의 Jaccard 계수, 영어는 불용어를 뺀 단어 집합의 Jaccard 계수.
- * 정규화 뒤 글자가 4자 미만이면 제목이 정확히 같을 때만 같다(1, 아니면 0).
- */
+/** 제목 유사도(ADR-0021 6절). */
 object TitleSimilarityService {
     const val MIN_LENGTH = 4
 
@@ -111,10 +105,7 @@ object TitleSimilarityService {
     private fun words(s: String): Set<String> = s.split(' ').filter { it.isNotBlank() && it !in STOPWORDS }.toSet()
 }
 
-/**
- * 공시의 정해진 키 (ADR-0021 6절 5번). DART는 `report_nm`(요약)에서 `[기재정정]` 같은 말머리를 뗀 값, EDGAR는 `form 설명`(제목의 `[티커]` 뒤).
- * 뉴스이거나 키를 만들 수 없으면 null이다.
- */
+/** 공시의 정해진 키(ADR-0021 6절 5번). DART는 report_nm에서 [기재정정] 같은 말머리를 뗀 값, EDGAR는 제목의 [티커] 뒤 form 설명이다. */
 object DisclosureKeyService {
     private val LEADING_TAGS = Regex("^(\\s*\\[[^\\]]*]\\s*)+")
     private val LEADING_TICKER = Regex("^\\s*\\[[^\\]]*]\\s*")
@@ -143,10 +134,7 @@ object DisclosureKeyService {
         }
 }
 
-/**
- * 사건 묶기의 배정 규칙 (ADR-0021 6절, `cluster-v1`). LLM을 쓰지 않는 결정적 순수 함수다. 기사를 (발행 시각, ID) 순서로 하나씩 넣는다.
- * 애매하면 같은 사건으로 친다: 놓치는 것은 매수 기회이고, 같은 사건으로 두 번 사는 일은 생기지 않는다.
- */
+/** 사건 묶기 배정 규칙(ADR-0021 6절, cluster-v1). LLM을 쓰지 않는다. 애매하면 같은 사건으로 친다: 놓치는 것은 매수 기회이고, 같은 사건으로 두 번 사는 일은 생기지 않는다. */
 object ClusterArticlesPolicyService {
     const val ALGORITHM_VERSION = "cluster-v1"
     const val JOIN_SIMILARITY = 0.5
@@ -156,7 +144,6 @@ object ClusterArticlesPolicyService {
     val MARKET_WIDE_OPEN_WINDOW: Duration = Duration.ofHours(12)
     val AMBIGUOUS_WINDOW: Duration = Duration.ofHours(6)
 
-    /** 이 대상과 종류의 묶음이 열려 있다고 보는 기간(마지막 구성원의 발행 시각부터). 공시는 키의 기간을 쓴다. */
     fun openWindow(
         target: ClusterTarget,
         kind: ArticleKind,
@@ -169,10 +156,7 @@ object ClusterArticlesPolicyService {
             STOCK_OPEN_WINDOW
         }
 
-    /**
-     * (기사, 대상) 하나를 배정한다. [open]은 같은 대상·같은 종류의 열린 묶음 후보다(기간은 여기서 다시 거른다).
-     * [removeWords]는 그 대상의 종목 코드와 이름이다(같은 종목 묶음의 모든 제목이 공유해서 유사도를 부풀리므로 뺀다).
-     */
+    /** removeWords(그 대상의 종목 코드와 이름)는 같은 종목 묶음의 모든 제목에 있어 유사도를 부풀리므로 뺀다. */
     fun assign(
         article: ClusterArticle,
         target: ClusterTarget,
@@ -212,7 +196,6 @@ object ClusterArticlesPolicyService {
         )
     }
 
-    /** 견준 값: 가장 비슷한 구성원과의 유사도와 그 기사. */
     data class Score(
         val similarity: Double,
         val matched: UUID?,
@@ -260,7 +243,6 @@ object ClusterArticlesPolicyService {
             else -> false
         }
 
-    /** 기사의 대상: 붙은 종목마다 하나, 없으면 시장 전체 하나(판정과 같다). */
     fun targetsOf(
         symbols: Set<Symbol>,
         market: Market?,

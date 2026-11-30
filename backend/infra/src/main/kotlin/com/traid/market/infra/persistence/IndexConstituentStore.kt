@@ -120,7 +120,7 @@ class IndexConstituentStore(
     private fun IndexConstituent.toEntity(indexId: String) = IndexConstituentEntity(indexId, symbol.value, name, sector, weight)
 
     private companion object {
-        /** `trading_index_member_v`와 같은 지수와 시장. */
+        /** `trading_index_member_v`와 같은 지수와 시장이어야 한다. */
         val TRADABLE = listOf("KOSPI200" to Market.KR, "SP500" to Market.US, "NASDAQ100" to Market.US)
     }
 }

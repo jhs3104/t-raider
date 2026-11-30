@@ -8,7 +8,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
-/** 테마 분류는 30분마다, 국제 정세 브리핑은 3시간마다(이전 실행이 끝난 시점부터). */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class InsightScheduler(
@@ -38,7 +37,7 @@ class InsightScheduler(
         }
     }
 
-    /** 밀렸을 때 건너뛸지는 insight infra가 정한다 (ADR-0021 12절): 매매에 가까운 등급(P0~P3)이 30분 넘게 기다리면 이번 실행을 건너뛴다. */
+    /** ADR-0021 12절: P0~P3이 30분 넘게 기다리면 이번 실행을 건너뛴다. */
     private fun backlogged(what: String): Boolean {
         val skip = LocalLlmGate.tradingWorkIsBacklogged(gate.backlog())
         if (skip) log.info("Skipped {}: the local LLM gate is backlogged with trading work", what)

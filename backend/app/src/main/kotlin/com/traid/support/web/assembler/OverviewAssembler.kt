@@ -35,7 +35,6 @@ import java.time.Clock
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 여러 컨텍스트의 query를 모아 화면용 모양으로 조립한다. 어느 컨텍스트에도 속하지 않아 support에 둔다. */
 @Component
 class OverviewAssembler(
     private val market: MarketQuery,
@@ -92,7 +91,6 @@ class OverviewAssembler(
         return if (symbols.isEmpty()) emptyMap() else withExternalNames(instrumentNames(), symbols)
     }
 
-    /** 계좌와 종목 마스터에 없는 종목은 외부(토스)에서 이름을 찾아 채운다. 못 찾으면 그대로 두어 화면이 코드를 쓴다. */
     private fun withExternalNames(
         names: Map<Symbol, String>,
         symbols: Collection<Symbol>,
@@ -101,14 +99,11 @@ class OverviewAssembler(
         return if (missing.isEmpty()) names else names + nameLookup.lookup(missing)
     }
 
-    /** 종목 여럿의 이름. 계좌, 종목 마스터, 토스 순. 못 찾은 종목은 빠진다. */
     fun namesOf(symbols: Collection<Symbol>): Map<Symbol, String> =
         if (symbols.isEmpty()) emptyMap() else withExternalNames(instrumentNames(), symbols)
 
-    /** 한 종목의 이름. 계좌, 종목 마스터, 토스 순. 없으면 null. */
     fun nameOf(symbol: Symbol): String? = withExternalNames(instrumentNames(), listOf(symbol))[symbol]
 
-    /** 요청 하나에서 기사 묶음을 여러 번 만들 때 한 번만 읽어 재사용하는 계좌·판정자 조회 결과. */
     data class NewsLookups(
         val owned: Set<Symbol>,
         val names: Map<Symbol, String>,
@@ -117,7 +112,6 @@ class OverviewAssembler(
 
     fun newsLookups() = NewsLookups(account.ownedSymbols(), instrumentNames(), judgments.primaryModelId())
 
-    /** 이름 규칙: 계좌 이름, 상장 종목 이름, 코드 순. 요청마다 한 번만 만든다. */
     fun instrumentNames(): Map<Symbol, String> = listed.namesWithAccount(account.instrumentNames())
 
     fun newsItems(
@@ -173,7 +167,6 @@ class OverviewAssembler(
         return fixed + judgments.modelUsage().map { SourceStatusDto(it.modelId, it.enabled, null, null) }
     }
 
-    /** "어젯밤"이라고 쓰지 않고 관측 날짜를 적는다. 주말·휴장 다음 날에도 어느 날 종가인지 분명하다. */
     private fun usImpact(board: List<IndexQuoteView>): UsImpactDto {
         val nasdaq = board.firstOrNull { it.id == "NASDAQ_COMPOSITE" }
         val night = board.firstOrNull { it.id == "KOSPI200_NIGHT_FUTURES" }
@@ -194,7 +187,6 @@ class OverviewAssembler(
             else -> percent(q.changeRate!!)
         }
 
-    /** 기사 대상 종목의 판정을 먼저, 없으면 시장 전체 판정, 그것도 없으면 아무거나. 같은 조건이면 가장 늦은 것. */
     private fun pick(
         candidates: List<JudgmentView>,
         firstSymbol: Symbol?,
@@ -205,7 +197,6 @@ class OverviewAssembler(
             ?: candidates.maxWithOrNull(latest)
     }
 
-    /** 이유는 설명을 쓰는 모델(Ollama, fake-llm)의 것을 먼저 쓴다. */
     private fun articleReason(all: List<JudgmentView>): String? =
         all
             .sortedBy { if (it.modelId.startsWith("ollama:") || it.modelId == "fake-llm") 0 else 1 }
@@ -234,10 +225,8 @@ class OverviewAssembler(
         private const val OVERVIEW_THEMES = 5
         private val US_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
 
-        /** 화면에 보이는 판정 이름. 기준값 미달이면 판정 대신 "판단 보류". */
         fun JudgmentView.displayLabel(): String = if (withheld) WITHHELD_LABEL else verdict.label
 
-        /** 부호를 붙인 소수 두 자리 퍼센트. 0.0112 -> "+1.12%". */
         fun percent(rate: BigDecimal): String {
             val pct = rate.multiply(BigDecimal(100)).setScale(2, RoundingMode.HALF_UP)
             val sign = if (pct.signum() > 0) "+" else ""

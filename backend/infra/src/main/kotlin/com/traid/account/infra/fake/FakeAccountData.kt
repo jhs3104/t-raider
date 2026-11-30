@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 
-/** fake 프로필용 고정 보유 종목. */
 @Component
 @Profile("fake")
 class FakeHoldingsSource : HoldingsSource {
@@ -38,7 +37,6 @@ class FakeHoldingsSource : HoldingsSource {
         )
 }
 
-/** fake 프로필 기동 때 관심 종목 몇 개를 넣는다. add가 멱등이라 다시 돌려도 안전하다. */
 @Component
 @Profile("fake")
 class FakeWatchlistSeed(

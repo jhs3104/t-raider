@@ -21,10 +21,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 
-/**
- * 차트 판정을 기준 봉 종가에서 5번째 거래일 종가까지의 초과수익(종목 수익률 - 거래소 벤치마크 수익률)으로 채점한다 (ADR 0014).
- * 5번째 봉이 아직 확정되지 않았으면 기다린다. 판단 보류도 채점해 두고 통계에서만 적중률에서 뺀다.
- */
+/** ADR-0014: 기준 봉 종가에서 5번째 거래일 종가까지의 초과수익으로 채점한다. 판단 보류도 채점해 두고 적중률에서만 뺀다. */
 class EvaluateChartJudgmentsUseCase(
     private val judgments: ChartJudgmentQuery,
     private val market: MarketQuery,
@@ -83,7 +80,7 @@ class EvaluateChartJudgmentsUseCase(
 
     private fun List<PriceBar>.closeOn(date: LocalDate): BigDecimal? = firstOrNull { it.date == date }?.close
 
-    /** 오늘 장이 아직 끝나지 않았으면 오늘 봉은 확정 전이라 뺀다. */
+    /** 장이 끝나기 전의 오늘 봉은 확정 전이라 뺀다. */
     private fun settled(
         bars: List<DailyBarView>,
         m: Market,

@@ -13,10 +13,7 @@ import com.traid.trading.command.domain.vo.UnsettledTrade
 import java.math.BigDecimal
 import java.math.MathContext
 
-/**
- * 새 보유 종목에 진입 주문이 남긴 청산 계획을 옮긴다. 주문 기록에 정책이 없으면 옛 고정 규칙(FIXED)이다.
- * 한 번 옮긴 계획은 다시 정하지 않는다(추적 손절만 손절을 올린다).
- */
+/** 한 번 옮긴 계획은 다시 정하지 않는다(추적 손절만 손절을 올린다). */
 private fun Position.withPlanFrom(order: Order): Position {
     val v = order.inputSnapshot.values
 
@@ -26,7 +23,7 @@ private fun Position.withPlanFrom(order: Order): Position {
     if (policy == ExitPolicy.FIXED) return copy(maxHoldingTradingDays = holding)
     val stop = decimal(PlanKeys.STOP_PRICE)
     val atr = decimal(PlanKeys.ATR)
-    // 계획이 덜 갖춰진 LEVEL 주문은 정책 없이 옛 규칙으로 둔다(손절 없는 보유 종목이 생기지 않게).
+    // 손절 없는 보유 종목이 생기지 않게, 계획이 덜 갖춰진 LEVEL 주문은 옛 고정 규칙으로 둔다.
     if (stop == null || atr == null) return copy(maxHoldingTradingDays = holding)
     return copy(
         exitPolicy = ExitPolicy.LEVEL,
@@ -38,13 +35,12 @@ private fun Position.withPlanFrom(order: Order): Position {
     )
 }
 
-/** 체결을 보유 종목에 반영하는 순수 함수. */
 object PositionBookService {
     fun apply(
         current: Position?,
         order: Order,
         fill: Fill,
-        /** 원화 환율(국내 1). 모르면 null이고 원화 금액은 미룬다. */
+        /** 모르면 null이고 원화 금액은 미룬다. */
         fx: BigDecimal?,
     ): PositionChange =
         when (fill.side) {

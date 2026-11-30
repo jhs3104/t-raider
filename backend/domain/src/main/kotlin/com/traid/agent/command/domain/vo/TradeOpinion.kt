@@ -9,7 +9,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 매매 의견의 방향 (용어집). 주문이 아니다. */
+/** 주문이 아니다. */
 enum class OpinionAction(
     val wire: String,
 ) {
@@ -23,7 +23,6 @@ enum class OpinionAction(
     }
 }
 
-/** 매매 의견 (`opinion-v2`, v1과 출력 형식은 같다). [basis]는 모델이 무엇을 근거로 삼았는지(enum), [reasons]는 표시용 자유 글이다. */
 data class TradeOpinion(
     val action: OpinionAction,
     val probability: BigDecimal,
@@ -45,10 +44,7 @@ data class TradeOpinion(
             )
         }
 
-        /**
-         * 의견 메시지. 입력 링크: 소비한 묶음마다 `TRIGGER_CLUSTER`(부른 묶음과 쉬는 시간에 모인 묶음), 그 밖에 입력에 실은 묶음(`CLUSTER`),
-         * 판정(`JUDGMENT`), 공시 판정·분위기(`MESSAGE`). 늦음: 부른 묶음의 첫 기사 발행 뒤 [lateAfter]가 지나 저장.
-         */
+        /** 부른 묶음의 첫 기사 발행 뒤 lateAfter가 지나 저장하면 늦음이다. */
         fun message(
             id: UUID,
             opinion: TradeOpinion,
@@ -99,8 +95,7 @@ data class TradeOpinion(
     }
 }
 
-// ---- 의견의 입력: 코드가 계산한 정해진 필드만 (ADR-0021 4·5절) ----
-// 자유 글 필드는 없다. 문자열은 종목 코드, 종목 이름(상장 종목 표의 값), 모델 ID뿐이다. 근거(reasons)와 기사 글은 싣지 않는다.
+// 의견의 입력은 코드가 계산한 정해진 필드뿐이다(ADR-0021 4·5절). 근거(reasons)와 기사 글은 싣지 않는다.
 enum class HoldingExitPolicy { FIXED, LEVEL }
 
 enum class EventKind(
@@ -110,7 +105,6 @@ enum class EventKind(
     DISCLOSURE("disclosure"),
 }
 
-/** 의견 입력에서 묶음의 자리: 이 의견을 부른 묶음, 쉬는 시간에 함께 모인 묶음, 이미 다른 의견이 소비한 묶음. */
 enum class EventRole(
     val wire: String,
 ) {
@@ -119,7 +113,6 @@ enum class EventRole(
     RECENT("recent"),
 }
 
-/** 판정의 방향을 agent가 자기 것으로 둔다(판정 컨텍스트의 enum을 가져오지 않는다). */
 enum class JudgmentDirection(
     val wire: String,
 ) {
@@ -135,7 +128,6 @@ enum class TrendDirection(
     FALLING("falling"),
 }
 
-/** 모의 보유 종목(엔진). 보유하지 않았으면 [held] false이고 나머지는 null이다. */
 data class HoldingFacts(
     val held: Boolean,
     val tradingDaysHeld: Int? = null,
@@ -150,7 +142,7 @@ data class HoldingFacts(
         }
 }
 
-/** 묶음 첫 기사에 대한 주 판정자의 판정. 판단 보류면 방향과 확률을 싣지 않는다. */
+/** 판단 보류면 방향과 확률을 싣지 않는다. */
 data class JudgmentFacts(
     val judgmentId: UUID,
     val direction: JudgmentDirection?,
@@ -182,7 +174,7 @@ data class DisclosureFacts(
         }
 }
 
-/** 그 종목의 최근 사건 묶음 하나. 뉴스 묶음은 판정을, 공시 묶음은 공시 판정만 싣는다(같은 공시를 두 번 세지 않는다). */
+/** 뉴스 묶음은 판정을, 공시 묶음은 공시 판정만 싣는다(같은 공시를 두 번 세지 않는다). */
 data class EventFacts(
     val clusterId: UUID,
     val kind: EventKind,
@@ -227,7 +219,7 @@ data class TrendFacts(
     fun toMap(): Map<String, Any?> = mapOf("direction" to direction.wire, "broken" to broken)
 }
 
-/** 완결된 일봉의 자동 선(시장 컨텍스트의 계산값)에서 만든 숫자. 퍼센트 값은 퍼센트 단위다. */
+/** 퍼센트 값은 퍼센트 단위다. */
 data class ChartFacts(
     val asOfBar: LocalDate,
     val close: Double,
@@ -264,10 +256,7 @@ data class MoodFacts(
     fun toMap(): Map<String, Any?> = mapOf("state" to state.wire, "probability" to probability, "sessionDate" to sessionDate)
 }
 
-/**
- * 매매 의견의 입력 (ADR-0021 5절). 모두 코드가 계산한다. 그 종목에 대한 이전 매매 의견은 넣지 않는다(자기 답을 다시 먹으면 굳는다).
- * 메시지·판정 ID는 입력 링크로 남기고 프롬프트에는 싣지 않는다(묶음 ID만 싣는다).
- */
+/** 매매 의견의 입력(ADR-0021 5절). 그 종목의 이전 매매 의견은 넣지 않는다(자기 답을 다시 먹으면 굳는다). 메시지·판정 ID는 입력 링크로만 남기고 프롬프트에는 싣지 않는다. */
 data class OpinionInputSnapshot(
     val symbol: Symbol,
     val market: Market,

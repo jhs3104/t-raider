@@ -29,9 +29,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 차트 거름망(ADR-0024 1절)이 판정 경로의 매수만 줄이고, 꺼져 있으면 옛 동작과 같은 주문을 내는지 규칙 평가기로 시험한다. */
 class RuleEvaluatorChartFilterTest {
-    private val now = Instant.parse("2026-11-19T01:00:00Z") // 목 10:00 KST
+    private val now = Instant.parse("2026-11-19T01:00:00Z")
     private val sym = Symbol("005930")
     private val wed = LocalDate.of(2026, 11, 18)
     private val off = RuleSet(version = "v1", primaryModel = "jev")
@@ -42,7 +41,6 @@ class RuleEvaluatorChartFilterTest {
     private fun closes(lastClose: String = "105"): List<DailyClose> =
         (0 until 20).map { DailyClose(wed.minusDays((19 - it).toLong()), if (it == 19) bd(lastClose) else bd("100")) }
 
-    /** 100원 근처(ATR 2)의 40봉. [spikes]는 봉 자리 -> 고가. */
     private fun candles(spikes: Map<Int, Double>): List<DailyCandle> =
         (0 until 40).map { i ->
             DailyCandle(
@@ -85,7 +83,6 @@ class RuleEvaluatorChartFilterTest {
 
     @Test
     fun withTheFilterOffTheOrderIsTheSameWhateverTheChartSays() {
-        // 저항선 바로 아래(109), 내려오는 추세선 아래, 일봉 없음: 거름망이 꺼져 있으면 모두 옛 동작대로 산다.
         val plain = eval(off, snapshot("109", emptyList()))
         val crowded = eval(off, snapshot("109", resistanceAt110))
         val explicitOff =
@@ -118,7 +115,6 @@ class RuleEvaluatorChartFilterTest {
         val r = eval(on, snapshot("105", fallingHighs))
         assertTrue(r.intents.isEmpty())
         assertEquals(mapOf("below_falling_trendline" to 1), r.entryRejections)
-        // 추세선 조건을 끄면 산다.
         val relaxed = on.copy(entry = on.entry.copy(chartFilter = ChartFilterRule(enabled = true, rejectBelowFallingTrendline = false)))
         assertEquals(1, eval(relaxed, snapshot("105", fallingHighs)).intents.size)
     }
@@ -135,7 +131,6 @@ class RuleEvaluatorChartFilterTest {
         val passed = eval(on, snapshot("106", resistanceAt110)).intents.single()
         val plain = eval(off, snapshot("106", resistanceAt110)).intents.single()
         assertEquals("entry.judgment_sma", passed.ruleId)
-        // 거름망은 수량, 지정가, 금액을 바꾸지 않는다.
         assertEquals(plain.quantity, passed.quantity)
         assertEquals(plain.limitPrice, passed.limitPrice)
         assertEquals(plain.notionalKrw, passed.notionalKrw)
@@ -147,7 +142,6 @@ class RuleEvaluatorChartFilterTest {
         assertEquals("2.0750", v["chartRoomAtr"])
         assertEquals("false", v["chartFallingTrendline"])
         assertEquals("1.0", v["chartMinRoomAtr"])
-        // 본 값 말고는 옛 주문과 같은 기록이다. 청산 계획 값(exitPolicy, atr)은 생기지 않는다: 보유 종목은 고정 청산 그대로다.
         assertEquals(plain.snapshot.values, v.filterKeys { !it.startsWith("chart") })
         assertNull(v[PlanKeys.EXIT_POLICY])
         assertNull(v[PlanKeys.ATR])
@@ -200,7 +194,6 @@ class RuleEvaluatorChartFilterTest {
     fun theBreakoutPathIsNotFiltered() {
         val rules = on.copy(breakout = BreakoutRule(enabled = true))
         val hit = BreakoutHit(sym, Market.KR, "n", wed, BreakoutKind.RESISTANCE, 100.0, 2, 105.0, 2.0, 2.0, 100.0, listOf(100.0))
-        // 일봉이 없어 거름망이라면 chart_unavailable일 자리다.
         val r = eval(rules, snapshot("106", emptyList(), breakoutSymbols = setOf(sym)), RuleInputs(emptyList(), breakouts = listOf(hit)))
         assertEquals(listOf("entry.breakout"), r.intents.map { it.ruleId })
         assertTrue(
@@ -237,7 +230,6 @@ class RuleEvaluatorChartFilterTest {
     fun theFilterMakesTheJudgmentPathNeedCandles() {
         assertEquals(false, off.judgmentNeedsCandles)
         assertEquals(true, on.judgmentNeedsCandles)
-        // 일봉은 필요하지만 지지선 손절을 계획하지는 않는다(청산 정책은 그대로 고정).
         assertEquals(false, on.judgmentPlansLevels)
         assertEquals(false, on.usesLevelExits)
     }

@@ -23,10 +23,6 @@ data class StoredNightTick(
     val tradedAt: Instant,
 )
 
-/**
- * 코스피200 야간선물. 한투 웹소켓으로 받아 DB에 남긴 마지막 체결을 보여준다(재시작해도 남는다).
- * 장 상태는 KST 18:00~06:00이면 장중, 아니면 마감이다. KRX 휴장일은 다루지 않는다.
- */
 @Component
 @Profile("!fake")
 @ConditionalOnExpression("'\${traid.kis.app-key:}' != '' and '\${traid.kis.app-secret:}' != ''")

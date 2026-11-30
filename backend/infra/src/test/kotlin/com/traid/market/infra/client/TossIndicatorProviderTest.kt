@@ -29,9 +29,8 @@ import kotlin.test.assertTrue
 class TossIndicatorProviderTest {
     private lateinit var server: MockWebServer
     private val paths = Collections.synchronizedList(mutableListOf<String>())
-    private val clock = MutableClock(Instant.parse("2026-11-07T02:00:00Z")) // 토요일 11:00 KST, 금요일 21:00 뉴욕
+    private val clock = MutableClock(Instant.parse("2026-11-07T02:00:00Z"))
 
-    /** US 캘린더 응답. null이면 404(호출 실패). */
     private var usCalendar: String? = null
 
     @BeforeEach
@@ -98,7 +97,6 @@ class TossIndicatorProviderTest {
             """{"symbol":"$it","timestamp":"2026-11-06T15:30:00+09:00","lastPrice":"$price"}"""
         }
 
-    /** 일봉은 고정 목록(최신 먼저), 분봉은 count개를 최신 먼저로 만든다. */
     private fun candles(
         interval: String,
         count: Int,
@@ -120,7 +118,6 @@ class TossIndicatorProviderTest {
 
     @Test
     fun etfChangeUsesCloseBeforePriceDate() {
-        // 토요일 KST 조회. 가격은 금요일(뉴욕) 것이라 금요일 종가가 아니라 목요일 종가(515)와 비교한다.
         val s = provider().snapshot(GlobalIndicatorId.NASDAQ100)
         assertEquals(0, BigDecimal("520").compareTo(s.value))
         assertEquals(0, BigDecimal("5").compareTo(s.change))
@@ -193,10 +190,8 @@ class TossIndicatorProviderTest {
 
     @Test
     fun usEtfClosedDuringKoreanDaytime() {
-        // 금요일 14:00 KST = 금요일 01:00 뉴욕. 정규장이 아니고 프리마켓(04:00) 전이라 마감.
         usCalendar = usCal("2026-11-06")
         assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.NASDAQ100, "2026-11-06T05:00:00Z"))
-        // 캘린더가 실패해도 평일이라 같다.
         usCalendar = null
         assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.NASDAQ100, "2026-11-06T05:00:00Z"))
     }
@@ -204,15 +199,15 @@ class TossIndicatorProviderTest {
     @Test
     fun usEtfOpenDuringNewYorkSession() {
         usCalendar = usCal("2026-11-06")
-        assertEquals(SessionStatus.OPEN, status(GlobalIndicatorId.GOLD, "2026-11-06T15:00:00Z")) // 10:00 뉴욕
+        assertEquals(SessionStatus.OPEN, status(GlobalIndicatorId.GOLD, "2026-11-06T15:00:00Z"))
     }
 
     @Test
     fun usEtfDayMarketWhenInsideWindow() {
         val dm = """{"startTime":"2026-11-06T10:00:00+09:00","endTime":"2026-11-06T17:30:00+09:00"}"""
         usCalendar = usCal("2026-11-05", dayMarket = dm)
-        assertEquals(SessionStatus.DAY_MARKET, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T05:00:00Z")) // 14:00 KST
-        assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T08:40:00Z")) // 17:40 KST, 창 밖
+        assertEquals(SessionStatus.DAY_MARKET, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T05:00:00Z"))
+        assertEquals(SessionStatus.CLOSED, status(GlobalIndicatorId.KOREA_ETF, "2026-11-06T08:40:00Z"))
     }
 
     @Test
@@ -223,7 +218,6 @@ class TossIndicatorProviderTest {
 
     @Test
     fun krIndexStatusUsesKrCalendar() {
-        // KR 캘린더(휴장 픽스처): 11-06은 휴장, 11-09는 거래일. 평일 규칙으로는 둘 다 열려 있을 시각이다.
         assertEquals(SessionStatus.HOLIDAY, status(GlobalIndicatorId.KOSPI, "2026-11-06T02:00:00Z"))
         assertEquals(SessionStatus.OPEN, status(GlobalIndicatorId.KOSDAQ, "2026-11-09T02:00:00Z"))
         assertEquals(SessionStatus.HOLIDAY, status(GlobalIndicatorId.KR_BOND_3Y, "2026-11-06T02:00:00Z"))
@@ -238,7 +232,7 @@ class TossIndicatorProviderTest {
     fun usdKrwChangeAgainst24HoursAgo() {
         val p = provider()
         val s = p.snapshot(GlobalIndicatorId.USD_KRW)
-        assertEquals(0, BigDecimal("1384.90").compareTo(s.value)) // midRate
+        assertEquals(0, BigDecimal("1384.90").compareTo(s.value))
         assertEquals(0, BigDecimal("4.90").compareTo(s.change))
         assertEquals(0, BigDecimal("0.0036").compareTo(s.changeRate))
         assertEquals(Granularity.INTRADAY, s.granularity)
@@ -252,7 +246,6 @@ class TossIndicatorProviderTest {
                     .substringBefore("&")
             }
         assertTrue(dateTimes.any { OffsetDateTime.parse(it).toInstant() == clock.instant().minusSeconds(24 * 3600) })
-        // 10분 캐시: 다시 불러도 요청이 늘지 않는다.
         val before = paths.size
         clock.now = clock.now.plusSeconds(300)
         p.snapshot(GlobalIndicatorId.USD_KRW)

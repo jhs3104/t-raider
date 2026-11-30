@@ -66,7 +66,6 @@ class MarketQueryAdapter(
     }
 
     private companion object {
-        /** 토스가 돌려주는 시각과 같은 오프셋(+09:00)으로 보낸다. */
         val TOSS_OFFSET: ZoneOffset = ZoneOffset.ofHours(9)
     }
 }

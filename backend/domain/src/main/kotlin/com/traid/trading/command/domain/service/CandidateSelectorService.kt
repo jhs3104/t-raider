@@ -20,12 +20,7 @@ import com.traid.trading.command.domain.vo.TradingScope
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 진입 후보를 정한다 (ADR-0018 보강 5). 입력만 보고 정하는 순수 함수라서 운영 엔진과 백테스트가 같은 코드를 쓴다.
- * AI는 판정(재료)만 주고, 어느 종목을 살 수 있는지는 여기 규칙이 정한다 (ADR-0005).
- * 후보 = 주 판정자의 진입 조건 판정이 시점 기준 기간 안에 있는 종목 중 지금 지수 구성 종목인 것, 확률이 높은 순으로 상한까지.
- * 보유 종목의 청산과 보호 주문은 후보와 무관하다.
- */
+/** 진입 후보를 정한다(ADR-0018 보강 5). AI는 판정만 주고 어느 종목을 살 수 있는지는 이 규칙이 정한다(ADR-0005). */
 object CandidateSelectorService {
     private val JUDGMENT_ORDER: Comparator<JudgmentInput> =
         compareByDescending<JudgmentInput> { it.probability }
@@ -37,7 +32,6 @@ object CandidateSelectorService {
         judgments: List<JudgmentInput>,
         membership: IndexMembership,
         now: Instant,
-        /** 지금 정규장인 시장. 닫힌 시장의 종목은 후보 상한을 차지하지 않는다. */
         open: Set<Market> = Market.entries.toSet(),
     ): EntrySelection {
         val normalized = normalize(judgments)
@@ -69,10 +63,6 @@ object CandidateSelectorService {
         return EntrySelection(candidates, normalized, markets, best.size, passed.size, rejections)
     }
 
-    /**
-     * 돌파 신호(경로 B)를 후보에 합친다. 후보 상한은 두 경로가 함께 쓴다: 판정 경로의 후보가 먼저 자리를 차지하고, 남은 자리를 거래량 비율이 큰 신호부터 채운다.
-     * 신호는 지금도 지수 구성 종목이고 그 시장이 열려 있을 때만 후보가 된다. 이미 보유·주문 중인 종목([skip])은 자리를 차지하지 않는다.
-     */
     fun addBreakouts(
         rules: RuleSet,
         selection: EntrySelection,
@@ -103,10 +93,7 @@ object CandidateSelectorService {
         )
     }
 
-    /**
-     * 반등 신호를 후보에 합친다 (ADR-0024 2절, 백테스트 전용). 돌파 신호와 같은 방식이다: 후보 상한을 함께 쓰고 앞의 경로(판정, 돌파) 뒤에 남은 자리를
-     * 하락 폭(ATR 배수)이 큰 신호부터 채운다. 운영 엔진의 순환은 반등 신호를 만들지 않으므로 이 함수가 더하는 것이 없다.
-     */
+    /** ADR-0024 2절, 백테스트 전용. */
     fun addRebounds(
         rules: RuleSet,
         selection: EntrySelection,
@@ -137,10 +124,6 @@ object CandidateSelectorService {
         )
     }
 
-    /**
-     * 가격 신호(돌파, 반등)가 후보가 되는 공통 조건: 그 시장이 열려 있고, 지금도 지수 구성 종목이고, 앞의 경로가 고르지 않았고,
-     * 보유·주문 중이 아니고([skip]), 후보 상한에 자리가 남아 있다. [ordered]는 우선순위대로다.
-     */
     private fun <T> keepPriceSignals(
         rules: RuleSet,
         selection: EntrySelection,
@@ -178,11 +161,7 @@ object CandidateSelectorService {
         return kept to rejections
     }
 
-    /**
-     * 의견 경로(C)가 쓸 수 있는 매수 의견 (ADR-0021 10절 1번): 지정한 모델·프롬프트 버전, buy, 판단 보류·늦음 아님, 확률 기준 이상,
-     * 의견 시각이 지금 이전이고 기준 시간(staleness) 안. 종목마다 확률이 가장 높은 것 하나(같으면 최신), 확률이 높은 순.
-     * 매도·보유 의견은 규칙에 쓰지 않는다.
-     */
+    /** ADR-0021 10절 1번. 매도·보유 의견은 규칙에 쓰지 않는다. */
     fun usableOpinions(
         rules: RuleSet,
         opinions: List<OpinionInput>,
@@ -216,11 +195,7 @@ object CandidateSelectorService {
             .sortedWith(order)
     }
 
-    /**
-     * 매수 의견(경로 C)을 후보에 합친다 (ADR-0021 10절). 후보 상한은 세 경로가 함께 쓰고 의견 경로는 맨 뒤에 채운다:
-     * 켜도 한 순환 안에서 판정 경로와 돌파 경로가 고르는 종목은 바뀌지 않는다. 앞의 경로가 이미 고른 종목은 `taken_by_other_path`다.
-     * 지수 구성 종목 범위면 지금도 구성 종목이고 그 시장이 열려 있어야 하고, 관심 종목 범위면 관심 종목이어야 한다(상한 없음).
-     */
+    /** ADR-0021 10절. 의견 경로는 후보 상한의 맨 뒤를 채우므로, 켜도 판정·돌파 경로가 고르는 종목은 바뀌지 않는다. */
     fun addOpinions(
         rules: RuleSet,
         selection: EntrySelection,
@@ -253,7 +228,6 @@ object CandidateSelectorService {
                 op.market !in open -> reject(Rejection.MARKET_CLOSED)
                 rules.scope == TradingScope.INDEX_MEMBERS && name == null -> reject(Rejection.NOT_INDEX_MEMBER)
                 rules.scope == TradingScope.WATCHLIST && name == null -> reject(Rejection.NOT_CANDIDATE)
-                // 관심 종목 범위의 후보 목록에는 관심 종목이 모두 있으므로, 앞의 경로가 이 종목으로 주문을 냈는지는 평가에서 본다.
                 rules.scope == TradingScope.INDEX_MEMBERS && alreadyCandidate -> reject(Rejection.TAKEN_BY_EARLIER_PATH)
                 skip(op) -> reject(Rejection.ALREADY_HELD_OR_OPEN)
                 rules.scope == TradingScope.INDEX_MEMBERS && selection.candidates.size + added >= rules.selection.maxCandidates ->
@@ -278,7 +252,6 @@ object CandidateSelectorService {
         )
     }
 
-    /** 관심 종목 범위(처음 규칙). 후보는 관심 종목에 있는 종목 전부이고 상한이 없다. */
     fun selectWatchlist(
         rules: RuleSet,
         judgments: List<JudgmentInput>,
@@ -302,13 +275,11 @@ object CandidateSelectorService {
         return EntrySelection(candidates, normalized, emptyList(), best.size, inList.size, rejections)
     }
 
-    /** 판정의 종목 코드를 [Symbol]으로 맞춘다. 코드 모양이 아닌 판정은 버린다. */
     fun normalize(judgments: List<JudgmentInput>): List<JudgmentInput> =
         judgments.mapNotNull { j ->
             Symbol.normalize(j.market, j.symbol.value)?.let { if (it == j.symbol) j else j.copy(symbol = it) }
         }
 
-    /** 진입 조건을 채운 판정(종목마다 가장 좋은 것 하나). 매매 가능 판정 + 호재 + 진입 확률 이상이고 시점 기준 기간 안이다. */
     fun qualified(
         rules: RuleSet,
         normalized: List<JudgmentInput>,
@@ -323,10 +294,6 @@ object CandidateSelectorService {
                 ).filter { RuleEvaluatorService.entryQualifying(rules, it) },
         )
 
-    /**
-     * 기간을 따지지 않는 [qualified]. 같은 진입 조건([RuleEvaluatorService.entryQualifying])을 쓴다. 과거 구간을 되돌려 볼 때
-     * 어느 종목이 한 번이라도 조건을 채웠는지 고르는 데 쓴다. 확률이 높은 순(같으면 최신)이다.
-     */
     fun qualifiedAnyTime(
         rules: RuleSet,
         normalized: List<JudgmentInput>,
@@ -339,10 +306,7 @@ object CandidateSelectorService {
             .map { it.sortedWith(JUDGMENT_ORDER).first() }
             .sortedWith(JUDGMENT_ORDER)
 
-    /**
-     * 가격만 쓰는 백테스트: 판정이 없으므로 쓸 수 있는 시장마다 구성 종목 가운데 비중이 큰 것을 [limit]개까지(시장끼리 똑같이 나눠) 고른다.
-     * 구성 종목은 오늘 기준이다(과거 시점의 구성이 아니다).
-     */
+    /** 구성 종목은 오늘 기준이다(과거 시점의 구성이 아니다). */
     fun selectByWeight(
         rules: RuleSet,
         membership: IndexMembership,
@@ -352,9 +316,8 @@ object CandidateSelectorService {
     ): EntrySelection {
         val markets = assessAll(rules, membership, now)
         val live = membership.fresh(now, rules.selection.membershipMaxAge)
-        // 두 지수의 비중은 서로 견줄 수 없으므로(S&P500은 SPY, 코스피200은 시가총액 몫) 시장마다 몫을 똑같이 나눈다.
+        // S&P500(SPY)과 코스피200(시가총액 몫)의 비중은 서로 견줄 수 없어서 시장마다 똑같이 나눈다.
         val usable = markets.filter { it.usable && it.market in open }
-        // 시장마다 BACKTEST_MAX_PER_MARKET개를 넘기지 않는다(시장 하나만 쓸 수 있을 때도).
         val share = if (usable.isEmpty()) 0 else minOf(SelectionOptions.BACKTEST_MAX_PER_MARKET, maxOf(1, limit / usable.size))
         val picked =
             usable

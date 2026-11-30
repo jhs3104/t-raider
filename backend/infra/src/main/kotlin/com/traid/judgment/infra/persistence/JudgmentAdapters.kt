@@ -43,20 +43,14 @@ class JudgmentRepositoryJpa(
                 .mapTo(HashSet()) { it.articleId to it.targetOf() }
         }
 
-    /** INSERT만 한다. 이미 있는 id면 실패하고 기존 행은 그대로다(저장한 판정은 고치지 않는다). */
+    /** INSERT만 한다. 저장한 판정은 고치지 않는다. */
     override fun save(j: Judgment) {
-        // 새로 넣는 판정은 기준값과 판단 보류 여부를 정한 것이어야 한다(옛 행의 null은 읽을 때만 허용한다).
         require(j.threshold != null && j.withheld != null) { "judgment ${j.id} is not decided; call decidedWith before saving" }
         em.persist(j.toEntity())
         em.flush()
     }
 }
 
-/**
- * 호출 횟수. 한 문장 UPDATE로 올리고, 행이 없을 때만 INSERT한다.
- * 동시에 첫 호출이 겹치면 한쪽 INSERT가 중복 키로 실패하므로 UPDATE를 다시 한다.
- * 각 문장이 자동 커밋이라 실패한 INSERT가 트랜잭션을 망가뜨리지 않는다.
- */
 @Repository
 class CallCounterStoreJdbc(
     private val jdbc: JdbcTemplate,

@@ -10,10 +10,6 @@ import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/**
- * 코스피. 현재가는 market-indicators 가격, 전일 종가는 현재가가 속한 날짜(KST)보다 앞선 가장 최근 일봉 종가다.
- * 장 상태의 휴장 여부는 토스 KR 캘린더의 오늘 세션으로 판단하고, 캘린더 호출이 실패하면 평일을 거래일로 본다.
- */
 @Component
 @Profile("!fake")
 class TossIndexProvider(
@@ -30,7 +26,6 @@ class TossIndexProvider(
         val now = clock.instant()
         val today = MarketSessions.tradingDateOf(Market.KR, now)
         val price = toss.indicatorPrices(listOf(KOSPI_INDICATOR)).firstOrNull() ?: error("코스피 현재가 없음")
-        // 휴장·장 시작 전에는 현재가가 직전 거래일 종가다. 기준은 현재가가 속한 날짜(KST)보다 앞선 최신 일봉이다.
         val change = changeFrom(price.lastPrice, toss.indicatorPreviousClose(previousCloses, KOSPI_INDICATOR, price, today, 5))
         return IndexQuote(
             id = id,

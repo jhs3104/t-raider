@@ -11,9 +11,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * 클라이언트당 유효 토큰은 하나이고 재발급하면 이전 토큰이 무효가 된다. 앱과 매매 엔진이 같은 토큰을 쓰도록
- * 저장소(DB)를 공유한다. 순서는 메모리 -> 저장소 읽기 -> 저장소 줄 잠금 후 재확인과 발급이다.
- * 만료 60초 전까지 재사용한다. 키가 비어 있으면 저장소도 HTTP도 건드리지 않는다.
+ * 토스는 클라이언트당 유효 토큰이 하나이고, 재발급하면 이전 토큰이 무효가 된다. 그래서 앱과 엔진이 저장소(DB)의 토큰을 같이 쓴다.
  * client_secret과 토큰은 로그와 예외 메시지에 넣지 않고, 원본 예외도 달지 않는다.
  */
 class TossTokenCache(
@@ -31,7 +29,6 @@ class TossTokenCache(
     @Volatile
     private var memoryKey: String? = null
 
-    /** 키마다 마지막으로 발급한 시각. 던진 뒤에도 남아 재발급 하한을 지킨다. */
     private val lastIssuedAt = java.util.concurrent.ConcurrentHashMap<String, Instant>()
 
     fun token(): String {
@@ -40,21 +37,15 @@ class TossTokenCache(
         return lock.withLock { fresh(cred) ?: obtain(cred, null, null) }
     }
 
-    /**
-     * 서버가 401로 거절한 토큰을 버리고 쓸 토큰을 돌려준다. 그사이 메모리나 저장소에 다른 토큰이 있으면 재발급 없이 그것을 쓰고,
-     * 저장소의 토큰도 거절당한 것과 같을 때만 줄을 잠그고 다시 발급한다.
-     */
     fun replace(rejected: String): String {
         val cred = checkNotNull(credentials.current()) { "토스 키가 설정되지 않았다" }
         return lock.withLock {
-            // 저장소에 못 남기는 토큰도 발급 시각을 기억해서 재발급 하한을 지킨다.
             val memoryIssuedAt = token?.takeIf { it.accessToken == rejected }?.issuedAt
             if (memoryIssuedAt != null) token = null
             fresh(cred)?.takeIf { it != rejected } ?: obtain(cred, rejected, memoryIssuedAt)
         }
     }
 
-    /** 메모리 토큰은 지금 키로 발급한 것일 때만 쓴다(키가 바뀌면 버린다). */
     private fun fresh(cred: TossCredential): String? =
         token?.takeIf { memoryKey == TossClientKey.of(cred.clientId) && usable(it) }?.accessToken
 
@@ -80,7 +71,6 @@ class TossTokenCache(
                     // 방금 받은 토큰이 바로 거절됐다면 같은 키를 다른 곳에서도 쓰는 것이다. 다시 발급하면 서로 무효로 만든다.
                     rejected != null && tooFresh((if (current?.accessToken == rejected) current.issuedAt else memoryIssuedAt)) ->
                         throw IllegalStateException("토스 토큰이 발급 직후 거절됐다. 같은 키를 다른 곳에서 쓰는지 확인하라(재발급하지 않는다)")
-                    // 이 캐시가 방금 발급했다면(저장하지 못해 잠금 안에서 current가 비어도, 401 없이 token()으로 다시 와도) 또 발급하지 않는다.
                     tooFresh(lastIssuedAt[clientKey]) ->
                         throw IllegalStateException("토스 토큰을 방금 발급했다. 잠시 뒤 다시 시도하라(같은 키를 다른 곳에서 쓰는지 확인하라)")
                     else -> issuer.issue(cred.clientId, cred.clientSecret).also { lastIssuedAt[clientKey] = it.issuedAt }
@@ -103,12 +93,11 @@ class TossTokenCache(
     private companion object {
         val REFRESH_MARGIN: Duration = Duration.ofSeconds(60)
 
-        /** 발급한 지 이 시간이 안 된 토큰이 401을 받아도 다시 발급하지 않는다. */
         val REISSUE_FLOOR: Duration = Duration.ofSeconds(60)
     }
 }
 
-/** 토큰 발급 HTTP 한 번. 저장과 잠금은 호출하는 쪽이 한다. 예외에는 키도 토큰도 담지 않는다. */
+/** 예외에 키도 토큰도 담지 않는다. */
 class TossTokenIssuer(
     private val http: RestClient,
     private val clock: Clock,

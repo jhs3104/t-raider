@@ -24,10 +24,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * 한투 국내 종합 시황·공시 제목. 전체 시장의 최신 제목을 from까지 쪽을 넘겨 가며 받는다.
- * 원문 링크는 없다(url은 빈 문자열). 쪽 수 상한까지 가도 from에 닿지 못하면 누락 구간으로 돌려준다.
- */
+/** 한투 국내 뉴스는 원문 링크가 없다(url은 빈 문자열). */
 @Component
 @Profile("!fake")
 class KisDomesticNewsFeed(
@@ -54,7 +51,6 @@ class KisDomesticNewsFeed(
             }.let { (rows, truncated) ->
                 val names = relevance.names()
                 val kept = rows.filter { relevance.keep(HtmlText.clean(it.title), it.symbols.filter(KR_CODE::matches), names) }
-                // 제목은 로그에 남기지 않는다. 분류 코드(news_lrdv_code)별 건수만 남긴다.
                 val codes = rows.groupingBy { it.lrdvCode.ifEmpty { "-" } }.eachCount().toSortedMap()
                 log.info(
                     "KIS domestic news: fetched={} kept={} dropped={} lrdvCodes={}",
@@ -92,7 +88,6 @@ class KisDomesticNewsFeed(
     }
 }
 
-/** 한투 해외뉴스 종합 제목(미국). 제목 언어는 한국어로 본다(실키로 확인). */
 @Component
 @Profile("!fake")
 class KisOverseasNewsFeed(
@@ -152,7 +147,6 @@ class KisOverseasNewsFeed(
 internal object KisNewsPaging {
     const val MAX_PAGES = 20
 
-    /** 쪽을 넘기며 from 이후 제목을 모은다. fetchPage(직전 쪽의 가장 오래된 시각, 이어받기 여부). */
     fun collect(
         from: Instant,
         maxPages: Int,

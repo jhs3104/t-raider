@@ -40,7 +40,6 @@ class NewsConfig {
     @Bean
     fun eventClusterQuery(jdbc: JdbcTemplate): EventClusterQuery = JdbcEventClusterQuery(jdbc)
 
-    /** 사건 묶기(ADR-0021 6절). 이름은 상장 종목 표에서 읽는다(제목에서 대상 이름을 뺀다). */
     @Bean
     fun clusterArticlesService(
         clusters: EventClusterRepository,

@@ -23,7 +23,6 @@ class IndexBoardUseCase(
             }
         }
 
-    /** IndexId 선언 순서로 5줄. 60초 동안 캐시한다. 실패한 지수는 configured=true, value=null이다. */
     fun board(): List<IndexQuote> = cache.get()
 
     private fun load(id: IndexId): IndexQuote {

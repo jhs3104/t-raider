@@ -47,12 +47,11 @@ class TossStockNameLookupTest {
         val ko = Symbol("KO")
         val zzzz = Symbol("ZZZZ")
         assertEquals(mapOf(ko to "코카콜라"), names.lookup(listOf(ko, zzzz)))
-        server.takeRequest() // token
+        server.takeRequest()
         val req = server.takeRequest()
         assertEquals("GET", req.method)
         assertEquals("/api/v1/stocks", req.requestUrl!!.encodedPath)
         assertEquals("KO,ZZZZ", req.requestUrl!!.queryParameter("symbols"))
-        // 두 번째 조회는 캐시(못 찾은 종목 포함)에서 나오고 요청을 더 보내지 않는다.
         assertEquals(mapOf(ko to "코카콜라"), names.lookup(listOf(ko, zzzz)))
         assertEquals(2, server.requestCount)
     }

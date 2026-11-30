@@ -16,12 +16,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * 의견의 입력에는 자유 글이 없다 (ADR-0021 4절). 한 에이전트가 쓴 글(근거)이나 기사 글이 의견 프롬프트로 들어가면
- * 기사 속의 지시가 사슬을 타고 퍼진다. 이 테스트가 입력 형을 고정한다.
- */
+/** 의견의 입력에는 자유 글이 없다(ADR-0021 4절). 기사 속 지시가 에이전트 사이로 퍼지지 않게 입력 형을 고정한다. */
 class OpinionInputSnapshotTest {
-    /** 문자열 필드는 이 이름만 허용한다: 종목 코드, 종목 이름(상장 종목 표), 판정 모델 ID. */
     private val allowedStringFields = setOf("symbol", "name", "modelId")
 
     private val allowedLeafTypes =
@@ -164,15 +160,11 @@ class OpinionInputSnapshotTest {
         assertEquals("news", first["kind"])
         assertEquals("trigger", first["role"])
         assertEquals(mapOf("direction" to "positive", "probability" to 0.86, "modelId" to "jev"), first["judgment"])
-        // 공시 묶음은 공시 판정만 싣는다
         val second = events[1] as Map<*, *>
         assertFalse("judgment" in second)
         assertEquals("contract", (second["disclosure"] as Map<*, *>)["category"])
-        // 판단 보류인 판정은 방향을 싣지 않는다
         assertEquals(mapOf("withheld" to true, "modelId" to "jev"), (events[2] as Map<*, *>)["judgment"])
-        // 판정과 메시지의 ID는 프롬프트에 싣지 않고 입력 링크로만 남긴다
         assertFalse(CanonicalJson.write(map).contains(snapshot().mood!!.messageId.toString()))
-        // 보유하지 않았으면 held만
         assertEquals(mapOf("held" to false), HoldingFacts(false).toMap())
     }
 
@@ -202,12 +194,11 @@ class OpinionInputSnapshotTest {
         assertEquals(setOf(trigger.toString(), pending.toString()), triggerLinks)
         assertTrue(m.inputs.contains(AgentMessageInput.of(InputKind.CLUSTER, disclosureCluster)))
         assertEquals(2, m.inputs.count { it.kind == InputKind.JUDGMENT })
-        assertEquals(2, m.inputs.count { it.kind == InputKind.MESSAGE }) // 공시 판정, 분위기
+        assertEquals(2, m.inputs.count { it.kind == InputKind.MESSAGE })
         assertFalse(m.withheld)
         assertFalse(m.late)
         assertEquals("buy", m.label)
         assertEquals(64, m.inputHash.length)
-        // 근거는 출력(payload)에만 있고 입력에는 없다
         assertEquals(listOf("근거"), m.payload["reasons"])
         assertFalse(CanonicalJson.write(m.inputSnapshot).contains("근거"))
     }

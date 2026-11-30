@@ -60,7 +60,7 @@ class TradingRulesLoaderTest {
     fun invalidFilesAreRefusedWithAClearMessage() {
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file("not: [valid")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file("- a list")) }
-        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file("primaryModel: jev\n")) } // version 없음
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file("primaryModel: jev\n")) }
         assertEquals(
             true,
             assertFailsWith<TradingRulesException> {
@@ -69,7 +69,7 @@ class TradingRulesLoaderTest {
                 )
             }.message!!.contains("unknown key"),
         )
-        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exit:\n  stopLossPct: 5\n")) } // 손절은 음수
+        assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exit:\n  stopLossPct: 5\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exit:\n  takeProfitPct: -1\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "entry:\n  minProbability: abc\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "staleness: soon\n")) }
@@ -107,13 +107,10 @@ class TradingRulesLoaderTest {
 
     @Test
     fun inconsistentRulesAreRefused() {
-        // 매도 지정가가 한도의 가격 범위(2%)를 넘어서 주문마다 거절된다.
         val e = assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "pricing:\n  sellOffsetPct: 3\n")) }
         assertTrue(e.message!!.contains("sellOffsetPct"))
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "sizing:\n  targetAmountKrw: 900000\n")) }
     }
-
-    // 돌파 경로와 지지선 청산 (ADR-0020)
 
     @Test
     fun theDefaultFileCarriesTheBreakoutAndLevelExitDefaults() {
@@ -187,7 +184,6 @@ class TradingRulesLoaderTest {
         val off = TradingRulesLoader.load(file(minimal + "breakout:\n  enabled: true\nexits:\n  enabled: false\n")).rules
         assertEquals(ExitPolicy.FIXED, off.entry.exitPolicy)
         assertEquals(ExitPolicy.FIXED, off.breakout.exitPolicy)
-        // 경로에 적은 정책이 옛 키보다 먼저다.
         val both =
             TradingRulesLoader
                 .load(
@@ -220,10 +216,8 @@ class TradingRulesLoaderTest {
             "breakout:\n  exitPolicy: level\n",
             "breakout:\n  exitPolicy: \"\"\n",
             "breakout:\n  exitPolicy: 5\n",
-            // LEVEL인데 exits 절이 없다.
             "breakout:\n  exitPolicy: LEVEL\n",
             "entry:\n  exitPolicy: LEVEL\n",
-            // LEVEL인데 exits 절의 값이 틀리다.
             "breakout:\n  exitPolicy: LEVEL\nexits:\n  trailAtr: 0\n",
             "entry:\n  exitPolicy: LEVEL\nexits:\n  riskBudgetKrw: 40000\n",
         )
@@ -262,18 +256,14 @@ class TradingRulesLoaderTest {
 
     @Test
     fun inconsistentCombinationsAreRefused() {
-        // 최소 손절 거리가 최대 이상이다.
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  minStopPct: 8\n  maxStopPct: 8\n")) }
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  minStopPct: 9\n  maxStopPct: 8\n")) }
-        // 지지선이 없을 때의 손절이 허용 범위 밖이다.
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + "exits:\n  fallbackStopPct: 9\n")) }
-        // 위험 예산이 하루 손실 한도보다 크다(한 번 손절로 한도를 넘는다).
         val e =
             assertFailsWith<TradingRulesException> {
                 TradingRulesLoader.load(file(minimal + "breakout:\n  exitPolicy: LEVEL\nexits:\n  riskBudgetKrw: 40000\n"))
             }
         assertTrue(e.message!!.contains("riskBudgetKrw"))
-        // 돌파 경로는 지수 구성 종목이 대상이라 관심 종목 범위와 함께 쓸 수 없다.
         val w =
             assertFailsWith<TradingRulesException> {
                 TradingRulesLoader.load(
@@ -283,7 +273,6 @@ class TradingRulesLoaderTest {
                 )
             }
         assertTrue(w.message!!.contains("breakout"))
-        // 꺼져 있으면 관심 종목 범위와 함께 써도 된다.
         assertEquals(
             TradingScope.WATCHLIST,
             TradingRulesLoader.load(file(minimal + "scope: WATCHLIST\nbreakout:\n  enabled: false\n")).rules.scope,

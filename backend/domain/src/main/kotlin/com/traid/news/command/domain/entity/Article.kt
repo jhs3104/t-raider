@@ -25,6 +25,5 @@ data class Article(
     val market: Market?,
     val language: Language,
     val backfill: Boolean,
-    /** 같은 기사가 여러 대상에 걸리면 가장 높은 우선순위. */
     val targetPriority: TargetPriority,
 )

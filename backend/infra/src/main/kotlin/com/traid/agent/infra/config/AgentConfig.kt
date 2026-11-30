@@ -45,10 +45,7 @@ import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * agent 컨텍스트의 배선 (ADR-0021). 로컬 LLM은 `OLLAMA_BASE_URL`·`OLLAMA_MODEL`이 비면 꺼지고 앱은 그대로 뜬다(새 환경변수는 없다).
- * agent는 다른 컨텍스트를 query 패키지로만 읽고, 주문 포트를 갖지 않는다.
- */
+/** agent는 주문 포트를 갖지 않는다. LLM이 주문을 정하지 않는다(ADR-0021). */
 @Configuration
 class AgentConfig {
     @Bean
@@ -95,7 +92,6 @@ class AgentConfig {
     @Bean
     fun agentRejectionStore(jdbc: JdbcTemplate): AgentRejectionRepository = JdbcAgentRejectionStore(jdbc)
 
-    /** 휴장일: 주말과, 오늘이면 지수판이 말하는 휴장(토스 장 상태). 미래 날짜는 주말만 안다. */
     @Bean
     fun agentMarketCalendar(
         market: MarketQuery,
@@ -137,7 +133,7 @@ class AgentConfig {
         board: AgentStatusBoard,
     ) = TradeOpinionUseCase(llm, clusters, judgments, snapshots, account, trading, index, store, rejections, settings, clock, board)
 
-    /** 협의 1단계(그림자, ADR-0022). 엔진은 이 결과를 쓰지 않는다(규칙 파일이 opinion-v2를 고정한다). */
+    /** 그림자 협의(ADR-0022 1단계). 엔진은 이 결과를 쓰지 않는다. */
     @Bean
     fun deliberationService(
         llm: AgentLlm,
@@ -197,7 +193,6 @@ class AgentConfig {
     ) = AssessMarketMoodUseCase(llm, indicators, clusters, articles, store, rejections, calendar, settings, clock)
 }
 
-/** 휴장일 판단. 거래일 규칙은 `MarketSessions`와 같고, 오늘의 휴장은 지수판의 장 상태(토스)로 안다. */
 class IndexBoardCalendar(
     private val market: MarketQuery,
     private val clock: Clock,
@@ -214,10 +209,6 @@ class IndexBoardCalendar(
     }
 }
 
-/**
- * 판정·공시 판정이 저장되면 의견 작업자를 깨운다(같은 프로세스 안, ADR-0021 8절). 깨우는 일은 따로 도는 스레드 하나에서 하고,
- * 이미 깨운 일이 기다리고 있으면 더 쌓지 않는다. 기준은 1분마다 도는 훑기이고 이것은 빨리 시작하게 할 뿐이다.
- */
 class OpinionWaker(
     private val service: TradeOpinionUseCase,
 ) {
@@ -239,7 +230,6 @@ class OpinionWaker(
     }
 }
 
-/** 판정 저장 알림을 받는다. `judgment.query`의 형만 쓰고 `judgment.command`는 모른다. 주 판정자의 종목 판정일 때만 깨운다. */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class JudgmentSavedListener(
@@ -252,10 +242,6 @@ class JudgmentSavedListener(
     }
 }
 
-/**
- * 에이전트 스케줄러. 분위기는 1분마다 "만들 때가 됐나"를 보고, 공시 판정과 의견 훑기는 `traid.agent.opinion.scan-interval`(기본 1분)마다 돈다.
- * 버린 출력은 90일이 지나면 하루 한 번 지운다.
- */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class AgentScheduler(
@@ -303,10 +289,6 @@ class AgentScheduler(
         }
     }
 
-    /**
-     * 그림자 협의(ADR-0022 1단계). 한 번짜리 의견 훑기와 다른 스케줄이라 협의가 길어져도(한 순환 최대 3건 x LLM 3~4번)
-     * 다음 한 번짜리 의견 훑기를 미루지 않는다. 실패해도 한 번짜리 의견과 엔진에는 영향이 없다.
-     */
     @Scheduled(initialDelayString = "PT80S", fixedDelayString = "\${traid.agent.opinion.scan-interval:PT1M}")
     fun shadowDeliberations() {
         try {

@@ -22,7 +22,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** 의견 경로(C)와 분위기 관문이 엔진 순환을 지나는 길 (ADR-0021 10절). 주문은 한도·비상 정지·단일 주문 게이트를 그대로 지난다. */
 class OpinionCycleTest {
     private val model = "ollama:qwen3:30b"
 
@@ -104,7 +103,7 @@ class OpinionCycleTest {
         assertEquals(listOf("op-1", "mood-1"), order.inputSnapshot.agentMessageIds)
         assertEquals("op-1", order.inputSnapshot.values["opinionMessageId"])
         assertEquals("RISK_ON", order.inputSnapshot.values["moodState"])
-        assertEquals(1, rig.broker.submits.size) // 단일 주문 게이트를 지나 증권사(모의)로 한 번
+        assertEquals(1, rig.broker.submits.size)
         val sel = assertNotNull(report.selection)
         val path = sel.paths.single { it.id == "entry.opinion" }
         assertEquals(1, path.candidates)
@@ -118,7 +117,6 @@ class OpinionCycleTest {
         rig.opinion()
         rig.mood(MoodState.RISK_ON)
         rig.cycle.run()
-        // 주문을 거둬도(체결 없이 취소) 같은 의견으로는 다시 사지 않는다
         rig.store.orders.all().filter { it.kind == OrderKind.ENTRY }.forEach {
             rig.broker.cancel(it.id)
             rig.store.orders.save(it.cancel(rig.clock.instant(), "test"))

@@ -46,7 +46,6 @@ class TossTokenSharingTest {
 
     private val posts = AtomicInteger()
 
-    /** 토큰 요청마다 tok-N을 내주고, 조회는 accepted 토큰만 통과시킨다. */
     private fun dispatch(
         accepted: (String) -> Boolean,
         delayMs: Long = 0,
@@ -85,14 +84,12 @@ class TossTokenSharingTest {
     @Test
     fun a401WithNewerStoredTokenReusesItWithoutReissuing() {
         dispatch({ it == "tok-other" })
-        // 다른 프로세스(매매 엔진)가 저장소에 더 새 토큰을 넣었다. 이쪽 메모리에는 옛 토큰이 있다.
         store.locked(key) { StoredToken("tok-old", clock.instant().plusSeconds(3600), clock.instant()) }
         val c = client()
-        // 이쪽 첫 사용 때는 저장소의 tok-old를 쓰고, 그 뒤 다른 프로세스가 덮어썼다고 가정한다.
-        assertFailsWith<IllegalStateException> { c.accounts() } // tok-old는 401, 저장소도 같은 토큰이라 재발급(tok-1)도 거절
+        assertFailsWith<IllegalStateException> { c.accounts() }
         val before = posts.get()
         store.locked(key) { StoredToken("tok-other", clock.instant().plusSeconds(3600), clock.instant()) }
-        c.accounts() // 메모리 tok-1은 401 -> 저장소의 tok-other가 달라서 재발급 없이 사용
+        c.accounts()
         assertEquals(before, posts.get())
     }
 
@@ -146,7 +143,7 @@ class TossTokenSharingTest {
         val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
         root.addAppender(appender)
         try {
-            dispatch({ false }) // 항상 401
+            dispatch({ false })
             val e = assertFailsWith<IllegalStateException> { client().accounts() }
             assertFalse(e.message!!.contains("tok-"))
             assertFalse(e.message!!.contains("my-secret"))
@@ -163,7 +160,7 @@ class TossTokenSharingTest {
 
     @Test
     fun tokenRejectedRightAfterIssueIsNotReissued() {
-        dispatch({ false }) // 항상 401
+        dispatch({ false })
         val e = assertFailsWith<IllegalStateException> { client().accounts() }
         assertEquals(1, posts.get(), "발급은 한 번뿐이고 401 뒤 재발급은 거절한다")
         assertTrue(e.message!!.contains("발급 직후"))
@@ -172,10 +169,10 @@ class TossTokenSharingTest {
 
     @Test
     fun tokenRejectedAfterTheFloorIsReissuedOnce() {
-        dispatch({ it == "tok-1" }) // 서버가 처음 발급하는 토큰만 통과
+        dispatch({ it == "tok-1" })
         store.locked(key) { StoredToken("tok-old", clock.instant().plusSeconds(3600), clock.instant()) }
         clock.now = clock.now.plusSeconds(61)
-        client().accounts() // tok-old는 401이고 발급한 지 60초가 지났으니 재발급한다
+        client().accounts()
         assertEquals(1, posts.get())
         assertEquals("tok-1", store.read(key)!!.accessToken)
     }
@@ -190,7 +187,7 @@ class TossTokenSharingTest {
                 override fun locked(
                     clientKey: String,
                     action: (StoredToken?) -> StoredToken,
-                ) = action(null) // 마스터 키가 없을 때처럼 저장하지 않는다
+                ) = action(null)
             }
         val e = assertFailsWith<IllegalStateException> { client(cannotPersist).accounts() }
         assertEquals(1, posts.get(), "저장하지 못해도 방금 받은 토큰의 401로 다시 발급하지 않는다")

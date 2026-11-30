@@ -192,8 +192,8 @@ class EvaluateJudgmentsUseCaseTest {
 
     @Test
     fun actionableIsTrueOnlyWhenJudgedBeforeReferencePriceTime() {
-        val fast = view() // 발행 10:00, 판정 10:01, 기준은 15:30 종가
-        val slow = view(judgedAt = Instant.parse("2026-11-06T06:30:00Z")) // 종가 시각 이후에 끝난 판정
+        val fast = view()
+        val slow = view(judgedAt = Instant.parse("2026-11-06T06:30:00Z"))
         val outcomes = FakeOutcomes()
         service(FakeJudgments(listOf(fast, slow)), FakeMarket(stockBars, benchBars), outcomes).evaluatePending()
         assertEquals(true, outcomes.map.getValue(fast.id).actionable)
@@ -223,7 +223,6 @@ class EvaluateJudgmentsUseCaseTest {
         assertEquals(0, BigDecimal("0.08").compareTo(second.excess5d))
         assertEquals(true, second.hit5d)
 
-        // 5일치가 채워졌으면 더 이상 다시 계산하지 않는다.
         market.stock = emptyList()
         svc.evaluatePending()
         assertEquals(second, outcomes.map.getValue(j.id))
@@ -237,7 +236,7 @@ class EvaluateJudgmentsUseCaseTest {
         val o = outcomes.map.getValue(j.id)
         assertEquals(0, BigDecimal("0.01").compareTo(o.return1d))
         assertEquals(0, BigDecimal("0.01").compareTo(o.excess1d))
-        assertEquals(false, o.hit1d) // 악재인데 올랐다
+        assertEquals(false, o.hit1d)
     }
 
     @Test
@@ -263,7 +262,6 @@ class EvaluateJudgmentsUseCaseTest {
         now = Instant.parse("2026-11-06T02:00:00Z")
         val j = view(judgedAt = Instant.parse("2026-11-06T01:30:00Z"))
         val outcomes = FakeOutcomes()
-        // 오늘(11-06) 장중이라 종가가 확정 전이므로 기준 가격을 잡지 않는다.
         service(FakeJudgments(listOf(j)), FakeMarket(stockBars.take(2), benchBars.take(2)), outcomes).evaluatePending()
         assertTrue(outcomes.map.isEmpty())
     }

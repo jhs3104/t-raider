@@ -23,25 +23,20 @@ sealed interface ChartJudgeResult {
         val id: java.util.UUID get() = judgment.id
     }
 
-    /** 같은 (종목, 기준 봉, 모델, 프롬프트 버전)이 이미 있다. */
     data class AlreadyJudged(
         val judgment: ChartJudgment,
     ) : ChartJudgeResult {
         val id: java.util.UUID get() = judgment.id
     }
 
-    /** 모델이 설정되지 않았다. */
     data object Disabled : ChartJudgeResult
 
-    /** 판정할 만큼 일봉이 없다. */
     data object NoData : ChartJudgeResult
 
-    /** 모델이 응답하지 않았다. */
     data class Unreachable(
         val message: String,
     ) : ChartJudgeResult
 
-    /** 모델 출력이 스키마를 어겨 버렸다. */
     data class Invalid(
         val message: String,
     ) : ChartJudgeResult
@@ -62,7 +57,7 @@ class JudgeChartUseCase(
     private val repository: ChartJudgmentRepository,
     private val json: JsonWriter,
     private val clock: Clock,
-    /** 판정을 저장할 때 적용한 기준값과 판단 보류 여부를 함께 남긴다. */
+    /** 판정마다 적용한 기준값과 판단 보류 여부를 함께 저장한다. */
     private val thresholds: ThresholdPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -71,7 +66,6 @@ class JudgeChartUseCase(
 
     val modelId: String get() = model.modelId
 
-    /** 일봉 최근 120개로 입력을 만들어 판정한다. 같은 기준 봉을 이미 판정했으면 모델을 부르지 않고 그 기록을 돌려준다. */
     fun judge(
         symbol: Symbol,
         mkt: Market,
@@ -125,7 +119,6 @@ class JudgeChartUseCase(
         return ChartJudgeResult.Created(judgment)
     }
 
-    /** 해당 시장의 관심·보유 종목을 판정한다. 모델이 응답하지 않으면 거기서 멈춘다. */
     fun judgeWatched(mkt: Market): ChartJudgeReport {
         if (!model.enabled) return ChartJudgeReport(0, 0, 0)
         val symbols =
@@ -148,7 +141,7 @@ class JudgeChartUseCase(
         return ChartJudgeReport(created, already, failed)
     }
 
-    /** 오늘 장이 아직 끝나지 않았으면 오늘 봉은 확정 전이라 뺀다(평가가 종가 대 종가라서 기준 봉은 확정된 종가여야 한다). */
+    /** 평가가 종가 대 종가라서 기준 봉은 확정된 종가여야 한다. 장이 끝나기 전의 오늘 봉은 뺀다. */
     private fun settledDailyCandles(
         symbol: Symbol,
         mkt: Market,

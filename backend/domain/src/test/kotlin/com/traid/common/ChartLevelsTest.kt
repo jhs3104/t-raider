@@ -25,7 +25,6 @@ class ChartLevelsTest {
         k: SwingKind,
     ) = Pivot(i, t0.plusSeconds(i * 86_400L), p, k)
 
-    /** 고점 = 저점 + 2인 단순한 봉. */
     private fun fromLows(lows: List<Double>) = lows.mapIndexed { i, l -> bar(i, l + 2, l) }
 
     private val risingLows = listOf(20.0, 18.0, 16.0, 14.0, 16.0, 18.0, 20.0, 18.0, 16.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0)

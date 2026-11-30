@@ -27,11 +27,6 @@ import java.time.format.DateTimeFormatter
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
-/**
- * 연합뉴스 경제·마켓 RSS(키 없음). 원문 링크가 있는 기사다. 두 피드에 같은 기사가 겹치므로 링크로 한 번만 낸다.
- * 종목 태그가 없어 시장 전반 뉴스(MARKET_KEYWORD)로 둔다. 피드 가장 오래된 항목이 from보다 새로우면
- * 그 앞 구간을 못 본 것이므로 누락 구간으로 돌려준다.
- */
 @Component
 @Profile("!fake")
 class YonhapRssFeed(

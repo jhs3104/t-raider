@@ -162,11 +162,9 @@ class OpinionTriggerPolicyServiceTest {
         val older = news(age = Duration.ofMinutes(90))
         val newer = disclosure(age = Duration.ofMinutes(20))
         val key = Market.KR to Symbol("005930")
-        // 1시간 전에 의견이 있었다: 쉬는 시간(2시간) 안이라 기다린다
         val waiting = plan(older, newer, last = mapOf(key to now.minus(Duration.ofHours(1))))
         assertTrue(waiting.jobs.isEmpty())
         assertEquals(2, waiting.waitingCooldown)
-        // 쉬는 시간이 끝났다: 가장 먼저 열린 묶음이 trigger, 나머지는 pending으로 함께 소비된다
         val ready = plan(older, newer, last = mapOf(key to now.minus(Duration.ofHours(2))))
         val job = ready.jobs.single()
         assertEquals(older.clusterId, job.trigger.clusterId)

@@ -140,7 +140,6 @@ class LimitCheckServiceTest {
     fun maxHoldingsBlocksNewSymbolButNotExistingOne() {
         val full = Portfolio(positions = listOf("000001", "000002", "000003", "000004", "000005").map { pos(it, qty = 1) })
         assertRejected(RejectReason.MAX_HOLDINGS, check(buy("005930"), full))
-        // 이미 가진 종목에 더 사는 것은 보유 종목 수를 늘리지 않는다.
         assertIs<LimitDecision.Approved>(check(buy("000001", qty = 1), full))
     }
 
@@ -156,7 +155,7 @@ class LimitCheckServiceTest {
 
     @Test
     fun perSymbolAmountCountsExistingExposure() {
-        assertIs<LimitDecision.Approved>(check(buy(qty = 50))) // 500,000
+        assertIs<LimitDecision.Approved>(check(buy(qty = 50)))
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 51)))
         val p = Portfolio(positions = listOf(pos("005930", qty = 30)))
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 21), p))
@@ -186,7 +185,6 @@ class LimitCheckServiceTest {
     fun foreignCurrencyExposureUsesFx() {
         val usBuy = buy(limit = "100", last = "100", qty = 3).copy(market = Market.US, notionalKrw = bd("420000"))
         val usPos = pos("AAPL", qty = 1, avg = "100").copy(market = Market.US)
-        // 기존 100달러 x 1400원 = 140,000 + 420,000 > 500,000
         assertRejected(
             RejectReason.SYMBOL_MAX_AMOUNT,
             check(usBuy.copy(symbol = Symbol("AAPL")), Portfolio(positions = listOf(usPos)), fx = bd("1400")),
@@ -195,7 +193,6 @@ class LimitCheckServiceTest {
 
     @Test
     fun notionalIsDerivedFromLimitAndFxNotFromTheCallersNumber() {
-        // 호출자가 notionalKrw를 0으로 속여도 한도는 지정가 x 수량 x 환율로 직접 계산한다.
         val lying = buy(qty = 60, limit = "10000", last = "10000").copy(notionalKrw = BigDecimal.ZERO)
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(lying))
     }
@@ -203,7 +200,7 @@ class LimitCheckServiceTest {
     @Test
     fun pendingBuysOnTheSameSymbolCountTowardsTheSymbolLimit() {
         val pending = Portfolio(openBuySymbols = setOf(Symbol("005930")), pendingBuyNative = mapOf(Symbol("005930") to bd("400000")))
-        assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 20), pending)) // 400,000 + 200,000 > 500,000
+        assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 20), pending))
         assertIs<LimitDecision.Approved>(check(buy(qty = 5), pending))
     }
 
@@ -214,7 +211,6 @@ class LimitCheckServiceTest {
 
     @Test
     fun tradingDayRollsAtEightKstSoTheUsSessionStaysInOneDay() {
-        // 서울 23:30 (미국 개장 직후)와 다음 날 05:00 (미국 장중)은 같은 매매일. 08:00에 바뀐다.
         assertEquals(LocalDate.of(2026, 11, 19), TradingDayService.of(Instant.parse("2026-11-19T14:30:00Z")))
         assertEquals(LocalDate.of(2026, 11, 19), TradingDayService.of(Instant.parse("2026-11-19T20:00:00Z")))
         assertEquals(LocalDate.of(2026, 11, 20), TradingDayService.of(Instant.parse("2026-11-19T23:00:00Z")))
@@ -243,9 +239,8 @@ class LimitCheckServiceTest {
         assertEquals(RejectReason.DAILY_LOSS, (rejected as LimitDecision.Rejected).reason)
         assertTrue(rejected.state.buysHalted)
         assertTrue(check(buy, unsettled = UnsettledFx(count = 1, lossCount = 0)) is LimitDecision.Approved)
-        // 청산은 계속 허용한다.
         val exit = check(sell(qty = 5), portfolio = Portfolio(positions = listOf(pos("005930"))), unsettled = UnsettledFx(1, 1))
         assertTrue(exit is LimitDecision.Approved)
-        assertEquals(false, DailyLedger(today).dailyLossReached(limits)) // 장부는 대기 건을 모른다
+        assertEquals(false, DailyLedger(today).dailyLossReached(limits))
     }
 }

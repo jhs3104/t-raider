@@ -14,10 +14,6 @@ import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 하락 뒤 반등 탐지(ADR-0024 2절)를 합성 일봉으로 시험한다.
- * 기준 모양: 30봉 동안 100원, 15봉 동안 하루 2원씩 내려 종가 70원(저가 69원), 그 뒤 5봉 동안 되오른다. 시험마다 되오르는 5봉만 바꾼다.
- */
 class ReboundDetectorServiceTest {
     private val sym = Symbol("AAA")
     private val rule = ReboundRule(enabled = true)
@@ -75,39 +71,31 @@ class ReboundDetectorServiceTest {
 
     @Test
     fun aFallSmallerThanTheAtrMultipleIsNotARebound() {
-        // 30원 하락 < 12 x ATR(2.64)
         assertEquals("drawdown_too_small", reason(detect(series(), rule.copy(minDrawdownAtr = BigDecimal("12")))))
         assertEquals(Rejection.DRAWDOWN_TOO_SMALL, reason(detect(series(), rule.copy(minDrawdownAtr = BigDecimal("12")))))
-        // 최고 종가가 마지막 봉이면 그 뒤의 하락이 없다.
         val rising = (0 until 50).map { c(it, 100.0 + it) }
         assertEquals(Rejection.DRAWDOWN_TOO_SMALL, reason(detect(rising)))
     }
 
     @Test
     fun whileStillFallingThereIsNoConfirmedLow() {
-        // 바닥 뒤 봉이 하나뿐이면 저점이 아직 확정되지 않았다(좌우 3봉).
         assertEquals("no_confirmed_low", reason(detect(series(recovery = listOf(71.0)))))
-        // 마지막 봉이 가장 낮은 종가면 떨어지는 중이다.
         assertEquals(Rejection.NO_CONFIRMED_LOW, reason(detect(series(recovery = emptyList()))))
-        // 저점이 확정되는 셋째 봉에서야 다음 조건으로 넘어간다.
         assertTrue(reason(detect(series(recovery = listOf(70.5, 71.0, 71.5)))) != Rejection.NO_CONFIRMED_LOW)
     }
 
     @Test
     fun aBounceSmallerThanTheAtrMultipleIsRejected() {
-        // 저점 69 + ATR 2.64 = 71.64 > 종가 71.5
         assertEquals("bounce_too_small", reason(detect(series(recovery = listOf(70.5, 70.8, 71.0, 71.2, 71.5)))))
     }
 
     @Test
     fun aCloseNotAboveTheFiveDayAverageIsRejected() {
-        // 5일 평균 75.6 > 종가 74
         assertEquals(Rejection.NOT_ABOVE_SMA, reason(detect(series(recovery = listOf(76.0, 76.0, 76.0, 76.0, 74.0)))))
     }
 
     @Test
     fun aCloseAtOrAboveTheMidpointIsTooLate() {
-        // 최고 종가 100과 최저 종가 70의 중간은 85다.
         assertEquals("rebound_too_late", reason(detect(series(recovery = listOf(75.0, 80.0, 84.0, 86.0, 88.0)))))
         assertEquals(Rejection.REBOUND_TOO_LATE, reason(detect(series(recovery = listOf(75.0, 80.0, 83.0, 84.0, 85.0)))))
         assertTrue(detect(series(recovery = listOf(75.0, 80.0, 83.0, 84.0, 84.9))) is ReboundResult.Hit)
@@ -115,11 +103,9 @@ class ReboundDetectorServiceTest {
 
     @Test
     fun onlyTheLookbackWindowCounts() {
-        // 창(마지막 50봉) 밖의 옛 종가 200원은 최고 종가가 아니다.
         val old = (0 until 20).map { c(it - 20, 200.0) } + series()
         val inWindow = (detect(old, rule.copy(lookbackBars = 50)) as ReboundResult.Hit).hit
         assertEquals(100.0, inWindow.peakClose, 0.001)
-        // 창을 넓히면 200원이 최고 종가가 된다.
         val wide = (detect(old, rule.copy(lookbackBars = 60)) as ReboundResult.Hit).hit
         assertEquals(200.0, wide.peakClose, 0.001)
     }
@@ -132,7 +118,6 @@ class ReboundDetectorServiceTest {
 
     @Test
     fun theLastBarIsWhatCountsSoAFormingBarMustBeLeftOutByTheCaller() {
-        // 신호 봉 뒤에 진행 중인 봉(종가가 5일 평균 아래로 되밀림)이 붙으면 그 봉이 마지막 봉이 된다.
         val withForming = series() + c(50, 70.5)
         assertTrue(detect(withForming) is ReboundResult.Rejected)
         assertTrue(detect(series()) is ReboundResult.Hit)

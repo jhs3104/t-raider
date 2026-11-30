@@ -22,14 +22,12 @@ data class ChartJudgmentDto(
 )
 
 data class ChartJudgmentsDto(
-    /** 차트 판정 모델이 설정돼 있는지. false면 요청 단추를 막는다. */
     val enabled: Boolean,
     val modelId: String?,
     val judgments: List<ChartJudgmentDto>,
 )
 
 data class ChartJudgmentCreatedDto(
-    /** false면 같은 기준 봉을 이미 판정한 기록을 그대로 돌려준 것이다. */
     val created: Boolean,
     val judgment: ChartJudgmentDto,
 )

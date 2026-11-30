@@ -17,7 +17,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 협의(ADR-0022)의 고정 출력, 단계 사이에 넘기는 필드, 메시지 모양. */
 class DeliberationTest {
     private val asOf = Instant.parse("2026-11-25T01:12:00Z")
     private val trigger = UUID.randomUUID()
@@ -88,10 +87,8 @@ class DeliberationTest {
         assertEquals(RejectionReason.SCHEMA_INVALID, invalid(OutputSchema.OPINION_V3.validate(opinionOutput(missing))).reason)
         val extra = mapOf("news" to true, "disclosure" to false, "chart" to false, "mood" to false, "holding" to false, "gut" to true)
         assertEquals(RejectionReason.SCHEMA_INVALID, invalid(OutputSchema.OPINION_V3.validate(opinionOutput(extra))).reason)
-        // 칸 값은 true/false만
         val text = mapOf("news" to "yes", "disclosure" to false, "chart" to false, "mood" to false, "holding" to false)
         assertEquals(RejectionReason.SCHEMA_INVALID, invalid(OutputSchema.OPINION_V3.validate(opinionOutput(text))).reason)
-        // 옛 배열 모양은 v3 스키마 위반이다
         val array = opinionOutput() + ("basis" to listOf("news"))
         assertEquals(RejectionReason.SCHEMA_INVALID, invalid(OutputSchema.OPINION_V3.validate(array)).reason)
     }
@@ -124,7 +121,6 @@ class DeliberationTest {
         assertEquals(RejectionReason.TOO_LONG, invalid(OutputSchema.REVIEW.validate(tooMany)).reason)
         val tooManyRequests = reviewOutput(requests = listOf("LONGER_CHART", "SECTOR_MOVE", "DISCLOSURE_CHECK"))
         assertEquals(RejectionReason.TOO_LONG, invalid(OutputSchema.REVIEW.validate(tooManyRequests)).reason)
-        // 조정 폭은 비대칭: -0.30 ~ +0.10
         assertEquals(
             RejectionReason.OUT_OF_RANGE,
             invalid(OutputSchema.REVIEW.validate(reviewOutput(adjustment = BigDecimal("0.11")))).reason,
@@ -135,7 +131,6 @@ class DeliberationTest {
         )
         valid(OutputSchema.REVIEW.validate(reviewOutput(adjustment = BigDecimal("0.10"))))
         valid(OutputSchema.REVIEW.validate(reviewOutput(adjustment = BigDecimal("-0.30"))))
-        // NONE은 혼자만
         assertNull(OpinionReview.from(valid(OutputSchema.REVIEW.validate(reviewOutput(challenges = listOf("NONE", "MOOD_AGAINST"))))))
     }
 
@@ -169,11 +164,9 @@ class DeliberationTest {
             a: OpinionAction,
             p: String,
         ) = DeliberatedOpinion(a, BigDecimal(p), setOf(OpinionBasis.entries.first()), emptyList())
-        // 방향이 바뀌면 초안 확률 이하여야 한다(관망 0.85 → 매수 0.95는 버림, 매수 0.80은 받음).
         assertFalse(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.95")))
         assertFalse(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.86")))
         assertTrue(DeliberatedOpinion.finalAllowed(op(OpinionAction.HOLD, "0.85"), op(OpinionAction.BUY, "0.80")))
-        // 방향이 같으면 0.10까지 오를 수 있다.
         assertTrue(DeliberatedOpinion.finalAllowed(op(OpinionAction.BUY, "0.70"), op(OpinionAction.BUY, "0.80")))
     }
 
@@ -219,7 +212,6 @@ class DeliberationTest {
             assertFalse(keys(input).any { it.contains("reason", ignoreCase = true) })
         }
         assertEquals(mapOf("action" to "buy", "probability" to BigDecimal("0.81"), "basis" to draft.basisFlags()), reviewInput["draft"])
-        // 최종은 반박 코드와 조정만 받는다(요청은 되묻기 결과로 대신한다).
         assertEquals(
             mapOf("challenges" to listOf("MOOD_AGAINST", "CHART_EXTENDED"), "probabilityAdjustment" to BigDecimal("-0.10")),
             finalInput["review"],
@@ -296,15 +288,10 @@ class DeliberationTest {
                 null,
                 asOf,
             )
-        // 단계가 묶음을 소비하면 안 된다
         assertFailsWith<IllegalArgumentException> { d.copy(inputs = d.inputs + AgentMessageInput.of(InputKind.TRIGGER_CLUSTER, trigger)) }
-        // 협의 ID 없는 단계
         assertFailsWith<IllegalArgumentException> { d.copy(deliberationId = null) }
-        // 초안 복사는 최종만
         assertFailsWith<IllegalArgumentException> { d.copy(copiedFromDraft = true) }
-        // 검토 단계는 의견 에이전트가 아니다
         assertFailsWith<IllegalArgumentException> { d.copy(step = DeliberationStep.REVIEW) }
-        // 한 번짜리 의견은 단계가 없고 협의 ID도 없다
         assertFailsWith<IllegalArgumentException> { d.copy(step = null) }
         assertNotNull(d)
     }

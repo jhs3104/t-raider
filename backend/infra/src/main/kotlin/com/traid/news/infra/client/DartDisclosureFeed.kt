@@ -26,10 +26,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * DART 공시 목록. 기간 전체를 한 번에 받아(날짜 단위, Asia/Seoul) 수집 대상 종목 코드만 남긴다.
- * 목록 API는 접수 시각 없이 접수 날짜(rcept_dt)만 준다. 접수일이 이번 수집의 to와 같은 날(한국 시간)이면
- * publishedAt은 처음 본 시각인 to이고, 그보다 앞선 날짜는 그날 한국 시간 00:00이다.
- * 같은 날 00:00으로 두면 장중에 나온 공시의 기준 가격이 공시 전 시가가 되어 미래를 보게 된다.
+ * DART 목록 API는 접수 시각 없이 접수 날짜(rcept_dt)만 준다.
+ * 오늘 접수분의 publishedAt을 그날 00:00으로 두면 기준 가격이 공시 전 시가가 되어 미래를 보게 되므로, 처음 본 시각(to)을 쓴다.
  */
 @Component
 @Profile("!fake")
@@ -109,7 +107,6 @@ class DartDisclosureFeed(
             }
             page++
         }
-        // 값·키 없이 건수만 남긴다(수집이 늘 0건이던 원인 확인용).
         log.info(
             "DART {}..{}: status={} pages={} rows={} matched={} targets={}",
             fromDate,
@@ -123,7 +120,7 @@ class DartDisclosureFeed(
         return FeedResult(items, emptyList())
     }
 
-    /** crtfc_key가 URL에 들어가므로, 실패 예외에는 URL이 담긴 원본 예외를 달지 않는다. */
+    /** crtfc_key가 URL에 들어가므로 원본 예외를 달지 않는다. */
     private fun requestPage(
         fromDate: LocalDate,
         toDate: LocalDate,

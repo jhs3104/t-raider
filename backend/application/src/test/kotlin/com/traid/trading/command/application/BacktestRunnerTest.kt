@@ -55,7 +55,6 @@ class BacktestRunnerTest {
         ): List<IndicatorReading> = emptyList()
     }
 
-    /** 20일 이상 완만히 오르는 일봉. 평일만. */
     private fun bars(
         from: LocalDate,
         to: LocalDate,
@@ -111,7 +110,7 @@ class BacktestRunnerTest {
         val record = runner(history = history).run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
         assertEquals(false, record.priceOnly)
         assertEquals(1, history.calls)
-        assertEquals(0, record.result.tradeCount) // 판정이 없으면 진입하지 않는다
+        assertEquals(0, record.result.tradeCount)
     }
 
     @Test
@@ -154,7 +153,6 @@ class BacktestRunnerTest {
                 Market.KR,
                 refreshedAt,
                 null,
-                // 비중은 번호가 클수록 크다.
                 (1..count).map { IndexMember("KOSPI200", Market.KR, Symbol("%06d".format(it)), "n$it", it.toDouble()) },
             ),
         ),
@@ -204,7 +202,6 @@ class BacktestRunnerTest {
         assertEquals(100, requested.count { !it.value.startsWith("US") })
         assertEquals(200, requested.toSet().size)
 
-        // 종목을 직접 적으면 31개부터 거절한다(구성 종목 범위에서도 마찬가지).
         requested.clear()
         val thirtyOne = (1..31).map { "%06d".format(it) }
         assertFailsWith<BacktestRequestInvalid> {
@@ -229,7 +226,6 @@ class BacktestRunnerTest {
         assertFailsWith<BacktestRequestInvalid> {
             runner(scope = TradingScope.INDEX_MEMBERS, watch = emptyList()).run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), true)
         }
-        // 구성 종목을 받은 지 한 달이 지났다(기본 14일).
         val old = members(5, refreshedAt = Instant.parse("2026-10-01T00:00:00Z"))
         assertFailsWith<BacktestRequestInvalid> {
             runner(scope = TradingScope.INDEX_MEMBERS, members = old, watch = emptyList())
@@ -268,7 +264,6 @@ class BacktestRunnerTest {
                     false,
                     true,
                 ),
-                // 구성 종목이 아니다.
                 JudgmentInput(
                     "j3",
                     Symbol("999999"),
@@ -282,7 +277,6 @@ class BacktestRunnerTest {
                     false,
                     true,
                 ),
-                // 확률이 낮다.
                 JudgmentInput(
                     "j4",
                     Symbol("000005"),
@@ -313,7 +307,7 @@ class BacktestRunnerTest {
             runner(history = null, scope = TradingScope.INDEX_MEMBERS, members = members(10), watch = emptyList(), stored = history)
                 .run(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 13), priceOnly = false)
         assertEquals(false, record.priceOnly)
-        assertEquals(listOf("000004", "000003"), requested.map { it.value }) // 확률이 높은 순
+        assertEquals(listOf("000004", "000003"), requested.map { it.value })
     }
 
     @Test

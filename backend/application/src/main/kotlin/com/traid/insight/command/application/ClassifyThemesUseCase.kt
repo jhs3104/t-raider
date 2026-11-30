@@ -10,11 +10,9 @@ import java.time.Duration
 data class ClassifyReport(
     val classified: Int,
     val failed: Int,
-    /** 연속 실패가 MAX_CONSECUTIVE_FAILURES번 나서 이번 실행을 멈췄으면 true. 남은 기사는 다음 실행에서 분류한다. */
     val stopped: Boolean = false,
 )
 
-/** 최근 24시간 기사 중 이 프롬프트 버전으로 아직 분류하지 않은 것을 분류한다. 매칭이 없어도 분류 표시를 남긴다. */
 class ClassifyThemesUseCase(
     private val articles: ArticleQuery,
     private val classifier: ThemeClassifier,

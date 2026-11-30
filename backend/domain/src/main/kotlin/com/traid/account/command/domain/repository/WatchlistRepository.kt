@@ -10,6 +10,5 @@ interface WatchlistRepository {
 
     fun delete(symbol: Symbol)
 
-    /** 추가한 순서(오래된 것부터). */
     fun findAll(): List<WatchlistItem>
 }

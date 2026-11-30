@@ -16,10 +16,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 토스 보유 종목. 첫 BROKERAGE 계좌(없으면 첫 계좌)의 accountSeq를 캐시하고, 결과는 5분 캐시한다.
- * 토스가 꺼져 있으면 빈 목록이다. 호출이 실패하면 직전 결과(없으면 빈 목록)를 낸다.
- */
 @Component
 @Profile("!fake")
 class TossHoldingsSource(
@@ -37,7 +33,6 @@ class TossHoldingsSource(
         if (!toss.enabled) return emptyList()
         val now = clock.instant()
         val last = cache.stale() ?: emptyList()
-        // 실패 직후에는 다시 부르지 않는다. 토스가 죽었을 때 요청마다 타임아웃을 기다리지 않게 한다.
         failedAt?.let { if (Duration.between(it, now) < RETRY_AFTER_FAILURE) return last }
         return try {
             cache.get { fetch() }.also { failedAt = null }
@@ -73,7 +68,6 @@ class TossHoldingsSource(
         return HoldingView(s, m, name, quantity, avg, last, rate)
     }
 
-    /** 모르는 marketCountry 원본 값은 값마다 한 번만 남긴다(통화나 종목 코드 모양으로 시장을 정했다는 뜻). */
     private fun reportUnknownCountry(raw: String?) {
         val shown = raw?.trim()?.take(COUNTRY_LOG_MAX) ?: "(없음)"
         if (reportedCountries.add(shown)) {
@@ -96,10 +90,6 @@ class TossHoldingsSource(
                 else -> null
             }
 
-        /**
-         * 시장 정하기: marketCountry(대소문자 무시, KR/KOR/KOREA, US/USA) → 통화(KRW, USD) →
-         * 종목 코드 모양(숫자가 섞인 영숫자 6자리면 국내, 아니면 미국).
-         */
         internal fun marketOf(
             marketCountry: String?,
             currency: String?,

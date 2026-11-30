@@ -9,11 +9,7 @@ import com.traid.trading.command.domain.vo.PaperFacts
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/**
- * 실거래 통과 기준(ADR-0016)의 판단. 순수 함수다. 기준 숫자와 "채웠다"의 정의는 여기에만 있고, infra는 숫자만 모은다.
- * 사람이 확인하는 항목(비상 정지 훈련, 증권사 쪽 보호 주문, 사용자가 직접 켜기)은 늘 채우지 못한 것으로 둔다.
- * 기준을 바꾸려면 새 ADR로 이유를 남긴다. 이 값을 낮춰서 통과시키지 않는다.
- */
+/** 실거래 통과 기준(ADR-0016). 사람이 확인하는 항목은 늘 채우지 못한 것으로 둔다. 기준을 낮춰서 통과시키지 않고, 바꾸려면 새 ADR을 쓴다. */
 object GoLiveGateService {
     val MIN_PROBABILITY: BigDecimal = BigDecimal("0.8")
     const val TARGET_JUDGMENTS = 300
@@ -25,9 +21,8 @@ object GoLiveGateService {
         modelCheck: ModelCheckFacts?,
         sample: JudgmentSampleFacts,
         paper: PaperFacts,
-        /** 의견 경로의 표본. 읽지 못했으면 null(0건으로 본다). */
+        /** 읽지 못했으면 null이고 0건으로 본다. */
         opinion: OpinionSampleFacts? = null,
-        /** 매매에 켠 뉴스 기반 진입 경로. 기본은 판정 경로만(이 ADR 전과 같다). */
         paths: NewsPaths = NewsPaths(judgment = true, opinion = false),
     ): List<GoLiveCriterion> {
         val out = mutableListOf<GoLiveCriterion>()
@@ -49,7 +44,7 @@ object GoLiveGateService {
                 )
             }
 
-        // 조건 2a: 판정 경로(entry.judgment_sma). 꺼져 있으면 비교용으로만 보인다.
+        // 조건 2a: 판정 경로.
         val judgmentOff = if (paths.judgment) "" else " (판정 경로가 꺼져 있어 비교용입니다)"
         out +=
             GoLiveCriterion(
@@ -147,13 +142,9 @@ object GoLiveGateService {
         return out
     }
 
-    /** 통과 = 필요한 항목을 모두 채움. 꺼진 경로의 항목(required = false)은 막지 않는다. */
     fun allMet(criteria: List<GoLiveCriterion>): Boolean = criteria.filter { it.required }.all { it.met }
 
-    /**
-     * 조건 2b: 의견 경로(entry.opinion). 규칙 파일이 고정한 모델·프롬프트 버전의 채점된 buy 의견(확률 0.8 이상, 판단 보류·늦음 아님)이 300건 이상,
-     * 비용을 뺀 5거래일 초과수익 평균 > 0, 95% 신뢰구간 하한 > 0. 프롬프트 버전이 바뀌면 처음부터 다시 센다. 숫자는 2a와 같고 낮추지 않는다.
-     */
+    /** 조건 2b: 의견 경로. 숫자는 2a와 같고 낮추지 않는다. 프롬프트 버전이 바뀌면 처음부터 다시 센다. */
     private fun opinionCriteria(
         o: OpinionSampleFacts?,
         costs: JudgmentSampleFacts,

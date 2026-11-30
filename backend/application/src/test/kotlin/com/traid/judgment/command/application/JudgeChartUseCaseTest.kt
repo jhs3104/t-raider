@@ -132,7 +132,6 @@ class JudgeChartUseCaseTest {
         assertTrue(j.inputSnapshot.contains("recent_close_changes_pct"))
         assertTrue(j.inputSnapshot.contains("support_resistance"))
         assertEquals(j.inputSnapshot, model.lastInput)
-        // 판정할 때 적용한 기준값과 판단 보류 여부를 함께 저장한다.
         assertEquals(0, java.math.BigDecimal("0.6").compareTo(j.threshold))
         assertEquals(j.probability < java.math.BigDecimal("0.6"), j.withheld)
         assertEquals(1, repo.rows.size)
@@ -161,7 +160,7 @@ class JudgeChartUseCaseTest {
         assertTrue(input.contains("horizontal_level"))
         assertTrue(input.contains("71234.0"))
         assertTrue(input.contains("trend_line"))
-        // 10일에 500원 오르는 선을 30일 더 늘리면 마지막 봉(11-10) 자리에서 70500 + 50 * 30 = 72000
+        // 10일에 500원 오르는 선을 30일 더 늘리면 70500 + 50 * 30 = 72000
         assertTrue(input.contains("price_at_last_bar=72000.0"), input)
     }
 
@@ -208,7 +207,6 @@ class JudgeChartUseCaseTest {
 
     @Test
     fun unsettledBarOfTodayIsLeftOut() {
-        // 한국 시간 11시: 11-10 일봉은 아직 확정 전이라 기준 봉은 11-09다.
         val model = FakeModel()
         val j = assertIs<ChartJudgeResult.Created>(service(model, now = "2026-11-10T02:00:00Z").judge(sym, Market.KR)).judgment
         assertEquals(LocalDate.parse("2026-11-09"), j.asOfBar)

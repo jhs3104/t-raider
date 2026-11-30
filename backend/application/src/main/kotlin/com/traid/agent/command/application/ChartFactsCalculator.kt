@@ -13,10 +13,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 
-/**
- * 의견 입력의 `chart` (ADR-0021 5절). 완결된 일봉과 시장 컨텍스트의 자동 선(`ChartLevelsView`)에서 숫자를 계산한다.
- * 일봉이 모자라면(21개 미만) null이다. 계산값이며 AI 판단이 아니다.
- */
+/** ADR-0021 5절. 일봉이 21개 미만이면 null. 계산값이며 AI 판단이 아니다. */
 object ChartFactsCalculator {
     const val MIN_BARS = 21
 

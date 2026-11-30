@@ -11,7 +11,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Instant
 
-/** indicator_observation의 JDBC 구현. PostgreSQL과 H2(PostgreSQL 모드) 양쪽에서 같은 SQL이 돈다. */
 @Repository
 class IndicatorObservationStore(
     private val jdbc: JdbcTemplate,
@@ -44,7 +43,7 @@ class IndicatorObservationStore(
                 observation.source,
             )
         } catch (e: DuplicateKeyException) {
-            // 같은 시각 점이 이미 있다. 이력은 고치지 않는다.
+            // 이력은 고치지 않는다.
         }
     }
 

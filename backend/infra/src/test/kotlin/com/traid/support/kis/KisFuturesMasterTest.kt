@@ -50,7 +50,6 @@ class KisFuturesMasterTest {
 
     @Test
     fun refreshesCodeDaily() {
-        // 최근월이 만기되면 마스터의 다음 날 내용이 다른 코드를 가리킨다. 해석은 캐시하지 않고 매번 마스터를 본다.
         var current = zip(master)
         val resolver = KisFuturesCodeResolver(TraidProperties.Kis("k", "s")) { current }
         assertEquals("A01612", resolver.resolve())

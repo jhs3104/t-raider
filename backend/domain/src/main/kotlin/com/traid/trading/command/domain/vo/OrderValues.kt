@@ -34,14 +34,13 @@ data class Fill(
     val side: Side,
     val quantity: Int,
     val price: BigDecimal,
-    /** 비용 가정으로 계산한 수수료·세금(현지 통화). */
     val fee: BigDecimal,
     val at: Instant,
     /** 모의 체결은 일부 체결과 대기열이 없어서 실제보다 낙관적이다. */
     val optimistic: Boolean,
 )
 
-/** UNKNOWN을 푸는 대사 결과. UNKNOWN에서 나가는 유일한 길이다. */
+/** UNKNOWN에서 나가는 유일한 길이다. */
 sealed interface Resolution {
     data class Filled(
         val fill: Fill,

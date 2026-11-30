@@ -10,12 +10,10 @@ import com.traid.support.ollama.OllamaChat
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 
-/** 기사 하나를 카탈로그 테마에 맞춘다. 카탈로그 밖 id는 버리고, 스키마에 어긋난 출력은 예외로 버린다. */
 class OllamaThemeClassifier(
     private val baseUrl: String,
     private val modelName: String,
     readTimeout: Duration = OllamaChat.DEFAULT_TIMEOUT,
-    /** 로컬 LLM 호출이 모두 지나는 문. 테마 분류는 P5다(ADR-0021 12절). */
     private val gate: LocalLlmGate = LocalLlmGate(),
 ) : ThemeClassifier {
     override val promptVersion: String = PROMPT_VERSION

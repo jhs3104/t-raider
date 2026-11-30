@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test
 import java.time.Clock
 import kotlin.test.assertEquals
 
-/** 수집 대상 지수 구성 종목: CSV가 비어 있어도 DB의 코스피200·나스닥100이 들어가야 공시 수집 대상이 생긴다. */
 class AccountQueryAdapterTest {
     private val noHoldings =
         object : HoldingsSource {

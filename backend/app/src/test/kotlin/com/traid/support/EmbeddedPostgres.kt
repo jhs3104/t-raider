@@ -6,16 +6,11 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 
-/** 테스트용 PostgreSQL. 프로세스당 한 번만 띄운다. Docker가 필요 없다. */
 object EmbeddedPostgresHolder {
     val instance: EmbeddedPostgres by lazy { EmbeddedPostgres.builder().start() }
 }
 
-/**
- * embedded PostgreSQL + Flyway를 쓰는 테스트의 기반 클래스.
- * traid.* 키(모델별 URL·키 포함)는 환경변수가 설정돼 있어도 비운다 (실제 외부 서비스를 부르지 않는다).
- * 주 판정 모델도 셸의 PRIMARY_MODEL과 상관없이 jev로 고정한다.
- */
+/** traid.* 키는 환경변수가 있어도 비운다. 테스트는 실제 외부 서비스를 부르지 않는다. */
 @TestPropertySource(
     properties = [
         "traid.scheduling.enabled=false",

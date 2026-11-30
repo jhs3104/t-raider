@@ -180,7 +180,6 @@ class ModelCheckUseCaseTest {
 
     @Test
     fun queueOrderIsDeterministicAndNotJustLatestFirst() {
-        // 같은 날 안에서 해시 순서이므로, 두 번 불러도 같고 발행 시각 순서와 다를 수 있다.
         val ids = (1..12).map { add(Market.KR, samsung, publishedAt = now.minusSeconds(60L * it)) }
         val first = service().nextToLabel(Market.KR, 12).map { it.articleId }
         assertEquals(first, service().nextToLabel(Market.KR, 12).map { it.articleId })
@@ -229,7 +228,6 @@ class ModelCheckUseCaseTest {
     @Test
     fun reportScoresEarliestNonBackfillJudgmentAgainstLabel() {
         val id = add(Market.KR, samsung, verdict = VerdictView.NEGATIVE, probability = "0.8")
-        // 나중에 한 다른 답과 소급 판정은 무시한다.
         add(Market.KR, samsung, articleId = id, verdict = VerdictView.POSITIVE, judgedAt = now)
         add(Market.KR, samsung, articleId = id, verdict = VerdictView.POSITIVE, backfill = true, judgedAt = now.minusSeconds(100000))
         val s = service()

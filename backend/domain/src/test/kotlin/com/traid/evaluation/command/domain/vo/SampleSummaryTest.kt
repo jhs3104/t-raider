@@ -1,6 +1,5 @@
 package com.traid.evaluation.command.domain.vo
 
-import com.traid.evaluation.command.domain.vo.SampleSummary
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import kotlin.test.assertEquals
@@ -23,7 +22,6 @@ class SampleSummaryTest {
     fun meanAndTheLowerBoundOfTheNinetyFivePercentInterval() {
         val s = SampleSummary.of(listOf(bd("0.01"), bd("0.03")))
         assertEquals(0, bd("0.02").compareTo(s.mean))
-        // 표준편차 = 0.0141421, 표준오차 = 0.01, 하한 = 0.02 - 1.96 x 0.01 = 0.0004
         assertEquals(0, bd("0.0004").compareTo(s.ci95Lower!!.setScale(4, java.math.RoundingMode.HALF_UP)))
     }
 

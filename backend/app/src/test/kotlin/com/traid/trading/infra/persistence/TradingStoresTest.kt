@@ -156,7 +156,6 @@ class TradingStoresTest : DbTest() {
         assertEquals("f-1", back.fill?.fillId)
         assertEquals(0, bd("99").compareTo(back.fill!!.price))
         assertEquals(true, back.fill!!.optimistic)
-        // 규칙 버전·해시는 처음 저장한 값이 그대로다.
         assertEquals(fp, repo.fingerprintOf(o.id))
         assertEquals(1, repo.findByStatus(setOf(OrderStatus.FILLED)).size)
         assertTrue(repo.findByStatus(setOf(OrderStatus.SUBMITTED)).isEmpty())
@@ -223,17 +222,16 @@ class TradingStoresTest : DbTest() {
         val loss = PendingFxSettlement(oid, Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
         pending.take(oid)
         pending.save(loss)
-        assertFailsWith<Exception> { pending.save(loss) } // 주문마다 한 줄. 덮어쓰지 않는다
+        assertFailsWith<Exception> { pending.save(loss) }
         val back = pending.findAll().single { it.orderId == oid }
         assertEquals(0, bd("-22").compareTo(back.realizedNative))
         assertEquals(0, bd("-22").compareTo(back.trade!!.netPnlNative))
         assertEquals("protective.stop_loss", back.trade!!.exitRuleId)
         assertEquals(true, pending.unsettled().hasLoss)
-        // 정확히 한 번만 지워진다.
         assertEquals(true, pending.take(oid))
         assertEquals(false, pending.take(oid))
         pending.save(loss.copy(orderId = OrderId("fx-order-2"), realizedNative = bd("5"), trade = null))
-        assertEquals(false, pending.unsettled().hasLoss) // 이익은 막지 않는다
+        assertEquals(false, pending.unsettled().hasLoss)
         pending.take(OrderId("fx-order-2"))
     }
 
@@ -253,7 +251,6 @@ class TradingStoresTest : DbTest() {
     @Test
     fun aLevelPositionKeepsItsPlanAndARowFromBeforeTheChangeReadsAsFixed() {
         val positions = JdbcPositionRepository(jdbc)
-        // V32 이전의 줄: 새 열을 채우지 않는다. 열 기본값이 옛 고정 정책(FIXED)이다.
         jdbc.update(
             """insert into trading_position (symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
                initial_quantity, realized_native) values ('005930', 'KR', 3, 100, 0, ?, 'entry.judgment_sma', 'o-0', 3, 0)""",
@@ -285,7 +282,6 @@ class TradingStoresTest : DbTest() {
         assertEquals(0, bd("101.5").compareTo(back.highestClose!!))
         assertEquals(true, back.trailing)
         assertEquals(10, back.maxHoldingTradingDays)
-        // 손절을 올리는 저장이 다른 칸을 건드리지 않는다.
         positions.save(back.copy(stopPrice = bd("99")))
         assertEquals(0, bd("99").compareTo(positions.find(samsung)!!.stopPrice!!))
         assertEquals(10, positions.find(samsung)!!.maxHoldingTradingDays)
@@ -367,7 +363,6 @@ class TradingStoresTest : DbTest() {
                 .rejections.keys
                 .toList(),
         )
-        // 시작할 때처럼 선정 결과 없이 저장해도 마지막 값은 지워지지 않는다.
         status.save(EngineStatus(TradingMode.PAPER, halt, t0.plusSeconds(1), "startup"))
         assertEquals(sel, status.find()!!.selection)
     }
@@ -415,7 +410,6 @@ class TradingStoresTest : DbTest() {
         ks.write(KillSwitchState(KillLevel.NONE, null, t0, null), "app", t0.plusSeconds(1))
         assertEquals(KillLevel.NONE, ks.read()!!.level)
 
-        // 비교 후 교체: 읽은 값과 같을 때만 쓴다.
         val seen = ks.read()!!
         assertEquals(true, ks.writeIfUnchanged(seen, KillSwitchState(KillLevel.HALT, "engine", t0, "db"), "engine", t0.plusSeconds(2)))
         assertEquals(KillLevel.HALT, ks.read()!!.level)
@@ -485,7 +479,6 @@ class TradingStoresTest : DbTest() {
                 .single()
                 .ruleId,
         )
-        // 차트 거름망(ADR-0024)을 켰는지는 결과 JSON 안에 남는다. 거름망 전의 기록과 켜지 않은 기록은 false로 읽힌다.
         assertEquals(false, latest.chartFilter)
         store.save(
             BacktestRecord(t0.plusSeconds(9), "v3", null, null, result, entryPaths = listOf("entry.judgment_sma"), chartFilter = true),
@@ -495,8 +488,6 @@ class TradingStoresTest : DbTest() {
         assertEquals(true, filtered.chartFilter)
         assertEquals(listOf("entry.judgment_sma"), filtered.entryPaths)
     }
-
-    // --- PaperBroker가 재시작을 견디는가 ---------------------------------------------------------------------------------
 
     private class FixedQuotes(
         var price: BigDecimal,
@@ -526,7 +517,6 @@ class TradingStoresTest : DbTest() {
         val store = JdbcPaperBrokerStore(jdbc)
         val quotes = FixedQuotes(bd("100"))
         val first = broker(quotes, store)
-        // 매수 체결로 보유 종목을 만들고, 보호 주문과 체결되지 않을 매수 주문을 남긴다.
         first.submit(BrokerOrderRequest(OrderId("b1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
         val fills: List<BrokerFill> = first.pollFills()
         assertEquals(1, fills.size)
@@ -534,26 +524,22 @@ class TradingStoresTest : DbTest() {
         quotes.price = bd("200")
         first.submit(BrokerOrderRequest(OrderId("b2"), Symbol("000660"), Market.KR, Side.BUY, 1, bd("100"), OrderKind.ENTRY))
 
-        val second = broker(quotes, store) // 재시작
+        val second = broker(quotes, store)
         assertEquals(setOf(OrderId("p1"), OrderId("b2")), second.openOrders().map { it.orderId }.toSet())
         assertEquals(10, second.positions().single().quantity)
         assertEquals(
             BrokerOrderStatus.FILLED,
             (second.find(OrderId("b1")) as com.traid.trading.command.application.BrokerLookup.Found).state.status,
         )
-        // 같은 주문을 다시 내도 처음 결과다(멱등).
         assertEquals(
             BrokerSubmitResult.Accepted,
             second.submit(BrokerOrderRequest(OrderId("p1"), samsung, Market.KR, Side.SELL, 10, bd("95"), OrderKind.PROTECTIVE)),
         )
-        // 체결 번호가 이어진다.
         quotes.price = bd("90")
         val after = second.pollFills()
         assertTrue(after.any { it.orderId == OrderId("p1") })
         assertTrue(after.single { it.orderId == OrderId("p1") }.fillId != fills.single().fillId)
     }
-
-    // --- 체결 반영이 한 트랜잭션인가 -------------------------------------------------------------------------------------
 
     private class FailingLedgers(
         private val delegate: DailyLedgerRepository,
@@ -589,7 +575,6 @@ class TradingStoresTest : DbTest() {
             )
         assertFailsWith<IllegalStateException> { processor.apply(fill) }
 
-        // 주문은 SUBMITTED 그대로, 보유 종목과 장부와 거래 기록은 없다. 다시 반영할 수 있다.
         assertEquals(OrderStatus.SUBMITTED, orders.find(o.id)!!.status)
         assertNull(positions.find(samsung))
         assertEquals(0, ledgers.get(DailyLedger.dateOf(fill.at)).ordersSubmitted)
@@ -628,19 +613,17 @@ class TradingStoresTest : DbTest() {
 
     @Test
     fun aFillIsSavedAtomicallyOrderAndPositionsTogether() {
-        val quotes = FixedQuotes(bd("200")) // 아직 체결되지 않는다
+        val quotes = FixedQuotes(bd("200"))
         val tx = SpringTransactionRunner(txManager)
         val real = JdbcPaperBrokerStore(jdbc)
         val failing = PaperBroker(quotes, CostAssumptions(), Clock.fixed(t0, ZoneOffset.UTC), FailingPositionsStore(real), tx)
         failing.submit(BrokerOrderRequest(OrderId("a1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
         quotes.price = bd("100")
         assertFailsWith<IllegalStateException> { failing.pollFills() }
-        // 주문 저장도 되돌아갔다: DB에는 아직 OPEN이고 보유 종목은 없다.
         val row = jdbc.queryForMap("select status, fill_id from trading_paper_order where order_id = 'a1'")
         assertEquals("OPEN", row["status"])
         assertNull(row["fill_id"])
         assertEquals(0, jdbc.queryForObject("select count(*) from trading_paper_position", Int::class.java))
-        // 재시작하면 DB의 상태(OPEN)에서 다시 시작하고 체결을 한 번만 낸다.
         val restarted = broker(quotes, real)
         assertEquals(1, restarted.pollFills().size)
         assertEquals(1, jdbc.queryForObject("select count(*) from trading_paper_position", Int::class.java))

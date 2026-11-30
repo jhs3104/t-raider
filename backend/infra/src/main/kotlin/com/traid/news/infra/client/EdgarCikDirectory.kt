@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient
 import java.time.Clock
 import java.time.Duration
 
-/** SEC에 보내는 요청 공통: User-Agent 헤더와 초당 10회 이하 제한(간단한 sleep 기반). */
+/** SEC는 User-Agent 헤더와 초당 10회 이하를 요구한다. */
 @Component
 @Profile("!fake")
 class EdgarHttp(
@@ -43,7 +43,6 @@ class EdgarHttp(
     }
 }
 
-/** company_tickers.json의 티커→CIK 표. 24시간 메모리 캐시. */
 @Component
 @Profile("!fake")
 class EdgarCikDirectory(

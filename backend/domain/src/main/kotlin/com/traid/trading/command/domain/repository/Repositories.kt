@@ -17,7 +17,6 @@ interface OrderRepository {
 
     fun findByStatus(statuses: Set<OrderStatus>): List<Order>
 
-    /** createdAt이 [from] 이상인 주문, 만든 순서대로. */
     fun findCreatedSince(from: Instant): List<Order>
 }
 
@@ -32,7 +31,6 @@ interface PositionRepository {
 }
 
 interface DailyLedgerRepository {
-    /** 그날 기록이 없으면 빈 장부. */
     fun get(date: LocalDate): DailyLedger
 
     fun save(ledger: DailyLedger)

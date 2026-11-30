@@ -5,11 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * 정규화한 JSON 쓰기. 같은 값이면 늘 같은 글자가 나온다: 객체의 키는 정렬하고, 숫자는 [BigDecimal]의 평이한 표기로 쓴다.
- * 입력 해시(`input_hash`)와 저장하는 출력이 같은 글자를 쓰게 하려고 도메인에 둔다(Jackson에 기대지 않는다).
- * 받는 값: null, Boolean, Number, String, UUID, Instant, LocalDate, Map(키는 문자열), List.
- */
+/** 같은 값이면 늘 같은 글자를 낸다. input_hash가 이 글자에 달려 있어서 출력 모양을 바꾸면 해시가 달라진다. */
 object CanonicalJson {
     fun write(value: Any?): String = StringBuilder().also { append(it, value) }.toString()
 

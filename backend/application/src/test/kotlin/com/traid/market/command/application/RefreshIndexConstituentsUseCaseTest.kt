@@ -132,13 +132,11 @@ class RefreshIndexConstituentsUseCaseTest {
                 .weight,
         )
 
-        // 파서가 정상 범위를 벗어난 파일을 거절해(예외) 마지막 정상 데이터를 둔다.
         val broken = RefreshIndexConstituentsUseCase({ throw IllegalStateException("count 7 out of range") }, { null }, repo, clock)
         val failed = broken.refresh(listOf(HeatmapIndex.NASDAQ100))
         assertTrue(failed.getValue(HeatmapIndex.NASDAQ100).contains("out of range"))
         assertEquals(101, repo.count(HeatmapIndex.NASDAQ100))
 
-        // 서비스 자신도 너무 작은 결과는 받지 않는다(95 미만).
         val tiny = RefreshIndexConstituentsUseCase({ nasdaq(50) }, { null }, repo, clock)
         assertTrue(tiny.refresh(listOf(HeatmapIndex.NASDAQ100)).getValue(HeatmapIndex.NASDAQ100).startsWith("too few"))
         assertEquals(101, repo.count(HeatmapIndex.NASDAQ100))

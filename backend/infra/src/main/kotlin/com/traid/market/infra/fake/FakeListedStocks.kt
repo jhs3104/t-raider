@@ -8,7 +8,6 @@ import com.traid.market.command.domain.entity.ListedStock
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 
-/** fake 프로필용 상장 종목. 마스터 파일을 내려받지 않는다. 갱신 최소 크기를 넘기려고 같은 몇 종목을 번호 붙여 늘린다. */
 @Component
 @Profile("fake")
 class FakeListedStocks : ListedStockSource {

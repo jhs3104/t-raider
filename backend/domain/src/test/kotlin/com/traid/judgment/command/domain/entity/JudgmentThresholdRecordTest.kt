@@ -36,14 +36,14 @@ class JudgmentThresholdRecordTest {
         val held = judgment("0.65").decidedWith(policy)
         assertEquals(0, BigDecimal("0.7").compareTo(held.threshold))
         assertEquals(true, held.withheld)
-        assertEquals(false, judgment("0.70").decidedWith(policy).withheld) // 기준값과 같으면 보류가 아니다
+        assertEquals(false, judgment("0.70").decidedWith(policy).withheld)
     }
 
     @Test
     fun a_stored_decision_wins_over_a_later_policy_and_old_rows_use_the_policy() {
         val stored = judgment("0.65").copy(threshold = BigDecimal("0.5"), withheld = false)
         assertEquals(false, stored.isWithheld(policy))
-        assertEquals(true, judgment("0.65").isWithheld(policy)) // 옛 행: 지금 정책으로 계산
+        assertEquals(true, judgment("0.65").isWithheld(policy))
     }
 
     @Test
@@ -60,7 +60,7 @@ class JudgmentThresholdRecordTest {
 
     @Test
     fun the_probability_is_rounded_to_the_stored_scale_before_comparing() {
-        // 파서가 반올림하지 않은 값. 저장되는 numeric(10,8)로는 0.70000000이라서 기준값과 같다.
+        // DB의 numeric(10,8)로는 0.70000000이라서 기준값과 같다.
         val decided = judgment("0.699999999999").decidedWith(policy)
         assertEquals(false, decided.withheld)
         assertEquals(0, BigDecimal("0.7").compareTo(decided.probability))

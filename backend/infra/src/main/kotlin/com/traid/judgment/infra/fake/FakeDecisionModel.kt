@@ -6,10 +6,6 @@ import com.traid.judgment.command.application.ModelAnswer
 import com.traid.judgment.command.domain.vo.Verdict
 import java.math.BigDecimal
 
-/**
- * fake 프로필용 판정 모델. 모델 ID와 제목 해시로 결정적인 판정을 낸다.
- * 확률은 0.55~0.95라서 기준값(0.6) 아래인 판단 보류가 섞인다.
- */
 class FakeDecisionModel(
     override val modelId: String,
     private val withReason: Boolean = false,

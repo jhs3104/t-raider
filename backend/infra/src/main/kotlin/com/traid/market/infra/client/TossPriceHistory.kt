@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-/** 토스 캔들로 일봉과 분봉을 읽는다. 한 번에 최대 200개이므로 before로 거슬러 올라가며 이어 받는다. */
+/** 토스 캔들은 한 번에 최대 200개라 before로 거슬러 올라가며 이어 받는다. */
 @Component
 @Profile("!fake")
 class TossPriceHistory(
@@ -24,19 +24,16 @@ class TossPriceHistory(
         to: LocalDate,
     ): List<DailyBar> = collect(market, from, to) { before -> toss.candles(symbol, "1d", PAGE, before) }
 
-    /** 코스피 지수 일봉. */
     fun kospiBars(
         from: LocalDate,
         to: LocalDate,
     ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSPI_INDICATOR, "1d", PAGE, before) }
 
-    /** 코스닥 지수 일봉. */
     fun kosdaqBars(
         from: LocalDate,
         to: LocalDate,
     ): List<DailyBar> = collect(Market.KR, from, to) { before -> toss.indicatorCandles(KOSDAQ_INDICATOR, "1d", PAGE, before) }
 
-    /** 오래된 봉부터. count는 200으로 제한한다. */
     fun candlePage(
         symbol: Symbol,
         interval: String,

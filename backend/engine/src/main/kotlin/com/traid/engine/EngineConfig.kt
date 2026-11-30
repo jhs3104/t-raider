@@ -58,7 +58,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** 이번 순환의 후보 종목. 순환 스레드가 쓰고 시세 공급자가 읽는다. */
 class CandidateTracker {
     @Volatile private var current: List<Symbol> = emptyList()
 
@@ -69,7 +68,7 @@ class CandidateTracker {
     fun symbols(): List<Symbol> = current
 }
 
-/** 시작할 때 모드를 확인한다. paper 말고는 받지 않는다. 다른 값이면 엔진은 시작하지 않는다(fail closed). */
+/** paper 말고는 받지 않는다. 다른 값이면 엔진은 시작하지 않는다(fail closed). */
 object TradingModeGuard {
     fun require(raw: String?): TradingMode {
         val value = raw?.trim().orEmpty()
@@ -80,7 +79,7 @@ object TradingModeGuard {
     }
 }
 
-/** 엔진의 배선. 주문은 [OrderGateway] 하나를 거쳐 [PaperBroker] 하나로만 간다. */
+/** 실제 주문 금지: 주문은 OrderGateway를 거쳐 PaperBroker로만 간다. */
 @Configuration
 class EngineConfig {
     @Bean
@@ -88,7 +87,7 @@ class EngineConfig {
         @Value("\${traid.trading.mode:paper}") raw: String,
     ): TradingMode = TradingModeGuard.require(raw)
 
-    /** 규칙 파일. 없거나 잘못됐으면 여기서 실패해서 엔진이 시작하지 않는다. */
+    /** 규칙 파일이 없거나 잘못됐으면 엔진은 시작하지 않는다(fail closed). */
     @Bean
     fun loadedRules(holder: TradingRulesHolder): LoadedRules =
         try {
@@ -102,7 +101,7 @@ class EngineConfig {
         @Value("\${traid.trading.stop-file:}") path: String,
     ) = StopFile(StopFile.resolve(path))
 
-    /** DB에 쓰지 못한 시작 시 전체 정지를 메모리에 들고 있다가 다시 쓴다. 그동안 비상 정지 읽기가 이 값을 따른다. */
+    /** DB에 쓰지 못한 시작 시 전체 정지를 메모리에 들고 다시 쓴다. 그동안 비상 정지는 이 값을 따른다. */
     @Bean
     fun pendingKillState() = PendingKillState()
 
@@ -123,18 +122,17 @@ class EngineConfig {
     @Bean
     fun watchlistSource(jdbc: JdbcTemplate) = ViewWatchlistSource(jdbc)
 
-    /** 매매 의견과 시장 분위기는 DB 계약 뷰 `trading_opinion_v`, `trading_mood_v`로만 읽는다 (ADR-0021). agent 패키지는 모른다. */
+    /** ADR-0021: 매매 의견과 시장 분위기는 계약 뷰 trading_opinion_v, trading_mood_v로만 읽는다. */
     @Bean
     fun opinionSource(jdbc: JdbcTemplate) = ViewOpinionSource(jdbc)
 
     @Bean
     fun moodSource(jdbc: JdbcTemplate) = ViewMoodSource(jdbc)
 
-    /** 지수 구성 종목은 DB 계약 뷰 `trading_index_member_v`로만 읽는다 (ADR-0018 보강 5). */
+    /** ADR-0018 보강 5: 지수 구성 종목은 계약 뷰 trading_index_member_v로만 읽는다. */
     @Bean
     fun indexMembershipSource(jdbc: JdbcTemplate) = ViewIndexMembershipSource(jdbc)
 
-    /** 이번 순환의 후보. 시세를 한꺼번에 묶어 받기 위해 순환이 알려 준다. */
     @Bean
     fun candidateTracker() = CandidateTracker()
 
@@ -163,7 +161,6 @@ class EngineConfig {
         clock: Clock,
     ): TradingCalendar = TossTradingCalendar(toss.ifAvailable, clock)
 
-    /** 주문 포트 구현은 PaperBroker 하나다. 상태는 DB에 남아서 재시작해도 이어진다. */
     @Bean
     fun broker(
         quotes: QuoteSource,

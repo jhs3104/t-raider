@@ -4,10 +4,7 @@ import com.traid.evaluation.command.domain.vo.DeliberationPair
 import com.traid.evaluation.command.domain.vo.PairTally
 import com.traid.evaluation.command.domain.vo.ReviewTally
 
-/**
- * 협의가 실제로 나은지 재는 표 (ADR-0022 4절). 추가 LLM 호출 없이 같은 사건·같은 시각의 초안과 최종을 짝으로 비교한다.
- * 줄: 전체, 반박 있음/없음, 반박 코드별, 되묻기 종류별. 순서는 화면이 그대로 쓴다.
- */
+/** 협의가 실제로 나은지 재는 표(ADR-0022 4절). 추가 LLM 호출 없이 같은 사건·같은 시각의 초안과 최종을 비교한다. */
 object DeliberationComparisonService {
     const val GROUP_ALL = "all"
     const val GROUP_REVIEW = "review"

@@ -15,7 +15,6 @@ class GlobalIndicatorController(
 ) {
     @GetMapping("/api/global-indicators")
     fun globalIndicators(): GlobalIndicatorsDto {
-        // 순서는 MarketQuery가 준 그대로(enum 순서)이고, 같은 묶음은 이어져 있다.
         val groups =
             market.globalIndicators().groupBy { it.group }.map { (id, views) ->
                 IndicatorGroupDto(
