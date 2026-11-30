@@ -27,6 +27,14 @@ object RuleSetValidatorService {
         rules.exit.negativeJudgmentMinProbability?.let {
             if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.negativeJudgmentMinProbability must be in (0, 1]"
         }
+        // ADR-0032, fail closed. 의견 모델을 고정하지 않으면 어느 의견으로 파는지 정해지지 않는다.
+        rules.exit.opinionSellMinProbability?.let {
+            if (it.signum() <= 0 || it > BigDecimal.ONE) out += "exit.opinionSellMinProbability must be in (0, 1]"
+            if (rules.opinion.model.isBlank()) {
+                out += "exit.opinionSellMinProbability requires opinion.model (the model_id of the opinion messages)"
+            }
+            if (rules.opinion.promptVersion.isBlank()) out += "exit.opinionSellMinProbability requires opinion.promptVersion"
+        }
         // 규칙 ID가 겹치면 경로별 성적을 갈라 잴 수 없으므로 읽을 때 실패한다.
         val ids =
             listOf(
@@ -37,6 +45,7 @@ object RuleSetValidatorService {
                 RuleEvaluatorService.STOP_LOSS,
                 RuleEvaluatorService.TAKE_PROFIT,
                 RuleEvaluatorService.NEGATIVE_JUDGMENT,
+                RuleEvaluatorService.OPINION_SELL,
                 RuleEvaluatorService.MAX_HOLDING,
                 RuleEvaluatorService.PROTECTIVE,
                 RuleEvaluatorService.LEVEL_STOP,

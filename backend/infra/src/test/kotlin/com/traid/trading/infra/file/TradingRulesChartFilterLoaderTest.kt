@@ -22,7 +22,7 @@ class TradingRulesChartFilterLoaderTest {
     @Test
     fun theShippedFileIsUnchangedAndHasNeitherSection() {
         val loaded = TradingRulesLoader.load(null)
-        assertEquals("2026-11-24.4", loaded.version)
+        assertEquals("2026-12-01.1", loaded.version)
         assertEquals(false, loaded.rules.entry.chartFilter.enabled)
         assertEquals(false, loaded.rules.rebound.enabled)
         assertEquals(false, loaded.rules.judgmentNeedsCandles)

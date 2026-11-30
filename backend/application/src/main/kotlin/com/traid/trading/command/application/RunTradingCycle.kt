@@ -207,11 +207,13 @@ class RunTradingCycle(
                     val nasdaq = r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) }
                     val portfolio = portfolios.load(now)
                     val open = openMarkets(now)
-                    // 의견이나 분위기를 읽지 못하면 "없음"으로 본다. 의견 경로만 사지 않고 나머지는 그대로 돈다.
+                    // 의견이나 분위기를 읽지 못하면 "없음"으로 본다. 의견 경로와 exit.opinion_sell만 멈추고 나머지는 그대로 돈다.
                     val opinionsOn = rules.opinion.enabled && !rules.priceOnly
+                    // ADR-0032: 진입 경로가 꺼져 있어도 청산 규칙이 켜져 있으면 읽는다. 진입에는 opinionsOn일 때만 쓴다.
+                    val sellExitOn = rules.exit.opinionSellMinProbability != null && !rules.priceOnly
                     val opinionFailures = r.failures.size
                     val opinions =
-                        if (opinionsOn) {
+                        if (opinionsOn || sellExitOn) {
                             r.guarded(
                                 "opinions",
                                 emptyList(),
@@ -227,7 +229,7 @@ class RunTradingCycle(
                         } else {
                             emptyList()
                         }
-                    val readFailed = r.failures.size > opinionFailures
+                    val readFailed = opinionsOn && r.failures.size > opinionFailures
                     val base =
                         withRebounds(
                             r,
@@ -239,7 +241,16 @@ class RunTradingCycle(
                     val selection = if (opinionsOn) withOpinions(r, base, opinions, portfolio, open, now) else base
                     onCandidates(selection.candidates.map { Instrument(it.symbol, it.market, it.name) })
                     val snapshot = buildSnapshot(r, now, open, selection, base)
-                    val inputs = RuleInputs(selection.judgments, nasdaq, selection.breakouts, selection.opinions, moods, selection.rebounds)
+                    val inputs =
+                        RuleInputs(
+                            selection.judgments,
+                            nasdaq,
+                            selection.breakouts,
+                            selection.opinions,
+                            moods,
+                            selection.rebounds,
+                            exitOpinions = if (sellExitOn) opinions else emptyList(),
+                        )
                     val evaluated = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
                     evaluation =
                         Evaluated(

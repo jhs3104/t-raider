@@ -10,7 +10,9 @@
 # 2026-11-24.3: 진입 경로 C(매매 의견, entry.opinion)와 분위기 관문(moodGate, 의견 경로에만)을 더하고 켰다(ADR-0021, 모의 모드).
 #   판정 경로와 돌파 경로는 그대로다(관문을 걸지 않는다). 의견 경로는 후보 상한을 맨 뒤에 채우므로 한 순환 안에서 두 경로가 고르는 종목은 바뀌지 않는다.
 #   이전 version(2026-11-24.2)의 성적은 경로별(entry.judgment_sma, entry.breakout)로 그대로 남는다.
-version: "2026-11-24.4"
+# 2026-12-01.1: 보유 종목에 확률 0.8 이상의 sell 의견이 오면 청산하는 exit.opinion_sell을 더하고 켰다(ADR-0032, 모의 모드에서 따로 재려고).
+#   손절보다 뒤라서 손절 성적은 바뀌지 않는다. 이전 version(2026-11-24.4)의 성적은 규칙 ID별로 그대로 남는다.
+version: "2026-12-01.1"
 
 # 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
 primaryModel: jev
@@ -49,6 +51,8 @@ exit:
   takeProfitPct: 10
   negativeJudgmentMinProbability: 0.8
   maxHoldingTradingDays: 5
+  # exit.opinion_sell (ADR-0032). 아래 opinion.model·opinion.promptVersion의 sell 의견만 쓴다. 의견 경로가 꺼져 있어도 돈다.
+  opinionSellMinProbability: 0.8
 
 # 진입 경로 B: 돌파 매수 (ADR-0020). 가격만 쓰므로 백테스트할 수 있다. 대상은 현재 지수 구성 종목(scope가 INDEX_MEMBERS일 때만).
 # 신호는 그 시장의 마지막 완결된 일봉에서만 낸다(진행 중인 봉은 쓰지 않는다). 시장마다 장이 끝난 뒤 하루 한 번 훑고, 다음 장에서 그 후보를 쓴다.
@@ -74,7 +78,7 @@ breakout:
   exitPolicy: LEVEL
 
 # 진입 경로 C: 매매 의견 (ADR-0021). 지정한 모델·프롬프트 버전의 buy 의견만 쓴다. 의견은 어느 종목인지만 고르고,
-# 주문은 아래 규칙(이동평균), 한도, 비상 정지, 단일 주문 게이트가 정한다. 의견의 sell과 hold는 규칙에 쓰지 않는다.
+# 주문은 아래 규칙(이동평균), 한도, 비상 정지, 단일 주문 게이트가 정한다. 의견의 hold는 쓰지 않고 sell은 청산(exit.opinion_sell, ADR-0032)에만 쓴다.
 # 후보 = 확률 minProbability 이상, 판단 보류·늦음 아님, 의견 시각이 staleness(30분) 안. 같은 의견 ID로는 한 번만 산다.
 opinion:
   enabled: true             # 출고 파일 값. 코드 기본값은 false(이 절이 없는 옛 파일은 그대로 돈다)

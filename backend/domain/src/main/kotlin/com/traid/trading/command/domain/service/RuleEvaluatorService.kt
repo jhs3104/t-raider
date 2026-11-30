@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.MoodDecision
 import com.traid.trading.command.domain.vo.OpinionAction
+import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
@@ -40,6 +41,9 @@ object RuleEvaluatorService {
     const val TAKE_PROFIT = "exit.take_profit"
     const val NEGATIVE_JUDGMENT = "exit.negative_judgment"
     const val MAX_HOLDING = "exit.max_holding"
+
+    /** ADR-0032. 모의 모드에서 따로 재려고 둔 규칙이다. */
+    const val OPINION_SELL = "exit.opinion_sell"
     const val PROTECTIVE = "protective.stop_loss"
 
     /** ADR-0020. 추적이 시작된 뒤의 손절은 TRAILING_STOP으로 따로 센다. */
@@ -86,9 +90,9 @@ object RuleEvaluatorService {
         val opinionRejections = linkedMapOf<String, Int>()
         val moods = linkedMapOf<Market, MoodDecision>()
         val reboundRejections = linkedMapOf<String, Int>()
-        // 청산과 보호 주문은 시세만으로 돌고 에이전트 메시지(의견, 분위기)를 읽지 않는다(ADR-0021 13절).
+        // 보호 주문과 손절·익절은 시세만으로 돈다. 청산이 읽는 에이전트 메시지는 sell 의견뿐이고, 없으면 그 규칙만 발동하지 않는다(ADR-0021 13절, ADR-0032).
         val out =
-            exits(rules, snapshot, usable, portfolio, now) +
+            exits(rules, snapshot, usable, inputs.exitOpinions, portfolio, now) +
                 entries(
                     rules,
                     limits,
@@ -226,10 +230,12 @@ object RuleEvaluatorService {
         rules: RuleSet,
         snapshot: MarketSnapshot,
         usable: List<JudgmentInput>,
+        opinions: List<OpinionInput>,
         portfolio: Portfolio,
         now: Instant,
     ): List<OrderIntent> {
         val out = mutableListOf<OrderIntent>()
+        val sellOpinions = usableSellOpinions(rules, opinions, now)
         for (position in portfolio.positions.sortedBy { it.symbol.value }) {
             val snap = snapshot.symbols[position.symbol] ?: continue
             if (position.symbol in portfolio.openSellSymbols || position.symbol in portfolio.unresolvedSymbols) continue
@@ -247,6 +253,12 @@ object RuleEvaluatorService {
                                     it.decidedAt.isAfter(position.openedAt)
                             }.sortedWith(compareByDescending<JudgmentInput> { it.probability }.thenBy { it.id })
                     }.orEmpty()
+            val sellOpinion =
+                sellOpinions.firstOrNull {
+                    it.market == position.market &&
+                        Symbol.same(position.market, it.symbol, position.symbol) &&
+                        it.decidedAt.isAfter(position.openedAt)
+                }
 
             val level = position.exitPolicy == ExitPolicy.LEVEL && position.stopPrice != null
             val maxHolding = position.maxHoldingTradingDays ?: rules.exit.maxHoldingTradingDays
@@ -257,6 +269,7 @@ object RuleEvaluatorService {
                 fired += STOP_LOSS
             }
             if (negative.isNotEmpty()) fired += NEGATIVE_JUDGMENT
+            if (sellOpinion != null) fired += OPINION_SELL
             if (level) {
                 if (position.targetPrice != null && last >= position.targetPrice) fired += LEVEL_TARGET
             } else if (rules.exit.takeProfitPct != null && returnPct >= rules.exit.takeProfitPct) {
@@ -289,6 +302,13 @@ object RuleEvaluatorService {
             }
             maxHolding?.let { values["maxHoldingTradingDays"] = it.toString() }
             negative.firstOrNull()?.let { values["negativeProbability"] = it.probability.toPlainString() }
+            sellOpinion?.let {
+                values["opinionSellProbability"] = it.probability.toPlainString()
+                values["opinionSellModelId"] = it.modelId
+                values["opinionSellPromptVersion"] = it.promptVersion
+                values["opinionSellDecidedAt"] = it.decidedAt.toString()
+                values["opinionSellMinProbability"] = rules.exit.opinionSellMinProbability!!.toPlainString()
+            }
             out +=
                 OrderIntent(
                     ruleId = ruleId,
@@ -300,10 +320,32 @@ object RuleEvaluatorService {
                     limitPrice = limit,
                     lastPrice = last,
                     notionalKrw = snapshot.fx(position.market)?.let { notional(position.quantity, limit, it) },
-                    snapshot = InputSnapshot(now, values, negative.map { it.id }),
+                    snapshot = InputSnapshot(now, values, negative.map { it.id }, listOfNotNull(sellOpinion?.id)),
                 )
         }
         return out
+    }
+
+    /** ADR-0032. 진입 경로(C)와 같은 모델·프롬프트 버전의 의견만 믿는다. 엔진이 꺼져 있던 동안의 의견으로 나중에 팔지 않게 staleness 안의 것만 쓴다. */
+    private fun usableSellOpinions(
+        rules: RuleSet,
+        opinions: List<OpinionInput>,
+        now: Instant,
+    ): List<OpinionInput> {
+        val min = rules.exit.opinionSellMinProbability ?: return emptyList()
+        return opinions
+            .filter {
+                it.action == OpinionAction.SELL &&
+                    it.modelId == rules.opinion.model &&
+                    it.promptVersion == rules.opinion.promptVersion &&
+                    !it.withheld &&
+                    !it.late &&
+                    it.probability >= min &&
+                    // 저장된 기준값이 더 높으면 판단 보류였을 의견으로 팔게 된다(진입의 opinionThresholdProblem과 같은 이유).
+                    it.threshold <= min &&
+                    !it.decidedAt.isAfter(now) &&
+                    Duration.between(it.decidedAt, now) <= rules.staleness
+            }.sortedWith(compareByDescending<OpinionInput> { it.probability }.thenBy { it.id })
     }
 
     private fun entries(

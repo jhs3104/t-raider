@@ -23,7 +23,7 @@ class TradingRulesOpinionLoaderTest {
     @Test
     fun theShippedFileTurnsTheOpinionPathAndTheMoodGateOnWithANewVersion() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-11-24.4", r.version)
+        assertEquals("2026-12-01.1", r.version)
         assertEquals(true, r.opinion.enabled)
         assertEquals("entry.opinion", r.opinion.id)
         assertEquals("ollama:qwen3:30b", r.opinion.model)
@@ -97,5 +97,39 @@ class TradingRulesOpinionLoaderTest {
         assertTrue(refused(minimal + "moodGate:\n  enabled: true\n  promptVersion: \"\"\n").contains("promptVersion"))
         assertTrue(refused(minimal + "moodGate:\n  enabled: yes please\n").contains("true or false"))
         assertTrue(refused(minimal + "moodGate:\n  extra: 1\n").contains("unknown key"))
+    }
+
+    @Test
+    fun theShippedFileTurnsTheSellOpinionExitOn() {
+        val r = TradingRulesLoader.load(null).rules
+        assertEquals("2026-12-01.1", r.version)
+        assertEquals(0, r.exit.opinionSellMinProbability!!.compareTo("0.8".toBigDecimal()))
+    }
+
+    @Test
+    fun theSellOpinionExitIsOffUnlessTheFileTurnsItOn() {
+        assertEquals(
+            null,
+            TradingRulesLoader
+                .load(file(minimal))
+                .rules.exit.opinionSellMinProbability,
+        )
+        val on = TradingRulesLoader.load(file(minimal + opinionOn + "exit:\n  opinionSellMinProbability: 0.9\n")).rules
+        assertEquals(0, on.exit.opinionSellMinProbability!!.compareTo("0.9".toBigDecimal()))
+        val off = TradingRulesLoader.load(file(minimal + "exit:\n  opinionSellMinProbability: null\n")).rules
+        assertEquals(null, off.exit.opinionSellMinProbability)
+        val pathOff = "opinion:\n  enabled: false\n  model: \"ollama:qwen3:30b\"\n"
+        val exitOnly = TradingRulesLoader.load(file(minimal + pathOff + "exit:\n  opinionSellMinProbability: 0.8\n")).rules
+        assertEquals(false, exitOnly.opinion.enabled)
+        assertEquals(0, exitOnly.exit.opinionSellMinProbability!!.compareTo("0.8".toBigDecimal()))
+    }
+
+    @Test
+    fun badSellOpinionExitSettingsFailClosed() {
+        val exit = "exit:\n  opinionSellMinProbability: "
+        assertTrue(refused(minimal + opinionOn + exit + "0\n").contains("exit.opinionSellMinProbability must be in (0, 1]"))
+        assertTrue(refused(minimal + opinionOn + exit + "1.2\n").contains("exit.opinionSellMinProbability must be in (0, 1]"))
+        assertTrue(refused(minimal + exit + "0.8\n").contains("exit.opinionSellMinProbability requires opinion.model"))
+        assertTrue(refused(minimal + opinionOn + "  promptVersion: \"\"\n" + exit + "0.8\n").contains("promptVersion"))
     }
 }

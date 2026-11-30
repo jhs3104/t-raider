@@ -114,6 +114,8 @@ data class RuleInputs(
     val moods: List<MoodInput> = emptyList(),
     /** 백테스트만 채운다. 운영 엔진은 늘 비워 둔다(ADR-0024 2절). */
     val rebounds: List<ReboundHit> = emptyList(),
+    /** exit.opinion_sell(ADR-0032)만 읽는다. 진입은 이 목록을 쓰지 않는다. 읽지 못했으면 비어 있다. */
+    val exitOpinions: List<OpinionInput> = emptyList(),
 )
 
 data class Portfolio(

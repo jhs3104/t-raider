@@ -130,7 +130,7 @@ object TradingRulesLoader {
         val rebound = root.section("rebound")
         rebound?.only("enabled", "id", "lookbackBars", "minDrawdownAtr", "minBounceAtr", "smaDays", "maxHoldingTradingDays", "exitPolicy")
         val exit = root.section("exit")
-        exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays")
+        exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays", "opinionSellMinProbability")
         val sizing = root.section("sizing")
         sizing?.only("targetAmountKrw", "nasdaqHalving")
         val halving = sizing?.section("nasdaqHalving")
@@ -248,6 +248,12 @@ object TradingRulesLoader {
                                 exit?.int("maxHoldingTradingDays")
                             } else {
                                 defaults.exit.maxHoldingTradingDays
+                            },
+                        opinionSellMinProbability =
+                            if (exit.has("opinionSellMinProbability")) {
+                                exit?.decimal("opinionSellMinProbability")
+                            } else {
+                                defaults.exit.opinionSellMinProbability
                             },
                     ),
                 sizing =

@@ -108,6 +108,8 @@ data class ExitRules(
     val takeProfitPct: BigDecimal? = BigDecimal("10"),
     val negativeJudgmentMinProbability: BigDecimal? = BigDecimal("0.8"),
     val maxHoldingTradingDays: Int? = 5,
+    /** exit.opinion_sell(ADR-0032). 켜면 opinion.model이 있어야 하므로 코드 기본은 꺼짐이고 규칙 파일에서 켠다. */
+    val opinionSellMinProbability: BigDecimal? = null,
 ) {
     init {
         require(takeProfitPct == null || takeProfitPct.signum() > 0) { "takeProfitPct" }
