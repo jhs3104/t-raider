@@ -12,7 +12,7 @@ tools: Read, Grep, Glob, Bash
 
 1. 패키지 규칙 (`CLAUDE.md`의 "구조" 절)
    - `*.command.domain`이 `org.springframework`, `jakarta.persistence`, 다른 컨텍스트의 패키지를 import하는가. `common`과 자기 컨텍스트는 허용이다.
-   - 의존 방향 `ui → application → domain ← infra`를 거스르는가. domain이 infra나 ui를 아는 경우, ui가 infra를 직접 쓰는 경우를 찾는다.
+   - 의존 방향 `api → application → domain ← infra`를 거스르는가. domain이 infra나 api를 아는 경우, api가 infra를 직접 쓰는 경우를 찾는다.
    - 컨텍스트 사이에서 다른 컨텍스트의 `command` 패키지를 import하는가. 허용되는 것은 다른 컨텍스트의 `query` 패키지와 도메인 이벤트뿐이다.
    - JPA 엔티티가 `infra` 밖에 있는가. 도메인 모델과 엔티티가 한 클래스인가.
 2. 조회 인터페이스 공개 범위

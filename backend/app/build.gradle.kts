@@ -1,4 +1,4 @@
-// Spring Boot 진입점과 REST API(각 영역의 ui와 com.traid.support.web), application*.yml. bootRun·bootJar는 이 모듈에만 있다.
+// Spring Boot 진입점과 REST API(각 영역의 api와 com.traid.support.web), application*.yml. bootRun·bootJar는 이 모듈에만 있다.
 plugins {
     kotlin("plugin.spring")
     id("org.springframework.boot")
