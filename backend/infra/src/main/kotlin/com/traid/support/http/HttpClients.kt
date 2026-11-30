@@ -15,10 +15,14 @@ object HttpClients {
         baseUrl: String? = null,
         readTimeout: Duration = TIMEOUT,
     ): RestClient {
-        val factory = JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build())
-        factory.setReadTimeout(readTimeout)
-        val builder = RestClient.builder().requestFactory(factory)
+        val builder = restClientBuilder(readTimeout)
         if (baseUrl != null) builder.baseUrl(baseUrl.trimEnd('/'))
         return builder.build()
+    }
+
+    fun restClientBuilder(readTimeout: Duration = TIMEOUT): RestClient.Builder {
+        val factory = JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build())
+        factory.setReadTimeout(readTimeout)
+        return RestClient.builder().requestFactory(factory)
     }
 }

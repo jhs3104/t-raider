@@ -22,6 +22,10 @@ dependencies {
     testImplementation(testFixtures(project(":application")))
     testImplementation("io.mockk:mockk:1.14.5")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+
+    // Spring AI
+    implementation(platform("org.springframework.ai:spring-ai-bom:2.0.3"))
+    implementation("org.springframework.ai:spring-ai-ollama")
 }
 
 allOpen {
