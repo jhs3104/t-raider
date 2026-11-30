@@ -2,8 +2,8 @@ package com.traid.market.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.market.command.domain.ListedStock
-import com.traid.market.command.domain.ListedStockRepository
+import com.traid.market.command.domain.entity.ListedStock
+import com.traid.market.command.domain.repository.ListedStockRepository
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Instant

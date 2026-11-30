@@ -3,7 +3,7 @@ package com.traid.judgment.infra.fake
 import com.traid.judgment.command.application.DecisionModel
 import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
-import com.traid.judgment.command.domain.Verdict
+import com.traid.judgment.command.domain.vo.Verdict
 import java.math.BigDecimal
 
 /**

@@ -4,7 +4,7 @@ import com.traid.support.config.ClockConfig
 import com.traid.support.config.TraidProperties
 import com.traid.support.toss.TossConfig
 import com.traid.support.toss.TossCredentialConfig
-import com.traid.trading.infra.TradingPersistenceConfig
+import com.traid.trading.infra.config.TradingPersistenceConfig
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication

@@ -5,34 +5,33 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
-import com.traid.trading.command.application.IndexMembershipSource
-import com.traid.trading.command.domain.CandidateSelector
-import com.traid.trading.command.domain.EntrySelection
-import com.traid.trading.command.domain.ExitPolicy
-import com.traid.trading.command.domain.Fx
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.MarketSnapshot
-import com.traid.trading.command.domain.Order
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderIntent
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderRepository
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.Portfolio
-import com.traid.trading.command.domain.Position
-import com.traid.trading.command.domain.PositionRepository
-import com.traid.trading.command.domain.Rejection
-import com.traid.trading.command.domain.Resolution
-import com.traid.trading.command.domain.RuleEvaluator
-import com.traid.trading.command.domain.RuleInputs
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.SymbolSnapshot
-import com.traid.trading.command.domain.TradingLimits
-import com.traid.trading.command.domain.TradingScope
-import com.traid.trading.command.domain.TrailingStop
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.entity.Order
+import com.traid.trading.command.domain.entity.Position
+import com.traid.trading.command.domain.repository.OrderRepository
+import com.traid.trading.command.domain.repository.PositionRepository
+import com.traid.trading.command.domain.service.CandidateSelector
+import com.traid.trading.command.domain.service.Fx
+import com.traid.trading.command.domain.service.Rejection
+import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.service.TrailingStop
+import com.traid.trading.command.domain.vo.EntrySelection
+import com.traid.trading.command.domain.vo.ExitPolicy
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.MarketSnapshot
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderIntent
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.Resolution
+import com.traid.trading.command.domain.vo.RuleInputs
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.SymbolSnapshot
+import com.traid.trading.command.domain.vo.TradingLimits
+import com.traid.trading.command.domain.vo.TradingScope
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
@@ -140,7 +139,7 @@ class RunTradingCycle(
      * 판정 경로·의견 경로의 후보가 쓰는 완결 일봉(종목 -> 받은 거래일과 일봉). 완결 일봉은 그 시장의 날짜가 바뀔 때까지 달라지지 않으므로
      * 같은 날짜 안에서는 다시 받지 않는다(ADR-0024: 차트 거름망이 순환마다 토스를 부르지 않게). 받지 못했거나 빈 결과는 기억하지 않는다.
      */
-    private val completedCandles = HashMap<Symbol, Pair<LocalDate, List<com.traid.trading.command.domain.DailyCandle>>>()
+    private val completedCandles = HashMap<Symbol, Pair<LocalDate, List<com.traid.trading.command.domain.vo.DailyCandle>>>()
 
     private class Run {
         val failures = mutableListOf<String>()
@@ -163,10 +162,10 @@ class RunTradingCycle(
         val evaluatorRejections: Map<String, Int>,
         val breakoutRejections: Map<String, Int>,
         val opinionRejections: Map<String, Int> = emptyMap(),
-        val moodDecisions: Map<Market, com.traid.trading.command.domain.MoodDecision> = emptyMap(),
+        val moodDecisions: Map<Market, com.traid.trading.command.domain.vo.MoodDecision> = emptyMap(),
         /** 의견 경로가 켜졌는데 의견이나 분위기를 읽지 못했다. */
         val opinionReadFailed: Boolean = false,
-        val moods: List<com.traid.trading.command.domain.MoodInput> = emptyList(),
+        val moods: List<com.traid.trading.command.domain.vo.MoodInput> = emptyList(),
         val reboundRejections: Map<String, Int> = emptyMap(),
     )
 
@@ -592,7 +591,7 @@ class RunTradingCycle(
     private fun withOpinions(
         r: Run,
         selection: EntrySelection,
-        opinions: List<com.traid.trading.command.domain.OpinionInput>,
+        opinions: List<com.traid.trading.command.domain.vo.OpinionInput>,
         portfolio: Portfolio,
         open: Set<Market>,
         now: Instant,
@@ -616,7 +615,7 @@ class RunTradingCycle(
                             .filter { it.market in open }
                             .sortedBy { it.symbol.value }
                             .map {
-                                com.traid.trading.command.domain
+                                com.traid.trading.command.domain.vo
                                     .EntryCandidate(it.symbol, it.market, it.name, null, null, null)
                             },
                 )
@@ -790,7 +789,7 @@ class RunTradingCycle(
         return Market.entries.map { m ->
             val d =
                 ev.moodDecisions[m]
-                    ?: com.traid.trading.command.domain.MoodGatePolicy
+                    ?: com.traid.trading.command.domain.service.MoodGatePolicy
                         .decide(rules.moodGate, rules.opinion.id, m, ev.moods, now)
             MoodStatus(
                 market = m,
@@ -886,7 +885,7 @@ class RunTradingCycle(
     private fun completedCandlesOf(
         inst: Instrument,
         today: LocalDate,
-    ): List<com.traid.trading.command.domain.DailyCandle> {
+    ): List<com.traid.trading.command.domain.vo.DailyCandle> {
         completedCandles[inst.symbol]?.let { (date, candles) -> if (date == today) return candles }
         val candles = quotes.dailyCandles(inst.symbol, inst.market, today, rules.breakout.lookbackBars)
         // 마지막 봉이 직전 거래일의 것일 때만 기억한다. 공급자가 전일 일봉을 아직 내지 않았으면 하루 묵은 목록이 그날 내내 쓰이지 않게

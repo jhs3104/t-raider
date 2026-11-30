@@ -2,22 +2,22 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.BreakoutRule
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.EntryRule
-import com.traid.trading.command.domain.ExitPolicy
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.IndexMemberSet
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.SelectionOptions
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.vo.BreakoutRule
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.EntryRule
+import com.traid.trading.command.domain.vo.ExitPolicy
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.IndexMemberSet
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.SelectionOptions
+import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Duration
@@ -597,7 +597,7 @@ class BreakoutCycleTest {
         val rig = rig()
 
         fun level(symbol: Symbol) =
-            com.traid.trading.command.domain.Position(
+            com.traid.trading.command.domain.entity.Position(
                 symbol,
                 Market.KR,
                 3,
@@ -605,7 +605,7 @@ class BreakoutCycleTest {
                 BigDecimal.ZERO,
                 Instant.parse("2026-11-18T01:00:00Z"),
                 "entry.breakout",
-                com.traid.trading.command.domain
+                com.traid.trading.command.domain.vo
                     .OrderId("e-${symbol.value}"),
                 exitPolicy = ExitPolicy.LEVEL,
                 stopPrice = BigDecimal("95"),
@@ -640,7 +640,7 @@ class BreakoutCycleTest {
         val held = rig.store.positions.find(SAMSUNG)!!
         val extra =
             rig.gateway.submit(
-                com.traid.trading.command.domain.RuleEvaluator.protectiveOrder(
+                com.traid.trading.command.domain.service.RuleEvaluator.protectiveOrder(
                     rig.rules,
                     held.copy(stopPrice = BigDecimal("100")),
                     BigDecimal("121"),

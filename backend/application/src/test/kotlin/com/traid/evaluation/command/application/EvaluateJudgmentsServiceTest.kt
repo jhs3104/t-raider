@@ -3,8 +3,8 @@ package com.traid.evaluation.command.application
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.evaluation.command.domain.Outcome
-import com.traid.evaluation.command.domain.OutcomeRepository
+import com.traid.evaluation.command.domain.entity.Outcome
+import com.traid.evaluation.command.domain.repository.OutcomeRepository
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
 import com.traid.judgment.query.VerdictView

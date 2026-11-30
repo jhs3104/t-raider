@@ -2,16 +2,16 @@ package com.traid.news.infra.persistence
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.news.command.domain.ArticleKind
-import com.traid.news.command.domain.ClusterArticle
-import com.traid.news.command.domain.ClusterArticlesPolicy
-import com.traid.news.command.domain.ClusterAssignment
-import com.traid.news.command.domain.ClusterTarget
-import com.traid.news.command.domain.EventCluster
-import com.traid.news.command.domain.EventClusterRepository
-import com.traid.news.command.domain.Language
-import com.traid.news.command.domain.OpenCluster
-import com.traid.news.command.domain.SourceType
+import com.traid.news.command.domain.entity.EventCluster
+import com.traid.news.command.domain.repository.EventClusterRepository
+import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.vo.ArticleKind
+import com.traid.news.command.domain.vo.ClusterArticle
+import com.traid.news.command.domain.vo.ClusterAssignment
+import com.traid.news.command.domain.vo.ClusterTarget
+import com.traid.news.command.domain.vo.Language
+import com.traid.news.command.domain.vo.OpenCluster
+import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.query.ClusterKindView
 import com.traid.news.query.ClusterMembershipView
 import com.traid.news.query.ClusterRoleView

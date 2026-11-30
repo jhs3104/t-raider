@@ -1,16 +1,16 @@
 package com.traid.trading.command.application
 
-import com.traid.trading.command.domain.ClosedTradeRepository
-import com.traid.trading.command.domain.DailyLedgerRepository
-import com.traid.trading.command.domain.Fx
-import com.traid.trading.command.domain.FxSettled
-import com.traid.trading.command.domain.PendingFxRepository
+import com.traid.trading.command.domain.repository.ClosedTradeRepository
+import com.traid.trading.command.domain.repository.DailyLedgerRepository
+import com.traid.trading.command.domain.repository.PendingFxRepository
+import com.traid.trading.command.domain.service.Fx
+import com.traid.trading.command.domain.vo.FxSettled
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 
 /**
- * 확정 대기([com.traid.trading.command.domain.PendingFxSettlement])의 원화 금액을 환율이 오면 확정한다.
+ * 확정 대기([com.traid.trading.command.domain.entity.PendingFxSettlement])의 원화 금액을 환율이 오면 확정한다.
  * - 신선한 환율로만 확정한다(낡은 환율은 기다린다). 어떤 환율을 언제 받은 값으로 확정했는지 기록한다.
  * - 확정 하나는 한 트랜잭션이고, 대기 줄을 먼저 지워서 정확히 한 줄이 지워졌을 때만 장부와 거래에 반영한다.
  *   그래서 두 곳에서 동시에 확정해도 한 번만 반영한다(멱등).
@@ -30,7 +30,7 @@ class FxSettler(
     fun settle(): Int = settle(pending.findAll())
 
     /** 이미 읽어 둔 대기 목록으로 확정한다(읽은 뒤 다른 곳이 먼저 확정했을 수 있다). */
-    internal fun settle(waiting: List<com.traid.trading.command.domain.PendingFxSettlement>): Int {
+    internal fun settle(waiting: List<com.traid.trading.command.domain.entity.PendingFxSettlement>): Int {
         if (waiting.isEmpty()) return 0
         val quote = runCatching { quotes.usdKrwQuote() }.getOrNull() ?: return 0
         val now = clock.instant()

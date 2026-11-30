@@ -1,7 +1,7 @@
 package com.traid.insight.command.application
 
-import com.traid.insight.command.domain.ThemeAssignmentRepository
-import com.traid.insight.command.domain.ThemeCandidateRepository
+import com.traid.insight.command.domain.repository.ThemeAssignmentRepository
+import com.traid.insight.command.domain.repository.ThemeCandidateRepository
 import com.traid.news.query.ArticleQuery
 import org.slf4j.LoggerFactory
 import java.time.Clock

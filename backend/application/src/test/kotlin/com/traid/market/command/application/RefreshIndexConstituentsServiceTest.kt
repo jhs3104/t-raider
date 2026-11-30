@@ -1,10 +1,10 @@
 package com.traid.market.command.application
 
 import com.traid.common.Symbol
-import com.traid.market.command.domain.HeatmapIndex
-import com.traid.market.command.domain.IndexConstituent
-import com.traid.market.command.domain.IndexConstituentRepository
-import com.traid.market.command.domain.IndexConstituents
+import com.traid.market.command.domain.entity.IndexConstituent
+import com.traid.market.command.domain.repository.IndexConstituentRepository
+import com.traid.market.command.domain.vo.HeatmapIndex
+import com.traid.market.command.domain.vo.IndexConstituents
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Instant

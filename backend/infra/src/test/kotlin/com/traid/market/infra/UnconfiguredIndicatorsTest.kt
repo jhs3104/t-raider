@@ -1,7 +1,10 @@
 package com.traid.market.infra
 
 import com.traid.market.command.application.GlobalIndicatorBoardService
-import com.traid.market.command.domain.GlobalIndicatorId
+import com.traid.market.command.domain.vo.GlobalIndicatorId
+import com.traid.market.infra.client.FredIndicatorProvider
+import com.traid.market.infra.client.TossIndicatorProvider
+import com.traid.market.infra.client.UpbitIndicatorProvider
 import com.traid.support.config.TraidProperties
 import com.traid.support.http.HttpClients
 import com.traid.support.toss.TossClient

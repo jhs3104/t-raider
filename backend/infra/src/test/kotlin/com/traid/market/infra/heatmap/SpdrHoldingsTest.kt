@@ -1,5 +1,7 @@
 package com.traid.market.infra.heatmap
 
+import com.traid.market.infra.client.SpdrHoldingsParser
+import com.traid.market.infra.client.SpdrSp500Source
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals

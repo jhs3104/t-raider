@@ -57,7 +57,7 @@ class NoOrderPathTest {
     @Test
     fun theTossClientPackageUsesOnlyGetAndTheTokenIssuingPost() {
         val tossDir = root.resolve("backend/infra/src/main/kotlin/com/traid/support/toss")
-        val files = Files.list(tossDir).use { s -> s.filter { it.toString().endsWith(".kt") }.toList() }
+        val files = Files.walk(tossDir).use { s -> s.filter { it.toString().endsWith(".kt") }.toList() }
         val builders = Regex("""\bhttp\s*\.(get|post|put|delete|patch|head|options|method)\(""")
         val found =
             files

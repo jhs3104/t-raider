@@ -1,12 +1,12 @@
 package com.traid.news.command.application
 
-import com.traid.news.command.domain.Article
-import com.traid.news.command.domain.ArticleRepository
-import com.traid.news.command.domain.CollectionCursor
-import com.traid.news.command.domain.CollectionGap
-import com.traid.news.command.domain.CollectionStateRepository
-import com.traid.news.command.domain.SameArticle
-import com.traid.news.command.domain.SourceType
+import com.traid.news.command.domain.entity.Article
+import com.traid.news.command.domain.entity.CollectionCursor
+import com.traid.news.command.domain.entity.CollectionGap
+import com.traid.news.command.domain.repository.ArticleRepository
+import com.traid.news.command.domain.repository.CollectionStateRepository
+import com.traid.news.command.domain.service.SameArticle
+import com.traid.news.command.domain.vo.SourceType
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration

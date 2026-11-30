@@ -1,6 +1,6 @@
 package com.traid.engine
 
-import com.traid.trading.infra.StopFile
+import com.traid.trading.infra.adapter.StopFile
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

@@ -1,10 +1,10 @@
 package com.traid.trading.command.application
 
-import com.traid.trading.command.domain.DailyLedger
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.RejectReason
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.RejectReason
+import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

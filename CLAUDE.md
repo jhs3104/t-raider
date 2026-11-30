@@ -65,10 +65,18 @@ com.traid
 └─ support/      기술 지원 코드 (토스 HTTP 클라이언트, 설정). web/만 app 모듈, 나머지는 infra 모듈
 
 각 영역 안:              모듈
-  command/domain/        domain        엔티티, 값 객체, 도메인 서비스, 리포지터리 인터페이스
+  command/domain/        domain        도메인 모델 (ADR-0027)
+    entity/                            리포지터리가 저장하는 것(기사, 판정, 주문, 보유 종목 …)
+    vo/                                값 객체, enum, 결과 타입, 규칙 설정값
+    service/                           상태 없는 도메인 규칙(object): 판정·채점 규칙, 탐지기, 정책
+    repository/                        리포지터리 인터페이스
   command/application/   application   유스케이스, 외부로 나가는 포트 인터페이스
   query/                 application   화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
-  infra/                 infra         JPA 구현, 외부 API 어댑터, 스케줄러, 빈 설정
+  infra/                 infra         기술 구현 (ADR-0027)
+    config/ scheduler/                 빈 조립, 주기 작업
+    persistence/ query/                DB 저장(JPA·JDBC), 조회 인터페이스 구현
+    client/ file/                      외부 API 어댑터(토스·한투·FRED·Ollama·연합 …), 동봉 파일 읽기
+    adapter/ fake/                     그 밖의 포트 구현, fake 프로필용 가짜
   api/controller/        app           REST 컨트롤러
   api/dto/               app           화면이 받는 JSON 모양(DTO, 요청 본문)
 ```

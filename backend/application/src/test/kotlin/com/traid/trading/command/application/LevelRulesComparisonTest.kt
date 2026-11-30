@@ -2,16 +2,16 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.BreakoutRule
-import com.traid.trading.command.domain.ExitPolicy
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.IndexMemberSet
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.TradingLimits
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.vo.BreakoutRule
+import com.traid.trading.command.domain.vo.ExitPolicy
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.IndexMemberSet
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.IndicatorReading
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.TradingLimits
+import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -282,9 +282,9 @@ class LevelRulesComparisonTest {
         assertTrue((a.result.trades + b.result.trades).none { it.exitRuleId in levelExitIds })
         assertTrue((c.result.trades + d.result.trades).none { it.exitRuleId in fixedExitIds })
         assertEquals(listOf(judgmentId), a.entryPaths)
-        assertEquals(com.traid.trading.command.domain.ExitPolicy.FIXED, a.exitPolicy)
+        assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.FIXED, a.exitPolicy)
         assertEquals(listOf(breakoutId), c.entryPaths)
-        assertEquals(com.traid.trading.command.domain.ExitPolicy.LEVEL, c.exitPolicy)
+        assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.LEVEL, c.exitPolicy)
         // 둘 다 적으면 두 경로가 모두 켜진다. 적지 않으면 규칙 파일대로다.
         val both = r.run(from, to, true, entryPaths = listOf(judgmentId, breakoutId))
         assertEquals(listOf(judgmentId, breakoutId), both.entryPaths)

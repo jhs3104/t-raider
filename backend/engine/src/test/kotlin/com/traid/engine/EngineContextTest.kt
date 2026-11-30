@@ -43,10 +43,10 @@ class EngineContextTest {
             assertTrue(brokers.values.single() is PaperBroker)
             // app의 수집기, 판정기, 스케줄러는 없다
             listOf(
-                "com.traid.news.infra.CollectArticlesScheduler",
-                "com.traid.judgment.infra.JudgeScheduler",
-                "com.traid.evaluation.infra.EvaluationScheduler",
-                "com.traid.insight.infra.InsightScheduler",
+                "com.traid.news.infra.scheduler.CollectArticlesScheduler",
+                "com.traid.judgment.infra.scheduler.JudgeScheduler",
+                "com.traid.evaluation.infra.scheduler.EvaluationScheduler",
+                "com.traid.insight.infra.scheduler.InsightScheduler",
                 "com.traid.support.config.SchedulingConfig",
             ).forEach { name ->
                 assertTrue(ctx.getBeanNamesForType(Class.forName(name)).isEmpty(), "$name must not be in the engine context")
@@ -113,14 +113,14 @@ class EngineContextTest {
     @Test
     fun theShippedRulesWithTheOpinionPathBootAndReadTheContractViews() {
         boot().use { ctx ->
-            val rules = ctx.getBean(com.traid.trading.infra.rules.LoadedRules::class.java).rules
+            val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
             assertTrue(rules.opinion.enabled && rules.moodGate.enabled)
             val now = java.time.Instant.now()
             assertEquals(
                 emptyList(),
-                ctx.getBean(com.traid.trading.infra.views.ViewOpinionSource::class.java).opinions(now.minusSeconds(1800), now),
+                ctx.getBean(com.traid.trading.infra.persistence.ViewOpinionSource::class.java).opinions(now.minusSeconds(1800), now),
             )
-            assertEquals(emptyList(), ctx.getBean(com.traid.trading.infra.views.ViewMoodSource::class.java).moods(now))
+            assertEquals(emptyList(), ctx.getBean(com.traid.trading.infra.persistence.ViewMoodSource::class.java).moods(now))
         }
     }
 }

@@ -2,10 +2,10 @@ package com.traid.market.infra.persistence
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.market.command.domain.HeatmapIndex
-import com.traid.market.command.domain.IndexConstituent
-import com.traid.market.command.domain.IndexConstituentRepository
-import com.traid.market.command.domain.IndexConstituents
+import com.traid.market.command.domain.entity.IndexConstituent
+import com.traid.market.command.domain.repository.IndexConstituentRepository
+import com.traid.market.command.domain.vo.HeatmapIndex
+import com.traid.market.command.domain.vo.IndexConstituents
 import com.traid.market.query.ConstituentSetView
 import com.traid.market.query.ConstituentView
 import com.traid.market.query.IndexConstituentQuery

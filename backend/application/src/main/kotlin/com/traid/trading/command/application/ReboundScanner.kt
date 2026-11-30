@@ -1,12 +1,12 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.ReboundDetector
-import com.traid.trading.command.domain.ReboundHit
-import com.traid.trading.command.domain.ReboundResult
-import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.service.ReboundDetector
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.ReboundHit
+import com.traid.trading.command.domain.vo.ReboundResult
+import com.traid.trading.command.domain.vo.RuleSet
 import java.time.Duration
 
 /**

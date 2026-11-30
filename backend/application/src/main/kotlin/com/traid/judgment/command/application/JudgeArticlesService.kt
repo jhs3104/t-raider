@@ -3,11 +3,11 @@ package com.traid.judgment.command.application
 import com.traid.account.query.AccountQuery
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.judgment.command.domain.Judgment
-import com.traid.judgment.command.domain.JudgmentRepository
-import com.traid.judgment.command.domain.JudgmentTarget
-import com.traid.judgment.command.domain.LatePolicy
-import com.traid.judgment.command.domain.ThresholdPolicy
+import com.traid.judgment.command.domain.entity.Judgment
+import com.traid.judgment.command.domain.repository.JudgmentRepository
+import com.traid.judgment.command.domain.service.LatePolicy
+import com.traid.judgment.command.domain.vo.JudgmentTarget
+import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.judgment.query.JudgmentSaved
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.namesWithAccount

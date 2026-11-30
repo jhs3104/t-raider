@@ -1,16 +1,16 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.trading.command.domain.DailyLedger
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.RuleEvaluator
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
@@ -270,7 +270,7 @@ class RunTradingCycleTest {
         val rig =
             Rig(
                 limits =
-                    com.traid.trading.command.domain
+                    com.traid.trading.command.domain.vo
                         .TradingLimits(maxOrdersPerDay = 1),
             )
         rig.price("106")
@@ -399,7 +399,7 @@ class RunTradingCycleTest {
         val rig = Rig()
         rig.cycle.run()
         val s = assertNotNull(rig.store.status.find())
-        assertEquals(com.traid.trading.command.domain.TradingMode.PAPER, s.mode)
+        assertEquals(com.traid.trading.command.domain.vo.TradingMode.PAPER, s.mode)
         assertEquals(rig.clock.now, s.lastCycleAt)
     }
 
@@ -410,7 +410,7 @@ class RunTradingCycleTest {
         rig.price("118")
         rig.cycle.run()
         rig.orders().forEach {
-            assertEquals(com.traid.trading.command.domain.TradingMode.PAPER, it.mode)
+            assertEquals(com.traid.trading.command.domain.vo.TradingMode.PAPER, it.mode)
             assertTrue(it.ruleId.isNotBlank())
             assertTrue(it.inputSnapshot.values.isNotEmpty())
             assertEquals(rig.limits.maxOrdersPerDay, it.limitsState.maxOrdersPerDay)
@@ -465,7 +465,7 @@ class RunTradingCycleTest {
                     override fun judgments(
                         notBefore: java.time.Instant,
                         asOf: java.time.Instant,
-                    ): List<com.traid.trading.command.domain.JudgmentInput> = error("db down")
+                    ): List<com.traid.trading.command.domain.vo.JudgmentInput> = error("db down")
 
                     override fun nasdaqChangePct(asOf: java.time.Instant) = error("db down")
                 },

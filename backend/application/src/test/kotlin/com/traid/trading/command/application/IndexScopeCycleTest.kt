@@ -2,16 +2,16 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.IndexMemberSet
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.Rejection
-import com.traid.trading.command.domain.RuleEvaluator
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.SelectionOptions
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.service.Rejection
+import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.IndexMemberSet
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.SelectionOptions
+import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.LocalDate
@@ -191,8 +191,8 @@ class IndexScopeCycleTest {
                 broken.gateway,
                 broken.fills,
                 {
-                    com.traid.trading.command.domain
-                        .KillSwitchState(com.traid.trading.command.domain.KillLevel.NONE)
+                    com.traid.trading.command.domain.entity
+                        .KillSwitchState(com.traid.trading.command.domain.vo.KillLevel.NONE)
                 },
                 broken.quotes,
                 broken.judgmentSource,
@@ -335,8 +335,8 @@ class IndexScopeCycleTest {
                 rig.gateway,
                 rig.fills,
                 {
-                    com.traid.trading.command.domain
-                        .KillSwitchState(com.traid.trading.command.domain.KillLevel.NONE)
+                    com.traid.trading.command.domain.entity
+                        .KillSwitchState(com.traid.trading.command.domain.vo.KillLevel.NONE)
                 },
                 rig.quotes,
                 rig.judgmentSource,

@@ -8,9 +8,9 @@ import com.traid.account.query.WatchlistView
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.judgment.command.domain.ChartDirection
-import com.traid.judgment.command.domain.ChartJudgment
-import com.traid.judgment.command.domain.ChartJudgmentRepository
+import com.traid.judgment.command.domain.entity.ChartJudgment
+import com.traid.judgment.command.domain.repository.ChartJudgmentRepository
+import com.traid.judgment.command.domain.vo.ChartDirection
 import com.traid.market.query.CandlePageView
 import com.traid.market.query.CandleView
 import com.traid.market.query.ListedStockQuery
@@ -115,7 +115,7 @@ class JudgeChartServiceTest {
                 Instant.parse(now),
                 ZoneId.of("UTC"),
             ),
-            com.traid.judgment.command.domain
+            com.traid.judgment.command.domain.vo
                 .ThresholdPolicy(java.math.BigDecimal("0.6")),
         )
     }

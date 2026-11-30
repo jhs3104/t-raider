@@ -1,9 +1,9 @@
 package com.traid.market.command.application
 
-import com.traid.market.command.domain.GlobalIndicatorId
-import com.traid.market.command.domain.GlobalIndicatorSnapshot
-import com.traid.market.command.domain.Granularity
-import com.traid.market.command.domain.IndicatorObservation
+import com.traid.market.command.domain.entity.IndicatorObservation
+import com.traid.market.command.domain.vo.GlobalIndicatorId
+import com.traid.market.command.domain.vo.GlobalIndicatorSnapshot
+import com.traid.market.command.domain.vo.Granularity
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration

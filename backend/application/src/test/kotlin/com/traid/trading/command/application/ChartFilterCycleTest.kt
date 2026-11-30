@@ -1,12 +1,12 @@
 package com.traid.trading.command.application
 
-import com.traid.trading.command.domain.ChartFilterRule
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.EntryRule
-import com.traid.trading.command.domain.ExitPolicy
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.vo.ChartFilterRule
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.EntryRule
+import com.traid.trading.command.domain.vo.ExitPolicy
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Duration

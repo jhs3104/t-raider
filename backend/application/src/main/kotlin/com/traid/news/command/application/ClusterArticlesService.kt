@@ -1,9 +1,9 @@
 package com.traid.news.command.application
 
 import com.traid.common.Symbol
-import com.traid.news.command.domain.ClusterArticlesPolicy
-import com.traid.news.command.domain.ClusterAssignment
-import com.traid.news.command.domain.EventClusterRepository
+import com.traid.news.command.domain.repository.EventClusterRepository
+import com.traid.news.command.domain.service.ClusterArticlesPolicy
+import com.traid.news.command.domain.vo.ClusterAssignment
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration

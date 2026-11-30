@@ -6,10 +6,10 @@ import com.traid.account.query.WatchlistView
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.judgment.command.domain.Judgment
-import com.traid.judgment.command.domain.JudgmentRepository
-import com.traid.judgment.command.domain.JudgmentTarget
-import com.traid.judgment.command.domain.Verdict
+import com.traid.judgment.command.domain.entity.Judgment
+import com.traid.judgment.command.domain.repository.JudgmentRepository
+import com.traid.judgment.command.domain.vo.JudgmentTarget
+import com.traid.judgment.command.domain.vo.Verdict
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.ListedStockView
 import com.traid.news.query.ArticleFilter
@@ -172,8 +172,8 @@ class JudgeArticlesServiceTest {
         store: CallCounterStore = FakeStore(),
         account: AccountQuery = FakeAccount(),
         listed: ListedStockQuery = FakeListed(),
-        thresholds: com.traid.judgment.command.domain.ThresholdPolicy =
-            com.traid.judgment.command.domain.ThresholdPolicy(
+        thresholds: com.traid.judgment.command.domain.vo.ThresholdPolicy =
+            com.traid.judgment.command.domain.vo.ThresholdPolicy(
                 BigDecimal("0.6"),
             ),
     ) = JudgeArticlesService(
@@ -193,7 +193,7 @@ class JudgeArticlesServiceTest {
     fun theAppliedThresholdAndTheWithheldDecisionAreStoredWithEveryJudgment() {
         val repo = FakeRepo()
         val policy =
-            com.traid.judgment.command.domain
+            com.traid.judgment.command.domain.vo
                 .ThresholdPolicy(BigDecimal("0.6"), mapOf("jev" to BigDecimal("0.85")))
         service(listOf(FakeModel("jev")), FakeArticles(listOf(article(setOf("005930")))), repo, thresholds = policy).judgePending()
         val saved = repo.saved.single()

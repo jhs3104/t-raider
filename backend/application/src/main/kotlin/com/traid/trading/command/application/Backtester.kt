@@ -4,18 +4,18 @@ import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.ClosedTrade
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.Position
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.TradingLimits
+import com.traid.trading.command.domain.entity.ClosedTrade
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.entity.Position
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.IndicatorReading
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.TradingLimits
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
@@ -104,9 +104,9 @@ data class BacktestRecord(
     /** 이 실행에서 켠 진입 경로의 규칙 ID. 옛 기록은 비어 있다. */
     val entryPaths: List<String> = emptyList(),
     /** 이 실행의 청산 방식. 켠 경로가 모두 같으면 그 값, 경로마다 다르면 null, 옛 기록도 null이다. */
-    val exitPolicy: com.traid.trading.command.domain.ExitPolicy? = null,
+    val exitPolicy: com.traid.trading.command.domain.vo.ExitPolicy? = null,
     /** 켠 경로마다 새로 연 보유 종목이 따른 청산 정책(규칙 ID -> 정책). 경로마다 다르면 [exitPolicy]는 null이다. 옛 기록은 비어 있다. */
-    val exitByPath: Map<String, com.traid.trading.command.domain.ExitPolicy> = emptyMap(),
+    val exitByPath: Map<String, com.traid.trading.command.domain.vo.ExitPolicy> = emptyMap(),
     /** 이 실행에서 판정 경로에 차트 거름망(ADR-0024)을 걸었는가. 옛 기록은 false다. */
     val chartFilter: Boolean = false,
 )

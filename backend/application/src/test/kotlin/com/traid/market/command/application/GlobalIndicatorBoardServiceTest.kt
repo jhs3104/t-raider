@@ -1,9 +1,9 @@
 package com.traid.market.command.application
 
-import com.traid.market.command.domain.GlobalIndicatorId
-import com.traid.market.command.domain.GlobalIndicatorSnapshot
-import com.traid.market.command.domain.Granularity
-import com.traid.market.command.domain.IndicatorGroup
+import com.traid.market.command.domain.vo.GlobalIndicatorId
+import com.traid.market.command.domain.vo.GlobalIndicatorSnapshot
+import com.traid.market.command.domain.vo.Granularity
+import com.traid.market.command.domain.vo.IndicatorGroup
 import com.traid.testsupport.MutableClock
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal

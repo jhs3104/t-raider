@@ -3,8 +3,8 @@ package com.traid.engine
 import com.traid.trading.command.application.EngineStartup
 import com.traid.trading.command.application.ReconciliationReport
 import com.traid.trading.command.application.RunTradingCycle
-import com.traid.trading.command.domain.TradingMode
-import com.traid.trading.infra.rules.LoadedRules
+import com.traid.trading.command.domain.vo.TradingMode
+import com.traid.trading.infra.file.LoadedRules
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.ApplicationArguments

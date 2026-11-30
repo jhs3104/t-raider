@@ -1,7 +1,7 @@
 package com.traid.account.infra
 
 import com.traid.news.command.application.CollectionTargetProvider
-import com.traid.news.infra.AccountCollectionTargets
+import com.traid.news.infra.adapter.AccountCollectionTargets
 import com.traid.support.DbTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class CollectionTargetWiringTest : DbTest() {
     @Autowired lateinit var context: ApplicationContext
 
-    @Autowired lateinit var watchlistRepo: com.traid.account.command.domain.WatchlistRepository
+    @Autowired lateinit var watchlistRepo: com.traid.account.command.domain.repository.WatchlistRepository
 
     @Test
     fun exactlyOneCollectionTargetProvider() {
@@ -26,7 +26,7 @@ class CollectionTargetWiringTest : DbTest() {
         val s = com.traid.common.Symbol("TSLA")
         watchlistRepo.delete(s)
         watchlistRepo.save(
-            com.traid.account.command.domain
+            com.traid.account.command.domain.entity
                 .WatchlistItem(s, com.traid.common.Market.US, "테슬라", java.time.Instant.parse("2026-11-07T00:00:00Z")),
         )
         assertTrue(watchlistRepo.exists(s))

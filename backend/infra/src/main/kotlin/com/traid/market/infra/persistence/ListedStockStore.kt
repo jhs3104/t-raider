@@ -3,8 +3,8 @@ package com.traid.market.infra.persistence
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.market.command.domain.ListedStock
-import com.traid.market.command.domain.ListedStockRepository
+import com.traid.market.command.domain.entity.ListedStock
+import com.traid.market.command.domain.repository.ListedStockRepository
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.ListedStockSearch
 import com.traid.market.query.ListedStockView

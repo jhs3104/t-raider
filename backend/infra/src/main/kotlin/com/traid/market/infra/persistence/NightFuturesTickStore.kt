@@ -2,7 +2,7 @@ package com.traid.market.infra.persistence
 
 import com.traid.common.Market
 import com.traid.common.zone
-import com.traid.market.infra.StoredNightTick
+import com.traid.market.infra.client.StoredNightTick
 import com.traid.support.kis.NightFuturesTick
 import com.traid.support.kis.NightFuturesTickSink
 import org.springframework.stereotype.Component

@@ -1,14 +1,14 @@
 package com.traid.agent.command.application
 
-import com.traid.agent.command.domain.AgentKind
-import com.traid.agent.command.domain.AgentMessage
-import com.traid.agent.command.domain.AgentMessageRepository
-import com.traid.agent.command.domain.AgentPrompts
-import com.traid.agent.command.domain.AgentRejectionRepository
-import com.traid.agent.command.domain.CanonicalJson
-import com.traid.agent.command.domain.DisclosureAssessment
-import com.traid.agent.command.domain.FollowUpDisclosure
-import com.traid.agent.command.domain.RejectionReason
+import com.traid.agent.command.domain.entity.AgentMessage
+import com.traid.agent.command.domain.repository.AgentMessageRepository
+import com.traid.agent.command.domain.repository.AgentRejectionRepository
+import com.traid.agent.command.domain.service.CanonicalJson
+import com.traid.agent.command.domain.vo.AgentKind
+import com.traid.agent.command.domain.vo.AgentPrompts
+import com.traid.agent.command.domain.vo.DisclosureAssessment
+import com.traid.agent.command.domain.vo.FollowUpDisclosure
+import com.traid.agent.command.domain.vo.RejectionReason
 import com.traid.common.Symbol
 import com.traid.common.sha256Hex
 import com.traid.news.query.ArticleQuery

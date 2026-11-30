@@ -1,7 +1,7 @@
 package com.traid.account.infra.persistence
 
-import com.traid.account.command.domain.WatchlistItem
-import com.traid.account.command.domain.WatchlistRepository
+import com.traid.account.command.domain.entity.WatchlistItem
+import com.traid.account.command.domain.repository.WatchlistRepository
 import com.traid.common.Market
 import com.traid.common.Symbol
 import jakarta.persistence.Column

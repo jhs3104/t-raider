@@ -1,9 +1,9 @@
 package com.traid.agent.command.application
 
-import com.traid.agent.command.domain.ChartFacts
-import com.traid.agent.command.domain.LevelFacts
-import com.traid.agent.command.domain.TrendDirection
-import com.traid.agent.command.domain.TrendFacts
+import com.traid.agent.command.domain.vo.ChartFacts
+import com.traid.agent.command.domain.vo.LevelFacts
+import com.traid.agent.command.domain.vo.TrendDirection
+import com.traid.agent.command.domain.vo.TrendFacts
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.market.query.CandleView

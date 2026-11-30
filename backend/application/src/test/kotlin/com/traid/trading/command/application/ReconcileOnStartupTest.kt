@@ -1,7 +1,7 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.Position
+import com.traid.trading.command.domain.entity.Position
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -30,7 +30,7 @@ class ReconcileOnStartupTest {
                 bd("0"),
                 Instant.EPOCH,
                 "r",
-                com.traid.trading.command.domain
+                com.traid.trading.command.domain.vo
                     .OrderId("e"),
             ),
         )
@@ -57,20 +57,20 @@ class ReconcileOnStartupTest {
         rig.price("110")
         rig.paper.submit(
             BrokerOrderRequest(
-                com.traid.trading.command.domain
+                com.traid.trading.command.domain.vo
                     .OrderId("ghost"),
                 SAMSUNG,
                 com.traid.common.Market.KR,
-                com.traid.trading.command.domain.Side.BUY,
+                com.traid.trading.command.domain.vo.Side.BUY,
                 1,
                 bd("100"),
-                com.traid.trading.command.domain.OrderKind.ENTRY,
+                com.traid.trading.command.domain.vo.OrderKind.ENTRY,
             ),
         )
         assertEquals(
             listOf(
                 Mismatch.OrderOnlyAtBroker(
-                    com.traid.trading.command.domain
+                    com.traid.trading.command.domain.vo
                         .OrderId("ghost"),
                 ),
             ),

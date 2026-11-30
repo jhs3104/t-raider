@@ -3,22 +3,22 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.InputSnapshot
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderIntent
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.Side
-import com.traid.trading.command.domain.TradingLimits
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.IndicatorReading
+import com.traid.trading.command.domain.vo.InputSnapshot
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderIntent
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.Side
+import com.traid.trading.command.domain.vo.TradingLimits
+import com.traid.trading.command.domain.vo.TradingScope
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -189,8 +189,8 @@ class Rig(
     val candidateHints = mutableListOf<List<Instrument>>()
 
     /** 계약 뷰 `trading_opinion_v`, `trading_mood_v`의 자리(ADR-0021). 시점 기준으로 읽는다. 시험이 채운다. */
-    val opinions = mutableListOf<com.traid.trading.command.domain.OpinionInput>()
-    val moods = mutableListOf<com.traid.trading.command.domain.MoodInput>()
+    val opinions = mutableListOf<com.traid.trading.command.domain.vo.OpinionInput>()
+    val moods = mutableListOf<com.traid.trading.command.domain.vo.MoodInput>()
     var opinionsBroken = false
     private var seq = 0
     val portfolios = PortfolioAssembler(store.positions, store.orders)

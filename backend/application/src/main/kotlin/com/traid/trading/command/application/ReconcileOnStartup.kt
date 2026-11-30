@@ -1,10 +1,10 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderRepository
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.repository.OrderRepository
+import com.traid.trading.command.domain.repository.PositionRepository
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderStatus
 
 sealed interface Mismatch {
     data class PositionQuantity(

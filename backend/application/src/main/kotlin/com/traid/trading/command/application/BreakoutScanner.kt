@@ -1,12 +1,12 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.trading.command.domain.BreakoutDetector
-import com.traid.trading.command.domain.BreakoutHit
-import com.traid.trading.command.domain.BreakoutResult
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.RuleSet
+import com.traid.trading.command.domain.service.BreakoutDetector
+import com.traid.trading.command.domain.vo.BreakoutHit
+import com.traid.trading.command.domain.vo.BreakoutResult
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.RuleSet
 import java.time.Duration
 
 /**

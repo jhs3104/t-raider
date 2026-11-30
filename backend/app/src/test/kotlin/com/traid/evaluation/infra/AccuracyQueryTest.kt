@@ -1,8 +1,8 @@
 package com.traid.evaluation.infra
 
 import com.traid.common.Market
-import com.traid.evaluation.command.domain.Outcome
-import com.traid.evaluation.command.domain.OutcomeRepository
+import com.traid.evaluation.command.domain.entity.Outcome
+import com.traid.evaluation.command.domain.repository.OutcomeRepository
 import com.traid.evaluation.query.AccuracyQuery
 import com.traid.support.DbTest
 import org.junit.jupiter.api.BeforeEach

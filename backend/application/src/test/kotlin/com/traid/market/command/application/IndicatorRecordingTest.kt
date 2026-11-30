@@ -1,12 +1,12 @@
 package com.traid.market.command.application
 
-import com.traid.market.command.domain.GlobalIndicatorId
-import com.traid.market.command.domain.GlobalIndicatorSnapshot
-import com.traid.market.command.domain.Granularity
-import com.traid.market.command.domain.IndexId
-import com.traid.market.command.domain.IndexQuote
-import com.traid.market.command.domain.IndicatorObservation
-import com.traid.market.command.domain.IndicatorObservationRepository
+import com.traid.market.command.domain.entity.IndicatorObservation
+import com.traid.market.command.domain.repository.IndicatorObservationRepository
+import com.traid.market.command.domain.vo.GlobalIndicatorId
+import com.traid.market.command.domain.vo.GlobalIndicatorSnapshot
+import com.traid.market.command.domain.vo.Granularity
+import com.traid.market.command.domain.vo.IndexId
+import com.traid.market.command.domain.vo.IndexQuote
 import com.traid.testsupport.MutableClock
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal

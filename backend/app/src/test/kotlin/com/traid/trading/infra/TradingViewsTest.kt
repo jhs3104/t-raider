@@ -4,11 +4,11 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.support.DbTest
 import com.traid.trading.command.application.ThresholdRead
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.ThresholdSample
-import com.traid.trading.infra.views.ViewIndexMembershipSource
-import com.traid.trading.infra.views.ViewJudgmentSource
-import com.traid.trading.infra.views.ViewWatchlistSource
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.ThresholdSample
+import com.traid.trading.infra.persistence.ViewIndexMembershipSource
+import com.traid.trading.infra.persistence.ViewJudgmentSource
+import com.traid.trading.infra.persistence.ViewWatchlistSource
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -395,10 +395,10 @@ class TradingViewsTest : DbTest() {
         assertEquals(null, m.member(Market.US, Symbol("PDD"))!!.weight)
         // 가격만 쓰는 선정은 비중이 있는 종목을 먼저, 비중 없는 종목은 뒤에 둔다.
         val rules =
-            com.traid.trading.command.domain
+            com.traid.trading.command.domain.vo
                 .RuleSet("v", "jev")
         val sel =
-            com.traid.trading.command.domain.CandidateSelector.selectByWeight(
+            com.traid.trading.command.domain.service.CandidateSelector.selectByWeight(
                 rules,
                 m,
                 Instant.parse("2026-11-19T01:00:00Z"),

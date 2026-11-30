@@ -1,12 +1,12 @@
 package com.traid.trading.command.application
 
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderRepository
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.PlanKeys
-import com.traid.trading.command.domain.Portfolio
-import com.traid.trading.command.domain.PositionRepository
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.repository.OrderRepository
+import com.traid.trading.command.domain.repository.PositionRepository
+import com.traid.trading.command.domain.service.PlanKeys
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.Side
 import java.time.Duration
 import java.time.Instant
 

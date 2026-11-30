@@ -1,7 +1,7 @@
 package com.traid.market.infra.persistence
 
-import com.traid.market.command.domain.IndicatorObservation
-import com.traid.market.command.domain.IndicatorObservationRepository
+import com.traid.market.command.domain.entity.IndicatorObservation
+import com.traid.market.command.domain.repository.IndicatorObservationRepository
 import com.traid.market.query.IndicatorHistoryQuery
 import com.traid.market.query.IndicatorObservationView
 import org.springframework.dao.DuplicateKeyException

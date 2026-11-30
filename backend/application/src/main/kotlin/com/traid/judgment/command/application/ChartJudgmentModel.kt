@@ -1,6 +1,6 @@
 package com.traid.judgment.command.application
 
-import com.traid.judgment.command.domain.ChartDirection
+import com.traid.judgment.command.domain.vo.ChartDirection
 import java.math.BigDecimal
 
 data class ChartAnswer(

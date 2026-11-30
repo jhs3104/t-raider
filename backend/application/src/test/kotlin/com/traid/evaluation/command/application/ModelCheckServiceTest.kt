@@ -2,9 +2,9 @@ package com.traid.evaluation.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.evaluation.command.domain.ArticleLabel
-import com.traid.evaluation.command.domain.ArticleLabelRepository
-import com.traid.evaluation.command.domain.LabelTarget
+import com.traid.evaluation.command.domain.entity.ArticleLabel
+import com.traid.evaluation.command.domain.repository.ArticleLabelRepository
+import com.traid.evaluation.command.domain.vo.LabelTarget
 import com.traid.evaluation.query.LabelQueueItemView
 import com.traid.evaluation.query.LabelValueView
 import com.traid.judgment.query.JudgmentQuery

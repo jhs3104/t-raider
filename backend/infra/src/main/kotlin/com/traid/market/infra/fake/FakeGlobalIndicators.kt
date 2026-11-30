@@ -4,11 +4,11 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.market.command.application.GlobalIndicatorProvider
-import com.traid.market.command.domain.GlobalIndicatorId
-import com.traid.market.command.domain.GlobalIndicatorSnapshot
-import com.traid.market.command.domain.Granularity
-import com.traid.market.command.domain.IndexQuote
-import com.traid.market.command.domain.SeriesPoint
+import com.traid.market.command.domain.vo.GlobalIndicatorId
+import com.traid.market.command.domain.vo.GlobalIndicatorSnapshot
+import com.traid.market.command.domain.vo.Granularity
+import com.traid.market.command.domain.vo.IndexQuote
+import com.traid.market.command.domain.vo.SeriesPoint
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.math.BigDecimal

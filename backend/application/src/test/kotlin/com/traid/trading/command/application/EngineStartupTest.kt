@@ -2,12 +2,12 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.Position
-import com.traid.trading.command.domain.ThresholdSample
-import com.traid.trading.command.domain.TradingMode
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.entity.Position
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.ThresholdSample
+import com.traid.trading.command.domain.vo.TradingMode
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals

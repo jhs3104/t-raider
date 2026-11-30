@@ -2,8 +2,8 @@ package com.traid.evaluation.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.evaluation.command.domain.ChartOutcome
-import com.traid.evaluation.command.domain.ChartOutcomeRepository
+import com.traid.evaluation.command.domain.entity.ChartOutcome
+import com.traid.evaluation.command.domain.repository.ChartOutcomeRepository
 import com.traid.judgment.query.ChartJudgmentQuery
 import com.traid.judgment.query.ChartJudgmentView
 import com.traid.market.query.DailyBarView

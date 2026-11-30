@@ -1,8 +1,8 @@
 package com.traid.market.command.application
 
-import com.traid.market.command.domain.IndicatorObservation
-import com.traid.market.command.domain.IndicatorObservationRepository
-import com.traid.market.command.domain.ObservationThrottle
+import com.traid.market.command.domain.entity.IndicatorObservation
+import com.traid.market.command.domain.repository.IndicatorObservationRepository
+import com.traid.market.command.domain.service.ObservationThrottle
 import org.slf4j.LoggerFactory
 
 /** 보드가 새로 읽은 값을 지표 이력으로 넘기는 포트. */

@@ -1,8 +1,8 @@
 package com.traid.market.command.application
 
-import com.traid.market.command.domain.IndexId
-import com.traid.market.command.domain.IndexQuote
-import com.traid.market.command.domain.IndicatorObservation
+import com.traid.market.command.domain.entity.IndicatorObservation
+import com.traid.market.command.domain.vo.IndexId
+import com.traid.market.command.domain.vo.IndexQuote
 import java.time.Clock
 import java.time.Duration
 

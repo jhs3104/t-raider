@@ -1,13 +1,13 @@
 package com.traid.agent.command.application
 
-import com.traid.agent.command.domain.AgentMessageRepository
-import com.traid.agent.command.domain.AgentPrompts
-import com.traid.agent.command.domain.FollowUpFacts
-import com.traid.agent.command.domain.FollowUpRequest
-import com.traid.agent.command.domain.FollowUpStatus
-import com.traid.agent.command.domain.LongerChartFacts
-import com.traid.agent.command.domain.SectorMoveFacts
-import com.traid.agent.command.domain.SectorScope
+import com.traid.agent.command.domain.repository.AgentMessageRepository
+import com.traid.agent.command.domain.vo.AgentPrompts
+import com.traid.agent.command.domain.vo.FollowUpFacts
+import com.traid.agent.command.domain.vo.FollowUpRequest
+import com.traid.agent.command.domain.vo.FollowUpStatus
+import com.traid.agent.command.domain.vo.LongerChartFacts
+import com.traid.agent.command.domain.vo.SectorMoveFacts
+import com.traid.agent.command.domain.vo.SectorScope
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol

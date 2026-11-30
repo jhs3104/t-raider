@@ -2,12 +2,12 @@ package com.traid.news.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.news.command.domain.ArticleKind
-import com.traid.news.command.domain.CollectionTarget
-import com.traid.news.command.domain.ExternalKey
-import com.traid.news.command.domain.Language
-import com.traid.news.command.domain.SourceType
-import com.traid.news.command.domain.TargetPriority
+import com.traid.news.command.domain.vo.ArticleKind
+import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.ExternalKey
+import com.traid.news.command.domain.vo.Language
+import com.traid.news.command.domain.vo.SourceType
+import com.traid.news.command.domain.vo.TargetPriority
 import java.time.Instant
 
 interface ArticleFeed {

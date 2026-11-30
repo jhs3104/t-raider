@@ -2,11 +2,11 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.RuleSet
-import com.traid.trading.command.domain.TradingLimits
-import com.traid.trading.command.domain.TradingScope
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.RuleSet
+import com.traid.trading.command.domain.vo.TradingLimits
+import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant

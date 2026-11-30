@@ -2,13 +2,13 @@ package com.traid.insight.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.insight.command.domain.BriefingRepository
-import com.traid.insight.command.domain.GeopoliticsBriefing
-import com.traid.insight.command.domain.Theme
-import com.traid.insight.command.domain.ThemeAssignment
-import com.traid.insight.command.domain.ThemeAssignmentRepository
-import com.traid.insight.command.domain.ThemeCandidate
-import com.traid.insight.command.domain.ThemeCandidateRepository
+import com.traid.insight.command.domain.entity.GeopoliticsBriefing
+import com.traid.insight.command.domain.entity.ThemeAssignment
+import com.traid.insight.command.domain.entity.ThemeCandidate
+import com.traid.insight.command.domain.repository.BriefingRepository
+import com.traid.insight.command.domain.repository.ThemeAssignmentRepository
+import com.traid.insight.command.domain.repository.ThemeCandidateRepository
+import com.traid.insight.command.domain.vo.Theme
 import com.traid.news.query.ArticleFilter
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.ArticleView

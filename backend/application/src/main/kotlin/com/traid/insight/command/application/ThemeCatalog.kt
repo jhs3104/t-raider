@@ -1,9 +1,9 @@
 package com.traid.insight.command.application
 
 import com.traid.common.sha256Hex
-import com.traid.insight.command.domain.Theme
-import com.traid.insight.command.domain.ThemeCandidate
-import com.traid.insight.command.domain.ThemeCandidateRepository
+import com.traid.insight.command.domain.entity.ThemeCandidate
+import com.traid.insight.command.domain.repository.ThemeCandidateRepository
+import com.traid.insight.command.domain.vo.Theme
 
 /** themes.yml(base)에 DB에서 승인한 후보를 합친 테마 목록. */
 class ThemeCatalog(

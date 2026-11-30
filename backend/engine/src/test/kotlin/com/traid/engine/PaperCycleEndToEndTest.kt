@@ -18,18 +18,19 @@ import com.traid.trading.command.application.RunTradingCycle
 import com.traid.trading.command.application.SteppingClock
 import com.traid.trading.command.application.TradingCalendar
 import com.traid.trading.command.application.bd
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.DailyLedger
-import com.traid.trading.command.domain.IndexMember
-import com.traid.trading.command.domain.IndexMemberSet
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.JudgmentDirection
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.RuleEvaluator
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.service.RuleEvaluator
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.IndexMemberSet
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.JudgmentDirection
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.infra.file.TradingRulesLoader
 import com.traid.trading.infra.persistence.JdbcClosedTradeRepository
 import com.traid.trading.infra.persistence.JdbcDailyLedgerRepository
 import com.traid.trading.infra.persistence.JdbcEngineStatusStore
@@ -38,8 +39,7 @@ import com.traid.trading.infra.persistence.JdbcPaperBrokerStore
 import com.traid.trading.infra.persistence.JdbcPositionRepository
 import com.traid.trading.infra.persistence.RulesFingerprint
 import com.traid.trading.infra.persistence.SpringTransactionRunner
-import com.traid.trading.infra.rules.TradingRulesLoader
-import com.traid.trading.infra.views.ViewJudgmentSource
+import com.traid.trading.infra.persistence.ViewJudgmentSource
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -98,7 +98,7 @@ class PaperCycleEndToEndTest {
         // 기본 규칙 파일은 지지선 청산 정책이 켜져 있어서 판정 경로의 진입도 일봉(시가·고가·저가·종가·거래량)으로 손절을 계획한다.
         quotes.candles[samsung] =
             days.map {
-                com.traid.trading.command.domain
+                com.traid.trading.command.domain.vo
                     .DailyCandle(it, bd("100"), bd("101"), bd("99"), bd("100"), bd("1000"))
             }
         quotes.prices[samsung] = bd("106")
@@ -130,7 +130,7 @@ class PaperCycleEndToEndTest {
     )
 
     // 출고 규칙은 판정 경로가 고정 청산이다. 이 시험은 지지선 청산의 저장과 재시작을 보려고 판정 경로도 지지선으로 돌린다.
-    private val rules = loaded.rules.withExitPolicyForAllPaths(com.traid.trading.command.domain.ExitPolicy.LEVEL)
+    private val rules = loaded.rules.withExitPolicyForAllPaths(com.traid.trading.command.domain.vo.ExitPolicy.LEVEL)
 
     /** 프로세스 하나를 새로 조립한다. 저장소는 같은 DB를 가리키므로 다시 만들면 재시작이다. */
 

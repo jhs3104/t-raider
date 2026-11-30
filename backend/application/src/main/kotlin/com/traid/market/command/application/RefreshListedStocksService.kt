@@ -1,8 +1,8 @@
 package com.traid.market.command.application
 
 import com.traid.common.Market
-import com.traid.market.command.domain.ListedStock
-import com.traid.market.command.domain.ListedStockRepository
+import com.traid.market.command.domain.entity.ListedStock
+import com.traid.market.command.domain.repository.ListedStockRepository
 import java.time.Clock
 
 /** 상장 종목 목록을 내려받는 출처(한투 종목 마스터). */

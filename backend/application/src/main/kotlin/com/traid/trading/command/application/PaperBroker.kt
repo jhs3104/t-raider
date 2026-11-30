@@ -2,10 +2,10 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.CostAssumptions
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.vo.CostAssumptions
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.Side
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode

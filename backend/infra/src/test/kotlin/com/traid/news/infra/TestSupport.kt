@@ -2,8 +2,8 @@ package com.traid.news.infra
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.news.command.domain.CollectionTarget
-import com.traid.news.command.domain.TargetPriority
+import com.traid.news.command.domain.vo.CollectionTarget
+import com.traid.news.command.domain.vo.TargetPriority
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 

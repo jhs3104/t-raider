@@ -6,9 +6,9 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.common.zone
-import com.traid.judgment.command.domain.ChartJudgment
-import com.traid.judgment.command.domain.ChartJudgmentRepository
-import com.traid.judgment.command.domain.ThresholdPolicy
+import com.traid.judgment.command.domain.entity.ChartJudgment
+import com.traid.judgment.command.domain.repository.ChartJudgmentRepository
+import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.market.query.ListedStockQuery
 import com.traid.market.query.MarketQuery
 import com.traid.market.query.chartLevelsOf

@@ -4,8 +4,8 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.command.application.ChartJudgeResult
 import com.traid.judgment.command.application.JudgeChartService
-import com.traid.judgment.command.domain.ChartDirection
-import com.traid.judgment.command.domain.ChartJudgment
+import com.traid.judgment.command.domain.entity.ChartJudgment
+import com.traid.judgment.command.domain.vo.ChartDirection
 import com.traid.judgment.query.ChartJudgmentQuery
 import com.traid.judgment.query.ChartJudgmentView
 import com.traid.support.web.ApiTestBeans

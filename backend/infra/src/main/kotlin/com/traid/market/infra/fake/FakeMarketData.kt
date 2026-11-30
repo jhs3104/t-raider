@@ -8,9 +8,9 @@ import com.traid.common.Symbol
 import com.traid.market.command.application.GlobalIndicatorBoardService
 import com.traid.market.command.application.IndexBoardService
 import com.traid.market.command.application.IndexQuoteProvider
-import com.traid.market.command.domain.IndexId
-import com.traid.market.command.domain.IndexQuote
-import com.traid.market.infra.toView
+import com.traid.market.command.domain.vo.IndexId
+import com.traid.market.command.domain.vo.IndexQuote
+import com.traid.market.infra.query.toView
 import com.traid.market.query.CandlePageView
 import com.traid.market.query.CandleView
 import com.traid.market.query.DailyBarView

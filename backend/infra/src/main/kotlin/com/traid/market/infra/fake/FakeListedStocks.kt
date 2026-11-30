@@ -4,7 +4,7 @@ import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.market.command.application.ListedStockSource
-import com.traid.market.command.domain.ListedStock
+import com.traid.market.command.domain.entity.ListedStock
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 

@@ -1,13 +1,13 @@
 package com.traid.agent.command.application
 
-import com.traid.agent.command.domain.AgentKind
-import com.traid.agent.command.domain.AgentPrompt
-import com.traid.agent.command.domain.AgentRejection
-import com.traid.agent.command.domain.AgentRejectionRepository
-import com.traid.agent.command.domain.OpinionTriggerConfig
-import com.traid.agent.command.domain.RejectionReason
-import com.traid.agent.command.domain.TriggerPlan
-import com.traid.agent.command.domain.Validation
+import com.traid.agent.command.domain.entity.AgentRejection
+import com.traid.agent.command.domain.repository.AgentRejectionRepository
+import com.traid.agent.command.domain.vo.AgentKind
+import com.traid.agent.command.domain.vo.AgentPrompt
+import com.traid.agent.command.domain.vo.OpinionTriggerConfig
+import com.traid.agent.command.domain.vo.RejectionReason
+import com.traid.agent.command.domain.vo.TriggerPlan
+import com.traid.agent.command.domain.vo.Validation
 import com.traid.common.Market
 import com.traid.common.Symbol
 import java.math.BigDecimal

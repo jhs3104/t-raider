@@ -1,8 +1,8 @@
 package com.traid.engine
 
 import com.traid.trading.command.application.KillSwitchStore
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.vo.KillLevel
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -102,12 +102,12 @@ class StartupReconcileHaltTest {
 
     private fun startupWith(
         store: KillSwitchStore,
-        stopFile: com.traid.trading.infra.StopFile,
-        pending: com.traid.trading.infra.PendingKillState,
+        stopFile: com.traid.trading.infra.adapter.StopFile,
+        pending: com.traid.trading.infra.adapter.PendingKillState,
     ) = com.traid.trading.command.application.EngineStartup(
         ctx.getBean(com.traid.trading.command.application.ReconcileOnStartup::class.java),
         store,
-        com.traid.trading.infra.CompositeKillSwitch(
+        com.traid.trading.infra.adapter.CompositeKillSwitch(
             ctx.getBean(KillSwitchStore::class.java),
             stopFile,
             java.time.Clock.systemUTC(),
@@ -117,12 +117,12 @@ class StartupReconcileHaltTest {
         pending,
         ctx.getBean(com.traid.trading.infra.persistence.JdbcEngineStatusStore::class.java),
         ctx.getBean(com.traid.trading.infra.persistence.JdbcEngineStatusStore::class.java),
-        ctx.getBean(com.traid.trading.infra.views.ViewJudgmentSource::class.java),
-        ctx.getBean(com.traid.trading.infra.rules.LoadedRules::class.java).rules,
+        ctx.getBean(com.traid.trading.infra.persistence.ViewJudgmentSource::class.java),
+        ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules,
         "v1",
         "h",
         ctx.getBean(com.traid.trading.command.application.EngineInputsProbe::class.java),
-        com.traid.trading.command.domain.TradingMode.PAPER,
+        com.traid.trading.command.domain.vo.TradingMode.PAPER,
         java.time.Clock.systemUTC(),
     )
 
@@ -136,13 +136,13 @@ class StartupReconcileHaltTest {
     fun ifTheDatabaseWriteFailsTheStopFileKeepsTheHaltAcrossARestartBeforeAnyCycleRuns() {
         position()
         val stop =
-            com.traid.trading.infra
+            com.traid.trading.infra.adapter
                 .StopFile(dir.resolve("STOP"))
         val flaky = FlakyKillStore(ctx.getBean(KillSwitchStore::class.java))
         startupWith(
             flaky,
             stop,
-            com.traid.trading.infra
+            com.traid.trading.infra.adapter
                 .PendingKillState(),
         ).start()
         // DB에는 쓰지 못했지만 정지 파일이 만들어졌다.
@@ -154,7 +154,7 @@ class StartupReconcileHaltTest {
         // 재시작해서 대사가 깨끗해진 것처럼 보여도(메모리 정지는 사라졌다) 정지 파일 때문에 전체 정지다.
         jdbc.update("delete from trading_position")
         val after =
-            com.traid.trading.infra
+            com.traid.trading.infra.adapter
                 .CompositeKillSwitch(ctx.getBean(KillSwitchStore::class.java), stop, java.time.Clock.systemUTC())
                 .state()
         assertEquals(KillLevel.HALT, after.level)
@@ -170,14 +170,14 @@ class StartupReconcileHaltTest {
             java.nio.file.Files
                 .createFile(dir.resolve("blocker"))
         val stop =
-            com.traid.trading.infra
+            com.traid.trading.infra.adapter
                 .StopFile(blocker.resolve("STOP"))
         val flaky = FlakyKillStore(ctx.getBean(KillSwitchStore::class.java))
         val startup =
             startupWith(
                 flaky,
                 stop,
-                com.traid.trading.infra
+                com.traid.trading.infra.adapter
                     .PendingKillState(),
             )
         kotlin.test.assertFailsWith<com.traid.trading.command.application.StartupAbortedException> { startup.start() }
@@ -186,8 +186,8 @@ class StartupReconcileHaltTest {
             EngineRunner(
                 ctx.getBean(com.traid.trading.command.application.RunTradingCycle::class.java),
                 startup,
-                ctx.getBean(com.traid.trading.infra.rules.LoadedRules::class.java),
-                com.traid.trading.command.domain.TradingMode.PAPER,
+                ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java),
+                com.traid.trading.command.domain.vo.TradingMode.PAPER,
                 java.time.Duration.ofMillis(20),
                 autostart = true,
             )

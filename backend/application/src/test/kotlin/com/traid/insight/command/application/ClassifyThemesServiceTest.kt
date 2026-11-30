@@ -1,7 +1,7 @@
 package com.traid.insight.command.application
 
-import com.traid.insight.command.domain.Theme
-import com.traid.insight.command.domain.ThemeCandidate
+import com.traid.insight.command.domain.entity.ThemeCandidate
+import com.traid.insight.command.domain.vo.Theme
 import com.traid.news.query.ArticleView
 import org.junit.jupiter.api.Test
 import java.time.Clock

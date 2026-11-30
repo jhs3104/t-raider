@@ -1,6 +1,6 @@
 package com.traid.judgment.command.application
 
-import com.traid.judgment.command.domain.Verdict
+import com.traid.judgment.command.domain.vo.Verdict
 import java.math.BigDecimal
 import java.time.Instant
 

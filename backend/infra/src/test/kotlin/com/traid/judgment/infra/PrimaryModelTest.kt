@@ -4,7 +4,8 @@ import com.traid.judgment.command.application.CallCounterStore
 import com.traid.judgment.command.application.DecisionModel
 import com.traid.judgment.command.application.JudgmentInput
 import com.traid.judgment.command.application.ModelAnswer
-import com.traid.judgment.command.domain.ThresholdPolicy
+import com.traid.judgment.command.domain.vo.ThresholdPolicy
+import com.traid.judgment.infra.adapter.DecisionModelRegistry
 import com.traid.judgment.infra.persistence.JudgmentJpaRepository
 import com.traid.judgment.infra.persistence.JudgmentQueryJpa
 import com.traid.support.config.TraidProperties

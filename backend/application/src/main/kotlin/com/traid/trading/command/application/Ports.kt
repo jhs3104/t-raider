@@ -3,16 +3,16 @@ package com.traid.trading.command.application
 import com.traid.common.Instrument
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.DailyCandle
-import com.traid.trading.command.domain.DailyClose
-import com.traid.trading.command.domain.IndexMembership
-import com.traid.trading.command.domain.IndicatorReading
-import com.traid.trading.command.domain.JudgmentInput
-import com.traid.trading.command.domain.KillLevel
-import com.traid.trading.command.domain.KillSwitchState
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.entity.KillSwitchState
+import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.DailyClose
+import com.traid.trading.command.domain.vo.IndexMembership
+import com.traid.trading.command.domain.vo.IndicatorReading
+import com.traid.trading.command.domain.vo.JudgmentInput
+import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.Side
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -171,7 +171,7 @@ fun interface OpinionSource {
     fun opinions(
         notBefore: Instant,
         asOf: Instant,
-    ): List<com.traid.trading.command.domain.OpinionInput>
+    ): List<com.traid.trading.command.domain.vo.OpinionInput>
 
     companion object {
         val NONE = OpinionSource { _, _ -> emptyList() }
@@ -180,7 +180,7 @@ fun interface OpinionSource {
 
 /** 시장 분위기 입력. 읽는 곳은 DB 계약 뷰 `trading_mood_v` 하나다. 시점 기준이다. 읽지 못하면 예외(관문 대상 경로는 `mood_unavailable`). */
 fun interface MoodSource {
-    fun moods(asOf: Instant): List<com.traid.trading.command.domain.MoodInput>
+    fun moods(asOf: Instant): List<com.traid.trading.command.domain.vo.MoodInput>
 
     companion object {
         val NONE = MoodSource { emptyList() }
@@ -246,7 +246,7 @@ fun interface OrderIdGenerator {
 }
 
 data class EngineStatus(
-    val mode: com.traid.trading.command.domain.TradingMode,
+    val mode: com.traid.trading.command.domain.vo.TradingMode,
     val killSwitch: KillSwitchState,
     val lastCycleAt: Instant?,
     val lastCycleSummary: String?,

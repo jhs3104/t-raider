@@ -1,9 +1,9 @@
 package com.traid.insight.command.application
 
 import com.traid.common.Symbol
-import com.traid.insight.command.domain.ImpactDirection
-import com.traid.insight.command.domain.ThemeAssignmentRepository
-import com.traid.insight.command.domain.ThemeMetrics
+import com.traid.insight.command.domain.repository.ThemeAssignmentRepository
+import com.traid.insight.command.domain.service.ThemeMetrics
+import com.traid.insight.command.domain.vo.ImpactDirection
 import com.traid.insight.query.ThemeRow
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.VerdictView

@@ -1,6 +1,6 @@
 package com.traid.insight.command.application
 
-import com.traid.insight.command.domain.ThemeCandidate
+import com.traid.insight.command.domain.entity.ThemeCandidate
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

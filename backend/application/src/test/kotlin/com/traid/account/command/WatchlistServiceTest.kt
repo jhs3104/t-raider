@@ -1,8 +1,8 @@
 package com.traid.account.command
 
 import com.traid.account.command.application.WatchlistService
-import com.traid.account.command.domain.WatchlistItem
-import com.traid.account.command.domain.WatchlistRepository
+import com.traid.account.command.domain.entity.WatchlistItem
+import com.traid.account.command.domain.repository.WatchlistRepository
 import com.traid.common.Market
 import com.traid.common.Symbol
 import org.junit.jupiter.api.Test

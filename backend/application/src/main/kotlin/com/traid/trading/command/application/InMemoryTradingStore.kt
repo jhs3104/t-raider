@@ -1,19 +1,19 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.ClosedTrade
-import com.traid.trading.command.domain.ClosedTradeRepository
-import com.traid.trading.command.domain.DailyLedger
-import com.traid.trading.command.domain.DailyLedgerRepository
-import com.traid.trading.command.domain.FxSettled
-import com.traid.trading.command.domain.Order
-import com.traid.trading.command.domain.OrderId
-import com.traid.trading.command.domain.OrderRepository
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.PendingFxRepository
-import com.traid.trading.command.domain.PendingFxSettlement
-import com.traid.trading.command.domain.Position
-import com.traid.trading.command.domain.PositionRepository
+import com.traid.trading.command.domain.entity.ClosedTrade
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.entity.Order
+import com.traid.trading.command.domain.entity.PendingFxSettlement
+import com.traid.trading.command.domain.entity.Position
+import com.traid.trading.command.domain.repository.ClosedTradeRepository
+import com.traid.trading.command.domain.repository.DailyLedgerRepository
+import com.traid.trading.command.domain.repository.OrderRepository
+import com.traid.trading.command.domain.repository.PendingFxRepository
+import com.traid.trading.command.domain.repository.PositionRepository
+import com.traid.trading.command.domain.vo.FxSettled
+import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.OrderStatus
 import java.time.Instant
 import java.time.LocalDate
 

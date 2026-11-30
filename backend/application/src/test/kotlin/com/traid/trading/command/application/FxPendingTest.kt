@@ -2,11 +2,11 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.trading.command.domain.DailyLedger
-import com.traid.trading.command.domain.OrderKind
-import com.traid.trading.command.domain.OrderStatus
-import com.traid.trading.command.domain.RejectReason
-import com.traid.trading.command.domain.Side
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.RejectReason
+import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -176,9 +176,9 @@ class FxPendingTest {
 
     /** 읽은 목록을 고정해서 돌려주는 저장소. 두 확정기가 같은 목록을 읽은 상황을 만든다. */
     private class StaleList(
-        private val delegate: com.traid.trading.command.domain.PendingFxRepository,
-        private val snapshot: List<com.traid.trading.command.domain.PendingFxSettlement>,
-    ) : com.traid.trading.command.domain.PendingFxRepository by delegate {
+        private val delegate: com.traid.trading.command.domain.repository.PendingFxRepository,
+        private val snapshot: List<com.traid.trading.command.domain.entity.PendingFxSettlement>,
+    ) : com.traid.trading.command.domain.repository.PendingFxRepository by delegate {
         override fun findAll() = snapshot
     }
 
