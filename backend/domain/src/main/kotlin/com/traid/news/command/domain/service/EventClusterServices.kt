@@ -9,7 +9,6 @@ import com.traid.news.command.domain.vo.ClusterAssignment
 import com.traid.news.command.domain.vo.ClusterRole
 import com.traid.news.command.domain.vo.ClusterTarget
 import com.traid.news.command.domain.vo.EventClusterMember
-import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.OpenCluster
 import com.traid.news.command.domain.vo.SourceType
 import java.text.Normalizer
@@ -17,7 +16,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** 제목 정규화(ADR-0021 6절, cluster-v1). */
+/** 제목 정규화(ADR-0021 6절). cluster-v2는 이 결과를 임베딩한다(ADR-0030 2절). */
 object TitleNormalizerService {
     private val BRACKETED = Regex("\\[[^\\]]*]|<[^>]*>|【[^】]*】|〈[^〉]*〉|《[^》]*》")
     private val EDITION = Regex("\\((?:종합\\s*\\d*\\s*보?|\\d+\\s*보|속보|상보)\\)")
@@ -37,72 +36,6 @@ object TitleNormalizerService {
         t = PUNCTUATION.replace(t, " ")
         return SPACES.replace(t, " ").trim()
     }
-}
-
-/** 제목 유사도(ADR-0021 6절). */
-object TitleSimilarityService {
-    const val MIN_LENGTH = 4
-
-    private val STOPWORDS =
-        setOf(
-            "a",
-            "an",
-            "the",
-            "and",
-            "or",
-            "of",
-            "to",
-            "in",
-            "on",
-            "for",
-            "at",
-            "by",
-            "with",
-            "from",
-            "as",
-            "is",
-            "are",
-            "was",
-            "were",
-            "be",
-            "been",
-            "its",
-            "it",
-            "this",
-            "that",
-            "after",
-            "over",
-            "into",
-            "up",
-            "down",
-            "says",
-            "said",
-            "new",
-            "vs",
-        )
-
-    fun similarity(
-        a: String,
-        b: String,
-        language: Language,
-    ): Double {
-        val compactA = a.replace(" ", "")
-        val compactB = b.replace(" ", "")
-        if (compactA.length < MIN_LENGTH || compactB.length < MIN_LENGTH) return if (a == b && a.isNotEmpty()) 1.0 else 0.0
-        val (x, y) =
-            when (language) {
-                Language.KO -> bigrams(compactA) to bigrams(compactB)
-                Language.EN -> words(a) to words(b)
-            }
-        if (x.isEmpty() || y.isEmpty()) return if (a == b) 1.0 else 0.0
-        val inter = x.intersect(y).size
-        val union = x.union(y).size
-        return inter.toDouble() / union.toDouble()
-    }
-
-    private fun bigrams(s: String): Set<String> = (0 until s.length - 1).map { s.substring(it, it + 2) }.toSet()
-
-    private fun words(s: String): Set<String> = s.split(' ').filter { it.isNotBlank() && it !in STOPWORDS }.toSet()
 }
 
 /** 공시의 정해진 키(ADR-0021 6절 5번). DART는 report_nm에서 [기재정정] 같은 말머리를 뗀 값, EDGAR는 제목의 [티커] 뒤 form 설명이다. */
@@ -134,15 +67,11 @@ object DisclosureKeyService {
         }
 }
 
-/** 사건 묶기 배정 규칙(ADR-0021 6절, cluster-v1). LLM을 쓰지 않는다. 애매하면 같은 사건으로 친다: 놓치는 것은 매수 기회이고, 같은 사건으로 두 번 사는 일은 생기지 않는다. */
+/** 사건 묶기의 대상, 열린 기간, 공시의 정해진 키로 묶기(ADR-0021 6절). 뉴스를 묶는 규칙은 EmbeddingClusterPolicyService(ADR-0030, 0031)다. */
 object ClusterArticlesPolicyService {
-    const val ALGORITHM_VERSION = "cluster-v1"
-    const val JOIN_SIMILARITY = 0.5
-    const val AMBIGUOUS_SIMILARITY = 0.3
     const val RECENT_MEMBERS = 20
     val STOCK_OPEN_WINDOW: Duration = Duration.ofHours(48)
     val MARKET_WIDE_OPEN_WINDOW: Duration = Duration.ofHours(12)
-    val AMBIGUOUS_WINDOW: Duration = Duration.ofHours(6)
 
     fun openWindow(
         target: ClusterTarget,
@@ -156,47 +85,31 @@ object ClusterArticlesPolicyService {
             STOCK_OPEN_WINDOW
         }
 
-    /** removeWords(그 대상의 종목 코드와 이름)는 같은 종목 묶음의 모든 제목에 있어 유사도를 부풀리므로 뺀다. */
-    fun assign(
-        article: ClusterArticle,
-        target: ClusterTarget,
-        open: List<OpenCluster>,
-        removeWords: Collection<String>,
-        now: Instant,
-        newId: () -> UUID,
-    ): ClusterAssignment = assign(ALGORITHM_VERSION, article, target, open, removeWords, now, newId)
-
-    /** cluster-v2(ADR-0030)도 공시는 이 규칙을 그대로 쓴다. */
-    internal fun assign(
+    internal fun assignDisclosure(
         algorithmVersion: String,
         article: ClusterArticle,
         target: ClusterTarget,
         open: List<OpenCluster>,
-        removeWords: Collection<String>,
         now: Instant,
         newId: () -> UUID,
     ): ClusterAssignment {
         val window = openWindow(target, article.kind)
-        val candidates =
-            open.filter {
-                it.cluster.kind == article.kind &&
-                    it.cluster.target == target &&
-                    !it.lastPublishedAt.isBefore(article.publishedAt.minus(window))
-            }
-        val scored = candidates.mapNotNull { c -> score(article, c, removeWords)?.let { c to it } }
         val best =
-            scored
-                .filter { (c, s) -> joins(article, c, s) }
+            open
+                .filter {
+                    it.cluster.kind == article.kind &&
+                        it.cluster.target == target &&
+                        !it.lastPublishedAt.isBefore(article.publishedAt.minus(window))
+                }.mapNotNull { c -> matchedDisclosure(article, c)?.let { c to it } }
                 .sortedWith(
-                    compareByDescending<Pair<OpenCluster, Score>> { it.second.similarity }
-                        .thenBy { it.first.cluster.firstPublishedAt }
+                    compareBy<Pair<OpenCluster, UUID>> { it.first.cluster.firstPublishedAt }
                         .thenBy { it.first.cluster.createdAt }
                         .thenBy { it.first.cluster.id },
                 ).firstOrNull()
         if (best != null) {
-            val (c, s) = best
+            val (c, matched) = best
             return ClusterAssignment(
-                EventClusterMember(c.cluster.id, article.id, target, algorithmVersion, ClusterRole.REPEAT, s.similarity, s.matched, now),
+                EventClusterMember(c.cluster.id, article.id, target, algorithmVersion, ClusterRole.REPEAT, 1.0, matched, now),
                 null,
             )
         }
@@ -207,52 +120,21 @@ object ClusterArticlesPolicyService {
         )
     }
 
-    data class Score(
-        val similarity: Double,
-        val matched: UUID?,
-    )
-
-    private fun score(
+    private fun matchedDisclosure(
         article: ClusterArticle,
         cluster: OpenCluster,
-        removeWords: Collection<String>,
-    ): Score? {
-        val members = cluster.recentMembers.sortedByDescending { it.publishedAt }.take(RECENT_MEMBERS)
-        if (members.isEmpty()) return null
-        if (article.kind == ArticleKind.DISCLOSURE) {
-            val key = DisclosureKeyService.of(article) ?: return null
-            val window = DisclosureKeyService.window(article.sourceType) ?: return null
-            val match =
-                members.firstOrNull {
-                    it.sourceType == article.sourceType &&
-                        DisclosureKeyService.of(it) == key &&
-                        Duration.between(it.publishedAt, article.publishedAt).abs() <= window
-                } ?: return null
-            return Score(1.0, match.id)
-        }
-        members.firstOrNull { it.url.isNotBlank() && it.url == article.url }?.let { return Score(1.0, it.id) }
-        val mine = TitleNormalizerService.normalize(article.title, removeWords)
-        return members
-            .map { m ->
-                Score(
-                    TitleSimilarityService.similarity(mine, TitleNormalizerService.normalize(m.title, removeWords), article.language),
-                    m.id,
-                )
-            }.sortedWith(compareByDescending<Score> { it.similarity }.thenBy { it.matched })
-            .first()
+    ): UUID? {
+        val key = DisclosureKeyService.of(article) ?: return null
+        val window = DisclosureKeyService.window(article.sourceType) ?: return null
+        return cluster.recentMembers
+            .sortedByDescending { it.publishedAt }
+            .take(RECENT_MEMBERS)
+            .firstOrNull {
+                it.sourceType == article.sourceType &&
+                    DisclosureKeyService.of(it) == key &&
+                    Duration.between(it.publishedAt, article.publishedAt).abs() <= window
+            }?.id
     }
-
-    private fun joins(
-        article: ClusterArticle,
-        cluster: OpenCluster,
-        s: Score,
-    ): Boolean =
-        when {
-            s.similarity >= JOIN_SIMILARITY -> true
-            s.similarity >= AMBIGUOUS_SIMILARITY ->
-                Duration.between(cluster.lastPublishedAt, article.publishedAt).abs() <= AMBIGUOUS_WINDOW
-            else -> false
-        }
 
     fun targetsOf(
         symbols: Set<Symbol>,

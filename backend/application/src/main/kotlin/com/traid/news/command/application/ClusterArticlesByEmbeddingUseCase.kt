@@ -14,9 +14,16 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
+data class ClusterReport(
+    val articles: Int,
+    val opened: Int,
+    val repeats: Int,
+    val failed: Int,
+)
+
 /**
- * ADR-0030 1단계(그림자): cluster-v1과 나란히 돌고 cluster-v2로만 넣는다. 매매 의견은 이 결과를 읽지 않는다.
- * 임베딩이나 검색에 실패한 기사는 넣지 않고 다음 순환에서 다시 한다.
+ * 사건 묶기 cluster-v2(ADR-0030, 0031). 유일한 묶기 방식이고, 여기서 연 묶음(NEW)이 매매 의견과 공시 판정을 부른다.
+ * 임베딩이나 검색에 실패한 기사는 넣지 않고 다음 순환에서 다시 한다. 묶지 못한 기사는 NEW인지 모르므로 의견을 부르지 않는다.
  */
 class ClusterArticlesByEmbeddingUseCase(
     private val clusters: EventClusterRepository,

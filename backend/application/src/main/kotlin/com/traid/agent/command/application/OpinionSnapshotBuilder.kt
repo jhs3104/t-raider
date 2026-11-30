@@ -111,8 +111,9 @@ class OpinionSnapshotBuilder(
                 )
             }.getOrDefault(emptyList())
         val jobClusters = clusters.clusters(jobClusterIds)
+        val triggerMembers = runCatching { clusters.members(triggerClusterId).map { it.articleId }.toSet() }.getOrDefault(emptySet())
         val all =
-            (jobClusters + recent.filter { it.id !in jobClusterIds })
+            (jobClusters + recent.filter { it.id !in jobClusterIds && !PriorClusterRule.sameEventAsTrigger(it, triggerMembers) })
                 .distinctBy { it.id }
                 .take(OpinionInputSnapshot.MAX_EVENTS)
         val newsFirst = all.filter { it.kind == ClusterKindView.NEWS }.map { it.firstArticleId }

@@ -18,9 +18,17 @@ data class EventClusterView(
     val firstArticleId: UUID,
     val firstPublishedAt: Instant,
     val firstBackfill: Boolean,
+    /** 첫 기사가 지금 묶기 방식 전에 같은 대상으로 든 묶음. 없으면 null. */
+    val priorCluster: PriorClusterView?,
     val algorithmVersion: String,
     val createdAt: Instant,
     val articleCount: Int,
+)
+
+/** 지금 묶기 방식 전의 묶음 하나와, 그 안에서 이 묶음의 첫 기사가 가진 역할. */
+data class PriorClusterView(
+    val clusterId: UUID,
+    val firstArticleWasRepeat: Boolean,
 )
 
 data class ClusterMembershipView(
@@ -42,6 +50,10 @@ data class ClusterStatsView(
     val sizeDistribution: Map<Int, Int>,
 )
 
+/**
+ * 새 묶음을 찾는 조회(openedSince, recentForSymbol, stats)는 지금 묶기 방식만, ID로 찾는 조회(clusters, members)는 방식과 상관없이 읽는다(ADR-0031 2절).
+ * membershipsOf는 (기사, 대상)마다 지금 방식의 줄을, 없으면 그 전 방식의 줄을 돌려준다.
+ */
 interface EventClusterQuery {
     fun clusters(ids: Collection<UUID>): List<EventClusterView>
 

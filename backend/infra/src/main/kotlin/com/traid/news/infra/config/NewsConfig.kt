@@ -4,7 +4,6 @@ import com.traid.account.query.AccountQuery
 import com.traid.market.query.ListedStockQuery
 import com.traid.news.command.application.ArticleFeed
 import com.traid.news.command.application.ClusterArticlesByEmbeddingUseCase
-import com.traid.news.command.application.ClusterArticlesUseCase
 import com.traid.news.command.application.CollectArticlesUseCase
 import com.traid.news.command.application.CollectionTargetProvider
 import com.traid.news.command.domain.repository.ArticleRepository
@@ -47,14 +46,7 @@ class NewsConfig {
     @Bean
     fun eventClusterQuery(jdbc: JdbcTemplate): EventClusterQuery = JdbcEventClusterQuery(jdbc)
 
-    @Bean
-    fun clusterArticlesService(
-        clusters: EventClusterRepository,
-        listed: ListedStockQuery,
-        clock: Clock,
-    ) = ClusterArticlesUseCase(clusters, { listed.names() }, clock)
-
-    /** cluster-v2(ADR-0030) 1단계. Spring AI 객체는 빈으로 두지 않고 켤 수 있을 때 이 안에서 만든다. */
+    /** 사건 묶기 cluster-v2(ADR-0030, 0031). Spring AI 객체는 빈으로 두지 않고 켤 수 있을 때 이 안에서 만든다. */
     @Bean
     fun embeddingClusteringProvider(
         props: TraidProperties,

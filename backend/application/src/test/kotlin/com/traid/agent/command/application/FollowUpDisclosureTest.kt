@@ -43,7 +43,8 @@ class FollowUpDisclosureTest {
             article,
             now,
             false,
-            "cluster-v1",
+            null,
+            "cluster-v2",
             now,
             1,
         )

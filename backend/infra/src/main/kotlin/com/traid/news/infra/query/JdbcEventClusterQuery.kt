@@ -2,13 +2,14 @@ package com.traid.news.infra.query
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.news.command.domain.service.ClusterArticlesPolicyService
+import com.traid.news.command.domain.service.EmbeddingClusterPolicyService
 import com.traid.news.query.ClusterKindView
 import com.traid.news.query.ClusterMembershipView
 import com.traid.news.query.ClusterRoleView
 import com.traid.news.query.ClusterStatsView
 import com.traid.news.query.EventClusterQuery
 import com.traid.news.query.EventClusterView
+import com.traid.news.query.PriorClusterView
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import java.sql.Timestamp
@@ -23,15 +24,26 @@ private fun symbolOf(raw: String): Symbol? = if (raw == MARKET_WIDE) null else S
 
 private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
-/** 매매 의견과 화면은 cluster-v1만 읽는다. cluster-v2(ADR-0030)는 1단계(그림자)에서 같은 표에 따로 쌓인다. */
+private const val CURRENT = EmbeddingClusterPolicyService.ALGORITHM_VERSION
+
+/** ADR-0031 1절: 새로 만들지 않는 묶기 방식. 그 줄은 지난 의견의 트리거라 지우지 않는다. */
+private const val RETIRED = "cluster-v1"
+
+/**
+ * 새 묶음을 찾는 조회는 cluster-v2만 읽고, ID로 찾는 조회는 cluster-v1도 읽는다. 적중률이 지난 의견의 cluster-v1 트리거를 찾는다(ADR-0031 2절).
+ * membershipsOf는 cluster-v2 줄이 없는 (기사, 대상)에 cluster-v1 줄을 돌려준다(ADR-0031 3절).
+ */
 class JdbcEventClusterQuery(
     private val jdbc: JdbcTemplate,
 ) : EventClusterQuery {
     private val clusterSelect =
         """select c.id, c.market, c.symbol, c.kind, c.first_article_id, c.first_published_at, c.algorithm_version, c.created_at,
                   a.backfill as first_backfill,
+                  p.cluster_id as prior_cluster_id, p.role as prior_role,
                   (select count(*) from event_cluster_member m where m.cluster_id = c.id) as article_count
-           from event_cluster c join article a on a.id = c.first_article_id"""
+           from event_cluster c join article a on a.id = c.first_article_id
+           left join event_cluster_member p on p.article_id = c.first_article_id and p.symbol = c.symbol and p.market = c.market
+             and p.algorithm_version = '$RETIRED' and c.algorithm_version <> '$RETIRED'"""
 
     private val clusterRow =
         RowMapper { rs, _ ->
@@ -43,6 +55,10 @@ class JdbcEventClusterQuery(
                 firstArticleId = rs.getObject("first_article_id", UUID::class.java),
                 firstPublishedAt = rs.getTimestamp("first_published_at").toInstant(),
                 firstBackfill = rs.getBoolean("first_backfill"),
+                priorCluster =
+                    rs.getObject("prior_cluster_id", UUID::class.java)?.let {
+                        PriorClusterView(it, rs.getString("prior_role") == ClusterRoleView.REPEAT.name)
+                    },
                 algorithmVersion = rs.getString("algorithm_version"),
                 createdAt = rs.getTimestamp("created_at").toInstant(),
                 articleCount = rs.getInt("article_count"),
@@ -69,29 +85,31 @@ class JdbcEventClusterQuery(
     override fun clusters(ids: Collection<UUID>): List<EventClusterView> =
         ids.distinct().chunked(IN_CHUNK).flatMap { chunk ->
             jdbc.query(
-                "$clusterSelect where c.id in (${placeholders(chunk.size)}) and c.algorithm_version = ?",
+                "$clusterSelect where c.id in (${placeholders(chunk.size)})",
                 clusterRow,
                 *chunk.toTypedArray(),
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
             )
         }
 
     override fun membershipsOf(articleIds: Collection<UUID>): List<ClusterMembershipView> =
         articleIds.distinct().chunked(IN_CHUNK).flatMap { chunk ->
             jdbc.query(
-                "$memberSelect where article_id in (${placeholders(chunk.size)}) and algorithm_version = ?",
+                """$memberSelect m where m.article_id in (${placeholders(chunk.size)})
+                   and (m.algorithm_version = ? or (m.algorithm_version = '$RETIRED' and not exists (
+                     select 1 from event_cluster_member n
+                     where n.article_id = m.article_id and n.symbol = m.symbol and n.market = m.market and n.algorithm_version = ?)))""",
                 memberRow,
                 *chunk.toTypedArray(),
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                CURRENT,
+                CURRENT,
             )
         }
 
     override fun members(clusterId: UUID): List<ClusterMembershipView> =
         jdbc.query(
-            "$memberSelect where cluster_id = ? and algorithm_version = ? order by joined_at, article_id",
+            "$memberSelect where cluster_id = ? order by joined_at, article_id",
             memberRow,
             clusterId,
-            ClusterArticlesPolicyService.ALGORITHM_VERSION,
         )
 
     override fun openedSince(
@@ -100,7 +118,7 @@ class JdbcEventClusterQuery(
         marketWide: Boolean?,
     ): List<EventClusterView> {
         val where = mutableListOf("c.algorithm_version = ?", "c.first_published_at >= ?")
-        val args = mutableListOf<Any>(ClusterArticlesPolicyService.ALGORITHM_VERSION, Timestamp.from(since))
+        val args = mutableListOf<Any>(CURRENT, Timestamp.from(since))
         kind?.let {
             where += "c.kind = ?"
             args += it.name
@@ -127,7 +145,7 @@ class JdbcEventClusterQuery(
             "$clusterSelect where c.algorithm_version = ? and c.symbol = ? and c.market = ? and c.first_published_at >= ? " +
                 "order by c.first_published_at desc, c.id limit ?",
             clusterRow,
-            ClusterArticlesPolicyService.ALGORITHM_VERSION,
+            CURRENT,
             symbol.value,
             market.name,
             Timestamp.from(since),
@@ -140,7 +158,7 @@ class JdbcEventClusterQuery(
                 """select (select count(*) from event_cluster_member m where m.cluster_id = c.id) as n
                    from event_cluster c where c.algorithm_version = ? and c.first_published_at >= ?""",
                 { rs, _ -> rs.getInt(1) },
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                CURRENT,
                 Timestamp.from(since),
             )
         val (repeats, ambiguous) =
@@ -152,9 +170,9 @@ class JdbcEventClusterQuery(
                        from event_cluster_member m join event_cluster c on c.id = m.cluster_id
                        where c.algorithm_version = ? and c.first_published_at >= ?""",
                     { rs, _ -> rs.getInt(1) to rs.getInt(2) },
-                    ClusterArticlesPolicyService.AMBIGUOUS_SIMILARITY,
-                    ClusterArticlesPolicyService.JOIN_SIMILARITY,
-                    ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                    EmbeddingClusterPolicyService.AMBIGUOUS_SIMILARITY,
+                    EmbeddingClusterPolicyService.JOIN_SIMILARITY,
+                    CURRENT,
                     Timestamp.from(since),
                 ).first()
         return ClusterStatsView(

@@ -62,7 +62,7 @@ class DeliberationFollowUps(
         val recent =
             clusters
                 .recentForSymbol(symbol, m, now.minus(DISCLOSURE_WINDOW), RECENT_LIMIT)
-                .filter { it.kind == ClusterKindView.DISCLOSURE && !it.firstBackfill }
+                .filter { it.kind == ClusterKindView.DISCLOSURE && !it.firstBackfill && !PriorClusterRule.skipAsDisclosure(it) }
         if (recent.isEmpty()) return FollowUpFacts(request, FollowUpStatus.NOTHING_FOUND)
         val assessed = messages.assessedArticles(recent.map { it.firstArticleId }, llmModelId(), AgentPrompts.DISCLOSURE.version)
         val target =

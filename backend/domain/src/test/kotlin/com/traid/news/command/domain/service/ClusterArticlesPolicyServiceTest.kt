@@ -17,7 +17,6 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class ClusterArticlesPolicyServiceTest {
     private val t0 = Instant.parse("2026-11-24T00:00:00Z")
@@ -51,7 +50,7 @@ class ClusterArticlesPolicyServiceTest {
                 kind,
                 first.id,
                 first.publishedAt,
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                EmbeddingClusterPolicyService.ALGORITHM_VERSION,
                 first.publishedAt,
             ),
             members.toList(),
@@ -63,7 +62,9 @@ class ClusterArticlesPolicyServiceTest {
         a: ClusterArticle,
         target: ClusterTarget,
         vararg open: OpenCluster,
-    ) = ClusterArticlesPolicyService.assign(a, target, open.toList(), if (target.symbol == null) emptyList() else remove, t0) { id(9999) }
+    ) = ClusterArticlesPolicyService.assignDisclosure(EmbeddingClusterPolicyService.ALGORITHM_VERSION, a, target, open.toList(), t0) {
+        id(9999)
+    }
 
     @Test
     fun normalizationStripsTagsEditionMarksTheTargetNameAndPunctuation() {
@@ -76,81 +77,10 @@ class ClusterArticlesPolicyServiceTest {
     }
 
     @Test
-    fun koreanUsesCharacterBigramJaccardAndEnglishUsesWordsWithoutStopwords() {
-        val a = TitleNormalizerService.normalize("4분기 영업이익 10조 돌파", remove)
-        val b = TitleNormalizerService.normalize("4분기 영업이익 10조 넘어", remove)
-        val s = TitleSimilarityService.similarity(a, b, Language.KO)
-        assertTrue(s > 0.5, "similar Korean titles: $s")
-        assertEquals(0.0, TitleSimilarityService.similarity("반도체 수출", "원전 수주", Language.KO))
-        assertEquals(0.75, TitleSimilarityService.similarity("nvidia beats the estimates", "nvidia beats estimates of again", Language.EN))
-    }
-
-    @Test
-    fun titlesShorterThanFourCharactersMatchOnlyWhenIdentical() {
-        assertEquals(1.0, TitleSimilarityService.similarity("상한가", "상한가", Language.KO))
-        assertEquals(0.0, TitleSimilarityService.similarity("상한가", "하한가", Language.KO))
-    }
-
-    @Test
-    fun theFirstArticleOpensANewClusterAndASimilarOneIsARepeat() {
-        val first = article("[속보] 삼성전자, 4분기 영업이익 10조 돌파")
-        val opened = assign(first, samsung)
-        assertEquals(ClusterRole.NEW, opened.member.role)
-        assertNotNull(opened.cluster)
-        assertNull(opened.member.similarity)
-
-        val second = article("삼성전자 4분기 영업이익 10조 돌파(종합)", t0.plus(Duration.ofHours(1)))
-        val repeat = assign(second, samsung, openOf(samsung, first))
-        assertEquals(ClusterRole.REPEAT, repeat.member.role)
-        assertNull(repeat.cluster)
-        assertEquals(first.id, repeat.member.matchedArticleId)
-        assertTrue(repeat.member.similarity!! >= ClusterArticlesPolicyService.JOIN_SIMILARITY)
-    }
-
-    @Test
-    fun theSameUrlIsTheSameEventWhateverTheTitle() {
-        val first = article("완전히 다른 제목 하나", url = "https://same/1")
-        val second = article("전혀 무관한 제목 둘", t0.plusSeconds(60), url = "https://same/1")
-        val r = assign(second, samsung, openOf(samsung, first))
-        assertEquals(ClusterRole.REPEAT, r.member.role)
-        assertEquals(1.0, r.member.similarity)
-    }
-
-    @Test
-    fun anAmbiguousPairJoinsOnlyWithinSixHoursOfTheLastMember() {
-        val a = "반도체 공장 증설 발표"
-        val b = "반도체 공장 투자 계획"
-        val s = TitleSimilarityService.similarity(TitleNormalizerService.normalize(a), TitleNormalizerService.normalize(b), Language.KO)
-        assertTrue(s >= 0.3 && s < 0.5, "ambiguous similarity expected, got $s")
-        val first = article(a)
-        val near = article(b, t0.plus(Duration.ofHours(5)))
-        assertEquals(ClusterRole.REPEAT, assign(near, samsung, openOf(samsung, first)).member.role)
-        val far = article(b, t0.plus(Duration.ofHours(7)))
-        assertEquals(ClusterRole.NEW, assign(far, samsung, openOf(samsung, first)).member.role)
-    }
-
-    @Test
-    fun clustersCloseAfterFortyEightHoursForStocksAndTwelveForTheWholeMarket() {
-        val first = article("삼성전자 4분기 영업이익 10조 돌파")
-        val late = article("삼성전자 4분기 영업이익 10조 돌파", t0.plus(Duration.ofHours(49)))
-        assertEquals(ClusterRole.NEW, assign(late, samsung, openOf(samsung, first)).member.role)
-        val m1 = article("코스피 2600선 회복 외국인 매수")
-        val m2 = article("코스피 2600선 회복 외국인 매수", t0.plus(Duration.ofHours(13)))
-        assertEquals(ClusterRole.NEW, assign(m2, krMarket, openOf(krMarket, m1)).member.role)
-        val m3 = article("코스피 2600선 회복 외국인 매수", t0.plus(Duration.ofHours(11)))
-        assertEquals(ClusterRole.REPEAT, assign(m3, krMarket, openOf(krMarket, m1)).member.role)
-    }
-
-    @Test
-    fun whenSeveralClustersMatchTheHigherSimilarityWinsThenTheEarlierOpened() {
-        val x = article("삼성전자 4분기 영업이익 10조 돌파")
-        val y = article("삼성전자 4분기 영업이익 10조 돌파 전망", t0.plusSeconds(10))
-        val early = openOf(samsung, x)
-        val later = openOf(samsung, y)
-        val same = article("삼성전자 4분기 영업이익 10조 돌파", t0.plusSeconds(60))
-        assertEquals(early.cluster.id, assign(same, samsung, later, early).member.clusterId)
-        val twin = openOf(samsung, article("삼성전자 4분기 영업이익 10조 돌파", t0.plusSeconds(30)))
-        assertEquals(early.cluster.id, assign(same, samsung, twin, early).member.clusterId)
+    fun clustersStayOpenFortyEightHoursForStocksTwelveForTheWholeMarketAndThirtyDaysForDisclosures() {
+        assertEquals(Duration.ofHours(48), ClusterArticlesPolicyService.openWindow(samsung, ArticleKind.NEWS))
+        assertEquals(Duration.ofHours(12), ClusterArticlesPolicyService.openWindow(krMarket, ArticleKind.NEWS))
+        assertEquals(Duration.ofDays(30), ClusterArticlesPolicyService.openWindow(samsung, ArticleKind.DISCLOSURE))
     }
 
     @Test
@@ -165,7 +95,8 @@ class ClusterArticlesPolicyServiceTest {
             )
         assertEquals(ClusterRole.NEW, assign(disclosure, samsung, openOf(samsung, news)).member.role)
         val hynix = ClusterTarget(Market.KR, Symbol("000660"))
-        assertEquals(ClusterRole.NEW, assign(article("삼성전자 자사주 매입 결정"), samsung, openOf(hynix, news)).member.role)
+        val again = disclosure.copy(id = id(602), publishedAt = t0.plusSeconds(60))
+        assertEquals(ClusterRole.NEW, assign(again, samsung, openOf(hynix, disclosure)).member.role)
     }
 
     @Test
@@ -201,11 +132,18 @@ class ClusterArticlesPolicyServiceTest {
     }
 
     @Test
-    fun theSameInputAlwaysGivesTheSameAssignment() {
-        val first = article("삼성전자 4분기 영업이익 10조 돌파")
-        val second = article("삼성전자 4분기 영업이익 10조 돌파(종합)", t0.plusSeconds(100))
+    fun theFirstDisclosureOpensANewClusterAndTheSameInputAlwaysGivesTheSameAssignment() {
+        val first =
+            article("[삼성전자] 자기주식취득결정", source = SourceType.DART, kind = ArticleKind.DISCLOSURE, summary = "자기주식취득결정")
+        val opened = assign(first, samsung)
+        assertEquals(ClusterRole.NEW, opened.member.role)
+        assertNotNull(opened.cluster)
+        assertNull(opened.member.similarity)
+        assertEquals("cluster-v2", opened.member.algorithmVersion)
+        val second = first.copy(id = id(601), publishedAt = t0.plusSeconds(100), url = "https://dart/2")
         val open = openOf(samsung, first)
         assertEquals(assign(second, samsung, open), assign(second, samsung, open))
+        assertEquals(first.id, assign(second, samsung, open).member.matchedArticleId)
     }
 
     @Test

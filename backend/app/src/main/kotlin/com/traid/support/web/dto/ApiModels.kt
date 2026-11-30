@@ -118,7 +118,7 @@ data class StatusDto(
     val embeddingClustering: EmbeddingClusteringStatusDto,
 )
 
-/** 사건 묶기 cluster-v2(ADR-0030 1단계, 그림자). 꺼져 있으면 offReason이 이유다. */
+/** 사건 묶기 cluster-v2(ADR-0030, 0031). 꺼져 있으면 묶기가 없고 offReason이 그 이유다. */
 data class EmbeddingClusteringStatusDto(
     val algorithmVersion: String,
     val modelId: String?,

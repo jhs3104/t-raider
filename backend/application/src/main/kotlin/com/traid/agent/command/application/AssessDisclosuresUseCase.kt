@@ -50,7 +50,7 @@ class AssessDisclosuresUseCase(
         val opened =
             clusters
                 .openedSince(now.minus(settings.disclosureLookback), ClusterKindView.DISCLOSURE, marketWide = false)
-                .filter { it.symbol != null && !it.firstBackfill }
+                .filter { it.symbol != null && !it.firstBackfill && !PriorClusterRule.skipAsDisclosure(it) }
         if (opened.isEmpty()) return DisclosureReport(0, 0, 0)
         val done = messages.assessedArticles(opened.map { it.firstArticleId }, llm.modelId, prompt.version)
         val tried = rejections.attempts(AgentKind.DISCLOSURE, opened.map { it.firstArticleId.toString() })

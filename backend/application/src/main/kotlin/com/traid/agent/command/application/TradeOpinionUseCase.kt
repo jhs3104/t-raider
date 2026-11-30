@@ -111,8 +111,13 @@ class TradeOpinionUseCase(
             clusters
                 .openedSince(now.minus(CANDIDATE_WINDOW), marketWide = false)
                 .filter { it.symbol != null }
-        val consumed = if (opened.isEmpty()) emptySet() else messages.consumedTriggerClusters(opened.map { it.id })
-        val fresh = opened.filter { it.id !in consumed }
+        val consumed =
+            if (opened.isEmpty()) {
+                emptySet()
+            } else {
+                messages.consumedTriggerClusters(opened.map { it.id } + PriorClusterRule.priorClusterIds(opened))
+            }
+        val fresh = opened.filter { it.id !in consumed && !PriorClusterRule.skipAsOpinionTrigger(it, consumed) }
         val primary = judgments.primaryModelId()
         val newsFirst = fresh.filter { it.kind == ClusterKindView.NEWS }.map { it.firstArticleId }
         val judged = if (newsFirst.isEmpty()) emptyMap() else judgments.forArticles(newsFirst)

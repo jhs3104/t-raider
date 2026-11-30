@@ -20,7 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** ADR-0030 2절: 임베딩도 스타터 없이 조립하고, 재시도 없이 LocalLlmGate를 P5로 지난다. */
+/** ADR-0030 2절: 임베딩도 스타터 없이 조립하고, 재시도 없이 LocalLlmGate를 지난다. 등급은 P1이다(ADR-0031 4절). */
 class OllamaEmbeddingTest {
     private lateinit var server: MockWebServer
     private val gate = LocalLlmGate()
@@ -110,7 +110,7 @@ class OllamaEmbeddingTest {
     }
 
     @Test
-    fun callsWaitBehindHigherPriorityWorkAtP5() {
+    fun callsWaitBehindHigherPriorityWorkAtP1() {
         val clock = Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC)
         val g = LocalLlmGate(clock)
         val holding = CountDownLatch(1)
@@ -127,9 +127,9 @@ class OllamaEmbeddingTest {
             server.enqueue(ok(vec(0.5)))
             val embedding = pool.submit<FloatArray> { model(g).embed("제목") }
             val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
-            while (g.backlog().waiting[LlmPriority.P5] != 1 && System.nanoTime() < deadline) Thread.sleep(10)
+            while (g.backlog().waiting[LlmPriority.P1] != 1 && System.nanoTime() < deadline) Thread.sleep(10)
 
-            assertEquals(mapOf(LlmPriority.P5 to 1), g.backlog().waiting)
+            assertEquals(mapOf(LlmPriority.P1 to 1), g.backlog().waiting)
             assertEquals(0, server.requestCount)
             release.countDown()
             assertContentEquals(floatArrayOf(0.5f), embedding.get(5, TimeUnit.SECONDS).copyOf(1))

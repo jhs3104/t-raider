@@ -14,8 +14,8 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * 사건 묶기 cluster-v2(ADR-0030 4절). 뉴스는 제목 임베딩의 코사인 유사도로, 공시는 cluster-v1의 정해진 키로 묶는다.
- * 단위, 열린 기간, NEW/REPEAT의 뜻은 cluster-v1과 같다. 문턱은 맞게 묶는지로 정한 값이 아니라 시작값이다.
+ * 사건 묶기 cluster-v2(ADR-0030 4절, ADR-0031). 뉴스는 제목 임베딩의 코사인 유사도로, 공시는 정해진 키로 묶는다.
+ * 문턱은 맞게 묶는지로 정한 값이 아니라 시작값이다.
  */
 object EmbeddingClusterPolicyService {
     const val ALGORITHM_VERSION = "cluster-v2"
@@ -25,14 +25,14 @@ object EmbeddingClusterPolicyService {
     const val JOIN_SIMILARITY = 0.85
     const val AMBIGUOUS_SIMILARITY = 0.75
     const val NEIGHBORS = 20
-    val AMBIGUOUS_WINDOW: Duration = ClusterArticlesPolicyService.AMBIGUOUS_WINDOW
+    val AMBIGUOUS_WINDOW: Duration = Duration.ofHours(6)
 
     fun openWindow(
         target: ClusterTarget,
         kind: ArticleKind,
     ): Duration = ClusterArticlesPolicyService.openWindow(target, kind)
 
-    /** cluster-v1과 같은 정규화를 거친 제목만 임베딩한다. */
+    /** 정규화한 제목만 임베딩한다. */
     fun embeddingText(
         title: String,
         removeWords: Collection<String>,
@@ -49,7 +49,7 @@ object EmbeddingClusterPolicyService {
         newId: () -> UUID,
     ): ClusterAssignment {
         if (article.kind == ArticleKind.DISCLOSURE) {
-            return ClusterArticlesPolicyService.assign(ALGORITHM_VERSION, article, target, open, removeWords, now, newId)
+            return ClusterArticlesPolicyService.assignDisclosure(ALGORITHM_VERSION, article, target, open, now, newId)
         }
         val window = openWindow(target, article.kind)
         val candidates =

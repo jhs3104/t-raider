@@ -43,8 +43,8 @@ object OllamaEmbedding {
                         .build(),
                 ).options(options)
                 .build()
-        // 그림자 단계에서는 테마와 같은 P5: 엔진이 쓰는 의견·공시 판정·분위기를 앞지르지 않는다(ADR-0030 2절).
-        return GatedEmbeddingModel(ollama, options, gate, LlmPriority.P5, DIMENSIONS)
+        // 보유 종목의 의견과 같은 P1: 묶기가 끝나야 새 사건이 생기고 의견은 그 뒤에만 불린다(ADR-0031 4절).
+        return GatedEmbeddingModel(ollama, options, gate, LlmPriority.P1, DIMENSIONS)
     }
 }
 

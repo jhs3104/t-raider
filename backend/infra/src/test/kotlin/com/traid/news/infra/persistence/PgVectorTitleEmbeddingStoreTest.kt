@@ -3,7 +3,6 @@ package com.traid.news.infra.persistence
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.news.command.application.ClusterArticlesByEmbeddingUseCase
-import com.traid.news.command.application.ClusterArticlesUseCase
 import com.traid.news.command.application.ClusterReport
 import com.traid.news.command.application.TitleEmbeddingEntry
 import com.traid.news.command.domain.service.EmbeddingClusterPolicyService
@@ -254,7 +253,7 @@ class PgVectorTitleEmbeddingStoreTest {
             ).associateBy { it["article_id"] as UUID }
 
     @Test
-    fun clusterV2JoinsDifferentWordingsOfOneEventNextToClusterV1AndRetriesAFailedArticle() {
+    fun clusterV2JoinsDifferentWordingsOfOneEventAndRetriesAFailedArticle() {
         val now = t0.plus(Duration.ofHours(3))
         val clock = Clock.fixed(now, ZoneOffset.UTC)
         vectors["실적 서프라이즈"] = unit(0 to 1.0)
@@ -268,7 +267,6 @@ class PgVectorTitleEmbeddingStoreTest {
         val names = { mapOf(Symbol("005930") to "삼성전자") }
         val v2 = ClusterArticlesByEmbeddingUseCase(repo, store(), names, clock)
 
-        ClusterArticlesUseCase(repo, names, clock).clusterPending()
         val firstRun = v2.clusterPending()
 
         assertEquals(ClusterReport(3, 0, 0, 3), firstRun)
@@ -290,12 +288,7 @@ class PgVectorTitleEmbeddingStoreTest {
         val thirdRun = v2.clusterPending()
         assertEquals(ClusterReport(1, 1, 0, 0), thirdRun)
         assertEquals(setOf(first, second, third), memberships(EmbeddingClusterPolicyService.ALGORITHM_VERSION).keys)
-
-        // cluster-v1은 글자가 겹치지 않는 두 제목을 따로 묶고, v2 실행에 영향받지 않는다.
-        val v1Members = memberships("cluster-v1")
-        assertEquals(setOf(first, second, third), v1Members.keys)
-        assertTrue(v1Members.values.all { it["role"] == "NEW" })
-        assertEquals(3, jdbc.queryForObject("select count(*) from event_cluster where algorithm_version = 'cluster-v1'", Int::class.java))
+        assertEquals(0, jdbc.queryForObject("select count(*) from event_cluster where algorithm_version <> 'cluster-v2'", Int::class.java))
     }
 
     private class SearchFailingStore(
