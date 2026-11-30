@@ -1,6 +1,6 @@
 package com.traid.judgment.infra.config
 
-import com.traid.judgment.command.application.JudgeChartService
+import com.traid.judgment.command.application.JudgeChartUseCase
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 class ChartJudgmentSchedulerTest {
     private val runner =
         ApplicationContextRunner()
-            .withBean(JudgeChartService::class.java, { mockk<JudgeChartService>() })
+            .withBean(JudgeChartUseCase::class.java, { mockk<JudgeChartUseCase>() })
             .withUserConfiguration(ChartJudgmentScheduler::class.java)
 
     @Test

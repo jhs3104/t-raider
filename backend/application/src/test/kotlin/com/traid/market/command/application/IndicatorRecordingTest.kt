@@ -49,7 +49,7 @@ class IndicatorRecordingTest {
     fun globalBoardRecordsEachIndicatorWithPrefixAndSkipsUnchangedRefresh() {
         val repo = MemoryRepo()
         val provider = Globals()
-        val board = GlobalIndicatorBoardService(listOf(provider), clock, recorder = ThrottledIndicatorRecorder(repo))
+        val board = GlobalIndicatorBoardUseCase(listOf(provider), clock, recorder = ThrottledIndicatorRecorder(repo))
         board.board()
         assertEquals(GlobalIndicatorId.entries.size, repo.rows.size)
         assertTrue(repo.rows.all { it.indicatorId.startsWith("global:") })
@@ -68,7 +68,7 @@ class IndicatorRecordingTest {
     @Test
     fun indexBoardRecordsPlainIdsAndThrottlesPerMinute() {
         val repo = MemoryRepo()
-        val board = IndexBoardService(listOf(Indexes()), clock, ThrottledIndicatorRecorder(repo))
+        val board = IndexBoardUseCase(listOf(Indexes()), clock, ThrottledIndicatorRecorder(repo))
         board.board()
         assertEquals(IndexId.entries.map { it.name }.toSet(), repo.rows.map { it.indicatorId }.toSet())
         clock.now = clock.now.plusSeconds(61)
@@ -78,7 +78,7 @@ class IndicatorRecordingTest {
 
     @Test
     fun globalBoardStillWorksWhenRecorderThrows() {
-        val board = GlobalIndicatorBoardService(listOf(Globals()), clock, recorder = { error("db down") })
+        val board = GlobalIndicatorBoardUseCase(listOf(Globals()), clock, recorder = { error("db down") })
         val result = board.board()
         assertEquals(GlobalIndicatorId.entries.size, result.size)
         assertNotNull(result.first().value)
@@ -86,7 +86,7 @@ class IndicatorRecordingTest {
 
     @Test
     fun indexBoardStillWorksWhenRecorderThrows() {
-        val board = IndexBoardService(listOf(Indexes()), clock) { error("db down") }
+        val board = IndexBoardUseCase(listOf(Indexes()), clock) { error("db down") }
         assertEquals(IndexId.entries.size, board.board().size)
     }
 

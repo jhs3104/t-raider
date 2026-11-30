@@ -2,7 +2,7 @@ package com.traid.evaluation.api.controller
 
 import com.traid.common.Market
 import com.traid.evaluation.command.application.InvalidLabelException
-import com.traid.evaluation.command.application.ModelCheckService
+import com.traid.evaluation.command.application.ModelCheckUseCase
 import com.traid.evaluation.query.LabelEntryView
 import com.traid.evaluation.query.LabelQueueItemView
 import com.traid.evaluation.query.LabelTargetView
@@ -30,7 +30,7 @@ import java.util.UUID
 
 @TestConfiguration
 class ModelCheckTestBeans {
-    @Bean fun modelCheckService(): ModelCheckService = io.mockk.mockk()
+    @Bean fun modelCheckService(): ModelCheckUseCase = io.mockk.mockk()
 }
 
 @WebMvcTest(controllers = [ModelCheckController::class])
@@ -38,7 +38,7 @@ class ModelCheckTestBeans {
 class ModelCheckControllerTest {
     @Autowired lateinit var mvc: MockMvc
 
-    @Autowired lateinit var service: ModelCheckService
+    @Autowired lateinit var service: ModelCheckUseCase
 
     private val id = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val target = LabelTargetView("005930", "삼성전자", Market.KR)

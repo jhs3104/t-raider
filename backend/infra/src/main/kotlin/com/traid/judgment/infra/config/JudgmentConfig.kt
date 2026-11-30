@@ -3,7 +3,7 @@ package com.traid.judgment.infra.config
 import com.traid.account.query.AccountQuery
 import com.traid.judgment.command.application.CallBudget
 import com.traid.judgment.command.application.CallCounterStore
-import com.traid.judgment.command.application.JudgeArticlesService
+import com.traid.judgment.command.application.JudgeArticlesUseCase
 import com.traid.judgment.command.domain.repository.JudgmentRepository
 import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.judgment.infra.adapter.DecisionModelRegistry
@@ -60,7 +60,7 @@ class JudgmentConfig {
         clock: Clock,
         thresholds: ThresholdPolicy,
         events: ApplicationEventPublisher,
-    ) = JudgeArticlesService(
+    ) = JudgeArticlesUseCase(
         registry.models,
         articles,
         judgments,

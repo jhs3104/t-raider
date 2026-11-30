@@ -1,6 +1,6 @@
 package com.traid.insight.infra.query
 
-import com.traid.insight.command.application.ThemeBoardService
+import com.traid.insight.command.application.ThemeBoardUseCase
 import com.traid.insight.command.domain.entity.ThemeCandidate
 import com.traid.insight.command.domain.repository.BriefingRepository
 import com.traid.insight.command.domain.repository.ThemeCandidateRepository
@@ -13,7 +13,7 @@ import java.time.Instant
 
 @Component
 class InsightQueryAdapter(
-    private val board: ThemeBoardService,
+    private val board: ThemeBoardUseCase,
     private val briefings: BriefingRepository,
     private val candidates: ThemeCandidateRepository,
 ) : InsightQuery {

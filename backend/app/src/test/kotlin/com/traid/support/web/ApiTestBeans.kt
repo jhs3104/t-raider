@@ -1,9 +1,9 @@
 package com.traid.support.web
 
-import com.traid.account.command.application.WatchlistService
+import com.traid.account.command.application.WatchlistUseCase
 import com.traid.account.query.AccountQuery
 import com.traid.evaluation.query.AccuracyQuery
-import com.traid.insight.command.application.ApproveThemeCandidateService
+import com.traid.insight.command.application.ApproveThemeCandidateUseCase
 import com.traid.insight.query.InsightQuery
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.market.query.ListedStockQuery
@@ -45,9 +45,9 @@ class ApiTestBeans {
 
     @Bean fun stockNameLookup(): StubNameLookup = StubNameLookup()
 
-    @Bean fun watchlistService(): WatchlistService = mockk()
+    @Bean fun watchlistService(): WatchlistUseCase = mockk()
 
-    @Bean fun chartDrawingService(): com.traid.account.command.application.ChartDrawingService = mockk()
+    @Bean fun chartDrawingService(): com.traid.account.command.application.ChartDrawingUseCase = mockk()
 
     @Bean fun chartDrawingQuery(): com.traid.account.query.ChartDrawingQuery = mockk()
 
@@ -55,9 +55,9 @@ class ApiTestBeans {
 
     @Bean fun chartJudgmentQuery(): com.traid.judgment.query.ChartJudgmentQuery = mockk()
 
-    @Bean fun judgeChartService(): com.traid.judgment.command.application.JudgeChartService = mockk()
+    @Bean fun judgeChartService(): com.traid.judgment.command.application.JudgeChartUseCase = mockk()
 
-    @Bean fun approveService(): ApproveThemeCandidateService = mockk()
+    @Bean fun approveService(): ApproveThemeCandidateUseCase = mockk()
 
     @Bean fun tossCredentialProvider(
         props: TraidProperties,

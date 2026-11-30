@@ -1,7 +1,7 @@
 package com.traid.account.infra.query
 
 import com.traid.account.command.application.HoldingsSource
-import com.traid.account.command.application.WatchlistService
+import com.traid.account.command.application.WatchlistUseCase
 import com.traid.account.command.domain.repository.IndexMembers
 import com.traid.account.query.AccountQuery
 import com.traid.account.query.HoldingView
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
 @Component
 class AccountQueryAdapter(
     private val holdingsSource: HoldingsSource,
-    private val watchlist: WatchlistService,
+    private val watchlist: WatchlistUseCase,
     private val indexMembers: IndexMembers,
     private val constituents: IndexConstituentQuery,
 ) : AccountQuery {

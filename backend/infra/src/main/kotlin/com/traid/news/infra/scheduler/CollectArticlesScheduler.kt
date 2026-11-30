@@ -1,7 +1,7 @@
 package com.traid.news.infra.scheduler
 
-import com.traid.news.command.application.ClusterArticlesService
-import com.traid.news.command.application.CollectArticlesService
+import com.traid.news.command.application.ClusterArticlesUseCase
+import com.traid.news.command.application.CollectArticlesUseCase
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class CollectArticlesScheduler(
-    private val service: CollectArticlesService,
-    private val clustering: ClusterArticlesService,
+    private val service: CollectArticlesUseCase,
+    private val clustering: ClusterArticlesUseCase,
 ) {
     private val log = LoggerFactory.getLogger(CollectArticlesScheduler::class.java)
 

@@ -1,6 +1,6 @@
 package com.traid.account.api.controller
 
-import com.traid.account.command.application.WatchlistService
+import com.traid.account.command.application.WatchlistUseCase
 import com.traid.account.query.AccountQuery
 import com.traid.account.query.WatchlistView
 import com.traid.common.Market
@@ -28,7 +28,7 @@ import java.time.Instant
 class WatchlistControllerTest {
     @Autowired lateinit var mvc: MockMvc
 
-    @Autowired lateinit var service: WatchlistService
+    @Autowired lateinit var service: WatchlistUseCase
 
     @Autowired lateinit var account: AccountQuery
 

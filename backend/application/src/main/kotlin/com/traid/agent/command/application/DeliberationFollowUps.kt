@@ -29,7 +29,7 @@ class DeliberationFollowUps(
     private val clusters: EventClusterQuery,
     private val index: IndexConstituentQuery,
     private val messages: AgentMessageRepository,
-    private val disclosures: AssessDisclosuresService,
+    private val disclosures: AssessDisclosuresUseCase,
     private val llmModelId: () -> String,
 ) {
     fun run(

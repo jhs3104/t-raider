@@ -1,6 +1,6 @@
 package com.traid.market.infra
 
-import com.traid.market.command.application.GlobalIndicatorBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
 import com.traid.market.command.domain.vo.GlobalIndicatorId
 import com.traid.market.infra.client.FredIndicatorProvider
 import com.traid.market.infra.client.TossIndicatorProvider
@@ -27,7 +27,7 @@ class UnconfiguredIndicatorsTest {
                 FredIndicatorProvider(TraidProperties.Fred(), clock),
                 UpbitIndicatorProvider(TraidProperties.Upbit(enabled = false), clock),
             )
-        val board = GlobalIndicatorBoardService(providers, clock).board()
+        val board = GlobalIndicatorBoardUseCase(providers, clock).board()
         assertEquals(GlobalIndicatorId.entries, board.map { it.id })
         assertFalse(board.any { it.configured })
         assertEquals(setOf("출처 미설정"), board.map { it.source }.toSet())

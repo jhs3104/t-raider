@@ -1,10 +1,10 @@
 package com.traid.evaluation.infra.config
 
 import com.traid.agent.query.AgentScoringQuery
-import com.traid.evaluation.command.application.EvaluateAgentMessagesService
-import com.traid.evaluation.command.application.EvaluateChartJudgmentsService
-import com.traid.evaluation.command.application.EvaluateJudgmentsService
-import com.traid.evaluation.command.application.ModelCheckService
+import com.traid.evaluation.command.application.EvaluateAgentMessagesUseCase
+import com.traid.evaluation.command.application.EvaluateChartJudgmentsUseCase
+import com.traid.evaluation.command.application.EvaluateJudgmentsUseCase
+import com.traid.evaluation.command.application.ModelCheckUseCase
 import com.traid.evaluation.command.domain.repository.AgentOutcomeRepository
 import com.traid.evaluation.command.domain.repository.ArticleLabelRepository
 import com.traid.evaluation.command.domain.repository.ChartOutcomeRepository
@@ -34,7 +34,7 @@ class EvaluationConfig {
         listed: ListedStockQuery,
         props: TraidProperties,
         clock: Clock,
-    ) = EvaluateJudgmentsService(judgments, market, listed, outcomes, props.evaluation.lookback, clock)
+    ) = EvaluateJudgmentsUseCase(judgments, market, listed, outcomes, props.evaluation.lookback, clock)
 
     @Bean
     fun evaluateChartJudgmentsService(
@@ -43,7 +43,7 @@ class EvaluationConfig {
         outcomes: ChartOutcomeRepository,
         props: TraidProperties,
         clock: Clock,
-    ) = EvaluateChartJudgmentsService(judgments, market, outcomes, props.evaluation.lookback, clock)
+    ) = EvaluateChartJudgmentsUseCase(judgments, market, outcomes, props.evaluation.lookback, clock)
 
     @Bean
     fun agentOutcomeStore(jdbc: JdbcTemplate): AgentOutcomeRepository = JdbcAgentOutcomeStore(jdbc)
@@ -57,7 +57,7 @@ class EvaluationConfig {
         outcomes: AgentOutcomeRepository,
         props: TraidProperties,
         clock: Clock,
-    ) = EvaluateAgentMessagesService(scoring, market, listed, outcomes, props.evaluation.lookback, clock)
+    ) = EvaluateAgentMessagesUseCase(scoring, market, listed, outcomes, props.evaluation.lookback, clock)
 
     @Bean
     fun agentAccuracyQuery(
@@ -84,5 +84,5 @@ class EvaluationConfig {
         listed: ListedStockQuery,
         props: TraidProperties,
         clock: Clock,
-    ) = ModelCheckService(labels, judgments, articles, listed, props.evaluation.modelCheckTargetPerMarket, clock)
+    ) = ModelCheckUseCase(labels, judgments, articles, listed, props.evaluation.modelCheckTargetPerMarket, clock)
 }

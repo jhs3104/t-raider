@@ -1,12 +1,12 @@
 package com.traid.insight.infra.config
 
-import com.traid.insight.command.application.ApproveThemeCandidateService
+import com.traid.insight.command.application.ApproveThemeCandidateUseCase
 import com.traid.insight.command.application.BriefingWriter
-import com.traid.insight.command.application.ClassifyThemesService
-import com.traid.insight.command.application.ThemeBoardService
+import com.traid.insight.command.application.ClassifyThemesUseCase
+import com.traid.insight.command.application.ThemeBoardUseCase
 import com.traid.insight.command.application.ThemeCatalog
 import com.traid.insight.command.application.ThemeClassifier
-import com.traid.insight.command.application.WriteBriefingsService
+import com.traid.insight.command.application.WriteBriefingsUseCase
 import com.traid.insight.command.domain.repository.BriefingRepository
 import com.traid.insight.command.domain.repository.ThemeAssignmentRepository
 import com.traid.insight.command.domain.repository.ThemeCandidateRepository
@@ -60,7 +60,7 @@ class InsightConfig {
         assignments: ThemeAssignmentRepository,
         candidates: ThemeCandidateRepository,
         clock: Clock,
-    ) = ClassifyThemesService(articles, classifier, catalog, assignments, candidates, clock)
+    ) = ClassifyThemesUseCase(articles, classifier, catalog, assignments, candidates, clock)
 
     @Bean
     fun writeBriefingsService(
@@ -68,10 +68,10 @@ class InsightConfig {
         writer: BriefingWriter,
         briefings: BriefingRepository,
         clock: Clock,
-    ) = WriteBriefingsService(articles, writer, briefings, clock)
+    ) = WriteBriefingsUseCase(articles, writer, briefings, clock)
 
     @Bean
-    fun approveThemeCandidateService(candidates: ThemeCandidateRepository) = ApproveThemeCandidateService(candidates)
+    fun approveThemeCandidateService(candidates: ThemeCandidateRepository) = ApproveThemeCandidateUseCase(candidates)
 
     @Bean
     fun themeBoardService(
@@ -80,5 +80,5 @@ class InsightConfig {
         articles: ArticleQuery,
         judgments: JudgmentQuery,
         clock: Clock,
-    ) = ThemeBoardService(catalog, assignments, articles, judgments, clock)
+    ) = ThemeBoardUseCase(catalog, assignments, articles, judgments, clock)
 }

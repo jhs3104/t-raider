@@ -215,7 +215,7 @@ interface KillSwitchStore {
 }
 
 /** 비상 정지를 쓰는 쪽. 읽는 쪽은 [KillSwitch]다. */
-class KillSwitchService(
+class KillSwitchUseCase(
     private val store: KillSwitchStore,
     private val clock: java.time.Clock,
 ) {

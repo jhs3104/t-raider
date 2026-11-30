@@ -1,7 +1,7 @@
 package com.traid.account.api.controller
 
 import com.traid.account.api.dto.DrawingRequest
-import com.traid.account.command.application.ChartDrawingService
+import com.traid.account.command.application.ChartDrawingUseCase
 import com.traid.account.query.ChartDrawingQuery
 import com.traid.account.query.ChartDrawingView
 import com.traid.account.query.DrawingPointView
@@ -21,7 +21,7 @@ import java.util.UUID
 /** 사용자가 차트에 직접 그은 선. 종목+봉 간격마다 따로 저장한다. */
 @RestController
 class ChartDrawingController(
-    private val service: ChartDrawingService,
+    private val service: ChartDrawingUseCase,
     private val query: ChartDrawingQuery,
 ) {
     @GetMapping("/api/instruments/{symbol}/drawings")

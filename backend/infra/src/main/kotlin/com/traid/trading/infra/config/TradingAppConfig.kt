@@ -6,7 +6,7 @@ import com.traid.support.config.TraidProperties
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.BacktestRunner
-import com.traid.trading.command.application.BacktestService
+import com.traid.trading.command.application.BacktestUseCase
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
@@ -122,10 +122,10 @@ class TradingAppConfig {
         clock: Clock,
         @Value("\${traid.backtest.candles-per-second:4}") candlesPerSecond: Double,
         @Value("\${traid.backtest.timeout:PT5M}") timeout: java.time.Duration,
-    ): BacktestService {
+    ): BacktestUseCase {
         // 시작할 때 값을 검사한다(범위 밖이면 앱이 뜨지 않는다). 속도 조절기는 실행마다 새로 만들지 않고 하나를 공유해 실행 사이에도 속도를 지킨다.
         val pacer = RequestPacer.perSecond(candlesPerSecond)
-        return BacktestService({
+        return BacktestUseCase({
             val loaded = rules.require()
             BacktestRunner(
                 loaded.rules,
@@ -138,7 +138,7 @@ class TradingAppConfig {
                 clock,
                 ViewIndexMembershipSource(jdbc),
             )
-        }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestService.DEFAULT_TIMEOUT))
+        }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestUseCase.DEFAULT_TIMEOUT))
     }
 
     /** 에이전트 비교 표(evaluation)의 비용 가정은 규칙 파일의 값이다. 읽지 못하면 ADR-0016 기본값. */

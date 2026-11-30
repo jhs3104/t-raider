@@ -5,9 +5,9 @@ import com.traid.support.web.ApiTestBeans
 import com.traid.support.web.assembler.OverviewAssembler
 import com.traid.trading.command.application.BacktestBusy
 import com.traid.trading.command.application.BacktestRequestInvalid
-import com.traid.trading.command.application.BacktestService
 import com.traid.trading.command.application.BacktestTimedOut
-import com.traid.trading.command.application.KillSwitchService
+import com.traid.trading.command.application.BacktestUseCase
+import com.traid.trading.command.application.KillSwitchUseCase
 import com.traid.trading.query.BacktestSummaryView
 import com.traid.trading.query.GoLiveCriterionView
 import com.traid.trading.query.GoLiveGateQuery
@@ -38,9 +38,9 @@ import java.time.LocalDate
 class TradingTestBeans {
     @Bean fun tradingQuery(): TradingQuery = mockk()
 
-    @Bean fun killSwitchService(): KillSwitchService = mockk(relaxed = true)
+    @Bean fun killSwitchService(): KillSwitchUseCase = mockk(relaxed = true)
 
-    @Bean fun backtestService(): BacktestService = mockk()
+    @Bean fun backtestService(): BacktestUseCase = mockk()
 
     @Bean fun goLiveGate(): GoLiveGateQuery = mockk()
 
@@ -54,9 +54,9 @@ class TradingControllerTest {
 
     @Autowired lateinit var query: TradingQuery
 
-    @Autowired lateinit var kill: KillSwitchService
+    @Autowired lateinit var kill: KillSwitchUseCase
 
-    @Autowired lateinit var backtests: BacktestService
+    @Autowired lateinit var backtests: BacktestUseCase
 
     @Autowired lateinit var gate: GoLiveGateQuery
 

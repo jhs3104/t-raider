@@ -1,8 +1,8 @@
 package com.traid.evaluation.infra.scheduler
 
-import com.traid.evaluation.command.application.EvaluateAgentMessagesService
-import com.traid.evaluation.command.application.EvaluateChartJudgmentsService
-import com.traid.evaluation.command.application.EvaluateJudgmentsService
+import com.traid.evaluation.command.application.EvaluateAgentMessagesUseCase
+import com.traid.evaluation.command.application.EvaluateChartJudgmentsUseCase
+import com.traid.evaluation.command.application.EvaluateJudgmentsUseCase
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
@@ -12,9 +12,9 @@ import org.springframework.stereotype.Component
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class EvaluationScheduler(
-    private val service: EvaluateJudgmentsService,
-    private val chartService: EvaluateChartJudgmentsService,
-    private val agentService: EvaluateAgentMessagesService,
+    private val service: EvaluateJudgmentsUseCase,
+    private val chartService: EvaluateChartJudgmentsUseCase,
+    private val agentService: EvaluateAgentMessagesUseCase,
 ) {
     private val log = LoggerFactory.getLogger(EvaluationScheduler::class.java)
 

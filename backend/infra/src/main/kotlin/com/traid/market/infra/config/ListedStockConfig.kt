@@ -2,7 +2,7 @@ package com.traid.market.infra.config
 
 import com.traid.common.Market
 import com.traid.market.command.application.ListedStockSource
-import com.traid.market.command.application.RefreshListedStocksService
+import com.traid.market.command.application.RefreshListedStocksUseCase
 import com.traid.market.command.domain.entity.ListedStock
 import com.traid.market.command.domain.repository.ListedStockRepository
 import com.traid.market.infra.client.AmexStockMaster
@@ -67,14 +67,14 @@ class ListedStockConfig {
         source: ListedStockSource,
         repository: ListedStockRepository,
         clock: Clock,
-    ) = RefreshListedStocksService(source, repository, clock)
+    ) = RefreshListedStocksUseCase(source, repository, clock)
 }
 
 /** 매일 07:30 KST(국내장 시작 전)에 갱신한다. 앱이 뜰 때 목록이 빈 시장은 바로 채운다. */
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class ListedStockRefreshScheduler(
-    private val service: RefreshListedStocksService,
+    private val service: RefreshListedStocksUseCase,
 ) {
     private val log = LoggerFactory.getLogger(ListedStockRefreshScheduler::class.java)
 

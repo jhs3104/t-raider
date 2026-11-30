@@ -2,7 +2,7 @@ package com.traid.insight.api.controller
 
 import com.traid.insight.api.dto.ThemeCandidateApproval
 import com.traid.insight.api.dto.ThemeCandidateDto
-import com.traid.insight.command.application.ApproveThemeCandidateService
+import com.traid.insight.command.application.ApproveThemeCandidateUseCase
 import com.traid.insight.query.InsightQuery
 import com.traid.support.web.assembler.OverviewAssembler
 import com.traid.support.web.error.NotFoundException
@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController
 class InsightController(
     private val assembler: OverviewAssembler,
     private val insight: InsightQuery,
-    private val approve: ApproveThemeCandidateService,
+    private val approve: ApproveThemeCandidateUseCase,
 ) {
     @GetMapping("/api/themes")
     fun themes() = assembler.themes()

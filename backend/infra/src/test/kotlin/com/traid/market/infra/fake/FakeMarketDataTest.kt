@@ -2,8 +2,8 @@ package com.traid.market.infra.fake
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.market.command.application.GlobalIndicatorBoardService
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.command.domain.vo.IndexId
 import com.traid.testsupport.MutableClock
 import org.junit.jupiter.api.Test
@@ -19,7 +19,7 @@ class FakeMarketDataTest {
 
     @Test
     fun boardShowsMockupNumbers() {
-        val board = IndexBoardService(listOf(data), clock).board().associateBy { it.id }
+        val board = IndexBoardUseCase(listOf(data), clock).board().associateBy { it.id }
         val sp = board.getValue(IndexId.SP500)
         assertEquals(0, BigDecimal("6712.8").compareTo(sp.value))
         assertEquals(0, BigDecimal("-42.5").compareTo(sp.change))
@@ -34,8 +34,8 @@ class FakeMarketDataTest {
     fun barsAreDeterministicForAnySymbol() {
         val q =
             FakeMarketQuery(
-                IndexBoardService(listOf(data), clock),
-                GlobalIndicatorBoardService(listOf(FakeGlobalIndicators(clock)), clock),
+                IndexBoardUseCase(listOf(data), clock),
+                GlobalIndicatorBoardUseCase(listOf(FakeGlobalIndicators(clock)), clock),
                 clock,
             )
         val from = LocalDate.parse("2026-10-01")
@@ -57,8 +57,8 @@ class FakeMarketDataTest {
     fun fakeGlobalIndicatorsAreDeterministicAndEndAtCurrentValue() {
         val q =
             FakeMarketQuery(
-                IndexBoardService(listOf(data), clock),
-                GlobalIndicatorBoardService(listOf(FakeGlobalIndicators(clock)), clock),
+                IndexBoardUseCase(listOf(data), clock),
+                GlobalIndicatorBoardUseCase(listOf(FakeGlobalIndicators(clock)), clock),
                 clock,
             )
         val views = q.globalIndicators()

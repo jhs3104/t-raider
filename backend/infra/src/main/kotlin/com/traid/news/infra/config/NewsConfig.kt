@@ -3,8 +3,8 @@ package com.traid.news.infra.config
 import com.traid.account.query.AccountQuery
 import com.traid.market.query.ListedStockQuery
 import com.traid.news.command.application.ArticleFeed
-import com.traid.news.command.application.ClusterArticlesService
-import com.traid.news.command.application.CollectArticlesService
+import com.traid.news.command.application.ClusterArticlesUseCase
+import com.traid.news.command.application.CollectArticlesUseCase
 import com.traid.news.command.application.CollectionTargetProvider
 import com.traid.news.command.domain.repository.ArticleRepository
 import com.traid.news.command.domain.repository.CollectionStateRepository
@@ -29,7 +29,7 @@ class NewsConfig {
         articles: ArticleRepository,
         state: CollectionStateRepository,
         clock: Clock,
-    ) = CollectArticlesService(feeds, targets, articles, state, clock)
+    ) = CollectArticlesUseCase(feeds, targets, articles, state, clock)
 
     @Bean
     fun eventClusterRepository(
@@ -46,7 +46,7 @@ class NewsConfig {
         clusters: EventClusterRepository,
         listed: ListedStockQuery,
         clock: Clock,
-    ) = ClusterArticlesService(clusters, { listed.names() }, clock)
+    ) = ClusterArticlesUseCase(clusters, { listed.names() }, clock)
 
     @Bean
     fun newsRelevance(listed: ListedStockQuery) = NewsRelevance.load(names = { listed.names().mapKeys { it.key.value } })

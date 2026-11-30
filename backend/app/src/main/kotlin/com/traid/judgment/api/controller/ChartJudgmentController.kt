@@ -6,7 +6,7 @@ import com.traid.judgment.api.dto.ChartJudgmentCreatedDto
 import com.traid.judgment.api.dto.ChartJudgmentDto
 import com.traid.judgment.api.dto.ChartJudgmentsDto
 import com.traid.judgment.command.application.ChartJudgeResult
-import com.traid.judgment.command.application.JudgeChartService
+import com.traid.judgment.command.application.JudgeChartUseCase
 import com.traid.judgment.query.ChartJudgmentQuery
 import com.traid.judgment.query.ChartJudgmentView
 import com.traid.support.web.error.ApiStatusException
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController
 /** 차트 판정(AI 의견). 계산한 선은 사실이고 이 판정은 그것을 모델이 해석한 의견이다. */
 @RestController
 class ChartJudgmentController(
-    private val service: JudgeChartService,
+    private val service: JudgeChartUseCase,
     private val query: ChartJudgmentQuery,
 ) {
     @GetMapping("/api/instruments/{symbol}/chart-judgments")

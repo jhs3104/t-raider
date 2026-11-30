@@ -5,7 +5,7 @@ import com.traid.account.query.ChartDrawingQuery
 import com.traid.common.Market
 import com.traid.judgment.command.application.ChartJudgmentModel
 import com.traid.judgment.command.application.JsonWriter
-import com.traid.judgment.command.application.JudgeChartService
+import com.traid.judgment.command.application.JudgeChartUseCase
 import com.traid.judgment.command.domain.repository.ChartJudgmentRepository
 import com.traid.judgment.command.domain.vo.ThresholdPolicy
 import com.traid.judgment.infra.client.OllamaChartJudgmentModel
@@ -41,7 +41,7 @@ class ChartJudgmentConfig {
         repository: ChartJudgmentRepository,
         clock: Clock,
         thresholds: ThresholdPolicy,
-    ) = JudgeChartService(
+    ) = JudgeChartUseCase(
         model,
         market,
         drawings,
@@ -58,7 +58,7 @@ class ChartJudgmentConfig {
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class ChartJudgmentScheduler(
-    private val service: JudgeChartService,
+    private val service: JudgeChartUseCase,
 ) {
     private val log = LoggerFactory.getLogger(ChartJudgmentScheduler::class.java)
 

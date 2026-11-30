@@ -1,7 +1,7 @@
 package com.traid.account.infra.fake
 
 import com.traid.account.command.application.HoldingsSource
-import com.traid.account.command.application.WatchlistService
+import com.traid.account.command.application.WatchlistUseCase
 import com.traid.account.query.HoldingView
 import com.traid.common.Market
 import com.traid.common.Symbol
@@ -42,7 +42,7 @@ class FakeHoldingsSource : HoldingsSource {
 @Component
 @Profile("fake")
 class FakeWatchlistSeed(
-    private val watchlist: WatchlistService,
+    private val watchlist: WatchlistUseCase,
 ) : ApplicationRunner {
     override fun run(args: ApplicationArguments) {
         watchlist.add(Symbol("TSLA"), Market.US, "테슬라")

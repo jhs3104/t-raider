@@ -4,13 +4,13 @@ import com.traid.account.query.AccountQuery
 import com.traid.agent.command.application.AgentLlm
 import com.traid.agent.command.application.AgentSettings
 import com.traid.agent.command.application.AgentStatusBoard
-import com.traid.agent.command.application.AssessDisclosuresService
-import com.traid.agent.command.application.AssessMarketMoodService
+import com.traid.agent.command.application.AssessDisclosuresUseCase
+import com.traid.agent.command.application.AssessMarketMoodUseCase
 import com.traid.agent.command.application.DeliberationFollowUps
-import com.traid.agent.command.application.DeliberationService
+import com.traid.agent.command.application.DeliberationUseCase
 import com.traid.agent.command.application.MarketCalendar
 import com.traid.agent.command.application.OpinionSnapshotBuilder
-import com.traid.agent.command.application.TradeOpinionService
+import com.traid.agent.command.application.TradeOpinionUseCase
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
 import com.traid.agent.command.domain.vo.OpinionTriggerConfig
 import com.traid.agent.infra.client.OllamaAgentLlm
@@ -135,7 +135,7 @@ class AgentConfig {
         settings: AgentSettings,
         clock: Clock,
         board: AgentStatusBoard,
-    ) = TradeOpinionService(llm, clusters, judgments, snapshots, account, trading, index, store, rejections, settings, clock, board)
+    ) = TradeOpinionUseCase(llm, clusters, judgments, snapshots, account, trading, index, store, rejections, settings, clock, board)
 
     /** 협의 1단계(그림자, ADR-0022). 엔진은 이 결과를 쓰지 않는다(규칙 파일이 opinion-v2를 고정한다). */
     @Bean
@@ -149,11 +149,11 @@ class AgentConfig {
         trading: TradingQuery,
         store: JdbcAgentMessageStore,
         rejections: AgentRejectionRepository,
-        disclosures: AssessDisclosuresService,
+        disclosures: AssessDisclosuresUseCase,
         settings: AgentSettings,
         clock: Clock,
         board: AgentStatusBoard,
-    ) = DeliberationService(
+    ) = DeliberationUseCase(
         llm,
         snapshots,
         DeliberationFollowUps(market, clusters, index, store, disclosures) { llm.modelId },
@@ -168,7 +168,7 @@ class AgentConfig {
     )
 
     @Bean
-    fun opinionWaker(service: TradeOpinionService) = OpinionWaker(service)
+    fun opinionWaker(service: TradeOpinionUseCase) = OpinionWaker(service)
 
     @Bean
     fun assessDisclosuresService(
@@ -181,7 +181,7 @@ class AgentConfig {
         settings: AgentSettings,
         clock: Clock,
         waker: OpinionWaker,
-    ) = AssessDisclosuresService(llm, clusters, articles, { listed.names() }, store, rejections, settings, clock) { waker.wake() }
+    ) = AssessDisclosuresUseCase(llm, clusters, articles, { listed.names() }, store, rejections, settings, clock) { waker.wake() }
 
     @Bean
     fun marketMoodService(
@@ -194,7 +194,7 @@ class AgentConfig {
         calendar: MarketCalendar,
         settings: AgentSettings,
         clock: Clock,
-    ) = AssessMarketMoodService(llm, indicators, clusters, articles, store, rejections, calendar, settings, clock)
+    ) = AssessMarketMoodUseCase(llm, indicators, clusters, articles, store, rejections, calendar, settings, clock)
 }
 
 /** 휴장일 판단. 거래일 규칙은 `MarketSessions`와 같고, 오늘의 휴장은 지수판의 장 상태(토스)로 안다. */
@@ -219,7 +219,7 @@ class IndexBoardCalendar(
  * 이미 깨운 일이 기다리고 있으면 더 쌓지 않는다. 기준은 1분마다 도는 훑기이고 이것은 빨리 시작하게 할 뿐이다.
  */
 class OpinionWaker(
-    private val service: TradeOpinionService,
+    private val service: TradeOpinionUseCase,
 ) {
     private val log = LoggerFactory.getLogger(OpinionWaker::class.java)
     private val pending = AtomicBoolean(false)
@@ -259,10 +259,10 @@ class JudgmentSavedListener(
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class AgentScheduler(
-    private val mood: AssessMarketMoodService,
-    private val disclosures: AssessDisclosuresService,
-    private val opinions: TradeOpinionService,
-    private val deliberations: DeliberationService,
+    private val mood: AssessMarketMoodUseCase,
+    private val disclosures: AssessDisclosuresUseCase,
+    private val opinions: TradeOpinionUseCase,
+    private val deliberations: DeliberationUseCase,
     private val rejections: AgentRejectionRepository,
     private val clock: Clock,
 ) {

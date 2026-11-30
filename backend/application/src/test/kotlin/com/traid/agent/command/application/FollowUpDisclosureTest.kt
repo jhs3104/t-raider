@@ -56,7 +56,7 @@ class FollowUpDisclosureTest {
         reply: Map<String, Any?>?,
         messages: AgentMessageRepository,
         rejections: AgentRejectionRepository,
-    ): AssessDisclosuresService {
+    ): AssessDisclosuresUseCase {
         val llm =
             object : AgentLlm {
                 override val modelId = "ollama:test"
@@ -83,7 +83,7 @@ class FollowUpDisclosureTest {
                     TargetPriorityView.HOLDING,
                 ),
             )
-        return AssessDisclosuresService(
+        return AssessDisclosuresUseCase(
             llm,
             mockk<EventClusterQuery>(),
             articles,

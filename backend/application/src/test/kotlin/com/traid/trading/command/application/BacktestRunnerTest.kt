@@ -130,9 +130,9 @@ class BacktestRunnerTest {
     @Test
     fun onlyOneBacktestRunsAtATimeAndASlowOneTimesOut() {
         val gate = java.util.concurrent.CountDownLatch(1)
-        val slow = BacktestService({ error("never") }, Duration.ofMillis(200))
+        val slow = BacktestUseCase({ error("never") }, Duration.ofMillis(200))
         val blocking =
-            BacktestService(
+            BacktestUseCase(
                 {
                     gate.await()
                     runner()

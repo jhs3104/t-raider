@@ -1,7 +1,7 @@
 package com.traid.market.infra.scheduler
 
-import com.traid.market.command.application.GlobalIndicatorBoardService
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.infra.adapter.TossRefreshGate
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class MarketBoardRefreshScheduler(
-    private val indexBoard: IndexBoardService,
-    private val globalBoard: GlobalIndicatorBoardService,
+    private val indexBoard: IndexBoardUseCase,
+    private val globalBoard: GlobalIndicatorBoardUseCase,
     private val tossGate: TossRefreshGate,
 ) {
     private val log = LoggerFactory.getLogger(MarketBoardRefreshScheduler::class.java)

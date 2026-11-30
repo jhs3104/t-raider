@@ -3,7 +3,7 @@ package com.traid.judgment.api.controller
 import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.judgment.command.application.ChartJudgeResult
-import com.traid.judgment.command.application.JudgeChartService
+import com.traid.judgment.command.application.JudgeChartUseCase
 import com.traid.judgment.command.domain.entity.ChartJudgment
 import com.traid.judgment.command.domain.vo.ChartDirection
 import com.traid.judgment.query.ChartJudgmentQuery
@@ -29,7 +29,7 @@ import java.util.UUID
 class ChartJudgmentControllerTest {
     @Autowired lateinit var mvc: MockMvc
 
-    @Autowired lateinit var service: JudgeChartService
+    @Autowired lateinit var service: JudgeChartUseCase
 
     @Autowired lateinit var query: ChartJudgmentQuery
 

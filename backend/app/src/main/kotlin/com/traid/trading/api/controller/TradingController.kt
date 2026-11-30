@@ -8,9 +8,9 @@ import com.traid.trading.api.dto.BacktestRequest
 import com.traid.trading.api.dto.KillSwitchRequest
 import com.traid.trading.command.application.BacktestBusy
 import com.traid.trading.command.application.BacktestRequestInvalid
-import com.traid.trading.command.application.BacktestService
 import com.traid.trading.command.application.BacktestTimedOut
-import com.traid.trading.command.application.KillSwitchService
+import com.traid.trading.command.application.BacktestUseCase
+import com.traid.trading.command.application.KillSwitchUseCase
 import com.traid.trading.query.BacktestSummaryView
 import com.traid.trading.query.ClosedTradeView
 import com.traid.trading.query.GoLiveGateQuery
@@ -36,8 +36,8 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class TradingController(
     private val query: TradingQuery,
-    private val killSwitch: KillSwitchService,
-    private val backtests: BacktestService,
+    private val killSwitch: KillSwitchUseCase,
+    private val backtests: BacktestUseCase,
     private val gate: GoLiveGateQuery,
     private val names: OverviewAssembler,
     private val json: tools.jackson.databind.json.JsonMapper,

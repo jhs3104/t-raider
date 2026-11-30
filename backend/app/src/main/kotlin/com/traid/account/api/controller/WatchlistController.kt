@@ -2,7 +2,7 @@ package com.traid.account.api.controller
 
 import com.traid.account.api.dto.WatchlistItemDto
 import com.traid.account.api.dto.WatchlistRequest
-import com.traid.account.command.application.WatchlistService
+import com.traid.account.command.application.WatchlistUseCase
 import com.traid.account.query.AccountQuery
 import com.traid.common.Market
 import com.traid.common.Symbol
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class WatchlistController(
-    private val service: WatchlistService,
+    private val service: WatchlistUseCase,
     private val account: AccountQuery,
 ) {
     @GetMapping("/api/watchlist")

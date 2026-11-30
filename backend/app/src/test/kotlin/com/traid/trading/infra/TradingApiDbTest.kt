@@ -2,7 +2,7 @@ package com.traid.trading.infra
 
 import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.support.DbTest
-import com.traid.trading.command.application.KillSwitchService
+import com.traid.trading.command.application.KillSwitchUseCase
 import com.traid.trading.query.GoLiveGateQuery
 import com.traid.trading.query.TradingQuery
 import org.junit.jupiter.api.AfterEach
@@ -25,7 +25,7 @@ class TradingApiDbTest : DbTest() {
 
     @Autowired lateinit var query: TradingQuery
 
-    @Autowired lateinit var killSwitch: KillSwitchService
+    @Autowired lateinit var killSwitch: KillSwitchUseCase
 
     @Autowired lateinit var gate: GoLiveGateQuery
 

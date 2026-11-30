@@ -1,8 +1,8 @@
 package com.traid.trading.infra.config
 
 import com.traid.trading.command.application.BacktestResultStore
-import com.traid.trading.command.application.KillSwitchService
 import com.traid.trading.command.application.KillSwitchStore
+import com.traid.trading.command.application.KillSwitchUseCase
 import com.traid.trading.command.application.PaperBrokerStore
 import com.traid.trading.command.application.TransactionRunner
 import com.traid.trading.command.domain.repository.ClosedTradeRepository
@@ -86,7 +86,7 @@ class TradingPersistenceConfig {
     fun tradingKillSwitchService(
         store: KillSwitchStore,
         clock: Clock,
-    ) = KillSwitchService(store, clock)
+    ) = KillSwitchUseCase(store, clock)
 
     @Bean
     fun tradingBacktests(jdbc: JdbcTemplate): BacktestResultStore = JdbcBacktestResultStore(jdbc)

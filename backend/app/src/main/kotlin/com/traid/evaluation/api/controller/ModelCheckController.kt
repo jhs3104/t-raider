@@ -5,7 +5,7 @@ import com.traid.evaluation.api.dto.DeleteLabelRequest
 import com.traid.evaluation.api.dto.LabelTargetRequest
 import com.traid.evaluation.api.dto.PutLabelRequest
 import com.traid.evaluation.command.application.InvalidLabelException
-import com.traid.evaluation.command.application.ModelCheckService
+import com.traid.evaluation.command.application.ModelCheckUseCase
 import com.traid.evaluation.query.LabelEntryView
 import com.traid.evaluation.query.LabelQueueItemView
 import com.traid.evaluation.query.LabelValueView
@@ -24,7 +24,7 @@ import java.util.UUID
 /** 판정 모델 확인 관문(ADR-0019). 정답 표시 대기열에는 모델의 답이 없다. */
 @RestController
 class ModelCheckController(
-    private val service: ModelCheckService,
+    private val service: ModelCheckUseCase,
 ) {
     @GetMapping("/api/model-check/queue")
     fun queue(
@@ -77,7 +77,7 @@ class ModelCheckController(
     fun status(): ModelCheckGateView = service.status()
 
     private fun checkLimit(limit: Int): Int {
-        if (limit !in 1..ModelCheckService.MAX_LIMIT) throw BadRequestException("limit은 1~${ModelCheckService.MAX_LIMIT}이어야 합니다")
+        if (limit !in 1..ModelCheckUseCase.MAX_LIMIT) throw BadRequestException("limit은 1~${ModelCheckUseCase.MAX_LIMIT}이어야 합니다")
         return limit
     }
 

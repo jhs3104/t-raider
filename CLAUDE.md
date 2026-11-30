@@ -70,7 +70,7 @@ com.traid
     vo/                                값 객체, enum, 결과 타입, 규칙 설정값
     service/                           업무 규칙(object, 이름 끝 Service, ADR-0028). 값 계산은 그 값 객체에, 기술 도구는 common에
     repository/                        리포지터리 인터페이스
-  command/application/   application   유스케이스, 외부로 나가는 포트 인터페이스
+  command/application/   application   유스케이스(이름 끝 UseCase, ADR-0029), 외부로 나가는 포트 인터페이스
   query/                 application   화면용 조회 모델과 조회 DAO. 다른 영역에 공개하는 조회 인터페이스
   infra/                 infra         기술 구현 (ADR-0027)
     config/ scheduler/                 빈 조립, 주기 작업

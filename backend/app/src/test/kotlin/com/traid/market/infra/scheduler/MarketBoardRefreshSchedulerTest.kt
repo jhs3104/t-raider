@@ -1,8 +1,8 @@
 package com.traid.market.infra.scheduler
 
-import com.traid.market.command.application.GlobalIndicatorBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
 import com.traid.market.command.application.GlobalIndicatorProvider
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.application.ThrottledIndicatorRecorder
 import com.traid.market.command.domain.entity.IndicatorObservation
@@ -39,7 +39,7 @@ class MarketBoardRefreshSchedulerTest {
     private val clock = MutableClock(now)
 
     private val indexes =
-        IndexBoardService(
+        IndexBoardUseCase(
             listOf(
                 object : IndexQuoteProvider {
                     override fun supports(id: IndexId) = true
@@ -51,7 +51,7 @@ class MarketBoardRefreshSchedulerTest {
             recorder,
         )
     private val globals =
-        GlobalIndicatorBoardService(
+        GlobalIndicatorBoardUseCase(
             listOf(
                 object : GlobalIndicatorProvider {
                     override fun supports(id: GlobalIndicatorId) = true
@@ -78,13 +78,13 @@ class MarketBoardRefreshSchedulerTest {
 
                 override fun quote(id: IndexId): IndexQuote = error("boom")
             }
-        MarketBoardRefreshScheduler(IndexBoardService(listOf(failingIndex), clock, recorder), globals) { true }.run()
+        MarketBoardRefreshScheduler(IndexBoardUseCase(listOf(failingIndex), clock, recorder), globals) { true }.run()
         assertTrue(repo.rows.any { it.indicatorId.startsWith("global:") })
 
         val brokenRecorder = ThrottledIndicatorRecorder(MemoryRepo())
         MarketBoardRefreshScheduler(
-            IndexBoardService(emptyList(), clock, brokenRecorder),
-            GlobalIndicatorBoardService(emptyList(), clock, recorder = recorder),
+            IndexBoardUseCase(emptyList(), clock, brokenRecorder),
+            GlobalIndicatorBoardUseCase(emptyList(), clock, recorder = recorder),
         ) { true }.run()
     }
 
@@ -92,7 +92,7 @@ class MarketBoardRefreshSchedulerTest {
     fun theTossTokenCannotBePersistedSoTheScheduledRefreshIsSkippedWithOneWarning() {
         var calls = 0
         val spyIndexes =
-            IndexBoardService(
+            IndexBoardUseCase(
                 listOf(
                     object : IndexQuoteProvider {
                         override fun supports(id: IndexId) = true
@@ -135,8 +135,8 @@ class MarketBoardRefreshSchedulerTest {
 
     private val runner =
         ApplicationContextRunner()
-            .withBean(IndexBoardService::class.java, { indexes })
-            .withBean(GlobalIndicatorBoardService::class.java, { globals })
+            .withBean(IndexBoardUseCase::class.java, { indexes })
+            .withBean(GlobalIndicatorBoardUseCase::class.java, { globals })
             .withBean(TossRefreshGate::class.java, { TossRefreshGate { true } })
             .withUserConfiguration(MarketBoardRefreshScheduler::class.java)
 

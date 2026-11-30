@@ -323,7 +323,7 @@ class LevelRulesComparisonTest {
     @Test
     fun `a variant run leaves the live rule set untouched and runs back to back through the service`() {
         val before = live.copy()
-        val service = BacktestService({ runner(live) })
+        val service = BacktestUseCase({ runner(live) })
         repeat(2) {
             service.run(from, to, true, emptyList(), listOf(judgmentId), "FIXED")
             service.run(from, to, true, emptyList(), listOf(breakoutId), "LEVEL")

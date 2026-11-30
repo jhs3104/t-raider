@@ -1,6 +1,6 @@
 package com.traid.judgment.infra.scheduler
 
-import com.traid.judgment.command.application.JudgeArticlesService
+import com.traid.judgment.command.application.JudgeArticlesUseCase
 import com.traid.support.ollama.LocalLlmGate
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class JudgeScheduler(
-    private val service: JudgeArticlesService,
+    private val service: JudgeArticlesUseCase,
     @Value("\${traid.judgment.batch-size:50}") private val batchSize: Int,
     private val gate: LocalLlmGate,
 ) {

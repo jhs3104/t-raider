@@ -1,6 +1,6 @@
 package com.traid.account.infra.query
 
-import com.traid.account.command.application.ChartDrawingService
+import com.traid.account.command.application.ChartDrawingUseCase
 import com.traid.account.command.domain.vo.DrawingInterval
 import com.traid.account.command.domain.vo.DrawingPoint
 import com.traid.account.query.ChartDrawingQuery
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class ChartDrawingQueryAdapter(
-    private val service: ChartDrawingService,
+    private val service: ChartDrawingUseCase,
 ) : ChartDrawingQuery {
     override fun drawings(
         symbol: Symbol,

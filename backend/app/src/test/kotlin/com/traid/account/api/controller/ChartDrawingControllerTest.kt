@@ -1,6 +1,6 @@
 package com.traid.account.api.controller
 
-import com.traid.account.command.application.ChartDrawingService
+import com.traid.account.command.application.ChartDrawingUseCase
 import com.traid.account.query.ChartDrawingQuery
 import com.traid.account.query.ChartDrawingView
 import com.traid.common.Symbol
@@ -25,7 +25,7 @@ import java.time.Instant
 class ChartDrawingControllerTest {
     @Autowired lateinit var mvc: MockMvc
 
-    @Autowired lateinit var service: ChartDrawingService
+    @Autowired lateinit var service: ChartDrawingUseCase
 
     @Autowired lateinit var query: ChartDrawingQuery
 

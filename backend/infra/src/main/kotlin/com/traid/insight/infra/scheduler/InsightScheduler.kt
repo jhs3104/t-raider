@@ -1,7 +1,7 @@
 package com.traid.insight.infra.scheduler
 
-import com.traid.insight.command.application.ClassifyThemesService
-import com.traid.insight.command.application.WriteBriefingsService
+import com.traid.insight.command.application.ClassifyThemesUseCase
+import com.traid.insight.command.application.WriteBriefingsUseCase
 import com.traid.support.ollama.LocalLlmGate
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class InsightScheduler(
-    private val classify: ClassifyThemesService,
-    private val briefings: WriteBriefingsService,
+    private val classify: ClassifyThemesUseCase,
+    private val briefings: WriteBriefingsUseCase,
     private val gate: LocalLlmGate,
 ) {
     private val log = LoggerFactory.getLogger(InsightScheduler::class.java)

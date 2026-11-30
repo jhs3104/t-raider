@@ -3,8 +3,8 @@ package com.traid.market.infra.query
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.market.command.application.GlobalIndicatorBoardService
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.command.domain.vo.DailyBar
 import com.traid.market.command.domain.vo.GlobalIndicatorSnapshot
 import com.traid.market.command.domain.vo.IndexQuote
@@ -26,8 +26,8 @@ import java.time.ZoneOffset
 @Component
 @Profile("!fake")
 class MarketQueryAdapter(
-    private val board: IndexBoardService,
-    private val globalBoard: GlobalIndicatorBoardService,
+    private val board: IndexBoardUseCase,
+    private val globalBoard: GlobalIndicatorBoardUseCase,
     private val history: TossPriceHistory,
     private val fred: FredIndexProvider,
 ) : MarketQuery {

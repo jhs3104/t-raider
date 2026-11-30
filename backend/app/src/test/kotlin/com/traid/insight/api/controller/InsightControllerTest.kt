@@ -2,7 +2,7 @@ package com.traid.insight.api.controller
 
 import com.traid.common.Market
 import com.traid.common.Symbol
-import com.traid.insight.command.application.ApproveThemeCandidateService
+import com.traid.insight.command.application.ApproveThemeCandidateUseCase
 import com.traid.insight.query.InsightQuery
 import com.traid.insight.query.ThemeCandidateView
 import com.traid.insight.query.ThemeRow
@@ -49,7 +49,7 @@ class InsightControllerTest {
 
     @Autowired lateinit var nameLookup: StubNameLookup
 
-    @Autowired lateinit var approve: ApproveThemeCandidateService
+    @Autowired lateinit var approve: ApproveThemeCandidateUseCase
 
     private val t0 = Instant.parse("2026-11-06T00:00:00Z")
 

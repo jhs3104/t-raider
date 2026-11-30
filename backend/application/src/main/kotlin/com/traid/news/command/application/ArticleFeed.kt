@@ -47,5 +47,5 @@ data class TruncatedQuery(
     val query: String,
     val oldestReached: Instant,
     /** TRUNCATED: 검색 결과를 끝까지 넘기지 못함. RATIONED: 호출 한도 배분 때문에 이번 실행에서 대상을 건너뜀. */
-    val reason: String = CollectArticlesService.GAP_TRUNCATED,
+    val reason: String = CollectArticlesUseCase.GAP_TRUNCATED,
 )

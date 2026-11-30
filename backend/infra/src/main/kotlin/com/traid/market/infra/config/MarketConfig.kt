@@ -1,8 +1,8 @@
 package com.traid.market.infra.config
 
-import com.traid.market.command.application.GlobalIndicatorBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
 import com.traid.market.command.application.GlobalIndicatorProvider
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.application.IndicatorObservationRecorder
 import com.traid.market.command.application.ThrottledIndicatorRecorder
@@ -22,12 +22,12 @@ class MarketConfig {
         providers: List<IndexQuoteProvider>,
         clock: Clock,
         recorder: IndicatorObservationRecorder,
-    ) = IndexBoardService(providers, clock, recorder)
+    ) = IndexBoardUseCase(providers, clock, recorder)
 
     @Bean
     fun globalIndicatorBoardService(
         providers: List<GlobalIndicatorProvider>,
         clock: Clock,
         recorder: IndicatorObservationRecorder,
-    ) = GlobalIndicatorBoardService(providers, clock, recorder = recorder)
+    ) = GlobalIndicatorBoardUseCase(providers, clock, recorder = recorder)
 }

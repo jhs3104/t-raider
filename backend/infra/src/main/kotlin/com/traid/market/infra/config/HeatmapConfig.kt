@@ -3,7 +3,7 @@ package com.traid.market.infra.config
 import com.traid.market.command.application.ConstituentSnapshot
 import com.traid.market.command.application.IndexConstituentSeed
 import com.traid.market.command.application.IndexConstituentSource
-import com.traid.market.command.application.RefreshIndexConstituentsService
+import com.traid.market.command.application.RefreshIndexConstituentsUseCase
 import com.traid.market.command.domain.repository.IndexConstituentRepository
 import com.traid.market.command.domain.vo.HeatmapIndex
 import com.traid.market.infra.client.KisOverseasIndexMaster
@@ -93,7 +93,7 @@ class HeatmapConfig {
         seed: IndexConstituentSeed,
         repository: IndexConstituentRepository,
         clock: Clock,
-    ) = RefreshIndexConstituentsService(source, seed, repository, clock)
+    ) = RefreshIndexConstituentsUseCase(source, seed, repository, clock)
 
     @Bean
     @Profile("!fake")
@@ -113,7 +113,7 @@ class HeatmapConfig {
 @Component
 @ConditionalOnProperty("traid.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class IndexConstituentRefreshScheduler(
-    private val service: RefreshIndexConstituentsService,
+    private val service: RefreshIndexConstituentsUseCase,
 ) {
     private val log = LoggerFactory.getLogger(IndexConstituentRefreshScheduler::class.java)
 

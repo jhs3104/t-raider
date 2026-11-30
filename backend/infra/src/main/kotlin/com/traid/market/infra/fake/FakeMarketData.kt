@@ -5,8 +5,8 @@ import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
 import com.traid.common.Symbol
-import com.traid.market.command.application.GlobalIndicatorBoardService
-import com.traid.market.command.application.IndexBoardService
+import com.traid.market.command.application.GlobalIndicatorBoardUseCase
+import com.traid.market.command.application.IndexBoardUseCase
 import com.traid.market.command.application.IndexQuoteProvider
 import com.traid.market.command.domain.vo.IndexId
 import com.traid.market.command.domain.vo.IndexQuote
@@ -68,8 +68,8 @@ class FakeMarketData(
 @Component
 @Profile("fake")
 class FakeMarketQuery(
-    private val board: IndexBoardService,
-    private val globalBoard: GlobalIndicatorBoardService,
+    private val board: IndexBoardUseCase,
+    private val globalBoard: GlobalIndicatorBoardUseCase,
     private val clock: Clock,
 ) : MarketQuery {
     override fun indexBoard() = board.board().map { it.toView() }
