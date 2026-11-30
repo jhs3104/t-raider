@@ -136,7 +136,7 @@ class DeliberationShadowDbTest : DbTest() {
         val all = listOf(saved.oneShotId, saved.draftId, saved.reviewId, saved.finalId!!)
         assertEquals(setOf(saved.oneShotId, saved.finalId), viewIds(all))
 
-        assertEquals("opinion-v2", rules.opinion.promptVersion, "stage 1 keeps the engine pinned to the one-shot opinion")
+        assertEquals("opinion-v3", rules.opinion.promptVersion, "stage 2 pins the engine to the deliberation final")
         val read =
             ViewOpinionSource(jdbc).opinions(now.minus(Duration.ofHours(1)), now.plusSeconds(60)).filter {
                 UUID.fromString(it.id) in
@@ -144,7 +144,7 @@ class DeliberationShadowDbTest : DbTest() {
             }
         assertEquals(setOf(saved.oneShotId, saved.finalId), read.map { UUID.fromString(it.id) }.toSet())
         val engineUses = read.filter { it.modelId == rules.opinion.model && it.promptVersion == rules.opinion.promptVersion }
-        assertEquals(listOf(saved.oneShotId), engineUses.map { UUID.fromString(it.id) })
+        assertEquals(listOf(saved.finalId), engineUses.map { UUID.fromString(it.id) })
         assertTrue(read.none { it.probability.compareTo(BigDecimal("0.95")) == 0 })
     }
 

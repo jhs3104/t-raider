@@ -135,7 +135,7 @@ class TradingRulesLoaderTest {
         assertEquals(0, r.levelExits.trailStartAtr.compareTo("1".toBigDecimal()))
         assertEquals(0, r.levelExits.trailAtr.compareTo("2".toBigDecimal()))
         assertEquals(0, r.levelExits.riskBudgetKrw.compareTo("15000".toBigDecimal()))
-        assertEquals("2026-12-01.1", r.version)
+        assertEquals("2026-12-01.2", r.version)
     }
 
     @Test

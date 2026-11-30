@@ -746,7 +746,7 @@ export interface DeliberationFlow {
   steps: AgentMessage[];
   /** 검토와 최종 사이에 코드가 가져온 사실. 요청이 없었거나 최종을 초안에서 옮겼으면 null. */
   followUp: FollowUpFacts | null;
-  /** 같은 사건 묶음의 한 번짜리 의견(opinion-v2). 1단계(그림자)에서 엔진이 쓰는 것. */
+  /** 같은 사건 묶음의 한 번짜리 의견(opinion-v2). 협의를 부르고 비교용으로 채점한다. 엔진은 최종(opinion-v3)을 쓴다. */
   oneShot: AgentMessage | null;
 }
 
