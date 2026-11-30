@@ -9,8 +9,8 @@ import com.traid.evaluation.command.domain.repository.AgentOutcomeRepository
 import com.traid.evaluation.command.domain.repository.ArticleLabelRepository
 import com.traid.evaluation.command.domain.repository.ChartOutcomeRepository
 import com.traid.evaluation.command.domain.repository.OutcomeRepository
-import com.traid.evaluation.infra.persistence.JdbcAgentAccuracyQuery
 import com.traid.evaluation.infra.persistence.JdbcAgentOutcomeStore
+import com.traid.evaluation.infra.query.JdbcAgentAccuracyQuery
 import com.traid.evaluation.query.AgentAccuracyQuery
 import com.traid.judgment.query.ChartJudgmentQuery
 import com.traid.judgment.query.JudgmentQuery

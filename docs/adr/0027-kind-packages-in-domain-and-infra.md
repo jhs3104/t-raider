@@ -43,7 +43,7 @@
 | `config` | `@Configuration` 빈 조립 |
 | `scheduler` | 주기 작업 |
 | `persistence` | JPA 엔티티, JPA·JDBC 저장소, 계약 뷰 읽기 |
-| `query` | 그 영역 `query` 인터페이스의 구현 |
+| `query` | 그 영역 `query` 인터페이스를 DB로 구현한 것. 저장소 구현과 한 파일에 있던 조회 구현도 꺼내 둔다(파일 안에서만 쓰던 작은 도우미는 양쪽에 복사). 예외: 한 클래스가 저장과 조회를 같이 구현하면(`JdbcAgentMessageStore`, `ListedStockStore`, `IndexConstituentStore`, `IndicatorObservationStore`) `persistence`에 두고, 외부 API로 조회하는 구현(`TossStockNameLookup`, `TossHeatmapQuoteSource`)은 `client`에 둔다 |
 | `client` | 외부 API 어댑터(토스, 한투, FRED, 업비트, DART, EDGAR, 연합, Ollama, Jev) |
 | `file` | 동봉 파일·설정 파일 읽기(규칙 파일, 테마 목록, 구성 종목 CSV) |
 | `adapter` | 위에 들지 않는 포트 구현(모델 목록, 비상 정지 합치기, 이벤트 발행 등) |

@@ -6,9 +6,6 @@ import com.traid.common.Symbol
 import com.traid.judgment.command.domain.entity.ChartJudgment
 import com.traid.judgment.command.domain.repository.ChartJudgmentRepository
 import com.traid.judgment.command.domain.vo.ChartDirection
-import com.traid.judgment.command.domain.vo.ThresholdPolicy
-import com.traid.judgment.query.ChartJudgmentQuery
-import com.traid.judgment.query.ChartJudgmentView
 import com.traid.support.http.HttpClients
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -108,40 +105,6 @@ class ChartJudgmentRepositoryJpa(
         modelId: String,
         promptVersion: String,
     ): ChartJudgment? = jpa.findBySymbolAndAsOfBarAndModelIdAndPromptVersion(symbol.value, asOfBar, modelId, promptVersion)?.toDomain()
-}
-
-@Repository
-@Transactional(readOnly = true)
-class ChartJudgmentQueryJpa(
-    private val jpa: ChartJudgmentJpaRepository,
-    private val policy: ThresholdPolicy,
-) : ChartJudgmentQuery {
-    override fun forSymbol(
-        symbol: Symbol,
-        limit: Int,
-    ): List<ChartJudgmentView> = jpa.findBySymbolOrderByJudgedAtDesc(symbol.value, PageRequest.of(0, limit)).map { it.toDomain().toView() }
-
-    override fun since(from: Instant): List<ChartJudgmentView> =
-        jpa.findByJudgedAtGreaterThanEqualOrderByJudgedAtAsc(from).map {
-            it.toDomain().toView()
-        }
-
-    private fun ChartJudgment.toView() =
-        ChartJudgmentView(
-            id,
-            symbol,
-            market,
-            exchange?.name,
-            asOfBar,
-            modelId,
-            promptVersion,
-            direction.name,
-            probability,
-            isWithheld(policy),
-            reasons,
-            keyLevel,
-            judgedAt,
-        )
 }
 
 private fun ChartJudgment.toEntity() =

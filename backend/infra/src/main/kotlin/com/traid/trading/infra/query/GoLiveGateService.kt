@@ -1,4 +1,4 @@
-package com.traid.trading.infra.adapter
+package com.traid.trading.infra.query
 
 import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.evaluation.query.ModelCheckGateQuery

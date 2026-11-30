@@ -11,8 +11,8 @@ import com.traid.news.command.domain.repository.CollectionStateRepository
 import com.traid.news.command.domain.repository.EventClusterRepository
 import com.traid.news.infra.adapter.AccountCollectionTargets
 import com.traid.news.infra.file.NewsRelevance
-import com.traid.news.infra.persistence.JdbcEventClusterQuery
 import com.traid.news.infra.persistence.JdbcEventClusterRepository
+import com.traid.news.infra.query.JdbcEventClusterQuery
 import com.traid.news.query.EventClusterQuery
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
