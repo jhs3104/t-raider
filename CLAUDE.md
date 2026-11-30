@@ -36,14 +36,17 @@
 
 Kotlin + Spring Boot 앱을 계층별 Gradle 모듈 넷(`domain`, `application`, `infra`, `app`)으로 나누고(ADR-0010), 2단계의 매매 엔진 진입점 `engine`이 다섯째 모듈이다(ADR-0018). 의존 방향은 `app`·`engine` → `infra` → `application` → `domain`이고 거꾸로는 컴파일되지 않는다.
 
+모듈 폴더는 모두 `backend/` 아래에 있고, 화면은 루트의 `web/`이다. Gradle 프로젝트 이름은 폴더와 상관없이 `:domain`, `:app` 등 그대로다(`settings.gradle.kts`).
+
 ```
-domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
-application/   각 영역의 command/application과 query. domain과 slf4j-api만 안다. Spring·JPA 없음
-infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis, http, ollama, config 등),
-               Flyway 마이그레이션(db/migration), index-members CSV, themes.yml, market-keywords.yml
-app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
-               bootRun·bootJar는 여기에만 있다
-engine/        매매 엔진 진입점(2단계, 모의 모드). 별도 프로그램이고 app과는 DB로만 주고받는다 (ADR-0002, 0018)
+backend/
+  domain/        순수 Kotlin. com.traid.common과 각 영역의 command/domain. Spring·JPA·Jackson 의존성 없음
+  application/   각 영역의 command/application과 query. domain과 slf4j-api만 안다. Spring·JPA 없음
+  infra/         각 영역의 infra, com.traid.support의 기술 코드(toss, kis, http, ollama, config 등),
+                 Flyway 마이그레이션(db/migration), index-members CSV, themes.yml, market-keywords.yml
+  app/           Spring Boot 진입점(TraidApplication), REST API(com.traid.support.web), application*.yml.
+                 bootRun·bootJar는 여기에만 있다
+  engine/        매매 엔진 진입점(2단계, 모의 모드). 별도 프로그램이고 app과는 DB로만 주고받는다 (ADR-0002, 0018)
 ```
 
 패키지 루트는 `com.traid`이고 업무 영역(바운디드 컨텍스트)별로 나눈다 (ADR-0007). 영역은 모듈이 아니라 각 모듈 안의 패키지다.
@@ -91,7 +94,7 @@ com.traid
 - 나머지 키와 비밀값은 환경변수로만 읽는다. 코드에 하드코딩하지 않고, 로그에 남기지 않는다.
 - 토스 키의 마스터 키 파일(기본 `~/.t-raider/master.key`, `traid.secrets.master-key-file`)은 읽지 않고 커밋하지 않는다. 잃으면 키를 다시 등록한다.
 - 모든 요청은 이 기계의 것만 받는다(`LocalOnlyApiFilter`, 경로 변형도 거절). 서버는 `SERVER_ADDRESS` 기본 127.0.0.1에만 바인딩하고, 루프백이 아니거나 빈 값이면 `TRAID_ALLOW_NON_LOOPBACK=true` 없이는 기동하지 않는다. 프록시나 다른 호스트 이름·포트의 Origin은 403이다(`traid.web.allowed-origins`).
-- 저장소에는 빈 자리만 둔다: `.env.example`, `app/src/main/resources/application-local.example.yml`.
+- 저장소에는 빈 자리만 둔다: `.env.example`, `backend/app/src/main/resources/application-local.example.yml`.
 - `.env`, `*.pem`, `secrets/`, `application-local.yml`은 읽지 말 것. 훅이 막는다.
 - 환경변수 이름은 `.env.example`과 같다: `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, `DART_API_KEY`, `SEC_USER_AGENT`, `FRED_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`, `KEV_BASE_URL`, `LAYA_BASE_URL`, `COLLECTION_INTERVAL`, `PRIMARY_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_NIGHT_FUTURES_CODE`, `TRADING_RULES_FILE`, `TRADING_MODE`(paper만 받는다), `ENGINE_CYCLE_DELAY`, `TRADING_STOP_FILE`, `SERVER_ADDRESS`(보통 적지 않는다), `TRAID_ALLOW_NON_LOOPBACK`.
 - 키가 비어 있으면 해당 어댑터는 꺼진 상태로 앱이 정상 기동한다.

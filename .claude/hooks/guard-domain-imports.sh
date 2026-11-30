@@ -6,7 +6,7 @@ read_input
 
 case "$TOOL_NAME" in Write|Edit|MultiEdit) ;; *) exit 0 ;; esac
 case "$FILE_PATH" in *.kt) ;; *) exit 0 ;; esac
-case "$FILE_PATH" in */command/domain/*|domain/src/*|*/domain/src/*) ;; *) exit 0 ;; esac
+case "$FILE_PATH" in */command/domain/*|backend/domain/src/*|*/backend/domain/src/*) ;; *) exit 0 ;; esac
 
 # 파일 경로에서 자기 컨텍스트를 꺼낸다: .../com/traid/<ctx>/command/domain/...
 OWN="$(printf '%s' "$FILE_PATH" | sed -n 's#.*/com/traid/\([a-z0-9_]*\)/command/domain/.*#\1#p')"

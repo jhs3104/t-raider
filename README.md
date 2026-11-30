@@ -136,7 +136,7 @@ PowerShell 실행 정책 때문에 `.ps1`이 막히면 `powershell -ExecutionPol
 
 ### 지수 구성 종목 (index-members)
 
-코스피200·나스닥100 구성 종목은 `infra/src/main/resources/index-members/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목 기준으로만 공시를 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
+코스피200·나스닥100 구성 종목은 `backend/infra/src/main/resources/index-members/kospi200.csv`, `nasdaq100.csv`에 둔다. **두 파일은 헤더만 있는 빈 상태로 들어 있다.** 한 줄에 `symbol,name` 하나(예: `005930,삼성전자`, `NVDA,NVIDIA`)를 직접 채운다. 비어 있으면 보유·관심 종목 기준으로만 공시를 수집한다. 파일을 고친 뒤에는 앱을 다시 띄운다.
 
 뉴스는 시장 전체를 한 번에 받으므로(한투 뉴스, 연합뉴스 RSS) 종목 수가 늘어도 호출 수는 그대로다. 수집 간격은 `.env`의 `COLLECTION_INTERVAL`로 정한다(ISO-8601 기간, 기본 `PT10M`):
 
@@ -154,7 +154,7 @@ COLLECTION_INTERVAL=PT30M
 ./scripts/engine-resume.sh     # 정지 파일을 지운다. 화면에서 건 DB 정지는 화면(#/trading)에서 확인 후 푼다
 ```
 
-- 규칙은 `infra/src/main/resources/trading-rules.yml`이고, 다른 파일은 `TRADING_RULES_FILE`로 지정한다. 순환 간격은 `ENGINE_CYCLE_DELAY`(기본 PT10S), 정지 파일 경로는 `TRADING_STOP_FILE`이다.
+- 규칙은 `backend/infra/src/main/resources/trading-rules.yml`이고, 다른 파일은 `TRADING_RULES_FILE`로 지정한다. 순환 간격은 `ENGINE_CYCLE_DELAY`(기본 PT10S), 정지 파일 경로는 `TRADING_STOP_FILE`이다.
 - 비상 정지는 두 단계다. `PAUSE_ENTRIES`는 신규 매수만 막고 청산·보호 주문은 계속 돈다. `HALT`는 보호 주문까지 모두 취소한다. 어느 쪽도 보유 종목을 자동으로 팔지 않는다. 시작할 때 보유·미체결 대사에 차이가 있으면 `HALT`로 시작한다.
 - 매매 대상은 엔진이 고른다(`scope: INDEX_MEMBERS`, ADR-0018 보강 5). 코스피200·S&P500·나스닥100 구성 종목 가운데 진입 조건 판정이 있는 종목이 후보이고, 한 순환에 확률이 높은 순으로 최대 10개다. 구성 종목은 DB 계약 뷰 `trading_index_member_v`로만 읽고, 받은 지 14일이 넘거나 없으면 그 시장의 신규 진입만 멈춘다(청산은 계속). 관심 종목만 쓰려면 규칙 파일에 `scope: WATCHLIST`를 적는다. 나스닥100 구성 종목은 한투 해외 지수 마스터(`frgn_code.mst`)에서 매일 받는다(비중이 없어 히트맵은 없다). 미국 구성 종목은 S&P500 ∪ 나스닥100이고 최신성은 지수마다 따로 본다.
 - 진입 경로가 둘이다(ADR-0020). 판정 경로(`entry.judgment_sma`)와 가격만 보는 돌파 경로(`entry.breakout`)이고, 같은 후보 상한·한도·주문 게이트를 쓴다. 돌파 경로는 시장마다 장이 끝난 뒤 하루 한 번 구성 종목(비중 순 시장마다 최대 100)의 일봉을 한 순환에 10개씩 나눠 훑는다. 청산 정책은 진입 경로마다 정한다(`entry.exitPolicy: FIXED`, `breakout.exitPolicy: LEVEL`). 돌파 경로로 연 종목만 지지선 손절·추적 손절·저항선 목표(`exits:`의 값)를 따르고, 판정 경로로 연 종목과 이 변경 전의 종목은 고정 손절·익절(-5%/+10%)이다. 보유 종목은 열 때 정책을 저장하고 다시 계획하지 않는다. 옛 모양(`exits.enabled`)의 규칙 파일도 읽히며 두 경로에 같은 정책으로 옮기고 경고를 한 번 남긴다. 두 경로는 규칙 파일에서 따로 끈다. 지지·저항선 계산은 공유 커널(`com.traid.common.ChartLevels`)에 있다. 백테스트에만 변형 스위치가 있다: `POST /api/trading/backtests`의 `entryPaths`(켤 진입 경로 ID 목록)와 `exitPolicy`(`FIXED` 또는 `LEVEL`, 적으면 그 실행의 모든 경로에 덮어쓴다)로 그 실행에만 규칙 사본을 바꿔 같은 실제 일봉으로 조합을 비교한다. 적지 않으면 규칙 파일대로(경로마다)이고, 운영 엔진의 규칙과 규칙 파일은 바뀌지 않는다. 모르는 ID나 빈 목록은 400이고 결과와 `note`에 쓴 경로와 방식이 남는다. 백테스트는 지수 구성 종목을 고르면 시장마다 100개(합계 200개)까지, 종목을 직접 적으면 30개까지다. 일봉 요청은 토스 공유 문 위에 초당 4건(`traid.backtest.candles-per-second`)으로 한 번 더 속도를 둬서 200종목이 약 1.5~2분 걸리고, 제한 시간은 5분이다(넘으면 503). 한 번에 하나만 돈다.

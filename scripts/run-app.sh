@@ -48,7 +48,7 @@ if [ ! -d web/node_modules ]; then
 fi
 ./gradlew --console=plain :app:bootJar
 
-JAR="$(ls -t app/build/libs/*.jar | grep -v -- '-plain' | head -n 1)"
+JAR="$(ls -t backend/app/build/libs/*.jar | grep -v -- '-plain' | head -n 1)"
 echo "실행: $JAR (로그: $LOG_DIR/app.log)"
 exec "$JAVA_BIN" -jar "$JAR" \
   --spring.profiles.active=local \

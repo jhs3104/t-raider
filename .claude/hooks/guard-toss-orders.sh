@@ -8,7 +8,7 @@ case "$TOOL_NAME" in Write|Edit|MultiEdit) ;; *) exit 0 ;; esac
 case "$FILE_PATH" in *.kt|*.kts|*.ts|*.tsx|*.java) ;; *) exit 0 ;; esac
 case "$FILE_PATH" in
   src/test/*|*/src/test/*) exit 0 ;;
-  infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt|*/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt) exit 0 ;;
+  backend/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt|*/backend/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt) exit 0 ;;
 esac
 
 if printf '%s' "$CONTENT" | grep -Eq '/api/v1/(orders|conditional-orders)'; then

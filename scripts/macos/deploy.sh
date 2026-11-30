@@ -29,7 +29,7 @@ fi
 
 TASKS=(":app:bootJar")
 HAS_ENGINE=""
-if [ -f engine/build.gradle.kts ]; then
+if [ -f backend/engine/build.gradle.kts ]; then
   TASKS+=(":engine:bootJar")
   HAS_ENGINE=1
 fi
@@ -45,9 +45,9 @@ install_jar() {
   echo "배포: $dst"
 }
 
-install_jar "$(pick_jar app)" "$RUNTIME/app/app.jar"
+install_jar "$(pick_jar backend/app)" "$RUNTIME/app/app.jar"
 if [ -n "$HAS_ENGINE" ]; then
-  install_jar "$(pick_jar engine)" "$RUNTIME/engine/engine.jar"
+  install_jar "$(pick_jar backend/engine)" "$RUNTIME/engine/engine.jar"
 fi
 
 cp "$ROOT/scripts/macos/runtime/run-service.sh" "$RUNTIME/bin/run-service.sh"

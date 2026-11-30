@@ -69,8 +69,8 @@ class StopFileAgreementTest {
 
     @Test
     fun bothConfigFilesMapTheSameVariableAndTheScriptsDocumentTheSameDefault() {
-        val engineYml = Files.readString(root.resolve("engine/src/main/resources/application.yml"))
-        val appYml = Files.readString(root.resolve("app/src/main/resources/application.yml"))
+        val engineYml = Files.readString(root.resolve("backend/engine/src/main/resources/application.yml"))
+        val appYml = Files.readString(root.resolve("backend/app/src/main/resources/application.yml"))
         assertTrue(engineYml.contains("stop-file: \${TRADING_STOP_FILE:}"))
         assertTrue(appYml.contains("stop-file: \${TRADING_STOP_FILE:}"))
         val lib = Files.readString(root.resolve("scripts/stop-file.sh"))

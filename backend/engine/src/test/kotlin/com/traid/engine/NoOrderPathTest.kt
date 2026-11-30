@@ -19,10 +19,10 @@ class NoOrderPathTest {
 
     private val tradingDirs =
         listOf(
-            "engine/src/main",
-            "infra/src/main/kotlin/com/traid/trading",
-            "application/src/main/kotlin/com/traid/trading",
-            "domain/src/main/kotlin/com/traid/trading",
+            "backend/engine/src/main",
+            "backend/infra/src/main/kotlin/com/traid/trading",
+            "backend/application/src/main/kotlin/com/traid/trading",
+            "backend/domain/src/main/kotlin/com/traid/trading",
         )
 
     private fun sources(): List<Path> =
@@ -56,7 +56,7 @@ class NoOrderPathTest {
     /** support.toss 안의 HTTP 호출 형태를 직접 훑는다. 허용 목록 밖의 메서드가 생기면 실패한다. */
     @Test
     fun theTossClientPackageUsesOnlyGetAndTheTokenIssuingPost() {
-        val tossDir = root.resolve("infra/src/main/kotlin/com/traid/support/toss")
+        val tossDir = root.resolve("backend/infra/src/main/kotlin/com/traid/support/toss")
         val files = Files.list(tossDir).use { s -> s.filter { it.toString().endsWith(".kt") }.toList() }
         val builders = Regex("""\bhttp\s*\.(get|post|put|delete|patch|head|options|method)\(""")
         val found =

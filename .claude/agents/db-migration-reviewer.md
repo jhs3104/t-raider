@@ -10,7 +10,7 @@ tools: Read, Grep, Glob, Bash
 
 호출한 쪽이 준 diff 범위와 파일만 본다. 범위가 없으면 `git diff main...HEAD`와 `git status`로 변경 파일을 잡는다. 아래 규칙에 해당하지 않는 것(코드 취향, 다른 검토자의 영역)은 보고하지 않는다.
 
-1. 마이그레이션 (`infra/src/main/resources/db/migration`)
+1. 마이그레이션 (`backend/infra/src/main/resources/db/migration`)
    - 이미 커밋된 마이그레이션 파일을 고쳤는가(`git log`로 확인). 바꾸려면 새 버전 파일이어야 한다.
    - 버전 번호가 겹치거나 순서가 어긋나는가.
    - 운영 DB에 데이터가 있는 표에서 기본값 없는 NOT NULL 열 추가, 열 삭제, 형 변경처럼 기동을 깨거나 기록을 잃는 변경이 있는가.
