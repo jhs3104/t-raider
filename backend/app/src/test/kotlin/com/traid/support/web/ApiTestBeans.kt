@@ -32,6 +32,8 @@ class ApiTestBeans {
 
     @Bean fun articleQuery(): ArticleQuery = mockk()
 
+    @Bean fun embeddingClusteringQuery(): com.traid.news.query.EmbeddingClusteringQuery = mockk()
+
     @Bean fun judgmentQuery(): JudgmentQuery = mockk()
 
     @Bean fun accountQuery(): AccountQuery = mockk()

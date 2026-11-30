@@ -115,6 +115,8 @@
 - `POST {baseUrl}/api/chat` 본문 `{"model": "...", "messages": [{"role":"system","content":...},{"role":"user","content":...}], "stream": false, "format": <JSON Schema 객체>}`
 - 응답 `{"message": {"role":"assistant","content":"<format에 맞는 JSON 문자열>"}, ...}`
 - 기본 주소 `http://localhost:11434`. 모델 이름은 설정값.
+- 임베딩(ADR-0030, 사건 묶기 cluster-v2): `POST {baseUrl}/api/embed` 본문 `{"model": "bge-m3", "input": ["문자열", ...], "keep_alive": "30m"}` → `{"embeddings": [[...], ...]}`. `bge-m3`는 1024차원이다(2026-12-01 이 기계에서 직접 호출해 확인).
+  - Spring AI 2.0.3(`spring-ai-ollama`의 `OllamaApi.EmbeddingsRequest`·`EmbeddingsResponse`·`OllamaEmbeddingModel`, jar 소스와 `OllamaEmbeddingTest`로 확인): 요청에는 위 키에 더해 빈 `"options": {}`가 간다. `truncate`, `dimensions`는 값이 없으면 보내지 않는다(이 앱은 보내지 않는다). 응답에서 `model`, `embeddings`, `total_duration`, `load_duration`, `prompt_eval_count`를 읽고 `embeddings`를 `input` 순서대로 대응시킨다. `OllamaEmbeddingModel`은 `RetryTemplate`을 쓰지 않아 실패하면 요청 한 번으로 끝난다.
 
 ## 업비트 Open API (코인 시세, 키 없음)
 

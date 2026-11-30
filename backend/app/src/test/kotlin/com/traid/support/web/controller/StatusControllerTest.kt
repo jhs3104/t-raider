@@ -4,6 +4,9 @@ import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.ModelUsageView
 import com.traid.news.query.ArticleQuery
 import com.traid.news.query.CollectionGapView
+import com.traid.news.query.EmbeddingClusteringOffReasonView
+import com.traid.news.query.EmbeddingClusteringQuery
+import com.traid.news.query.EmbeddingClusteringStatusView
 import com.traid.news.query.SourceCollectionView
 import com.traid.news.query.SourceTypeView
 import com.traid.support.web.ApiTestBeans
@@ -28,6 +31,8 @@ class StatusControllerTest {
 
     @Autowired lateinit var judgments: JudgmentQuery
 
+    @Autowired lateinit var embeddingClustering: EmbeddingClusteringQuery
+
     private val t0 = Instant.parse("2026-11-07T00:00:00Z")
 
     @BeforeEach
@@ -41,6 +46,8 @@ class StatusControllerTest {
                 ModelUsageView("jev", false, 0, 50000),
                 ModelUsageView("ollama:qwen", true, 12, 50000),
             )
+        every { embeddingClustering.status() } returns
+            EmbeddingClusteringStatusView("cluster-v2", "ollama:bge-m3", false, EmbeddingClusteringOffReasonView.VECTOR_EXTENSION_MISSING)
     }
 
     @Test
@@ -63,6 +70,10 @@ class StatusControllerTest {
             jsonPath("$.models[0].modelId") { value("jev") }
             jsonPath("$.models[1].callsThisMonth") { value(12) }
             jsonPath("$.models[1].limit") { value(50000) }
+            jsonPath("$.embeddingClustering.algorithmVersion") { value("cluster-v2") }
+            jsonPath("$.embeddingClustering.modelId") { value("ollama:bge-m3") }
+            jsonPath("$.embeddingClustering.enabled") { value(false) }
+            jsonPath("$.embeddingClustering.offReason") { value("VECTOR_EXTENSION_MISSING") }
         }
     }
 }

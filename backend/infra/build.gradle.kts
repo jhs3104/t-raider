@@ -26,6 +26,12 @@ dependencies {
     // Spring AI
     implementation(platform("org.springframework.ai:spring-ai-bom:2.0.3"))
     implementation("org.springframework.ai:spring-ai-ollama")
+    // 사건 묶기 cluster-v2 (ADR-0030). 스타터·자동 설정 없이 PgVectorStore만 쓴다.
+    implementation("org.springframework.ai:spring-ai-pgvector-store")
+
+    // pgvector가 든 PostgreSQL로 마이그레이션과 PgVectorStore를 확인한다. Docker가 없으면 건너뛴다.
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 }
 
 allOpen {

@@ -45,6 +45,13 @@ class EngineContextTest {
                 "com.traid.evaluation.infra.scheduler.EvaluationScheduler",
                 "com.traid.insight.infra.scheduler.InsightScheduler",
                 "com.traid.support.config.SchedulingConfig",
+                // ADR-0030: 사건 묶기 cluster-v2와 Spring AI 임베딩·벡터 저장소는 app에서만 돈다.
+                "com.traid.news.infra.config.EmbeddingClusteringProvider",
+                "com.traid.news.infra.query.EmbeddingClusteringQueryAdapter",
+                "com.traid.news.infra.scheduler.ClusterArticlesByEmbeddingScheduler",
+                "org.springframework.ai.embedding.EmbeddingModel",
+                "org.springframework.ai.vectorstore.VectorStore",
+                "org.springframework.ai.chat.model.ChatModel",
             ).forEach { name ->
                 assertTrue(ctx.getBeanNamesForType(Class.forName(name)).isEmpty(), "$name must not be in the engine context")
             }

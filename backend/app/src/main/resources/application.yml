@@ -50,6 +50,10 @@ traid:
   ollama:
     base-url: ${OLLAMA_BASE_URL:}
     model: ${OLLAMA_MODEL:}
+  news:
+    clustering:
+      # 사건 묶기 cluster-v2(ADR-0030)의 임베딩 모델. 바꾸면 벡터를 서로 비교할 수 없으므로 algorithm_version도 바꾼다.
+      embedding-model: bge-m3
   collection:
     # 수집 간격.
     interval: ${COLLECTION_INTERVAL:PT10M}

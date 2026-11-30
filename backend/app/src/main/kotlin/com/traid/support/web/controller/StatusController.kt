@@ -2,8 +2,10 @@ package com.traid.support.web.controller
 
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.news.query.ArticleQuery
+import com.traid.news.query.EmbeddingClusteringQuery
 import com.traid.news.query.SourceTypeView
 import com.traid.support.web.assembler.OverviewAssembler
+import com.traid.support.web.dto.EmbeddingClusteringStatusDto
 import com.traid.support.web.dto.GapDto
 import com.traid.support.web.dto.ModelStatusDto
 import com.traid.support.web.dto.StatusDto
@@ -15,6 +17,7 @@ class StatusController(
     private val assembler: OverviewAssembler,
     private val articles: ArticleQuery,
     private val judgments: JudgmentQuery,
+    private val embeddingClustering: EmbeddingClusteringQuery,
 ) {
     @GetMapping("/api/status")
     fun status() =
@@ -25,6 +28,10 @@ class StatusController(
                     GapDto(it.source.displayName(), it.query, it.from, it.to, it.reason)
                 },
             models = judgments.modelUsage().map { ModelStatusDto(it.modelId, it.enabled, it.callsThisMonth, it.limit) },
+            embeddingClustering =
+                embeddingClustering.status().let {
+                    EmbeddingClusteringStatusDto(it.algorithmVersion, it.modelId, it.enabled, it.offReason?.name)
+                },
         )
 
     private fun SourceTypeView.displayName() =

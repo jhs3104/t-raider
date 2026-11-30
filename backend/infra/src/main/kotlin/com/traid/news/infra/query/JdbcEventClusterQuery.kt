@@ -23,6 +23,7 @@ private fun symbolOf(raw: String): Symbol? = if (raw == MARKET_WIDE) null else S
 
 private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
+/** 매매 의견과 화면은 cluster-v1만 읽는다. cluster-v2(ADR-0030)는 1단계(그림자)에서 같은 표에 따로 쌓인다. */
 class JdbcEventClusterQuery(
     private val jdbc: JdbcTemplate,
 ) : EventClusterQuery {
@@ -67,7 +68,12 @@ class JdbcEventClusterQuery(
 
     override fun clusters(ids: Collection<UUID>): List<EventClusterView> =
         ids.distinct().chunked(IN_CHUNK).flatMap { chunk ->
-            jdbc.query("$clusterSelect where c.id in (${placeholders(chunk.size)})", clusterRow, *chunk.toTypedArray())
+            jdbc.query(
+                "$clusterSelect where c.id in (${placeholders(chunk.size)}) and c.algorithm_version = ?",
+                clusterRow,
+                *chunk.toTypedArray(),
+                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+            )
         }
 
     override fun membershipsOf(articleIds: Collection<UUID>): List<ClusterMembershipView> =
@@ -81,15 +87,20 @@ class JdbcEventClusterQuery(
         }
 
     override fun members(clusterId: UUID): List<ClusterMembershipView> =
-        jdbc.query("$memberSelect where cluster_id = ? order by joined_at, article_id", memberRow, clusterId)
+        jdbc.query(
+            "$memberSelect where cluster_id = ? and algorithm_version = ? order by joined_at, article_id",
+            memberRow,
+            clusterId,
+            ClusterArticlesPolicyService.ALGORITHM_VERSION,
+        )
 
     override fun openedSince(
         since: Instant,
         kind: ClusterKindView?,
         marketWide: Boolean?,
     ): List<EventClusterView> {
-        val where = mutableListOf("c.first_published_at >= ?")
-        val args = mutableListOf<Any>(Timestamp.from(since))
+        val where = mutableListOf("c.algorithm_version = ?", "c.first_published_at >= ?")
+        val args = mutableListOf<Any>(ClusterArticlesPolicyService.ALGORITHM_VERSION, Timestamp.from(since))
         kind?.let {
             where += "c.kind = ?"
             args += it.name
@@ -113,8 +124,10 @@ class JdbcEventClusterQuery(
         limit: Int,
     ): List<EventClusterView> =
         jdbc.query(
-            "$clusterSelect where c.symbol = ? and c.market = ? and c.first_published_at >= ? order by c.first_published_at desc, c.id limit ?",
+            "$clusterSelect where c.algorithm_version = ? and c.symbol = ? and c.market = ? and c.first_published_at >= ? " +
+                "order by c.first_published_at desc, c.id limit ?",
             clusterRow,
+            ClusterArticlesPolicyService.ALGORITHM_VERSION,
             symbol.value,
             market.name,
             Timestamp.from(since),
@@ -125,8 +138,9 @@ class JdbcEventClusterQuery(
         val sizes =
             jdbc.query(
                 """select (select count(*) from event_cluster_member m where m.cluster_id = c.id) as n
-                   from event_cluster c where c.first_published_at >= ?""",
+                   from event_cluster c where c.algorithm_version = ? and c.first_published_at >= ?""",
                 { rs, _ -> rs.getInt(1) },
+                ClusterArticlesPolicyService.ALGORITHM_VERSION,
                 Timestamp.from(since),
             )
         val (repeats, ambiguous) =
@@ -136,10 +150,11 @@ class JdbcEventClusterQuery(
                          coalesce(sum(case when m.role = 'REPEAT' then 1 else 0 end), 0),
                          coalesce(sum(case when m.role = 'REPEAT' and m.similarity >= ? and m.similarity < ? then 1 else 0 end), 0)
                        from event_cluster_member m join event_cluster c on c.id = m.cluster_id
-                       where c.first_published_at >= ?""",
+                       where c.algorithm_version = ? and c.first_published_at >= ?""",
                     { rs, _ -> rs.getInt(1) to rs.getInt(2) },
                     ClusterArticlesPolicyService.AMBIGUOUS_SIMILARITY,
                     ClusterArticlesPolicyService.JOIN_SIMILARITY,
+                    ClusterArticlesPolicyService.ALGORITHM_VERSION,
                     Timestamp.from(since),
                 ).first()
         return ClusterStatsView(

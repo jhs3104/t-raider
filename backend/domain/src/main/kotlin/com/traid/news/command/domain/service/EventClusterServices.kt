@@ -164,6 +164,17 @@ object ClusterArticlesPolicyService {
         removeWords: Collection<String>,
         now: Instant,
         newId: () -> UUID,
+    ): ClusterAssignment = assign(ALGORITHM_VERSION, article, target, open, removeWords, now, newId)
+
+    /** cluster-v2(ADR-0030)도 공시는 이 규칙을 그대로 쓴다. */
+    internal fun assign(
+        algorithmVersion: String,
+        article: ClusterArticle,
+        target: ClusterTarget,
+        open: List<OpenCluster>,
+        removeWords: Collection<String>,
+        now: Instant,
+        newId: () -> UUID,
     ): ClusterAssignment {
         val window = openWindow(target, article.kind)
         val candidates =
@@ -185,13 +196,13 @@ object ClusterArticlesPolicyService {
         if (best != null) {
             val (c, s) = best
             return ClusterAssignment(
-                EventClusterMember(c.cluster.id, article.id, target, ALGORITHM_VERSION, ClusterRole.REPEAT, s.similarity, s.matched, now),
+                EventClusterMember(c.cluster.id, article.id, target, algorithmVersion, ClusterRole.REPEAT, s.similarity, s.matched, now),
                 null,
             )
         }
-        val cluster = EventCluster(newId(), target, article.kind, article.id, article.publishedAt, ALGORITHM_VERSION, now)
+        val cluster = EventCluster(newId(), target, article.kind, article.id, article.publishedAt, algorithmVersion, now)
         return ClusterAssignment(
-            EventClusterMember(cluster.id, article.id, target, ALGORITHM_VERSION, ClusterRole.NEW, null, null, now),
+            EventClusterMember(cluster.id, article.id, target, algorithmVersion, ClusterRole.NEW, null, null, now),
             cluster,
         )
     }

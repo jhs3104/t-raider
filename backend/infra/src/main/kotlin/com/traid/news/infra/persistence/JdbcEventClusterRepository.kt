@@ -37,6 +37,7 @@ class JdbcEventClusterRepository(
     override fun unclustered(
         since: Instant,
         limit: Int,
+        algorithmVersion: String,
     ): List<Pair<ClusterArticle, List<ClusterTarget>>> {
         val sources = SourceType.entries.filter { it != SourceType.NAVER_NEWS }.map { it.name }
         val rows =
@@ -50,7 +51,7 @@ class JdbcEventClusterRepository(
                 { rs, _ -> articleOf(rs) to rs.getString("market")?.let { runCatching { Market.valueOf(it) }.getOrNull() } },
                 Timestamp.from(since),
                 *sources.toTypedArray(),
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                algorithmVersion,
                 limit,
             )
         if (rows.isEmpty()) return emptyList()
@@ -62,6 +63,7 @@ class JdbcEventClusterRepository(
         target: ClusterTarget,
         kind: ArticleKind,
         lastAfter: Instant,
+        algorithmVersion: String,
     ): List<OpenCluster> {
         val clusters =
             jdbc.query(
@@ -84,7 +86,7 @@ class JdbcEventClusterRepository(
                 target.symbolKey(),
                 target.market.name,
                 kind.name,
-                ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                algorithmVersion,
                 Timestamp.from(lastAfter),
             )
         if (clusters.isEmpty()) return emptyList()
@@ -109,6 +111,26 @@ class JdbcEventClusterRepository(
             }
         }
     }
+
+    override fun clustersOf(
+        articleIds: Collection<UUID>,
+        target: ClusterTarget,
+        algorithmVersion: String,
+    ): Map<UUID, UUID> =
+        articleIds
+            .distinct()
+            .chunked(IN_CHUNK)
+            .flatMap { chunk ->
+                jdbc.query(
+                    """select article_id, cluster_id from event_cluster_member
+                       where article_id in (${placeholders(chunk.size)}) and symbol = ? and market = ? and algorithm_version = ?""",
+                    { rs, _ -> rs.getObject("article_id", UUID::class.java) to rs.getObject("cluster_id", UUID::class.java) },
+                    *chunk.toTypedArray(),
+                    target.symbolKey(),
+                    target.market.name,
+                    algorithmVersion,
+                )
+            }.toMap()
 
     override fun save(assignments: List<ClusterAssignment>) {
         if (assignments.isEmpty()) return

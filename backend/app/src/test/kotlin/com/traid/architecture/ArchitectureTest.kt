@@ -98,6 +98,19 @@ class ArchitectureTest {
             .check(classes)
     }
 
+    // Spring AI(임베딩·벡터 저장소·채팅)는 infra의 어댑터만 쓴다(ADR-0023, 0030). 모듈 의존으로도 막혀 있다.
+    @ArchTest
+    fun onlyInfraUsesSpringAi(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAnyPackage("..command.domain..", "..command.application..", "com.traid.*.query..", "com.traid.common..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("org.springframework.ai..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
     // 주문이 증권사로 가는 길은 OrderGateway 하나다(한도 검사와 비상 정지 확인을 거친다).
     @ArchTest
     fun onlyOrderGatewayCallsBrokerSubmit(classes: JavaClasses) {

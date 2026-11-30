@@ -115,4 +115,13 @@ data class StatusDto(
     val sources: List<SourceStatusDto>,
     val gaps: List<GapDto>,
     val models: List<ModelStatusDto>,
+    val embeddingClustering: EmbeddingClusteringStatusDto,
+)
+
+/** 사건 묶기 cluster-v2(ADR-0030 1단계, 그림자). 꺼져 있으면 offReason이 이유다. */
+data class EmbeddingClusteringStatusDto(
+    val algorithmVersion: String,
+    val modelId: String?,
+    val enabled: Boolean,
+    val offReason: String?,
 )

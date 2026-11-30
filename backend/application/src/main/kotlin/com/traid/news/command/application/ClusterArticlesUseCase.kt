@@ -29,7 +29,7 @@ class ClusterArticlesUseCase(
 
     fun clusterPending(limit: Int = 500): ClusterReport {
         val now = clock.instant()
-        val pending = clusters.unclustered(now.minus(lookback), limit)
+        val pending = clusters.unclustered(now.minus(lookback), limit, ClusterArticlesPolicyService.ALGORITHM_VERSION)
         if (pending.isEmpty()) return ClusterReport(0, 0, 0, 0)
         val nameMap =
             try {
@@ -46,7 +46,13 @@ class ClusterArticlesUseCase(
                 val assignments = mutableListOf<ClusterAssignment>()
                 for (target in targets) {
                     val window = ClusterArticlesPolicyService.openWindow(target, article.kind)
-                    val open = clusters.openClusters(target, article.kind, article.publishedAt.minus(window))
+                    val open =
+                        clusters.openClusters(
+                            target,
+                            article.kind,
+                            article.publishedAt.minus(window),
+                            ClusterArticlesPolicyService.ALGORITHM_VERSION,
+                        )
                     val remove = listOfNotNull(target.symbol?.value, target.symbol?.let { nameMap[it] })
                     assignments += ClusterArticlesPolicyService.assign(article, target, open, remove, now, newId)
                 }

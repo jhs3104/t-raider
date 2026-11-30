@@ -43,6 +43,13 @@ data class OpenCluster(
     val lastPublishedAt: Instant,
 )
 
+/** cluster-v2(ADR-0030)에서 검색으로 찾은, 이미 묶인 (기사, 대상)과 그 묶음. */
+data class EmbeddingNeighbor(
+    val articleId: UUID,
+    val clusterId: UUID,
+    val similarity: Double,
+)
+
 data class ClusterAssignment(
     val member: EventClusterMember,
     val cluster: EventCluster?,

@@ -20,6 +20,7 @@ data class TraidProperties(
     val collection: Collection = Collection(),
     val evaluation: Evaluation = Evaluation(),
     val agent: Agent = Agent(),
+    val news: News = News(),
 ) {
     data class Toss(
         val clientId: String = "",
@@ -144,6 +145,15 @@ data class TraidProperties(
             "ModelProps(baseUrl=$baseUrl, apiKey=${mask(apiKey)}, type=$type, model=$model, " +
                 "monthlyCallLimit=$monthlyCallLimit, threshold=$threshold)"
     }
+
+    data class News(
+        val clustering: NewsClustering = NewsClustering(),
+    )
+
+    /** ADR-0030. Ollama 주소는 traid.ollama.base-url을 같이 쓴다. 비밀값이 아니라 환경변수를 따로 두지 않는다. */
+    data class NewsClustering(
+        val embeddingModel: String = com.traid.news.command.domain.service.EmbeddingClusterPolicyService.EMBEDDING_MODEL,
+    )
 
     data class Collection(
         val interval: Duration = Duration.ofMinutes(10),
