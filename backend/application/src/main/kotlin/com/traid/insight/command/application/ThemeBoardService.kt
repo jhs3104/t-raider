@@ -2,8 +2,8 @@ package com.traid.insight.command.application
 
 import com.traid.common.Symbol
 import com.traid.insight.command.domain.repository.ThemeAssignmentRepository
-import com.traid.insight.command.domain.service.ThemeMetrics
 import com.traid.insight.command.domain.vo.ImpactDirection
+import com.traid.insight.command.domain.vo.ThemeMetrics
 import com.traid.insight.query.ThemeRow
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.VerdictView
@@ -52,12 +52,13 @@ class ThemeBoardService(
                         .sortedWith(compareByDescending<Map.Entry<Symbol, Int>> { it.value }.thenBy { it.key.value })
                         .take(TOP_SYMBOLS)
                         .map { it.key }
+                val metrics = ThemeMetrics(last7 = mine.size, prior7 = priorCount[theme.id] ?: 0, directions = directions)
                 ThemeRow(
                     themeId = theme.id,
                     name = theme.name,
                     articles7d = mine.size,
-                    growth = ThemeMetrics.growth(mine.size, priorCount[theme.id] ?: 0),
-                    positiveRatio = ThemeMetrics.positiveRatio(directions),
+                    growth = metrics.growth,
+                    positiveRatio = metrics.positiveRatio,
                     symbols = (theme.symbols + frequent).distinct(),
                 )
             }.sortedWith(compareByDescending<ThemeRow> { it.articles7d }.thenBy { it.name })
