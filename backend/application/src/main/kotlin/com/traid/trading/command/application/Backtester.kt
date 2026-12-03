@@ -54,6 +54,8 @@ data class BacktestInput(
     val usdKrw: BigDecimal = BigDecimal("1400"),
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    /** 시장 추세 관문(설계 4절)이 켜졌을 때만 읽는다. 국내는 KOSPI, 미국은 SPY 일봉이다. 없는 시장은 관문이 닫힌다. */
+    val indexSeries: Map<Market, List<DailyBar>> = emptyMap(),
 )
 
 data class RuleStat(
@@ -179,6 +181,14 @@ class Backtester {
                     } else {
                         null
                     },
+                // 눌림목 경로와 시장 추세 관문(ADR-0033 2단계)도 백테스트에만 붙는다.
+                pullbackScanner =
+                    if (input.rules.pullback.enabled) {
+                        PullbackScanner(input.rules, quotes, calendar, Int.MAX_VALUE, Duration.ofDays(1))
+                    } else {
+                        null
+                    },
+                indexCloses = if (input.rules.marketTrendGate.enabled) indexCloses(input.indexSeries) else null,
             )
 
         val equity = mutableListOf<EquityPoint>()
@@ -195,6 +205,17 @@ class Backtester {
             if (tick.phase == Phase.CLOSE) equity += EquityPoint(tick.at, pnl(store, quotes, input.usdKrw))
         }
         return summarize(store, equity)
+    }
+
+    private fun indexCloses(series: Map<Market, List<DailyBar>>): IndexCloseSource {
+        val sorted = series.mapValues { (_, bars) -> bars.sortedBy { it.date } }
+        return IndexCloseSource { market, before, count ->
+            sorted[market]
+                .orEmpty()
+                .filter { it.date.isBefore(before) }
+                .takeLast(count)
+                .map { DailyClose(it.date, it.close) }
+        }
     }
 
     private enum class Phase { OPEN, CLOSE }

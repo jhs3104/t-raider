@@ -36,6 +36,10 @@ data class RuleSet(
     val priceOnly: Boolean = false,
     /** 반등 경로(ADR-0024 2절). 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다([RuleSetValidatorService.problems]). */
     val rebound: ReboundRule = ReboundRule(),
+    /** 눌림목 경로(ADR-0033, 설계 3.1). 반등처럼 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다. */
+    val pullback: PullbackRule = PullbackRule(),
+    /** 시장 추세 관문(ADR-0033, 설계 4절). 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다. */
+    val marketTrendGate: MarketTrendGate = MarketTrendGate(),
 ) {
     init {
         require(version.isNotBlank()) { "version" }
@@ -57,7 +61,8 @@ data class RuleSet(
             entry.exitPolicy == ExitPolicy.LEVEL ||
                 breakout.exitPolicy == ExitPolicy.LEVEL ||
                 (opinion.enabled && opinion.exitPolicy == ExitPolicy.LEVEL) ||
-                (rebound.enabled && rebound.exitPolicy == ExitPolicy.LEVEL)
+                (rebound.enabled && rebound.exitPolicy == ExitPolicy.LEVEL) ||
+                (pullback.enabled && pullback.exitPolicy == ExitPolicy.LEVEL)
 
     fun withExitPolicyForAllPaths(policy: ExitPolicy): RuleSet =
         copy(
@@ -65,6 +70,7 @@ data class RuleSet(
             breakout = breakout.copy(exitPolicy = policy),
             opinion = opinion.copy(exitPolicy = policy),
             rebound = rebound.copy(exitPolicy = policy),
+            pullback = pullback.copy(exitPolicy = policy),
         )
 }
 
@@ -182,6 +188,58 @@ data class ReboundRule(
     companion object {
         const val MIN_LOOKBACK = 30
         const val MAX_LOOKBACK = 200
+    }
+}
+
+/**
+ * 눌림목 경로(ADR-0033, 설계 3.1, 백테스트 전용). 숫자는 설계의 제안값이고 결과를 보고 바꾸지 않는다.
+ * 손익비 하한과 최대 보유는 돌파 경로와 같은 값을 쓴다(설계 3절 표, 5.1).
+ */
+data class PullbackRule(
+    val enabled: Boolean = false,
+    val id: String = "entry.pullback",
+    val lookbackBars: Int = 90,
+    val trendSmaDays: Int = 60,
+    val pullbackSmaDays: Int = 20,
+    val resumeSmaDays: Int = 5,
+    val highLookbackBars: Int = 20,
+    val minPullbackAtr: BigDecimal = BigDecimal("2.0"),
+    val touchLookbackBars: Int = 5,
+    val touchAtr: BigDecimal = BigDecimal("0.5"),
+    val minRewardRisk: BigDecimal = BigDecimal("1.5"),
+    val maxHoldingTradingDays: Int = 10,
+    val exitPolicy: ExitPolicy = ExitPolicy.LEVEL,
+) {
+    init {
+        require(id.isNotBlank()) { "pullback.id" }
+        require(trendSmaDays in 2..200) { "pullback.trendSmaDays must be in 2..200" }
+        require(pullbackSmaDays in 2 until trendSmaDays) { "pullback.pullbackSmaDays must be in 2..trendSmaDays-1" }
+        require(resumeSmaDays in 2 until pullbackSmaDays) { "pullback.resumeSmaDays must be in 2..pullbackSmaDays-1" }
+        require(highLookbackBars in 2..60) { "pullback.highLookbackBars must be in 2..60" }
+        require(touchLookbackBars in 1..highLookbackBars) { "pullback.touchLookbackBars must be in 1..highLookbackBars" }
+        require(minPullbackAtr.signum() > 0 && minPullbackAtr <= BigDecimal(20)) { "pullback.minPullbackAtr must be in (0, 20]" }
+        require(touchAtr.signum() >= 0 && touchAtr <= BigDecimal(5)) { "pullback.touchAtr must be in 0..5" }
+        require(minRewardRisk.signum() > 0 && minRewardRisk <= BigDecimal(20)) { "pullback.minRewardRisk must be in (0, 20]" }
+        require(maxHoldingTradingDays in 1..60) { "pullback.maxHoldingTradingDays must be in 1..60" }
+        require(lookbackBars <= MAX_LOOKBACK) { "pullback.lookbackBars must be at most $MAX_LOOKBACK" }
+        require(lookbackBars >= minBars) { "pullback.lookbackBars must be at least trendSmaDays + highLookbackBars" }
+    }
+
+    /** 눌린 구간의 가장 오래된 봉에서도 긴 이동평균을 낼 수 있어야 한다. */
+    val minBars: Int get() = maxOf(trendSmaDays + highLookbackBars, ChartLevels.ATR_PERIOD + 2 * ChartLevels.DAILY_SWING + 1)
+
+    companion object {
+        const val MAX_LOOKBACK = 200
+    }
+}
+
+/** 시장 추세 관문(설계 4절). 그 시장 지수의 마지막 완결 종가가 [smaDays]일 이동평균 위일 때만 신규 매수한다. 청산과 보호 주문은 보지 않는다. */
+data class MarketTrendGate(
+    val enabled: Boolean = false,
+    val smaDays: Int = 60,
+) {
+    init {
+        require(smaDays in 2..200) { "marketTrendGate.smaDays must be in 2..200" }
     }
 }
 

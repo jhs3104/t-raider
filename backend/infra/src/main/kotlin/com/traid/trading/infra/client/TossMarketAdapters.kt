@@ -8,6 +8,7 @@ import com.traid.support.toss.TossCandlePage
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.BacktestBarSource
 import com.traid.trading.command.application.DailyBar
+import com.traid.trading.command.application.IndexBarSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.TradingCalendar
@@ -277,5 +278,40 @@ class TossBacktestBars internal constructor(
         const val MAX_RATE_LIMIT_WAITS = 60
         const val PAGE = 200
         const val MAX_PAGES = 5
+    }
+}
+
+/**
+ * 시장 추세 관문(ADR-0033, 설계 4절)의 지수 일봉. 국내는 토스 지표 일봉 `KOSPI`(`/api/v1/market-indicators/{symbol}/candles`),
+ * 미국은 토스에 지수가 없으므로 S&P500 ETF `SPY`의 종목 일봉이다(docs/reference/external-apis.md). 이어 받기와 호출 간격은 [TossBacktestBars]와 같다.
+ */
+class TossIndexBars internal constructor(
+    private val kr: TossBacktestBars,
+    private val us: TossBacktestBars,
+) : IndexBarSource {
+    constructor(toss: TossClient?, pacer: RequestPacer, clock: Clock = Clock.systemUTC()) :
+        this(
+            TossBacktestBars(
+                pacer,
+                { toss?.enabled == true },
+                clock = clock,
+                fetch = { _, before -> toss!!.indicatorCandles(KR_INDEX, "1d", TossBacktestBars.PAGE, before) },
+            ),
+            TossBacktestBars(toss, pacer, clock),
+        )
+
+    override fun bars(
+        market: Market,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<DailyBar> =
+        when (market) {
+            Market.KR -> kr.bars(Symbol(KR_INDEX), market, from, to)
+            Market.US -> us.bars(Symbol(US_INDEX), market, from, to)
+        }
+
+    companion object {
+        const val KR_INDEX = "KOSPI"
+        const val US_INDEX = "SPY"
     }
 }

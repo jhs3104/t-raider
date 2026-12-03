@@ -34,6 +34,16 @@ internal object MeasurementRange {
                 s.copy(bars = s.bars.filter { it.date.isBefore(today) }.sortedBy { it.date })
             }.filter { it.bars.isNotEmpty() }
 
+    /** 지수 일봉도 같은 기준이다. 시장 추세 관문은 완결된 지수 봉만 본다. */
+    fun completedIndexes(
+        indexes: Map<Market, List<DailyBar>>,
+        clock: Clock,
+    ): Map<Market, List<DailyBar>> =
+        indexes.mapValues { (market, bars) ->
+            val today = MarketSessions.tradingDateOf(market, clock.instant())
+            bars.filter { it.date.isBefore(today) }.sortedBy { it.date }
+        }
+
     fun checkInterrupted() {
         if (Thread.currentThread().isInterrupted) throw InterruptedException("measurement cancelled")
     }

@@ -10,7 +10,7 @@ object RuleSetValidatorService {
     fun problems(
         rules: RuleSet,
         limits: TradingLimits,
-        /** 반등 경로(ADR-0024)는 백테스트 사본에서만 켤 수 있다. 운영 규칙 파일에서 켜면 엔진은 시작하지 않는다. */
+        /** 반등·눌림목 경로와 시장 추세 관문(ADR-0024, 0033)은 백테스트 사본에서만 켤 수 있다. 운영 규칙 파일에서 켜면 엔진은 시작하지 않는다. */
         backtestVariant: Boolean = false,
     ): List<String> {
         val out = mutableListOf<String>()
@@ -42,6 +42,7 @@ object RuleSetValidatorService {
                 rules.breakout.id,
                 rules.opinion.id,
                 rules.rebound.id,
+                rules.pullback.id,
                 RuleEvaluatorService.STOP_LOSS,
                 RuleEvaluatorService.TAKE_PROFIT,
                 RuleEvaluatorService.NEGATIVE_JUDGMENT,
@@ -56,7 +57,7 @@ object RuleSetValidatorService {
             )
         ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach {
             out +=
-                "rule id '$it' is used more than once (entry, breakout, opinion, rebound, exit and protective ids must be distinct)"
+                "rule id '$it' is used more than once (entry, breakout, opinion, rebound, pullback, exit and protective ids must be distinct)"
         }
         out += opinionProblems(rules)
         out += moodGateProblems(rules)
@@ -70,6 +71,20 @@ object RuleSetValidatorService {
         }
         if (rules.rebound.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
             out += "rebound.enabled requires scope INDEX_MEMBERS (the rebound candidates are index members)"
+        }
+        // ADR-0033 2단계: 측정을 넘기 전에는 엔진에 연결하지 않는다. 엔진은 지수 일봉도, 눌림목 훑기도 갖고 있지 않다.
+        if (rules.pullback.enabled && !backtestVariant) {
+            out +=
+                "pullback.enabled is backtest-only: the engine does not trade the pullback path yet (ADR-0033). " +
+                "Leave it off in the rules file and pick 'entry.pullback' per backtest run"
+        }
+        if (rules.pullback.enabled && rules.scope != TradingScope.INDEX_MEMBERS) {
+            out += "pullback.enabled requires scope INDEX_MEMBERS (the pullback candidates are index members)"
+        }
+        if (rules.marketTrendGate.enabled && !backtestVariant) {
+            out +=
+                "marketTrendGate.enabled is backtest-only: the engine does not read index daily bars yet (ADR-0033). " +
+                "Leave it off in the rules file; the measurements run it on and off"
         }
         if (rules.usesLevelExits && rules.levelExits.riskBudgetKrw > limits.dailyLossKrw) {
             out += "exits.riskBudgetKrw exceeds limits.dailyLossKrw (one stop-out would breach the daily loss limit)"

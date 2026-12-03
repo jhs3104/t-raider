@@ -307,6 +307,18 @@ object StatusReason {
     const val OPINION_INPUT_UNREADABLE = "opinion_input_unreadable"
 }
 
+/**
+ * 시장 추세 관문(ADR-0033, 설계 4절)이 읽는 지수 종가. [before]보다 앞선 완결 일봉에서 최근 [count]개다.
+ * 백테스트만 구현하고, 그때는 [IndexBarSource]로 받은 지수 일봉으로 만든다.
+ */
+fun interface IndexCloseSource {
+    fun closes(
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyClose>
+}
+
 /** 읽지 못하면 예외를 던진다(읽는 쪽이 "없음"으로 본다). */
 fun interface IndexMembershipSource {
     fun read(): IndexMembership

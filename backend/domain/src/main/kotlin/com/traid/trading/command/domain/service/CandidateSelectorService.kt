@@ -11,6 +11,7 @@ import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
+import com.traid.trading.command.domain.vo.PullbackHit
 import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -90,6 +91,37 @@ object CandidateSelectorService {
             candidates = selection.candidates + added,
             breakouts = kept.map { it.first },
             breakoutRejections = rejections,
+        )
+    }
+
+    /** ADR-0033 2단계, 백테스트 전용. 돌파 다음, 반등 앞이다(설계 3.2). 이미 고른 종목은 [Rejection.TAKEN_BY_EARLIER_PATH]다. */
+    fun addPullbacks(
+        rules: RuleSet,
+        selection: EntrySelection,
+        hits: List<PullbackHit>,
+        membership: IndexMembership,
+        now: Instant,
+        open: Set<Market> = Market.entries.toSet(),
+        skip: (PullbackHit) -> Boolean = { false },
+    ): EntrySelection {
+        val ordered = hits.sortedWith(compareByDescending<PullbackHit> { it.pullbackAtr }.thenBy { it.symbol.value })
+        val (kept, rejections) =
+            keepPriceSignals(
+                rules,
+                selection,
+                ordered,
+                { it.market to it.symbol },
+                membership,
+                now,
+                open,
+                Rejection.TAKEN_BY_EARLIER_PATH,
+                skip,
+            )
+        val added = kept.map { (s, m) -> EntryCandidate(s.symbol, s.market, m.name, null, null, null) }
+        return selection.copy(
+            candidates = selection.candidates + added,
+            pullbacks = kept.map { it.first },
+            pullbackRejections = rejections,
         )
     }
 

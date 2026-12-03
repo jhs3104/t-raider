@@ -29,6 +29,7 @@ import com.traid.trading.infra.adapter.CompositeKillSwitch
 import com.traid.trading.infra.adapter.RequestPacer
 import com.traid.trading.infra.adapter.StopFile
 import com.traid.trading.infra.client.TossBacktestBars
+import com.traid.trading.infra.client.TossIndexBars
 import com.traid.trading.infra.client.TossQuoteSource
 import com.traid.trading.infra.persistence.JdbcRollingBacktestStore
 import com.traid.trading.infra.persistence.JdbcSignalScoreStore
@@ -152,6 +153,7 @@ class TradingAppConfig {
                 { quotes.usdKrw() },
                 clock,
                 ViewIndexMembershipSource(jdbc),
+                TossIndexBars(toss.ifAvailable, pacer, clock),
             )
         }
     }

@@ -9,6 +9,7 @@ import com.traid.trading.command.application.RollingBacktestUseCase
 import com.traid.trading.command.application.ScoreChartSignalsUseCase
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
+import com.traid.trading.query.RollingRunView
 import com.traid.trading.query.RollingWindowView
 import com.traid.trading.query.ScoredSignalView
 import com.traid.trading.query.SignalKindScoreView
@@ -71,6 +72,7 @@ class BacktestMeasurementControllerTest {
                 SignalKindScoreView(
                     "BREAKOUT",
                     "entry.breakout",
+                    true,
                     1,
                     1,
                     BigDecimal("0.4"),
@@ -84,6 +86,8 @@ class BacktestMeasurementControllerTest {
                     1,
                     mapOf("not_enough_room" to 1),
                     1,
+                    mapOf("market_trend_down" to 2),
+                    2,
                     1,
                     0,
                     mapOf("exit.level_target" to 1),
@@ -109,6 +113,8 @@ class BacktestMeasurementControllerTest {
                     false,
                 ),
             ),
+            mapOf("KR" to 640, "US" to 0),
+            mapOf("US" to "IllegalStateException"),
             "price only",
         )
 
@@ -123,16 +129,23 @@ class BacktestMeasurementControllerTest {
             false,
             120,
             5,
-            1,
-            1,
-            BigDecimal("1000"),
-            BigDecimal("20000"),
-            BigDecimal("150000"),
-            true,
-            true,
-            true,
-            true,
-            listOf(RollingWindowView(from, from.plusDays(119), 3, BigDecimal("1000"), BigDecimal("20000"), BigDecimal("0.6667"))),
+            listOf(
+                RollingRunView(
+                    true,
+                    1,
+                    1,
+                    BigDecimal("1000"),
+                    BigDecimal("20000"),
+                    BigDecimal("150000"),
+                    true,
+                    true,
+                    true,
+                    true,
+                    listOf(RollingWindowView(from, from.plusDays(119), 3, BigDecimal("1000"), BigDecimal("20000"), BigDecimal("0.6667"))),
+                ),
+            ),
+            mapOf("KR" to 640),
+            emptyMap(),
             "price only",
         )
 
@@ -151,6 +164,11 @@ class BacktestMeasurementControllerTest {
         post("/api/trading/backtests/signal-scores", "{}").andExpect {
             status { isOk() }
             jsonPath("$.kinds[0].kind") { value("BREAKOUT") }
+            jsonPath("$.kinds[0].marketTrendGate") { value(true) }
+            jsonPath("$.kinds[0].trendGateBlocked.market_trend_down") { value(2) }
+            jsonPath("$.kinds[0].trendGateBlockedTotal") { value(2) }
+            jsonPath("$.indexBars.KR") { value(640) }
+            jsonPath("$.indexErrors.US") { value("IllegalStateException") }
             jsonPath("$.kinds[0].minSignals") { value(300) }
             jsonPath("$.kinds[0].passed") { value(false) }
             jsonPath("$.kinds[0].overlapping") { value(1) }
@@ -169,15 +187,22 @@ class BacktestMeasurementControllerTest {
 
     @Test
     fun rollingRunsWithTheChosenPathsAndReturnsTheStoredResult() {
-        every { rolling.run(any(), any(), any(), any(), any()) } returns mockk()
+        every { rolling.run(any(), any(), any(), any(), any(), any()) } returns mockk()
         every { query.latestRollingBacktest() } returns rollingView()
         post("/api/trading/backtests/rolling", """{"entryPaths":["entry.breakout"],"exitPolicy":"LEVEL"}""").andExpect {
             status { isOk() }
-            jsonPath("$.passed") { value(true) }
-            jsonPath("$.windows[0].tradeCount") { value(3) }
-            jsonPath("$.drawdownLimitKrw") { value(150000) }
+            jsonPath("$.runs[0].marketTrendGate") { value(true) }
+            jsonPath("$.runs[0].passed") { value(true) }
+            jsonPath("$.runs[0].windows[0].tradeCount") { value(3) }
+            jsonPath("$.runs[0].drawdownLimitKrw") { value(150000) }
+            jsonPath("$.indexBars.KR") { value(640) }
+            jsonPath("$.indexErrors") { isEmpty() }
         }
-        verify { rolling.run(null, null, listOf("entry.breakout"), "LEVEL", null) }
+        verify { rolling.run(null, null, listOf("entry.breakout"), "LEVEL", null, null) }
+        post("/api/trading/backtests/rolling", """{"entryPaths":["entry.pullback"],"marketTrendGate":true}""").andExpect {
+            status { isOk() }
+        }
+        verify { rolling.run(null, null, listOf("entry.pullback"), null, null, true) }
     }
 
     @Test
@@ -200,9 +225,9 @@ class BacktestMeasurementControllerTest {
         post("/api/trading/backtests/signal-scores", "{}").andExpect { status { isConflict() } }
         every { scores.run(any(), any()) } throws BacktestRequestInvalid("range is limited to 1098 days")
         post("/api/trading/backtests/signal-scores", "{}").andExpect { status { isBadRequest() } }
-        every { rolling.run(any(), any(), any(), any(), any()) } throws BacktestTimedOut(Duration.ofMinutes(30))
+        every { rolling.run(any(), any(), any(), any(), any(), any()) } throws BacktestTimedOut(Duration.ofMinutes(30))
         post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
-        every { rolling.run(any(), any(), any(), any(), any()) } throws IllegalStateException("Toss credentials are not configured")
+        every { rolling.run(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("Toss credentials are not configured")
         post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
     }
 }

@@ -47,6 +47,19 @@ object Rejection {
 
     const val BELOW_REBOUND_LOW = "below_rebound_low"
 
+    /** 눌림목 경로(ADR-0033, 설계 3.1, 백테스트 전용). */
+    const val NOT_IN_UPTREND = "not_in_uptrend"
+    const val NOT_PULLED_BACK = "not_pulled_back"
+    const val PULLBACK_TOO_DEEP = "pullback_too_deep"
+    const val NO_SMA_TOUCH = "no_sma_touch"
+    const val NOT_RESUMING = "not_resuming"
+    const val PULLBACK_USED = "pullback_already_used"
+    const val BELOW_PULLBACK_LOW = "below_pullback_low"
+
+    /** 시장 추세 관문(설계 4절, 백테스트 전용). 지수 일봉을 모르면 사지 않는다. */
+    const val MARKET_TREND_DOWN = "market_trend_down"
+    const val MARKET_TREND_UNKNOWN = "market_trend_unknown"
+
     /** 신호 채점(ADR-0033): 시가가 진입 지정가보다 높아 모의 증권사도 체결하지 않았을 신호(매수 가격 조정이 음수일 때만 생긴다). */
     const val NOT_FILLED_AT_OPEN = "not_filled_at_open"
 }

@@ -15,7 +15,8 @@ class RollingBacktestUseCase(
         entryPaths: List<String>? = null,
         exitPolicy: String? = null,
         chartFilter: Boolean? = null,
-    ): RollingBacktestRecord = executor.run(timeout) { runner().run(from, to, entryPaths, exitPolicy, chartFilter) }
+        marketTrendGate: Boolean? = null,
+    ): RollingBacktestRecord = executor.run(timeout) { runner().run(from, to, entryPaths, exitPolicy, chartFilter, marketTrendGate) }
 
     companion object {
         val DEFAULT_TIMEOUT: Duration = MeasurementRange.DEFAULT_TIMEOUT

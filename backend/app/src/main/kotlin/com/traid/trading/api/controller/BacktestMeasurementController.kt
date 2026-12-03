@@ -43,7 +43,7 @@ class BacktestMeasurementController(
     fun runRolling(
         @RequestBody body: RollingBacktestRequest,
     ): RollingBacktestView {
-        guarded { rolling.run(body.from, body.to, body.entryPaths, body.exitPolicy, body.chartFilter) }
+        guarded { rolling.run(body.from, body.to, body.entryPaths, body.exitPolicy, body.chartFilter, body.marketTrendGate) }
         return query.latestRollingBacktest() ?: notStored()
     }
 

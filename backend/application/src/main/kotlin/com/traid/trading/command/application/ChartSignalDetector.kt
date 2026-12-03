@@ -2,11 +2,13 @@ package com.traid.trading.command.application
 
 import com.traid.common.Instrument
 import com.traid.trading.command.domain.service.BreakoutDetectorService
+import com.traid.trading.command.domain.service.PullbackDetectorService
 import com.traid.trading.command.domain.service.ReboundDetectorService
 import com.traid.trading.command.domain.vo.BreakoutResult
 import com.traid.trading.command.domain.vo.ChartSignal
 import com.traid.trading.command.domain.vo.ChartSignalKind
 import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.PullbackResult
 import com.traid.trading.command.domain.vo.ReboundResult
 import com.traid.trading.command.domain.vo.RuleSet
 
@@ -22,8 +24,8 @@ interface ChartSignalDetector {
     ): ChartSignal?
 
     companion object {
-        /** 규칙 파일에서 켜져 있는지와 상관없이 모든 차트 신호를 잰다. 눌림목은 2단계에 여기에 더한다. */
-        fun all(rules: RuleSet): List<ChartSignalDetector> = listOf(Breakout(rules), Rebound(rules))
+        /** 규칙 파일에서 켜져 있는지와 상관없이 모든 차트 신호를 잰다. 순서는 [ChartSignalKind]와 같다. */
+        fun all(rules: RuleSet): List<ChartSignalDetector> = listOf(Breakout(rules), Pullback(rules), Rebound(rules))
     }
 
     /** 운영의 BreakoutScanner와 같은 탐지기, 같은 일봉 수다. */
@@ -44,6 +46,27 @@ interface ChartSignalDetector {
             ) {
                 is BreakoutResult.Hit -> ChartSignal.Breakout(r.hit)
                 is BreakoutResult.Rejected -> null
+            }
+    }
+
+    /** 백테스트의 PullbackScanner와 같은 탐지기, 같은 일봉 수다. */
+    class Pullback(
+        private val rules: RuleSet,
+    ) : ChartSignalDetector {
+        override val kind: ChartSignalKind get() = ChartSignalKind.PULLBACK
+        override val ruleId: String get() = rules.pullback.id
+        override val lookbackBars: Int get() = rules.pullback.lookbackBars
+
+        override fun detect(
+            target: Instrument,
+            candles: List<DailyCandle>,
+        ): ChartSignal? =
+            when (
+                val r =
+                    PullbackDetectorService.detect(rules.pullback, rules.levelExits, target.symbol, target.market, target.name, candles)
+            ) {
+                is PullbackResult.Hit -> ChartSignal.Pullback(r.hit)
+                is PullbackResult.Rejected -> null
             }
     }
 

@@ -158,6 +158,9 @@ class Rig(
     val judgmentSource: JudgmentSource = PointInTimeJudgments(),
     /** 백테스트에서만 반등 훑기(ADR-0024)를 붙인다. 운영 엔진은 붙이지 않는다(기본값). */
     backtestRebound: Boolean = false,
+    /** 백테스트에서만 눌림목 훑기와 지수 종가(ADR-0033 2단계)를 붙인다. 운영 엔진은 붙이지 않는다(기본값). */
+    backtestPullback: Boolean = false,
+    indexCloses: IndexCloseSource? = null,
 ) {
     val clock = SteppingClock(start)
     val quotes = FakeQuotes().also { it.clock = clock }
@@ -238,6 +241,8 @@ class Rig(
                 moods.filter { !it.decidedAt.isAfter(asOf) }
             },
             reboundScanner = if (backtestRebound) ReboundScanner(rules, quotes, calendar) else null,
+            pullbackScanner = if (backtestPullback) PullbackScanner(rules, quotes, calendar) else null,
+            indexCloses = indexCloses,
         )
 
     init {

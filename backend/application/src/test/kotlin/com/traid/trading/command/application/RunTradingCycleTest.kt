@@ -4,14 +4,17 @@ import com.traid.common.Market
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.entity.KillSwitchState
 import com.traid.trading.command.domain.service.RuleEvaluatorService
+import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.MarketTrendGate
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -478,6 +481,24 @@ class RunTradingCycleTest {
         val report = failing.run()
         assertTrue(report.failures.isNotEmpty())
         assertEquals(1, rig.orders().count { it.kind == OrderKind.EXIT })
+    }
+
+    @Test
+    fun aFailingIndexSourceClosesTheTrendGateButExitsStillGo() {
+        var down = false
+        val rising =
+            IndexCloseSource { _, before, count ->
+                if (down) error("index down")
+                (1..count).map { DailyClose(before.minusDays((count - it + 1).toLong()), BigDecimal(1_000 + it)) }
+            }
+        val rig = Rig(rules = Rig().rules.copy(marketTrendGate = MarketTrendGate(enabled = true)), indexCloses = rising)
+        rig.enter()
+        assertEquals(1, rig.orders().count { it.kind == OrderKind.ENTRY }, "the gate is open while the index rises")
+        down = true
+        rig.price("100.5")
+        val report = rig.cycle.run()
+        assertTrue(report.failures.any { it.startsWith("indexCloses") || it.startsWith("marketTrend") }, "got ${report.failures}")
+        assertEquals(RuleEvaluatorService.STOP_LOSS, rig.orders().single { it.kind == OrderKind.EXIT }.ruleId)
     }
 
     @Test

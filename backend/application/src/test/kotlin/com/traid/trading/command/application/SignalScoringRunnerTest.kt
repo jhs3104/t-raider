@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.IndicatorReading
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.PricePoint
 import com.traid.trading.command.domain.vo.ReboundHit
+import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingScope
@@ -130,10 +131,14 @@ class SignalScoringRunnerTest {
 
     private val live = RuleSet(version = "fixture", primaryModel = "jev", scope = TradingScope.INDEX_MEMBERS)
 
+    private val indexAsked = mutableListOf<Triple<Market, LocalDate, LocalDate>>()
+
     private fun backtests(
         series: Map<Symbol, List<DailyBar>> = data,
         clock: Clock = saturday,
         store: BacktestResultStore = NoStore(),
+        index: List<DailyBar>? = null,
+        indexFails: Boolean = false,
     ) = BacktestRunner(
         live,
         TradingLimits(),
@@ -144,6 +149,11 @@ class SignalScoringRunnerTest {
         { BigDecimal("1400") },
         clock,
         { membership(clock) },
+        { market, f, t ->
+            indexAsked += Triple(market, f, t)
+            check(!indexFails) { "index down" }
+            index.orEmpty().filter { !it.date.isBefore(f) && !it.date.isAfter(t) }
+        },
     )
 
     /** 진짜 탐지기를 감싸서 무엇을 보고 무엇을 냈는지 적는다. */
@@ -224,7 +234,7 @@ class SignalScoringRunnerTest {
     @Test
     fun theFirstSignalOfEachSymbolTradesLikeTheBacktesterWithoutLimitsInTheWay() {
         val record = scorer().run(from, to)
-        val rebound = record.kinds.single { it.kind == ChartSignalKind.REBOUND }
+        val rebound = record.kinds.single { it.kind == ChartSignalKind.REBOUND && !it.marketTrendGate }
         assertEquals("entry.rebound", rebound.ruleId)
         val trades =
             backtests()
@@ -243,7 +253,7 @@ class SignalScoringRunnerTest {
     @Test
     fun theExcessReturnTakesOffCostsAndTheEqualWeightReturnOfTheScoredMembers() {
         val record = scorer().run(from, to)
-        val signals = record.kinds.flatMap { it.signals }
+        val signals = record.kinds.filter { !it.marketTrendGate }.flatMap { it.signals }
         assertTrue(signals.isNotEmpty())
         for (s in signals) {
             val o = s.outcome
@@ -266,18 +276,37 @@ class SignalScoringRunnerTest {
         val store = MemoryScores()
         val record = scorer(store = store).run(from, to)
         assertEquals(record, store.last)
-        assertEquals(listOf(ChartSignalKind.BREAKOUT, ChartSignalKind.REBOUND), record.kinds.map { it.kind })
+        assertEquals(
+            listOf(
+                ChartSignalKind.BREAKOUT to false,
+                ChartSignalKind.BREAKOUT to true,
+                ChartSignalKind.PULLBACK to false,
+                ChartSignalKind.PULLBACK to true,
+                ChartSignalKind.REBOUND to false,
+                ChartSignalKind.REBOUND to true,
+            ),
+            record.kinds.map { it.kind to it.marketTrendGate },
+        )
+        assertEquals("entry.pullback", record.kinds.first { it.kind == ChartSignalKind.PULLBACK }.ruleId)
         assertEquals("fixture", record.ruleSetVersion)
         assertEquals(3, record.targets)
         for (k in record.kinds) {
             assertEquals(k.signals.size, k.summary.signals)
             assertEquals(k.scored, k.signals.size)
             assertEquals(false, k.signalsTruncated)
-            assertEquals(k.detected, k.scored + k.overlapping + k.notEntered.values.sum() + k.unfinished + k.unscored)
+            assertEquals(
+                k.detected,
+                k.scored + k.overlapping + k.notEntered.values.sum() + k.unfinished + k.unscored + k.trendGateBlocked.values.sum(),
+            )
             assertEquals(k.signals.size, k.exitRules.values.sum())
             assertEquals(false, k.summary.passed, "far fewer than 300 signals")
         }
-        assertTrue(record.kinds.single { it.kind == ChartSignalKind.REBOUND }.detected > 0)
+        val (off, on) = record.kinds.filter { it.kind == ChartSignalKind.REBOUND }
+        assertTrue(off.detected > 0)
+        assertEquals(off.detected, on.detected)
+        assertEquals(mapOf("market_trend_unknown" to off.detected), on.trendGateBlocked, "no index bars: every signal is blocked")
+        assertEquals(0, on.scored)
+        assertEquals(mapOf(Market.KR to 0), record.indexBars)
     }
 
     /** [flat] 종목에만 정한 날 신호를 낸다. 일봉이 평평해서 진입하면 최대 보유(10거래일) 날 시가에 판다. */
@@ -314,6 +343,7 @@ class SignalScoringRunnerTest {
                             levels,
                         ),
                     )
+                ChartSignalKind.PULLBACK -> error("not stubbed")
                 ChartSignalKind.REBOUND ->
                     ChartSignal.Rebound(
                         ReboundHit(
@@ -341,7 +371,9 @@ class SignalScoringRunnerTest {
         breakouts: Map<Int, List<Double>>,
         rebounds: Map<Int, List<Double>> = emptyMap(),
         listLimit: Int = SignalScoringRunner.MAX_LISTED_SIGNALS,
-    ) = SignalScoringRunner(backtests(), MemoryScores(), saturday, listLimit) {
+        index: List<DailyBar>? = null,
+        indexFails: Boolean = false,
+    ) = SignalScoringRunner(backtests(index = index, indexFails = indexFails), MemoryScores(), saturday, listLimit) {
         listOf(
             Stub(ChartSignalKind.BREAKOUT, flat, breakouts.mapKeys { dates[it.key] }),
             Stub(ChartSignalKind.REBOUND, flat, rebounds.mapKeys { dates[it.key] }),
@@ -367,7 +399,7 @@ class SignalScoringRunnerTest {
                     ),
                 rebounds = mapOf(s to room, s + 1 to room),
             ).run(from, to)
-        val breakout = record.kinds.single { it.kind == ChartSignalKind.BREAKOUT }
+        val breakout = record.kinds.single { it.kind == ChartSignalKind.BREAKOUT && !it.marketTrendGate }
         assertEquals(8, breakout.detected)
         assertEquals(listOf(dates[s + 31], dates[s + 12], dates[s]), breakout.signals.map { it.barDate }, "most recent first")
         assertEquals(
@@ -382,7 +414,7 @@ class SignalScoringRunnerTest {
         assertEquals(1, breakout.unfinished)
         assertEquals(3, breakout.scored)
         assertEquals(3, breakout.summary.signals)
-        val rebound = record.kinds.single { it.kind == ChartSignalKind.REBOUND }
+        val rebound = record.kinds.single { it.kind == ChartSignalKind.REBOUND && !it.marketTrendGate }
         assertEquals(1, rebound.scored, "the rebound kind is held separately from the breakout on the same day")
         assertEquals(1, rebound.overlapping)
     }
@@ -391,13 +423,56 @@ class SignalScoringRunnerTest {
     fun theListedSignalsAreCappedToTheMostRecentButTheStatisticsUseAll() {
         val s = dates.size - 60
         val record = stubScorer(breakouts = mapOf(s to room, s + 12 to room, s + 31 to room), listLimit = 2).run(from, to)
-        val breakout = record.kinds.single { it.kind == ChartSignalKind.BREAKOUT }
+        val breakout = record.kinds.single { it.kind == ChartSignalKind.BREAKOUT && !it.marketTrendGate }
         assertEquals(3, breakout.scored)
         assertEquals(3, breakout.summary.signals)
         assertEquals(3, breakout.exitRules.values.sum())
         assertEquals(listOf(dates[s + 31], dates[s + 12]), breakout.signals.map { it.barDate })
         assertEquals(true, breakout.signalsTruncated)
         assertEquals(500, SignalScoringRunner.MAX_LISTED_SIGNALS)
+    }
+
+    /** 날마다 1씩 오르는 지수라 60일 이동평균 위다. [downOn]의 날만 종가를 크게 떨어뜨려 관문을 닫는다. */
+    private fun index(downOn: Set<LocalDate> = emptySet()): List<DailyBar> =
+        dates.mapIndexed { i, d ->
+            val close = bd(if (d in downOn) 100 else 2_500 + i)
+            DailyBar(d, close, close)
+        }
+
+    @Test
+    fun aFailingIndexSourceIsRecordedAndBlocksEveryGatedSignal() {
+        val s = dates.size - 60
+        val record = stubScorer(breakouts = mapOf(s to room), indexFails = true).run(from, to)
+        assertEquals(mapOf(Market.KR to "IllegalStateException"), record.indexErrors)
+        assertEquals(mapOf(Market.KR to 0), record.indexBars)
+        val (off, on) = record.kinds.filter { it.kind == ChartSignalKind.BREAKOUT }
+        assertEquals(1, off.scored)
+        assertEquals(mapOf(Rejection.MARKET_TREND_UNKNOWN to 1), on.trendGateBlocked)
+    }
+
+    @Test
+    fun withTheTrendGateOnASignalOnAClosedDayIsBlockedAndNoLongerHoldsTheNextOne() {
+        val s = dates.size - 60
+        val gated = stubScorer(breakouts = mapOf(s to room, s + 1 to room), index = index(downOn = setOf(dates[s]))).run(from, to)
+        val (off, on) = gated.kinds.filter { it.kind == ChartSignalKind.BREAKOUT }
+        assertEquals(listOf(dates[s]), off.signals.map { it.barDate })
+        assertEquals(1, off.overlapping)
+        assertEquals(listOf(dates[s + 1]), on.signals.map { it.barDate }, "the blocked signal does not hold the next day's")
+        assertEquals(0, on.overlapping)
+        assertEquals(mapOf(Rejection.MARKET_TREND_DOWN to 1), on.trendGateBlocked)
+        assertEquals(2, on.detected)
+        assertTrue(gated.indexBars.getValue(Market.KR) > 60)
+        assertEquals(emptyMap(), gated.indexErrors)
+        assertEquals(listOf(Market.KR), indexAsked.map { it.first }, "one index request per run")
+        assertEquals(from.minusDays(SignalScoringRunner.WARMUP_DAYS), indexAsked.single().second)
+    }
+
+    @Test
+    fun withAnIndexAlwaysAboveItsAverageTheGateChangesNothing() {
+        val s = dates.size - 60
+        val record = stubScorer(breakouts = mapOf(s to room, s + 12 to room), index = index()).run(from, to)
+        val (off, on) = record.kinds.filter { it.kind == ChartSignalKind.BREAKOUT }
+        assertEquals(off.copy(marketTrendGate = true), on)
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.traid.trading.command.application.SignalScoreStore
 import com.traid.trading.command.domain.vo.SignalScoreSummary
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
+import com.traid.trading.query.RollingRunView
 import com.traid.trading.query.RollingWindowView
 import com.traid.trading.query.ScoredSignalView
 import com.traid.trading.query.SignalKindScoreView
@@ -27,6 +28,7 @@ class MeasurementQueryService(
                     SignalKindScoreView(
                         kind = k.kind.name,
                         ruleId = k.ruleId,
+                        marketTrendGate = k.marketTrendGate,
                         signals = s.signals,
                         days = s.days,
                         meanExcessOverMembersPct = s.meanExcessOverMembersPct,
@@ -40,6 +42,8 @@ class MeasurementQueryService(
                         overlapping = k.overlapping,
                         notEntered = k.notEntered,
                         notEnteredTotal = k.notEntered.values.sum(),
+                        trendGateBlocked = k.trendGateBlocked,
+                        trendGateBlockedTotal = k.trendGateBlocked.values.sum(),
                         unfinished = k.unfinished,
                         unscored = k.unscored,
                         exitRules = k.exitRules,
@@ -67,13 +71,14 @@ class MeasurementQueryService(
                         scoredTruncated = k.signalsTruncated,
                     )
                 },
+                r.indexBars.mapKeys { it.key.name },
+                r.indexErrors.mapKeys { it.key.name },
                 SIGNAL_NOTE,
             )
         }
 
     override fun latestRollingBacktest(): RollingBacktestView? =
         rolling.latest()?.let { r ->
-            val s = r.summary
             RollingBacktestView(
                 ranAt = r.ranAt,
                 ruleSetVersion = r.ruleSetVersion,
@@ -84,16 +89,28 @@ class MeasurementQueryService(
                 chartFilter = r.chartFilter,
                 windowDays = r.windowDays,
                 stepTradingDays = r.stepTradingDays,
-                windowCount = s.windows,
-                positiveWindows = s.positiveWindows,
-                medianNetPnlKrw = s.medianNetPnlKrw,
-                medianMaxDrawdownKrw = s.medianMaxDrawdownKrw,
-                drawdownLimitKrw = s.drawdownLimitKrw,
-                medianPositive = s.medianPositive,
-                mostlyPositive = s.mostlyPositive,
-                drawdownWithinLimit = s.drawdownWithinLimit,
-                passed = s.passed,
-                windows = r.windows.map { RollingWindowView(it.from, it.to, it.tradeCount, it.netPnlKrw, it.maxDrawdownKrw, it.winRate) },
+                runs =
+                    r.runs.map { run ->
+                        val s = run.summary
+                        RollingRunView(
+                            marketTrendGate = run.marketTrendGate,
+                            windowCount = s.windows,
+                            positiveWindows = s.positiveWindows,
+                            medianNetPnlKrw = s.medianNetPnlKrw,
+                            medianMaxDrawdownKrw = s.medianMaxDrawdownKrw,
+                            drawdownLimitKrw = s.drawdownLimitKrw,
+                            medianPositive = s.medianPositive,
+                            mostlyPositive = s.mostlyPositive,
+                            drawdownWithinLimit = s.drawdownWithinLimit,
+                            passed = s.passed,
+                            windows =
+                                run.windows.map {
+                                    RollingWindowView(it.from, it.to, it.tradeCount, it.netPnlKrw, it.maxDrawdownKrw, it.winRate)
+                                },
+                        )
+                    },
+                indexBars = r.indexBars.mapKeys { it.key.name },
+                indexErrors = r.indexErrors.mapKeys { it.key.name },
                 note = ROLLING_NOTE,
             )
         }
@@ -104,9 +121,13 @@ class MeasurementQueryService(
                 "one scoring trade per symbol and kind at a time, " +
                 "bought at the next open, " +
                 "exited at opens and closes only. Returns are net of round-trip costs minus an equal-weight hold of the scored members. " +
-                "Members are today's index members (survivorship bias); fills are optimistic."
+                "Members are today's index members (survivorship bias); fills are optimistic. " +
+                "With marketTrendGate a signal is not bought when the index (KR: KOSPI, US: SPY) did not close above its 60-day average " +
+                "on the signal bar, or when that index bar is missing."
         const val ROLLING_NOTE =
             "PRICE-ONLY rolling backtest: the engine's cycle with limits over overlapping windows. " +
-                "Windows overlap, so this is not a statistical test. Members are today's index members; fills are optimistic."
+                "Windows overlap, so this is not a statistical test. Members are today's index members; fills are optimistic. " +
+                "With marketTrendGate no new buy is made in a market whose index (KR: KOSPI, US: SPY) last completed close " +
+                "is not above its 60-day average, or whose index bars are missing."
     }
 }

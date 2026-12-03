@@ -15,6 +15,8 @@ import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.LevelPlan
+import com.traid.trading.command.domain.vo.PullbackHit
+import com.traid.trading.command.domain.vo.PullbackRule
 import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.TradingLimits
@@ -140,6 +142,21 @@ object LevelPlannerService {
         if (limit <= BigDecimal.valueOf(hit.swingLow)) return null
         val levels = hit.levels.filter { BigDecimal.valueOf(it) > limit } + hit.swingLow
         return plan(exits, hit.market, limit, hit.atr, levels)
+    }
+
+    /**
+     * 눌림목의 손절은 눌린 동안의 최저가 아래, 목표는 위쪽 다음 저항선이다(설계 3.1).
+     * 주문 가격이 그 최저가 이하면(Rejection.BELOW_PULLBACK_LOW) 또는 손익비가 모자라면(Rejection.NO_ROOM) null이다.
+     */
+    fun pullbackPlan(
+        exits: LevelExitRules,
+        rule: PullbackRule,
+        hit: PullbackHit,
+        limit: BigDecimal,
+    ): LevelPlan? {
+        if (limit <= BigDecimal.valueOf(hit.pullbackLow)) return null
+        val levels = hit.levels.filter { BigDecimal.valueOf(it) > limit } + hit.pullbackLow
+        return plan(exits, hit.market, limit, hit.atr, levels).takeIf { it.rewardRisk == null || it.rewardRisk >= rule.minRewardRisk }
     }
 
     /** 한도 검사는 이 수량에도 그대로 적용된다. 여기서는 상한만 맞춘다. */

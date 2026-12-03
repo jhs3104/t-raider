@@ -23,6 +23,8 @@ data class RollingBacktestRequest(
     val entryPaths: List<String>? = null,
     val exitPolicy: String? = null,
     val chartFilter: Boolean? = null,
+    /** 시장 추세 관문(ADR-0033). 비우면 끈 것과 켠 것을 둘 다 돌린다. */
+    val marketTrendGate: Boolean? = null,
 )
 
 data class BacktestRequest(

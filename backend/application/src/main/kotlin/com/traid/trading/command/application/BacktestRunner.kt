@@ -44,6 +44,15 @@ fun interface BacktestBarSource {
     ): List<DailyBar>
 }
 
+/** 시장 추세 관문(ADR-0033, 설계 4절)의 지수 일봉. 운영에서는 토스의 KOSPI 지표 일봉과 SPY 일봉이다(따로 저장하지 않는다). */
+fun interface IndexBarSource {
+    fun bars(
+        market: Market,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<DailyBar>
+}
+
 class BacktestRequestInvalid(
     message: String,
 ) : IllegalArgumentException(message)
@@ -77,7 +86,11 @@ class BacktestRunner(
     private val usdKrw: () -> BigDecimal,
     private val clock: Clock,
     private val membership: IndexMembershipSource = IndexMembershipSource { IndexMembership.EMPTY },
+    /** 받지 못한 시장은 관문이 닫힌다(모르면 사지 않는다). */
+    private val indexBars: IndexBarSource = IndexBarSource { _, _, _ -> emptyList() },
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(BacktestRunner::class.java)
+
     fun run(
         from: LocalDate,
         to: LocalDate,
@@ -119,9 +132,10 @@ class BacktestRunner(
         exitPolicy: String? = null,
         chartFilter: Boolean? = null,
         maxDays: Long,
+        marketTrendGate: Boolean? = null,
     ): PreparedBacktest {
         // 이 실행에만 쓰는 사본이다. 운영 규칙([liveRules])과 규칙 파일은 건드리지 않는다.
-        val rules = variantOf(entryPaths, exitPolicy, chartFilter)
+        val rules = variantOf(entryPaths, exitPolicy, chartFilter, marketTrendGate)
         if (to.isBefore(from)) throw BacktestRequestInvalid("to must not be before from")
         if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > maxDays) {
             throw BacktestRequestInvalid("range is limited to $maxDays days")
@@ -167,11 +181,14 @@ class BacktestRunner(
                 priceOnly = priceOnly || rules.priceOnly,
                 scope = if (useMembers) TradingScope.INDEX_MEMBERS else TradingScope.WATCHLIST,
             )
-        if (entryPaths != null || exitPolicy != null || chartFilter != null) {
+        if (entryPaths != null || exitPolicy != null || chartFilter != null || marketTrendGate != null) {
             rejectProblems(RuleSetValidatorService.problems(effective, limits, backtestVariant = true))
         }
         val needsLevels =
-            effective.breakout.enabled || effective.rebound.enabled || (effective.entry.enabled && effective.judgmentNeedsCandles)
+            effective.breakout.enabled ||
+                effective.rebound.enabled ||
+                effective.pullback.enabled ||
+                (effective.entry.enabled && effective.judgmentNeedsCandles)
         return PreparedBacktest(
             rules = effective,
             limits = limits,
@@ -199,11 +216,42 @@ class BacktestRunner(
             if (list.isEmpty()) null else BacktestSeries(inst.symbol, inst.market, list)
         }
 
+    /**
+     * 대상 종목이 있는 시장마다 지수 일봉을 한 번 받는다. 받지 못한 시장은 비워 두고, 그러면 관문을 켠 실행에서 그 시장은 사지 않는다.
+     * 받지 못한 까닭은 측정 결과에 남는다. 오류 메시지에 비밀값이 섞이지 않게 예외 종류만 남긴다.
+     */
+    internal fun fetchIndexes(
+        prepared: PreparedBacktest,
+        from: LocalDate,
+        to: LocalDate,
+    ): IndexFetch {
+        val errors = sortedMapOf<Market, String>()
+        val bars =
+            prepared.targets
+                .map { it.market }
+                .distinct()
+                .sorted()
+                .associateWith { market ->
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("backtest cancelled")
+                    try {
+                        indexBars.bars(market, from, to).sortedBy { it.date }
+                    } catch (e: InterruptedException) {
+                        throw e
+                    } catch (e: Exception) {
+                        log.warn("index daily bars for {} unavailable: {}", market, e.javaClass.simpleName)
+                        errors[market] = e.javaClass.simpleName
+                        emptyList()
+                    }
+                }
+        return IndexFetch(bars, errors)
+    }
+
     internal fun backtest(
         prepared: PreparedBacktest,
         series: List<BacktestSeries>,
         from: LocalDate,
         to: LocalDate,
+        indexSeries: Map<Market, List<DailyBar>> = emptyMap(),
     ): BacktestResult {
         val nasdaq =
             if (prepared.priceOnly) {
@@ -223,22 +271,24 @@ class BacktestRunner(
                 usdKrw = prepared.usdKrw,
                 from = from,
                 to = to,
+                indexSeries = indexSeries,
             ),
         )
     }
 
     /**
-     * 반등 경로(`entry.rebound`, ADR-0024)는 여기서만 켤 수 있다. 규칙 파일에서는 켤 수 없고 운영 엔진은 이 경로를 읽지 않는다.
+     * 반등 경로(`entry.rebound`, ADR-0024), 눌림목 경로(`entry.pullback`)와 시장 추세 관문(ADR-0033)은 여기서만 켤 수 있다. 규칙 파일에서는 켤 수 없고 운영 엔진은 이 경로를 읽지 않는다.
      * 차트 거름망은 판정 경로에만 걸리므로, 판정 경로를 끈 실행에서 켜 달라는 요청은 거절한다.
      */
     private fun variantOf(
         entryPaths: List<String>?,
         exitPolicy: String?,
         chartFilter: Boolean?,
+        marketTrendGate: Boolean?,
     ): RuleSet {
         var copy = liveRules
         if (entryPaths != null) {
-            val known = listOf(liveRules.entry.id, liveRules.breakout.id, liveRules.rebound.id)
+            val known = listOf(liveRules.entry.id, liveRules.breakout.id, liveRules.pullback.id, liveRules.rebound.id)
             if (entryPaths.isEmpty()) throw BacktestRequestInvalid("진입 경로를 하나 이상 골라야 합니다 (${known.joinToString(", ")})")
             val wanted = entryPaths.map { it.trim() }.toSet()
             val unknown = wanted.filter { it !in known }
@@ -252,7 +302,11 @@ class BacktestRunner(
                     entry = copy.entry.copy(enabled = copy.entry.id in wanted),
                     breakout = copy.breakout.copy(enabled = copy.breakout.id in wanted),
                     rebound = copy.rebound.copy(enabled = copy.rebound.id in wanted),
+                    pullback = copy.pullback.copy(enabled = copy.pullback.id in wanted),
                 )
+        }
+        if (marketTrendGate != null) {
+            copy = copy.copy(marketTrendGate = copy.marketTrendGate.copy(enabled = marketTrendGate))
         }
         if (chartFilter != null) {
             if (chartFilter && !copy.entry.enabled) throw BacktestRequestInvalid(CHART_FILTER_NEEDS_JUDGMENT_PATH)
@@ -278,6 +332,7 @@ class BacktestRunner(
                     when {
                         it.startsWith("breakout.enabled requires scope") -> BREAKOUT_NEEDS_MEMBERS
                         it.startsWith("rebound.enabled requires scope") -> REBOUND_NEEDS_MEMBERS
+                        it.startsWith("pullback.enabled requires scope") -> PULLBACK_NEEDS_MEMBERS
                         else -> it
                     }
                 },
@@ -288,6 +343,7 @@ class BacktestRunner(
         buildMap {
             if (r.entry.enabled) put(r.entry.id, r.entry.exitPolicy)
             if (r.breakout.enabled) put(r.breakout.id, r.breakout.exitPolicy)
+            if (r.pullback.enabled) put(r.pullback.id, r.pullback.exitPolicy)
             if (r.rebound.enabled) put(r.rebound.id, r.rebound.exitPolicy)
         }
 
@@ -297,6 +353,7 @@ class BacktestRunner(
         listOfNotNull(
             r.entry.id.takeIf { r.entry.enabled },
             r.breakout.id.takeIf { r.breakout.enabled },
+            r.pullback.id.takeIf { r.pullback.enabled },
             r.rebound.id.takeIf { r.rebound.enabled },
         )
 
@@ -334,6 +391,7 @@ class BacktestRunner(
     companion object {
         const val BREAKOUT_NEEDS_MEMBERS = "돌파 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
         const val REBOUND_NEEDS_MEMBERS = "반등 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
+        const val PULLBACK_NEEDS_MEMBERS = "눌림목 경로는 종목을 직접 적지 않은 지수 구성 종목 범위에서만 돌릴 수 있습니다"
         const val CHART_FILTER_NEEDS_JUDGMENT_PATH = "차트 거름망은 판정 경로에만 걸립니다. 판정 경로를 켠 실행에서만 켤 수 있습니다"
         const val MAX_DAYS = 120L
 
@@ -345,3 +403,9 @@ class BacktestRunner(
         const val LEVEL_WARMUP_DAYS = 150L
     }
 }
+
+/** 시장마다 받은 지수 일봉과, 받지 못한 시장의 예외 종류. */
+data class IndexFetch(
+    val bars: Map<Market, List<DailyBar>>,
+    val errors: Map<Market, String>,
+)

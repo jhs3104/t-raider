@@ -12,6 +12,7 @@ import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PositionRepository
 import com.traid.trading.command.domain.service.CandidateSelectorService
 import com.traid.trading.command.domain.service.FxService
+import com.traid.trading.command.domain.service.MarketTrendGateService
 import com.traid.trading.command.domain.service.RuleEvaluatorService
 import com.traid.trading.command.domain.service.TrailingStopService
 import com.traid.trading.command.domain.vo.EntrySelection
@@ -20,6 +21,7 @@ import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.MarketSnapshot
+import com.traid.trading.command.domain.vo.MarketTrendDecision
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
@@ -106,6 +108,10 @@ class RunTradingCycle(
     private val moodSource: MoodSource = MoodSource.NONE,
     /** 백테스트만 넘긴다(ADR-0024 2절). 운영 엔진은 넘기지 않으므로 `rebound.enabled`가 true여도 반등 경로로 주문하지 않는다. 엔진에 연결하려면 ADR을 따로 쓴다. */
     private val reboundScanner: ReboundScanner? = null,
+    /** 백테스트만 넘긴다(ADR-0033 2단계). 운영 엔진은 넘기지 않으므로 `pullback.enabled`가 true여도 눌림목 경로로 주문하지 않는다. */
+    private val pullbackScanner: PullbackScanner? = null,
+    /** 시장 추세 관문(설계 4절)이 읽는 지수 종가. 백테스트만 넘긴다. 없으면 관문이 켜졌을 때 모든 시장이 닫힌다. */
+    private val indexCloses: IndexCloseSource? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -121,6 +127,7 @@ class RunTradingCycle(
                 0
             },
             if (reboundScanner != null) rules.rebound.maxHoldingTradingDays + 1 else 0,
+            if (pullbackScanner != null) rules.pullback.maxHoldingTradingDays + 1 else 0,
         )
 
     /** 완결 일봉은 같은 날짜 안에서 다시 받지 않는다(ADR-0024: 차트 거름망이 순환마다 토스를 부르지 않게). 받지 못했거나 빈 결과는 기억하지 않는다. */
@@ -150,6 +157,7 @@ class RunTradingCycle(
         val opinionReadFailed: Boolean = false,
         val moods: List<com.traid.trading.command.domain.vo.MoodInput> = emptyList(),
         val reboundRejections: Map<String, Int> = emptyMap(),
+        val pullbackRejections: Map<String, Int> = emptyMap(),
     )
 
     private fun <T> Run.guarded(
@@ -233,7 +241,9 @@ class RunTradingCycle(
                     val base =
                         withRebounds(
                             r,
-                            withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now),
+                            withBreakouts(r, chooseCandidates(r, judgments, open, now), portfolio, open, now).let { sel ->
+                                r.guarded("pullbacks", sel) { withPullbacks(r, sel, portfolio, open, now) }
+                            },
                             portfolio,
                             open,
                             now,
@@ -250,6 +260,16 @@ class RunTradingCycle(
                             moods,
                             selection.rebounds,
                             exitOpinions = if (sellExitOn) opinions else emptyList(),
+                            pullbacks = selection.pullbacks,
+                            marketTrend =
+                                if (rules.marketTrendGate.enabled) {
+                                    r.guarded(
+                                        "marketTrend",
+                                        emptyMap(),
+                                    ) { marketTrend(r, now) }
+                                } else {
+                                    emptyMap()
+                                },
                         )
                     val evaluated = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
                     evaluation =
@@ -262,6 +282,7 @@ class RunTradingCycle(
                             readFailed,
                             moods,
                             evaluated.reboundRejections,
+                            evaluated.pullbackRejections,
                         )
                     evaluated.intents
                 }
@@ -280,7 +301,9 @@ class RunTradingCycle(
             // 돌파 훑기는 순환의 맨 끝에서 한다. 신규 진입이 막힌 동안에는 훑지 않는다.
             val scanner = breakoutScanner
             if (scanner != null && !entriesBlocked) r.guarded("breakoutScan", Unit) { scanner.advance(r.members, now) }
-            // 반등 훑기는 백테스트에만 있다.
+            // 눌림목과 반등 훑기는 백테스트에만 있다.
+            val pullbacks = pullbackScanner
+            if (pullbacks != null && !entriesBlocked) r.guarded("pullbackScan", Unit) { pullbacks.advance(r.members, now) }
             val rebounds = reboundScanner
             if (rebounds != null && !entriesBlocked) r.guarded("reboundScan", Unit) { rebounds.advance(r.members, now) }
             val ev = evaluation
@@ -627,6 +650,39 @@ class RunTradingCycle(
         }
     }
 
+    private fun withPullbacks(
+        r: Run,
+        selection: EntrySelection,
+        portfolio: Portfolio,
+        open: Set<Market>,
+        now: Instant,
+    ): EntrySelection {
+        val scanner = pullbackScanner
+        if (scanner == null || !rules.pullback.enabled || rules.scope != TradingScope.INDEX_MEMBERS) return selection
+        val hits = scanner.hits(now)
+        if (hits.isEmpty()) return selection
+        return CandidateSelectorService.addPullbacks(rules, selection, hits, r.members, now, open) {
+            portfolio.position(it.market, it.symbol) != null ||
+                portfolio.hasOpenBuy(it.market, it.symbol) ||
+                portfolio.hasOpenSell(it.market, it.symbol) ||
+                portfolio.isUnresolved(it.market, it.symbol)
+        }
+    }
+
+    /** 시장마다 마지막 완결 지수 일봉으로 관문을 정한다. 지수 종가를 읽지 못하면 그 시장은 닫힌다(설계 4절, fail closed). */
+    private fun marketTrend(
+        r: Run,
+        now: Instant,
+    ): Map<Market, MarketTrendDecision> =
+        Market.entries.associateWith { market ->
+            val completed = CompletedBarDate.of(market, now, calendar)
+            val closes =
+                r.guarded("indexCloses ${market.name}", emptyList()) {
+                    indexCloses?.closes(market, completed.plusDays(1), rules.marketTrendGate.smaDays).orEmpty()
+                }
+            MarketTrendGateService.decide(rules.marketTrendGate, closes, completed)
+        }
+
     private fun withRebounds(
         r: Run,
         selection: EntrySelection,
@@ -657,31 +713,28 @@ class RunTradingCycle(
         val opinionId = rules.opinion.id
         // 반등 경로는 백테스트에만 있다. 운영 엔진에서는 이 ID로 나오는 주문도, 상태의 경로 항목도 없다.
         val reboundId = rules.rebound.id.takeIf { reboundScanner != null }
-        val judgmentOutcomes = entryOutcomes.filter { it.ruleId != breakoutId && it.ruleId != opinionId && it.ruleId != reboundId }
+        val pullbackId = rules.pullback.id.takeIf { pullbackScanner != null }
+        val otherPaths = setOfNotNull(breakoutId, opinionId, reboundId, pullbackId)
+        val judgmentOutcomes = entryOutcomes.filter { it.ruleId !in otherPaths }
         val breakoutOutcomes = entryOutcomes.filter { it.ruleId == breakoutId }
         val opinionOutcomes = entryOutcomes.filter { it.ruleId == opinionId }
         val reasons = linkedMapOf<String, Int>()
         sel.rejections.forEach { (k, v) -> reasons.add(k, v) }
         ev.evaluatorRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
         val entered = reasons.addOutcomes(judgmentOutcomes)
-        reasons.add(
-            StatusReason.ENTRIES_BLOCKED,
-            blockedIntents.count {
-                it.ruleId != breakoutId &&
-                    it.ruleId != opinionId &&
-                    it.ruleId != reboundId
-            },
-        )
+        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId !in otherPaths })
         val rejected = reasons.values.sum()
 
         val opinionOnly =
             sel.candidates.count { c ->
                 sel.opinions.any { it.symbol == c.symbol } &&
                     sel.breakouts.none { it.symbol == c.symbol } &&
+                    sel.pullbacks.none { it.symbol == c.symbol } &&
                     sel.rebounds.none { it.symbol == c.symbol }
             }
         val judgmentCandidates =
-            sel.candidates.size - sel.breakouts.size - sel.rebounds.size - if (rules.scope == TradingScope.INDEX_MEMBERS) opinionOnly else 0
+            sel.candidates.size - sel.breakouts.size - sel.pullbacks.size - sel.rebounds.size -
+                if (rules.scope == TradingScope.INDEX_MEMBERS) opinionOnly else 0
         val judgmentPath =
             PathStatus(rules.entry.id, rules.entry.enabled, judgmentCandidates, entered, rejected, reasons.sorted())
         val breakoutReasons = linkedMapOf<String, Int>()
@@ -725,8 +778,33 @@ class RunTradingCycle(
             entered = entered,
             rejected = rejected,
             rejections = reasons.sorted(),
-            paths = listOf(judgmentPath, breakoutPath, opinionPath) + listOfNotNull(reboundPath(ev, entryOutcomes, blockedIntents)),
+            paths =
+                listOf(judgmentPath, breakoutPath, opinionPath) +
+                    listOfNotNull(pullbackPath(ev, entryOutcomes, blockedIntents), reboundPath(ev, entryOutcomes, blockedIntents)),
             moods = moodStatuses(ev, now),
+        )
+    }
+
+    private fun pullbackPath(
+        ev: Evaluated,
+        entryOutcomes: List<IntentResult>,
+        blockedIntents: List<OrderIntent>,
+    ): PathStatus? {
+        val scanner = pullbackScanner ?: return null
+        val id = rules.pullback.id
+        val reasons = linkedMapOf<String, Int>()
+        ev.selection.pullbackRejections.forEach { (k, v) -> reasons.add(k, v) }
+        ev.pullbackRejections.filterKeys { it != Rejection.NOT_CANDIDATE }.forEach { (k, v) -> reasons.add(k, v) }
+        val entered = reasons.addOutcomes(entryOutcomes.filter { it.ruleId == id })
+        reasons.add(StatusReason.ENTRIES_BLOCKED, blockedIntents.count { it.ruleId == id })
+        return PathStatus(
+            id,
+            rules.pullback.enabled,
+            ev.selection.pullbacks.size,
+            entered,
+            reasons.values.sum(),
+            reasons.sorted(),
+            scanner.status(),
         )
     }
 
@@ -812,7 +890,8 @@ class RunTradingCycle(
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null
         // 청산은 환율 없이 평가한다. 진입 후보는 금액을 정할 수 없어 건너뛴다.
         val heldSymbols = held.map { it.symbol }.toSet()
-        val breakoutSymbols = (selection.breakouts.map { it.symbol } + selection.rebounds.map { it.symbol }).toSet()
+        val breakoutSymbols =
+            (selection.breakouts.map { it.symbol } + selection.pullbacks.map { it.symbol } + selection.rebounds.map { it.symbol }).toSet()
         val opinionOnlySymbols = candidates.map { it.symbol }.toSet() - beforeOpinions.candidates.map { it.symbol }.toSet()
         val opinionSymbols = selection.opinions.map { it.symbol }.toSet()
         val judgmentSymbols = candidates.map { it.symbol }.toSet() - breakoutSymbols - opinionOnlySymbols

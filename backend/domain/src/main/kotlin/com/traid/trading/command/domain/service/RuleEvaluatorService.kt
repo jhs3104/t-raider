@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.MarketSnapshot
+import com.traid.trading.command.domain.vo.MarketTrendDecision
 import com.traid.trading.command.domain.vo.MoodDecision
 import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
@@ -22,6 +23,7 @@ import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
+import com.traid.trading.command.domain.vo.PullbackHit
 import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -64,6 +66,7 @@ object RuleEvaluatorService {
         val opinionRejections: Map<String, Int> = emptyMap(),
         val moodDecisions: Map<Market, MoodDecision> = emptyMap(),
         val reboundRejections: Map<String, Int> = emptyMap(),
+        val pullbackRejections: Map<String, Int> = emptyMap(),
     )
 
     fun evaluate(
@@ -90,6 +93,7 @@ object RuleEvaluatorService {
         val opinionRejections = linkedMapOf<String, Int>()
         val moods = linkedMapOf<Market, MoodDecision>()
         val reboundRejections = linkedMapOf<String, Int>()
+        val pullbackRejections = linkedMapOf<String, Int>()
         // 보호 주문과 손절·익절은 시세만으로 돈다. 청산이 읽는 에이전트 메시지는 sell 의견뿐이고, 없으면 그 규칙만 발동하지 않는다(ADR-0021 13절, ADR-0032).
         val out =
             exits(rules, snapshot, usable, inputs.exitOpinions, portfolio, now) +
@@ -106,8 +110,9 @@ object RuleEvaluatorService {
                     opinionRejections,
                     moods,
                     reboundRejections,
+                    pullbackRejections,
                 )
-        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods, reboundRejections)
+        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods, reboundRejections, pullbackRejections)
     }
 
     fun usableJudgments(
@@ -399,23 +404,55 @@ object RuleEvaluatorService {
         opinionRejections: MutableMap<String, Int>,
         moods: MutableMap<Market, MoodDecision>,
         reboundRejections: MutableMap<String, Int>,
+        pullbackRejections: MutableMap<String, Int>,
     ): List<OrderIntent> {
+        val trendClosed = trendClosedMarkets(rules, inputs)
+
+        // 시장 추세 관문(설계 4절)은 진입 주문만 줄인다. 청산과 보호 주문은 exits()에서 따로 나오므로 닿지 않는다.
+        fun gated(
+            intents: List<OrderIntent>,
+            pathRejections: MutableMap<String, Int>,
+        ): List<OrderIntent> =
+            intents.filter { intent ->
+                val reason = trendClosed[intent.market] ?: return@filter true
+                pathRejections[reason] = (pathRejections[reason] ?: 0) + 1
+                false
+            }
         val out = mutableListOf<OrderIntent>()
-        if (rules.entry.enabled) out += judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections)
+        if (rules.entry.enabled) {
+            out +=
+                gated(judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections), rejections)
+        }
         if (rules.breakout.enabled) {
             val taken = out.map { it.symbol }.toSet()
-            out += breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections)
+            out += gated(breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections), breakoutRejections)
         }
-        // 반등 신호는 백테스트만 넣는다. 운영 엔진에서는 이 경로로 주문이 나가지 않는다(ADR-0024).
+        // 눌림목과 반등 신호는 백테스트만 넣는다. 운영 엔진에서는 이 경로로 주문이 나가지 않는다(ADR-0024, 0033). 순서는 설계 3.2다.
+        if (rules.pullback.enabled && inputs.pullbacks.isNotEmpty()) {
+            val taken = out.map { it.symbol }.toSet()
+            out += gated(pullbackEntries(rules, limits, snapshot, inputs, portfolio, now, taken, pullbackRejections), pullbackRejections)
+        }
         if (rules.rebound.enabled && inputs.rebounds.isNotEmpty()) {
             val taken = out.map { it.symbol }.toSet()
-            out += reboundEntries(rules, limits, snapshot, inputs, portfolio, now, taken, reboundRejections)
+            out += gated(reboundEntries(rules, limits, snapshot, inputs, portfolio, now, taken, reboundRejections), reboundRejections)
         }
         if (rules.opinion.enabled && !rules.priceOnly) {
             val taken = out.map { it.symbol }.toSet()
-            out += opinionEntries(rules, limits, snapshot, inputs, portfolio, now, taken, opinionRejections, moods)
+            out +=
+                gated(opinionEntries(rules, limits, snapshot, inputs, portfolio, now, taken, opinionRejections, moods), opinionRejections)
         }
         return out
+    }
+
+    /** 관문이 꺼져 있으면 비어 있다. 켜져 있으면 결정이 없거나 열리지 않은 시장마다 그 사유다(모르면 사지 않는다). */
+    private fun trendClosedMarkets(
+        rules: RuleSet,
+        inputs: RuleInputs,
+    ): Map<Market, String> {
+        if (!rules.marketTrendGate.enabled) return emptyMap()
+        return Market.entries
+            .mapNotNull { m -> (inputs.marketTrend[m] ?: MarketTrendDecision.unknown()).reason?.let { m to it } }
+            .toMap()
     }
 
     private fun judgmentEntries(
@@ -621,6 +658,59 @@ object RuleEvaluatorService {
                 }
         val path =
             PriceSignalPath(rule.id, rule.exitPolicy, rule.maxHoldingTradingDays, Rejection.TAKEN_BY_OTHER_PATH, Rejection.BREAKOUT_USED)
+        return priceSignalEntries(rules, limits, snapshot, inputs, portfolio, now, taken, rejections, path, signals)
+    }
+
+    /** ADR-0033 2단계, 백테스트 전용. 운영 엔진의 순환은 RuleInputs.pullbacks를 채우지 않는다. */
+    private fun pullbackEntries(
+        rules: RuleSet,
+        limits: TradingLimits,
+        snapshot: MarketSnapshot,
+        inputs: RuleInputs,
+        portfolio: Portfolio,
+        now: Instant,
+        taken: Set<Symbol>,
+        rejections: MutableMap<String, Int>,
+    ): List<OrderIntent> {
+        val rule = rules.pullback
+        val signals =
+            inputs.pullbacks
+                .distinctBy { it.market to it.symbol }
+                .sortedWith(compareByDescending<PullbackHit> { it.pullbackAtr }.thenBy { it.symbol.value })
+                .map { hit ->
+                    PriceSignal(
+                        symbol = hit.symbol,
+                        market = hit.market,
+                        id = hit.id,
+                        atr = hit.atr,
+                        plan = { limit ->
+                            when {
+                                limit <= BigDecimal.valueOf(hit.pullbackLow) -> Planned(null, Rejection.BELOW_PULLBACK_LOW)
+                                else ->
+                                    LevelPlannerService.pullbackPlan(rules.levelExits, rule, hit, limit)?.let { Planned(it, null) }
+                                        ?: Planned(null, Rejection.NO_ROOM)
+                            }
+                        },
+                        values =
+                            mapOf(
+                                PlanKeys.PATH to "pullback",
+                                "barDate" to hit.barDate.toString(),
+                                "barClose" to hit.close.fmt(),
+                                "peakClose" to hit.peakClose.fmt(),
+                                "pullbackLowClose" to hit.pullbackLowClose.fmt(),
+                                "pullbackLow" to hit.pullbackLow.fmt(),
+                                "pullbackAtr" to hit.pullbackAtr.fmt(),
+                                "sma${rule.trendSmaDays}" to hit.trendSma.fmt(),
+                                "sma${rule.pullbackSmaDays}" to hit.pullbackSma.fmt(),
+                                "sma${rule.resumeSmaDays}" to hit.resumeSma.fmt(),
+                                "minPullbackAtr" to rule.minPullbackAtr.toPlainString(),
+                                "touchAtr" to rule.touchAtr.toPlainString(),
+                                "minRewardRisk" to rule.minRewardRisk.toPlainString(),
+                            ),
+                    )
+                }
+        val path =
+            PriceSignalPath(rule.id, rule.exitPolicy, rule.maxHoldingTradingDays, Rejection.TAKEN_BY_EARLIER_PATH, Rejection.PULLBACK_USED)
         return priceSignalEntries(rules, limits, snapshot, inputs, portfolio, now, taken, rejections, path, signals)
     }
 

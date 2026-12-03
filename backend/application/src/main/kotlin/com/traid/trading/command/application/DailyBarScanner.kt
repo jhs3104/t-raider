@@ -1,15 +1,12 @@
 package com.traid.trading.command.application
 
 import com.traid.common.Market
-import com.traid.common.MarketSessions
-import com.traid.common.SessionStatus
 import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import org.slf4j.LoggerFactory
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -172,29 +169,12 @@ abstract class DailyBarScanner<H : Any>(
     fun lastCompletedDate(
         market: Market,
         now: Instant,
-    ): LocalDate {
-        val today = MarketSessions.tradingDateOf(market, now)
-        val status = MarketSessions.status(market, now) { tradingDay(market, it) }
-        if (status == SessionStatus.CLOSED) return today
-        var d = today.minusDays(1)
-        repeat(LOOKBACK_DAYS) {
-            if (tradingDay(market, d)) return d
-            d = d.minusDays(1)
-        }
-        return today.minusDays(1)
-    }
-
-    private fun tradingDay(
-        market: Market,
-        date: LocalDate,
-    ): Boolean = runCatching { calendar.isTradingDay(market, date) }.getOrDefault(date.dayOfWeek !in WEEKEND)
+    ): LocalDate = CompletedBarDate.of(market, now, calendar)
 
     private companion object {
-        const val LOOKBACK_DAYS = 10
         const val MAX_RETRIES = 3
 
         // 일봉 캐시(TossQuoteSource.closesTtl, 1시간)보다 길어야 다시 훑을 때 새 봉을 받는다.
         val RETRY_INTERVAL: Duration = Duration.ofMinutes(70)
-        val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
     }
 }

@@ -5,8 +5,8 @@ import com.traid.common.Symbol
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** 신호 채점(ADR-0033)이 따라가는 차트 신호의 종류. 눌림목은 2단계에 더한다. */
-enum class ChartSignalKind { BREAKOUT, REBOUND }
+/** 신호 채점(ADR-0033)이 따라가는 차트 신호의 종류. 순서는 같은 날 겹칠 때 먼저 사는 순서다(설계 3.2). */
+enum class ChartSignalKind { BREAKOUT, PULLBACK, REBOUND }
 
 /** 가격만으로 낸 신호다(AI 판단이 아니다). */
 sealed interface ChartSignal {
@@ -21,6 +21,17 @@ sealed interface ChartSignal {
         val hit: BreakoutHit,
     ) : ChartSignal {
         override val kind: ChartSignalKind get() = ChartSignalKind.BREAKOUT
+        override val hitId: String get() = hit.id
+        override val symbol: Symbol get() = hit.symbol
+        override val market: Market get() = hit.market
+        override val barDate: LocalDate get() = hit.barDate
+        override val atr: Double get() = hit.atr
+    }
+
+    data class Pullback(
+        val hit: PullbackHit,
+    ) : ChartSignal {
+        override val kind: ChartSignalKind get() = ChartSignalKind.PULLBACK
         override val hitId: String get() = hit.id
         override val symbol: Symbol get() = hit.symbol
         override val market: Market get() = hit.market
@@ -67,7 +78,7 @@ sealed interface SignalOutcome {
         }
 
         companion object {
-            val REASONS = setOf(Rejection.NO_ROOM, Rejection.BELOW_REBOUND_LOW, Rejection.NOT_FILLED_AT_OPEN)
+            val REASONS = setOf(Rejection.NO_ROOM, Rejection.BELOW_REBOUND_LOW, Rejection.BELOW_PULLBACK_LOW, Rejection.NOT_FILLED_AT_OPEN)
         }
     }
 

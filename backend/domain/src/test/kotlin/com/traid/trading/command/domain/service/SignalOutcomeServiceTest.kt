@@ -8,6 +8,7 @@ import com.traid.trading.command.domain.vo.ChartSignal
 import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.PricePoint
 import com.traid.trading.command.domain.vo.PricingOptions
+import com.traid.trading.command.domain.vo.PullbackHit
 import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
@@ -255,5 +256,48 @@ class SignalOutcomeServiceTest {
         )
         val out = assertIs<SignalOutcome.Closed>(SignalOutcomeService.follow(rules, breakout(levels = room), flat.drop(1)))
         assertEquals(RuleEvaluatorService.MAX_HOLDING, out.exitRuleId)
+    }
+
+    private fun pullback(levels: List<Double> = listOf(11_500.0)) =
+        ChartSignal.Pullback(
+            PullbackHit(
+                symbol = Symbol("005930"),
+                market = Market.KR,
+                name = "n",
+                barDate = signalDay,
+                close = 9_950.0,
+                atr = 200.0,
+                trendSma = 9_000.0,
+                pullbackSma = 9_600.0,
+                resumeSma = 9_800.0,
+                peakClose = 10_600.0,
+                pullbackLowClose = 9_700.0,
+                pullbackLow = 9_600.0,
+                levels = levels,
+            ),
+        )
+
+    @Test
+    fun `a pullback signal stops below its pullback low and is held up to its own maximum`() {
+        val bars = after(10_000 to 10_050, 9_400 to 9_450)
+        val out = assertIs<SignalOutcome.Closed>(SignalOutcomeService.follow(rules, pullback(), bars))
+        assertEquals(bd(9_500), out.plan.stop, "pullback low 9,600 - ATR 0.5x")
+        assertEquals(bd(11_500), out.plan.target)
+        assertEquals(RuleEvaluatorService.LEVEL_STOP, out.exitRuleId)
+        val held = assertIs<SignalOutcome.Closed>(SignalOutcomeService.follow(rules, pullback(), after(*Array(12) { 10_000 to 10_050 })))
+        assertEquals(RuleEvaluatorService.MAX_HOLDING, held.exitRuleId)
+        assertEquals(rules.pullback.maxHoldingTradingDays, held.heldTradingDays)
+    }
+
+    @Test
+    fun `a pullback signal is not entered below its low or without room`() {
+        assertEquals(
+            SignalOutcome.NotEntered(Rejection.BELOW_PULLBACK_LOW),
+            SignalOutcomeService.follow(rules, pullback(), after(9_600 to 9_700)),
+        )
+        assertEquals(
+            SignalOutcome.NotEntered(Rejection.NO_ROOM),
+            SignalOutcomeService.follow(rules, pullback(levels = listOf(10_200.0)), after(10_000 to 10_050)),
+        )
     }
 }

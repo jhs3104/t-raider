@@ -8,10 +8,12 @@ import com.traid.trading.command.domain.vo.EntryRule
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.ExitRules
 import com.traid.trading.command.domain.vo.LevelExitRules
+import com.traid.trading.command.domain.vo.MarketTrendGate
 import com.traid.trading.command.domain.vo.MoodGate
 import com.traid.trading.command.domain.vo.NasdaqHalving
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.PricingOptions
+import com.traid.trading.command.domain.vo.PullbackRule
 import com.traid.trading.command.domain.vo.ReboundRule
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
@@ -120,6 +122,8 @@ object TradingRulesLoader {
             "opinion",
             "moodGate",
             "rebound",
+            "pullback",
+            "marketTrendGate",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
@@ -129,6 +133,25 @@ object TradingRulesLoader {
         chartFilter?.only("enabled", "minRoomAtr", "rejectBelowFallingTrendline")
         val rebound = root.section("rebound")
         rebound?.only("enabled", "id", "lookbackBars", "minDrawdownAtr", "minBounceAtr", "smaDays", "maxHoldingTradingDays", "exitPolicy")
+        // ADR-0033 2단계. 눌림목 경로와 시장 추세 관문도 백테스트 전용이라 enabled: true면 RuleSetValidatorService가 거절한다.
+        val pullback = root.section("pullback")
+        pullback?.only(
+            "enabled",
+            "id",
+            "lookbackBars",
+            "trendSmaDays",
+            "pullbackSmaDays",
+            "resumeSmaDays",
+            "highLookbackBars",
+            "minPullbackAtr",
+            "touchLookbackBars",
+            "touchAtr",
+            "minRewardRisk",
+            "maxHoldingTradingDays",
+            "exitPolicy",
+        )
+        val trendGate = root.section("marketTrendGate")
+        trendGate?.only("enabled", "smaDays")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays", "opinionSellMinProbability")
         val sizing = root.section("sizing")
@@ -328,6 +351,27 @@ object TradingRulesLoader {
                         smaDays = rebound?.int("smaDays") ?: defaults.rebound.smaDays,
                         maxHoldingTradingDays = rebound?.int("maxHoldingTradingDays") ?: defaults.rebound.maxHoldingTradingDays,
                         exitPolicy = rebound?.policy() ?: defaults.rebound.exitPolicy,
+                    ),
+                pullback =
+                    PullbackRule(
+                        enabled = pullback?.bool("enabled") ?: defaults.pullback.enabled,
+                        id = pullback.textOrFail("id") ?: defaults.pullback.id,
+                        lookbackBars = pullback?.int("lookbackBars") ?: defaults.pullback.lookbackBars,
+                        trendSmaDays = pullback?.int("trendSmaDays") ?: defaults.pullback.trendSmaDays,
+                        pullbackSmaDays = pullback?.int("pullbackSmaDays") ?: defaults.pullback.pullbackSmaDays,
+                        resumeSmaDays = pullback?.int("resumeSmaDays") ?: defaults.pullback.resumeSmaDays,
+                        highLookbackBars = pullback?.int("highLookbackBars") ?: defaults.pullback.highLookbackBars,
+                        minPullbackAtr = pullback?.decimal("minPullbackAtr") ?: defaults.pullback.minPullbackAtr,
+                        touchLookbackBars = pullback?.int("touchLookbackBars") ?: defaults.pullback.touchLookbackBars,
+                        touchAtr = pullback?.decimal("touchAtr") ?: defaults.pullback.touchAtr,
+                        minRewardRisk = pullback?.decimal("minRewardRisk") ?: defaults.pullback.minRewardRisk,
+                        maxHoldingTradingDays = pullback?.int("maxHoldingTradingDays") ?: defaults.pullback.maxHoldingTradingDays,
+                        exitPolicy = pullback?.policy() ?: defaults.pullback.exitPolicy,
+                    ),
+                marketTrendGate =
+                    MarketTrendGate(
+                        enabled = trendGate?.bool("enabled") ?: defaults.marketTrendGate.enabled,
+                        smaDays = trendGate?.int("smaDays") ?: defaults.marketTrendGate.smaDays,
                     ),
                 moodGate =
                     MoodGate(

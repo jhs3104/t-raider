@@ -4,6 +4,7 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import com.traid.trading.command.application.RollingBacktestRecord
 import com.traid.trading.command.application.RollingBacktestStore
+import com.traid.trading.command.application.RollingRun
 import com.traid.trading.command.application.SignalKindScore
 import com.traid.trading.command.application.SignalScoreRecord
 import com.traid.trading.command.application.SignalScoreStore
@@ -74,6 +75,19 @@ private fun JsonNode.date(name: String): LocalDate = LocalDate.parse(text(name)!
 
 private fun JsonNode.counts(name: String): Map<String, Int> = path(name).properties().associate { it.key to it.value.asInt() }
 
+/** ADR-0033 2단계 전에 저장한 결과에는 없다. */
+private fun JsonNode.marketCounts(name: String): Map<Market, Int> =
+    path(name)
+        .properties()
+        .mapNotNull { (k, v) -> Market.entries.firstOrNull { it.name == k }?.let { it to v.asInt() } }
+        .toMap()
+
+private fun JsonNode.marketErrors(name: String): Map<Market, String> =
+    path(name)
+        .properties()
+        .mapNotNull { (k, v) -> Market.entries.firstOrNull { it.name == k }?.let { m -> v.asString()?.let { m to it } } }
+        .toMap()
+
 class JdbcSignalScoreStore(
     jdbc: JdbcTemplate,
 ) : SignalScoreStore {
@@ -85,18 +99,36 @@ class JdbcSignalScoreStore(
             record.ruleSetVersion,
             record.from,
             record.to,
-            TradingJson.write(mapOf("targets" to record.targets, "kinds" to record.kinds.map(::kindMap))),
+            TradingJson.write(
+                mapOf(
+                    "targets" to record.targets,
+                    "kinds" to record.kinds.map(::kindMap),
+                    "indexBars" to record.indexBars.mapKeys { it.key.name },
+                    "indexErrors" to record.indexErrors.mapKeys { it.key.name },
+                ),
+            ),
         )
 
     override fun latest(): SignalScoreRecord? =
         rows.latest { ranAt, version, from, to, n ->
-            SignalScoreRecord(ranAt, version, from, to, n.path("targets").asInt(), n.path("kinds").values().map(::readKind))
+            SignalScoreRecord(
+                ranAt,
+                version,
+                from,
+                to,
+                n.path("targets").asInt(),
+                n.path("kinds").values().map(::readKind),
+                n.marketCounts("indexBars"),
+                n.marketErrors("indexErrors"),
+            )
         }
 
     private fun kindMap(k: SignalKindScore) =
         mapOf(
             "kind" to k.kind.name,
             "ruleId" to k.ruleId,
+            "marketTrendGate" to k.marketTrendGate,
+            "trendGateBlocked" to k.trendGateBlocked,
             "summary" to
                 with(k.summary) {
                     mapOf(
@@ -174,6 +206,8 @@ class JdbcSignalScoreStore(
             exitRules = n.counts("exitRules"),
             signals = n.path("signals").values().map(::readSignal),
             signalsTruncated = n.path("signalsTruncated").asBoolean(false),
+            marketTrendGate = n.path("marketTrendGate").asBoolean(false),
+            trendGateBlocked = n.counts("trendGateBlocked"),
         )
     }
 
@@ -217,7 +251,6 @@ class JdbcRollingBacktestStore(
     private val rows = MeasurementRows(jdbc, "ROLLING")
 
     override fun save(record: RollingBacktestRecord) {
-        val s = record.summary
         rows.insert(
             record.ranAt,
             record.ruleSetVersion,
@@ -230,23 +263,14 @@ class JdbcRollingBacktestStore(
                     "chartFilter" to record.chartFilter,
                     "windowDays" to record.windowDays,
                     "stepTradingDays" to record.stepTradingDays,
-                    "summary" to
-                        mapOf(
-                            "windows" to s.windows,
-                            "positiveWindows" to s.positiveWindows,
-                            "medianNetPnlKrw" to s.medianNetPnlKrw?.toPlainString(),
-                            "medianMaxDrawdownKrw" to s.medianMaxDrawdownKrw?.toPlainString(),
-                            "drawdownLimitKrw" to s.drawdownLimitKrw.toPlainString(),
-                        ),
-                    "windows" to
-                        record.windows.map {
+                    "indexBars" to record.indexBars.mapKeys { it.key.name },
+                    "indexErrors" to record.indexErrors.mapKeys { it.key.name },
+                    "runs" to
+                        record.runs.map { run ->
                             mapOf(
-                                "from" to it.from.toString(),
-                                "to" to it.to.toString(),
-                                "tradeCount" to it.tradeCount,
-                                "netPnlKrw" to it.netPnlKrw.toPlainString(),
-                                "maxDrawdownKrw" to it.maxDrawdownKrw.toPlainString(),
-                                "winRate" to it.winRate?.toPlainString(),
+                                "marketTrendGate" to run.marketTrendGate,
+                                "summary" to summaryMap(run.summary),
+                                "windows" to run.windows.map(::windowMap),
                             )
                         },
                 ),
@@ -254,9 +278,65 @@ class JdbcRollingBacktestStore(
         )
     }
 
+    private fun summaryMap(s: RollingBacktestSummary) =
+        mapOf(
+            "windows" to s.windows,
+            "positiveWindows" to s.positiveWindows,
+            "medianNetPnlKrw" to s.medianNetPnlKrw?.toPlainString(),
+            "medianMaxDrawdownKrw" to s.medianMaxDrawdownKrw?.toPlainString(),
+            "drawdownLimitKrw" to s.drawdownLimitKrw.toPlainString(),
+        )
+
+    private fun windowMap(w: RollingWindow) =
+        mapOf(
+            "from" to w.from.toString(),
+            "to" to w.to.toString(),
+            "tradeCount" to w.tradeCount,
+            "netPnlKrw" to w.netPnlKrw.toPlainString(),
+            "maxDrawdownKrw" to w.maxDrawdownKrw.toPlainString(),
+            "winRate" to w.winRate?.toPlainString(),
+        )
+
+    private fun readSummary(s: JsonNode) =
+        RollingBacktestSummary(
+            s.path("windows").asInt(),
+            s.path("positiveWindows").asInt(),
+            s.decimal("medianNetPnlKrw"),
+            s.decimal("medianMaxDrawdownKrw"),
+            s.decimal("drawdownLimitKrw")!!,
+        )
+
+    private fun readWindows(n: JsonNode) =
+        n.path("windows").values().map {
+            RollingWindow(
+                it.date("from"),
+                it.date("to"),
+                it.path("tradeCount").asInt(),
+                it.decimal("netPnlKrw")!!,
+                it.decimal("maxDrawdownKrw")!!,
+                it.decimal("winRate"),
+            )
+        }
+
     override fun latest(): RollingBacktestRecord? =
         rows.latest { ranAt, version, from, to, n ->
-            val s = n.path("summary")
+            val runs =
+                if (n.has("runs")) {
+                    n
+                        .path(
+                            "runs",
+                        ).values()
+                        .map {
+                            RollingRun(
+                                it.path("marketTrendGate").asBoolean(false),
+                                readSummary(it.path("summary")),
+                                readWindows(it),
+                            )
+                        }
+                } else {
+                    // ADR-0033 2단계 전에 저장한 결과는 관문을 끈 실행 하나다.
+                    listOf(RollingRun(false, readSummary(n.path("summary")), readWindows(n)))
+                }
             RollingBacktestRecord(
                 ranAt = ranAt,
                 ruleSetVersion = version,
@@ -272,25 +352,9 @@ class JdbcRollingBacktestStore(
                 chartFilter = n.path("chartFilter").asBoolean(false),
                 windowDays = n.path("windowDays").asInt(),
                 stepTradingDays = n.path("stepTradingDays").asInt(),
-                summary =
-                    RollingBacktestSummary(
-                        s.path("windows").asInt(),
-                        s.path("positiveWindows").asInt(),
-                        s.decimal("medianNetPnlKrw"),
-                        s.decimal("medianMaxDrawdownKrw"),
-                        s.decimal("drawdownLimitKrw")!!,
-                    ),
-                windows =
-                    n.path("windows").values().map {
-                        RollingWindow(
-                            it.date("from"),
-                            it.date("to"),
-                            it.path("tradeCount").asInt(),
-                            it.decimal("netPnlKrw")!!,
-                            it.decimal("maxDrawdownKrw")!!,
-                            it.decimal("winRate"),
-                        )
-                    },
+                runs = runs,
+                indexBars = n.marketCounts("indexBars"),
+                indexErrors = n.marketErrors("indexErrors"),
             )
         }
 }

@@ -6,6 +6,7 @@ import com.traid.support.DbTest
 import com.traid.trading.command.application.BacktestRecord
 import com.traid.trading.command.application.BacktestResult
 import com.traid.trading.command.application.RollingBacktestRecord
+import com.traid.trading.command.application.RollingRun
 import com.traid.trading.command.application.SignalKindScore
 import com.traid.trading.command.application.SignalScoreRecord
 import com.traid.trading.command.domain.vo.ChartSignalKind
@@ -88,6 +89,22 @@ class MeasurementStoresTest : DbTest() {
                     true,
                 ),
                 SignalKindScore(
+                    ChartSignalKind.PULLBACK,
+                    "entry.pullback",
+                    SignalScoreSummary.of(emptyList(), from, to),
+                    3,
+                    0,
+                    emptyMap(),
+                    0,
+                    0,
+                    0,
+                    emptyMap(),
+                    emptyList(),
+                    false,
+                    marketTrendGate = true,
+                    trendGateBlocked = mapOf("market_trend_down" to 2, "market_trend_unknown" to 1),
+                ),
+                SignalKindScore(
                     ChartSignalKind.REBOUND,
                     "entry.rebound",
                     SignalScoreSummary.of(emptyList(), from, to),
@@ -102,6 +119,8 @@ class MeasurementStoresTest : DbTest() {
                     false,
                 ),
             ),
+            mapOf(Market.KR to 640, Market.US to 0),
+            mapOf(Market.US to "IllegalStateException"),
         )
     }
 
@@ -121,8 +140,12 @@ class MeasurementStoresTest : DbTest() {
             false,
             120,
             5,
-            RollingBacktestSummary.of(windows, bd("30000")),
-            windows,
+            listOf(
+                RollingRun(false, RollingBacktestSummary.of(windows, bd("30000")), windows),
+                RollingRun(true, RollingBacktestSummary.of(windows.take(1), bd("30000")), windows.take(1)),
+            ),
+            mapOf(Market.KR to 640, Market.US to 0),
+            mapOf(Market.US to "IllegalStateException"),
         )
     }
 
@@ -151,5 +174,44 @@ class MeasurementStoresTest : DbTest() {
         scores.save(scoreRecord(t0.plusSeconds(30)).copy(ruleSetVersion = "v2"))
         assertEquals("v2", scores.latest()!!.ruleSetVersion)
         assertEquals(roll, rolling.latest())
+    }
+
+    @Test
+    fun resultsStoredBeforeTheTrendGateReadAsGateOff() {
+        jdbc.update(
+            """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json, kind)
+               values ('old-roll', ?, 'v0', ?, ?, true, ?, 'ROLLING')""",
+            java.sql.Timestamp.from(t0),
+            java.sql.Date.valueOf(from),
+            java.sql.Date.valueOf(to),
+            """{"entryPaths":["entry.breakout"],"exitByPath":{"entry.breakout":"LEVEL"},"chartFilter":false,"windowDays":120,
+               "stepTradingDays":5,"summary":{"windows":1,"positiveWindows":1,"medianNetPnlKrw":"1000","medianMaxDrawdownKrw":"20000",
+               "drawdownLimitKrw":"150000"},"windows":[{"from":"2024-12-03","to":"2025-04-01","tradeCount":3,"netPnlKrw":"1000",
+               "maxDrawdownKrw":"20000","winRate":"0.6667"}]}""",
+        )
+        jdbc.update(
+            """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json, kind)
+               values ('old-score', ?, 'v0', ?, ?, true, ?, 'SIGNAL_SCORE')""",
+            java.sql.Timestamp.from(t0),
+            java.sql.Date.valueOf(from),
+            java.sql.Date.valueOf(to),
+            """{"targets":200,"kinds":[{"kind":"BREAKOUT","ruleId":"entry.breakout","summary":{"signals":0,"days":0},"detected":0,
+               "overlapping":0,"notEntered":{},"unfinished":0,"unscored":0,"scored":0,"exitRules":{},"signals":[],"signalsTruncated":false}]}""",
+        )
+        val roll = JdbcRollingBacktestStore(jdbc).latest()!!
+        assertEquals(listOf(false), roll.runs.map { it.marketTrendGate })
+        assertEquals(
+            1,
+            roll.runs
+                .single()
+                .windows.size,
+        )
+        assertEquals(emptyMap(), roll.indexBars)
+        assertEquals(emptyMap(), roll.indexErrors)
+        val score = JdbcSignalScoreStore(jdbc).latest()!!
+        assertEquals(false, score.kinds.single().marketTrendGate)
+        assertEquals(emptyMap(), score.kinds.single().trendGateBlocked)
+        assertEquals(emptyMap(), score.indexBars)
+        assertEquals(emptyMap(), score.indexErrors)
     }
 }

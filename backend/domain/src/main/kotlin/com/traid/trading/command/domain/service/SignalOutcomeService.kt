@@ -41,6 +41,13 @@ object SignalOutcomeService {
                         LevelPlannerService.breakoutPlan(rules.levelExits, rules.breakout, signal.hit, limit)
                             ?: return SignalOutcome.NotEntered(Rejection.NO_ROOM)
                     ) to rules.breakout.maxHoldingTradingDays
+                is ChartSignal.Pullback -> {
+                    if (limit <= BigDecimal.valueOf(signal.hit.pullbackLow)) return SignalOutcome.NotEntered(Rejection.BELOW_PULLBACK_LOW)
+                    (
+                        LevelPlannerService.pullbackPlan(rules.levelExits, rules.pullback, signal.hit, limit)
+                            ?: return SignalOutcome.NotEntered(Rejection.NO_ROOM)
+                    ) to rules.pullback.maxHoldingTradingDays
+                }
                 is ChartSignal.Rebound ->
                     (
                         LevelPlannerService.reboundPlan(rules.levelExits, signal.hit, limit)
@@ -59,6 +66,7 @@ object SignalOutcomeService {
                 entryRuleId =
                     when (signal) {
                         is ChartSignal.Breakout -> rules.breakout.id
+                        is ChartSignal.Pullback -> rules.pullback.id
                         is ChartSignal.Rebound -> rules.rebound.id
                     },
                 entryOrderId = OrderId(signal.hitId),
