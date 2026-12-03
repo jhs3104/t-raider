@@ -14,6 +14,11 @@
 - `GET /api/v1/candles?symbol=&interval=1m|1d&count<=200&before=&adjusted=` → `result {candles[] {timestamp(봉 시작), openPrice, highPrice, lowPrice, closePrice, volume, currency}, nextBefore|null}`. 최신 봉부터 반환. `before`의 `+`는 `%2B`로 인코딩.
 - `GET /api/v1/market-indicators/prices?symbols=KOSPI,KOSDAQ` → `result[] {symbol, timestamp|null, lastPrice}`. **지원 심볼 8종: `KOSPI`, `KOSDAQ`, `KR_BOND_2Y`, `KR_BOND_3Y`, `KR_BOND_5Y`, `KR_BOND_10Y`, `KR_BOND_20Y`, `KR_BOND_30Y`.** 미국 지수와 야간선물은 없다.
 - `GET /api/v1/market-indicators/{symbol}/candles?interval=1m|1d&count&before` → 위 캔들과 같은 형태(통화 필드 없음). 분봉은 KOSPI·KOSDAQ만.
+- 일봉의 `timestamp`는 그 시장 날짜의 자정(봉 시작)이고, UTC로 온다(2026-12-04 앱을 거쳐 확인).
+  - 국내 종목 `005930`: `2026-12-02T15:00:00Z` = 12월 3일 봉. 지표 `KR_BOND_3Y`도 같은 모양이다. 그 시장 시간대로 바꾼 날짜가 봉의 날짜다.
+  - 미국 `SPY`(`/api/v1/candles?symbol=SPY&interval=1d`로 받아진다): `2026-12-03T05:00:00Z` = 뉴욕 12월 3일 봉(겨울 05:00Z, 서머타임이면 04:00Z일 것이다).
+  - 국내 종목은 08:00 KST부터 그날 봉이 생긴다(08:16에 12월 4일 봉, 거래량 127만). 장 시작 전 대체거래소(NXT) 거래로 보인다. 진행 중인 봉이므로 완결 일봉만 쓰는 곳은 오늘 봉을 빼야 한다. 완결된 날의 종가가 KRX 15:30 종가인지 NXT 마감가인지는 확인하지 않았다.
+  - KOSPI 지표 일봉 자체는 앱이 내놓는 곳이 없어 직접 보지 못했다. 같은 엔드포인트의 `KR_BOND_3Y` 일봉으로 갈음했다.
 - `GET /api/v1/market-calendar/KR?date=` → `result {today, previousBusinessDay, nextBusinessDay}`, 각 `{date, integrated: 세션|null}`. 세션은 `preMarket`, `regularMarket{startTime, endTime}`, `afterMarket` 등. 모든 시간 KST.
 - `GET /api/v1/market-calendar/US?date=`(미국 현지 날짜) → 각 날짜에 `dayMarket`, `preMarket`, `regularMarket`, `afterMarket`(휴장이면 모두 null). 시간은 KST. 예: 정규장 22:30~05:00(서머타임).
 - `GET /api/v1/exchange-rate?baseCurrency=USD&quoteCurrency=KRW` → `result {rate, midRate, basisPoint, rateChangeType, validFrom, validUntil}`. `dateTime`(ISO 8601 오프셋 시각)을 더하면 그 시각의 환율이다(글로벌 지표의 24시간 전 값에 쓴다).

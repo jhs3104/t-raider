@@ -81,4 +81,27 @@ class TossIndexBarsHttpTest {
         assertTrue(paths[0].hasBefore("2026-11-07T00:00:00-05:00"), paths[0])
         assertTrue(paths[1].hasBefore("2026-11-05T00:00:00+09:00"), paths[1])
     }
+
+    // 실제 응답(2026-12-04 확인)은 일봉을 그 시장의 자정, UTC로 찍는다: 국내 15:00Z(전날), 미국 05:00Z(겨울)·04:00Z(서머타임).
+    // 날짜를 하루 당겨 읽으면 관문이 아직 없는 종가를 쓰게 된다(docs/reference/external-apis.md).
+    private fun utcPage(vararg stamps: String): String =
+        stamps.joinToString(",", """{"result":{"candles":[""", """],"nextBefore":null}}""") {
+            """{"timestamp":"$it","openPrice":"1","highPrice":"1","lowPrice":"1","closePrice":"1","volume":"1"}"""
+        }
+
+    @Test
+    fun utcStampedBarsAreReadAsTheMarketsOwnDate() {
+        server.enqueue(jsonResponse(fixture("toss/token.json")))
+        server.enqueue(jsonResponse(utcPage("2026-11-05T15:00:00Z", "2026-11-04T15:00:00Z")))
+        assertEquals(
+            listOf(LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 6)),
+            bars().bars(Market.KR, LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 6)).map { it.date },
+        )
+        server.enqueue(jsonResponse(fixture("toss/token.json")))
+        server.enqueue(jsonResponse(utcPage("2026-11-05T05:00:00Z", "2026-11-04T05:00:00Z")))
+        assertEquals(
+            listOf(LocalDate.of(2026, 11, 4), LocalDate.of(2026, 11, 5)),
+            bars().bars(Market.US, LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 6)).map { it.date },
+        )
+    }
 }
