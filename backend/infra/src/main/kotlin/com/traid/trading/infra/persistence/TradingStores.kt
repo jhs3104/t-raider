@@ -778,8 +778,8 @@ class JdbcBacktestResultStore(
 ) : BacktestResultStore {
     override fun save(record: BacktestRecord) {
         jdbc.update(
-            """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json)
-               values (?, ?, ?, ?, ?, ?, ?)""",
+            """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json, kind)
+               values (?, ?, ?, ?, ?, ?, ?, 'SINGLE')""",
             UUID.randomUUID().toString(),
             ts(record.ranAt),
             record.ruleSetVersion,
@@ -793,7 +793,7 @@ class JdbcBacktestResultStore(
     override fun latest(): BacktestRecord? =
         jdbc
             .query(
-                "select * from trading_backtest_result order by ran_at desc, id desc limit 1",
+                "select * from trading_backtest_result where kind = 'SINGLE' order by ran_at desc, id desc limit 1",
                 { rs, _ ->
                     BacktestRecord(
                         rs.getTimestamp("ran_at").toInstant(),

@@ -190,15 +190,19 @@ class TossTradingCalendar(
     }
 }
 
-/** ADR-0020: 요청마다 pacer를 먼저 지난다. 토스 캔들은 한 번에 최대 200개다. */
+/**
+ * ADR-0020: 요청마다 pacer를 먼저 지난다. 토스 캔들은 한 번에 최대 200개이고 최신 봉부터 오며 `before`로 이어 받는다.
+ * 요청한 시작일까지 [MAX_PAGES] 안에 닿지 못하면 실패한다. 받은 적 없는 기간을 본 것으로 기록하지 않기 위해서다.
+ */
 class TossBacktestBars internal constructor(
     private val pacer: RequestPacer,
     private val available: () -> Boolean,
     private val sleeper: (Duration) -> Unit = { wait -> Thread.sleep(wait.toMillis()) },
+    private val clock: Clock = Clock.systemUTC(),
     private val fetch: (Symbol, java.time.OffsetDateTime?) -> TossCandlePage,
 ) : BacktestBarSource {
-    constructor(toss: TossClient?, pacer: RequestPacer) :
-        this(pacer, { toss?.enabled == true }, fetch = { symbol, before -> toss!!.candles(symbol, "1d", PAGE, before) })
+    constructor(toss: TossClient?, pacer: RequestPacer, clock: Clock = Clock.systemUTC()) :
+        this(pacer, { toss?.enabled == true }, clock = clock, fetch = { symbol, before -> toss!!.candles(symbol, "1d", PAGE, before) })
 
     override fun bars(
         symbol: Symbol,
@@ -209,10 +213,16 @@ class TossBacktestBars internal constructor(
         check(available()) { "Toss credentials are not configured: no daily bars for a backtest" }
         val zone = market.zone()
         val bars = LinkedHashMap<LocalDate, DailyBar>()
-        var before: java.time.OffsetDateTime? = null
+        // 지난 기간은 끝날 다음 날 그 시장 자정 전 봉부터 받는다. 오늘까지면 최신 봉부터다.
+        var before: java.time.OffsetDateTime? =
+            if (to.isBefore(LocalDate.now(clock.withZone(zone)))) to.plusDays(1).atStartOfDay(zone).toOffsetDateTime() else null
+        var reached = false
         for (page in 1..MAX_PAGES) {
             val result = fetchWaitingOutRateLimits(symbol, before)
-            if (result.candles.isEmpty()) break
+            if (result.candles.isEmpty()) {
+                reached = true
+                break
+            }
             for (c in result.candles) {
                 val d = c.timestamp.atZoneSameInstant(zone).toLocalDate()
                 if (!d.isBefore(from) && !d.isAfter(to)) bars[d] = DailyBar(d, c.open, c.close, c.high, c.low, c.volume)
@@ -223,8 +233,13 @@ class TossBacktestBars internal constructor(
                     .atZoneSameInstant(zone)
                     .toLocalDate()
             before = result.nextBefore
-            if (before == null || oldest.isBefore(from)) break
+            // 이어 받을 자리가 없으면 그 종목의 봉이 거기서 끝난 것으로 본다(상장이 늦은 종목).
+            if (before == null || !oldest.isAfter(from)) {
+                reached = true
+                break
+            }
         }
+        check(reached) { "daily bars for ${symbol.value} do not reach back to $from within $MAX_PAGES requests of $PAGE" }
         return bars.values.sortedBy { it.date }
     }
 

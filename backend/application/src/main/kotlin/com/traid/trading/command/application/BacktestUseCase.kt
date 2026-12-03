@@ -15,29 +15,22 @@ class BacktestTimedOut(
     val limit: Duration,
 ) : RuntimeException("the backtest did not finish within ${limit.seconds}s")
 
-class BacktestUseCase(
-    private val runner: () -> BacktestRunner,
-    private val timeout: Duration = DEFAULT_TIMEOUT,
-) {
+/** 백테스트와 두 측정(ADR-0033)은 토스 일봉 호출 속도를 같이 쓰므로, 같은 실행기를 쓰는 것 가운데 한 번에 하나만 돈다. */
+class BacktestExecutor {
     private val running = AtomicBoolean(false)
     private val executor =
         Executors.newSingleThreadExecutor { r ->
             Thread(r, "backtest").apply { isDaemon = true }
         }
 
-    fun run(
-        from: LocalDate,
-        to: LocalDate,
-        priceOnly: Boolean,
-        symbols: List<String> = emptyList(),
-        entryPaths: List<String>? = null,
-        exitPolicy: String? = null,
-        chartFilter: Boolean? = null,
-    ): BacktestRecord {
+    fun <T> run(
+        timeout: Duration,
+        work: () -> T,
+    ): T {
         if (!running.compareAndSet(false, true)) throw BacktestBusy()
         val future =
             try {
-                executor.submit(Callable { runner().run(from, to, priceOnly, symbols, entryPaths, exitPolicy, chartFilter) })
+                executor.submit(Callable { work() })
             } catch (e: Exception) {
                 running.set(false)
                 throw e
@@ -53,6 +46,22 @@ class BacktestUseCase(
             running.set(false)
         }
     }
+}
+
+class BacktestUseCase(
+    private val runner: () -> BacktestRunner,
+    private val timeout: Duration = DEFAULT_TIMEOUT,
+    private val executor: BacktestExecutor = BacktestExecutor(),
+) {
+    fun run(
+        from: LocalDate,
+        to: LocalDate,
+        priceOnly: Boolean,
+        symbols: List<String> = emptyList(),
+        entryPaths: List<String>? = null,
+        exitPolicy: String? = null,
+        chartFilter: Boolean? = null,
+    ): BacktestRecord = executor.run(timeout) { runner().run(from, to, priceOnly, symbols, entryPaths, exitPolicy, chartFilter) }
 
     companion object {
         /** 지수 구성 종목 200개의 일봉을 받는 데 약 1.5~2분 걸리는 것에 여유를 둔 상한. 넘기면 중단하고 503을 낸다. */

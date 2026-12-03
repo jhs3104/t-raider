@@ -10,6 +10,21 @@ data class KillSwitchRequest(
     val confirm: Boolean = false,
 )
 
+/** 신호 채점(ADR-0033). 기간을 비우면 오늘까지 2년이다. */
+data class SignalScoreRequest(
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+)
+
+/** 시작일을 옮기는 백테스트(ADR-0033). 가격만 쓴다. 진입 경로·매도 방식·차트 거름망은 일반 백테스트처럼 이 실행에만 적용한다. */
+data class RollingBacktestRequest(
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+    val entryPaths: List<String>? = null,
+    val exitPolicy: String? = null,
+    val chartFilter: Boolean? = null,
+)
+
 data class BacktestRequest(
     val from: LocalDate? = null,
     val to: LocalDate? = null,

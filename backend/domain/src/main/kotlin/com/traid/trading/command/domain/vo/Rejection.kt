@@ -46,4 +46,7 @@ object Rejection {
     const val REBOUND_USED = "rebound_already_used"
 
     const val BELOW_REBOUND_LOW = "below_rebound_low"
+
+    /** 신호 채점(ADR-0033): 시가가 진입 지정가보다 높아 모의 증권사도 체결하지 않았을 신호(매수 가격 조정이 음수일 때만 생긴다). */
+    const val NOT_FILLED_AT_OPEN = "not_filled_at_open"
 }

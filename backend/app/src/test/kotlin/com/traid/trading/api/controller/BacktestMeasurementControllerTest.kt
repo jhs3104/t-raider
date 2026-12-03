@@ -1,0 +1,208 @@
+package com.traid.trading.api.controller
+
+import com.traid.common.Market
+import com.traid.support.web.ApiTestBeans
+import com.traid.trading.command.application.BacktestBusy
+import com.traid.trading.command.application.BacktestRequestInvalid
+import com.traid.trading.command.application.BacktestTimedOut
+import com.traid.trading.command.application.RollingBacktestUseCase
+import com.traid.trading.command.application.ScoreChartSignalsUseCase
+import com.traid.trading.query.MeasurementQuery
+import com.traid.trading.query.RollingBacktestView
+import com.traid.trading.query.RollingWindowView
+import com.traid.trading.query.ScoredSignalView
+import com.traid.trading.query.SignalKindScoreView
+import com.traid.trading.query.SignalScoreView
+import io.mockk.clearAllMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+
+@TestConfiguration
+class MeasurementTestBeans {
+    @Bean fun scoreChartSignals(): ScoreChartSignalsUseCase = mockk()
+
+    @Bean fun rollingBacktests(): RollingBacktestUseCase = mockk()
+
+    @Bean fun measurementQuery(): MeasurementQuery = mockk()
+}
+
+@WebMvcTest(controllers = [BacktestMeasurementController::class])
+@Import(ApiTestBeans::class, MeasurementTestBeans::class)
+class BacktestMeasurementControllerTest {
+    @Autowired lateinit var mvc: MockMvc
+
+    @Autowired lateinit var scores: ScoreChartSignalsUseCase
+
+    @Autowired lateinit var rolling: RollingBacktestUseCase
+
+    @Autowired lateinit var query: MeasurementQuery
+
+    private val at = Instant.parse("2026-12-03T01:00:00Z")
+    private val from = LocalDate.of(2024, 12, 3)
+    private val to = LocalDate.of(2026, 12, 3)
+
+    @BeforeEach
+    fun reset() = clearAllMocks()
+
+    private fun scoreView() =
+        SignalScoreView(
+            at,
+            "v1",
+            from,
+            to,
+            200,
+            listOf(
+                SignalKindScoreView(
+                    "BREAKOUT",
+                    "entry.breakout",
+                    1,
+                    1,
+                    BigDecimal("0.4"),
+                    null,
+                    null,
+                    BigDecimal("0.4"),
+                    null,
+                    300,
+                    false,
+                    4,
+                    1,
+                    mapOf("not_enough_room" to 1),
+                    1,
+                    1,
+                    0,
+                    mapOf("exit.level_target" to 1),
+                    listOf(
+                        ScoredSignalView(
+                            "005930",
+                            Market.KR,
+                            LocalDate.of(2026, 3, 2),
+                            LocalDate.of(2026, 3, 3),
+                            BigDecimal("10000"),
+                            BigDecimal("9400"),
+                            BigDecimal("11000"),
+                            LocalDate.of(2026, 3, 5),
+                            "CLOSE",
+                            BigDecimal("11050"),
+                            "exit.level_target",
+                            2,
+                            BigDecimal("10.2"),
+                            BigDecimal("9.8"),
+                            BigDecimal("0.4"),
+                        ),
+                    ),
+                    false,
+                ),
+            ),
+            "price only",
+        )
+
+    private fun rollingView() =
+        RollingBacktestView(
+            at,
+            "v1",
+            from,
+            to,
+            listOf("entry.breakout"),
+            mapOf("entry.breakout" to "LEVEL"),
+            false,
+            120,
+            5,
+            1,
+            1,
+            BigDecimal("1000"),
+            BigDecimal("20000"),
+            BigDecimal("150000"),
+            true,
+            true,
+            true,
+            true,
+            listOf(RollingWindowView(from, from.plusDays(119), 3, BigDecimal("1000"), BigDecimal("20000"), BigDecimal("0.6667"))),
+            "price only",
+        )
+
+    private fun post(
+        path: String,
+        body: String,
+    ) = mvc.post(path) {
+        contentType = MediaType.APPLICATION_JSON
+        content = body
+    }
+
+    @Test
+    fun signalScoringRunsWithOrWithoutARangeAndReturnsTheStoredResult() {
+        every { scores.run(any(), any()) } returns mockk()
+        every { query.latestSignalScore() } returns scoreView()
+        post("/api/trading/backtests/signal-scores", "{}").andExpect {
+            status { isOk() }
+            jsonPath("$.kinds[0].kind") { value("BREAKOUT") }
+            jsonPath("$.kinds[0].minSignals") { value(300) }
+            jsonPath("$.kinds[0].passed") { value(false) }
+            jsonPath("$.kinds[0].overlapping") { value(1) }
+            jsonPath("$.kinds[0].notEnteredTotal") { value(1) }
+            jsonPath("$.kinds[0].scoredTruncated") { value(false) }
+            jsonPath("$.kinds[0].scored[0].excessOverMembersPct") { value(0.4) }
+        }
+        verify { scores.run(null, null) }
+        post("/api/trading/backtests/signal-scores", """{"from":"2025-01-01","to":"2026-11-30"}""").andExpect { status { isOk() } }
+        verify { scores.run(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 11, 30)) }
+        mvc.get("/api/trading/backtests/signal-scores/latest").andExpect {
+            status { isOk() }
+            jsonPath("$.targets") { value(200) }
+        }
+    }
+
+    @Test
+    fun rollingRunsWithTheChosenPathsAndReturnsTheStoredResult() {
+        every { rolling.run(any(), any(), any(), any(), any()) } returns mockk()
+        every { query.latestRollingBacktest() } returns rollingView()
+        post("/api/trading/backtests/rolling", """{"entryPaths":["entry.breakout"],"exitPolicy":"LEVEL"}""").andExpect {
+            status { isOk() }
+            jsonPath("$.passed") { value(true) }
+            jsonPath("$.windows[0].tradeCount") { value(3) }
+            jsonPath("$.drawdownLimitKrw") { value(150000) }
+        }
+        verify { rolling.run(null, null, listOf("entry.breakout"), "LEVEL", null) }
+    }
+
+    @Test
+    fun nothingStoredYetIsNull() {
+        every { query.latestSignalScore() } returns null
+        every { query.latestRollingBacktest() } returns null
+        mvc.get("/api/trading/backtests/signal-scores/latest").andExpect {
+            status { isOk() }
+            content { string("null") }
+        }
+        mvc.get("/api/trading/backtests/rolling/latest").andExpect {
+            status { isOk() }
+            content { string("null") }
+        }
+    }
+
+    @Test
+    fun busyBadAndSlowRunsMapToTheSameStatusesAsTheBacktest() {
+        every { scores.run(any(), any()) } throws BacktestBusy()
+        post("/api/trading/backtests/signal-scores", "{}").andExpect { status { isConflict() } }
+        every { scores.run(any(), any()) } throws BacktestRequestInvalid("range is limited to 1098 days")
+        post("/api/trading/backtests/signal-scores", "{}").andExpect { status { isBadRequest() } }
+        every { rolling.run(any(), any(), any(), any(), any()) } throws BacktestTimedOut(Duration.ofMinutes(30))
+        post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
+        every { rolling.run(any(), any(), any(), any(), any()) } throws IllegalStateException("Toss credentials are not configured")
+        post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
+    }
+}

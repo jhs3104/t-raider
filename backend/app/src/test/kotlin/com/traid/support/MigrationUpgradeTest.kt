@@ -151,4 +151,32 @@ class MigrationUpgradeTest {
             assertNull(status["selection_status"])
         }
     }
+
+    @Test
+    fun backtestRowsStoredBeforeTheKindColumnBecomeSingleBacktests() {
+        EmbeddedPostgres.builder().start().use { own ->
+            fun flywayOn(target: String?) =
+                Flyway
+                    .configure()
+                    .dataSource(own.getPostgresDatabase())
+                    .locations("classpath:db/migration", "classpath:db/vendor/postgresql")
+                    .apply { if (target != null) target(target) }
+                    .load()
+            flywayOn("39").migrate()
+            val jdbc = JdbcTemplate(DriverManagerDataSource(own.getJdbcUrl("postgres", "postgres"), "postgres", "postgres"))
+            jdbc.update(
+                """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json)
+                   values ('old', ?, 'v0', '2026-07-26', '2026-11-22', true, '{}')""",
+                Timestamp.from(Instant.parse("2026-11-28T00:00:00Z")),
+            )
+            assertEquals(true, flywayOn(null).migrate().success)
+            assertEquals("SINGLE", jdbc.queryForObject("select kind from trading_backtest_result where id = 'old'", String::class.java))
+            assertFailsWith<Exception> {
+                jdbc.update(
+                    """insert into trading_backtest_result (id, ran_at, rules_version, price_only, result_json, kind)
+                       values ('bad', now(), 'v0', true, '{}', 'OTHER')""",
+                )
+            }
+        }
+    }
 }

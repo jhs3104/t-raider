@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.LevelPlan
+import com.traid.trading.command.domain.vo.ReboundHit
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.TradingLimits
 import java.math.BigDecimal
@@ -121,6 +122,25 @@ object LevelPlannerService {
         plan: LevelPlan,
         rule: BreakoutRule,
     ): Boolean = plan.rewardRisk == null || plan.rewardRisk >= rule.minRewardRisk
+
+    /** 주문 가격으로 다시 세운 돌파 계획. 손익비가 모자라면 null이다(Rejection.NO_ROOM). */
+    fun breakoutPlan(
+        exits: LevelExitRules,
+        rule: BreakoutRule,
+        hit: BreakoutHit,
+        limit: BigDecimal,
+    ): LevelPlan? = plan(exits, hit.market, limit, hit.atr, hit.levels).takeIf { hasRoom(it, rule) }
+
+    /** 반등의 손절은 그 저점 아래다(ADR-0024). 주문 가격이 저점 이하면 null이다(Rejection.BELOW_REBOUND_LOW). */
+    fun reboundPlan(
+        exits: LevelExitRules,
+        hit: ReboundHit,
+        limit: BigDecimal,
+    ): LevelPlan? {
+        if (limit <= BigDecimal.valueOf(hit.swingLow)) return null
+        val levels = hit.levels.filter { BigDecimal.valueOf(it) > limit } + hit.swingLow
+        return plan(exits, hit.market, limit, hit.atr, levels)
+    }
 
     /** 한도 검사는 이 수량에도 그대로 적용된다. 여기서는 상한만 맞춘다. */
     fun quantity(

@@ -79,6 +79,7 @@ flowchart LR
 - 신호가 난 다음 거래일 시가에 사고, 그 신호의 계획(지지선 손절, 목표, 최대 보유 10거래일)대로 팔았다고 본다. 일중 고저는 보지 않고 시가와 종가로만 발동한다(`Backtester`와 같은 가정).
 - 수익률에서 왕복 비용(국내 0.3%, 미국 0.5%)을 빼고, 같은 기간 그 시장 구성 종목을 똑같이 나눠 들고 있었을 때의 수익률을 뺀다(초과수익).
 - 같은 날 난 신호들은 서로 닮았으므로 날짜별로 먼저 평균을 내고, 신뢰구간은 날짜 단위로 낸다.
+- 종목마다 겹치지 않게 센다: 같은 종류·같은 종목에서 앞 신호의 채점용 거래가 청산되는 날(그날 포함)까지 난 신호는 채점하지 않고 `overlapping`으로 건수만 센다(엔진이 보유 중에는 다시 사지 않는 것과 같다). 사지 않은 신호(손익비 부족 등)는 다음 신호를 막지 않고, 기간 끝까지 청산되지 않은 거래는 끝까지 막는다.
 
 통과 기준은 뉴스 경로에 걸려 있던 ADR-0016 조건 2와 **같은 숫자**다. 차트로 바꾸면서 기준이 느슨해지지 않게 한다.
 
@@ -111,8 +112,8 @@ flowchart LR
 | 평균, 신뢰구간, 앞뒤 절반 | 위 서비스의 결과 값 객체 | domain `vo` |
 | 2년 일봉으로 신호를 모두 찾아 채점 | `ScoreChartSignalsUseCase` | application |
 | 창을 옮겨 가며 `Backtester` 돌리기 | `RollingBacktestUseCase` | application |
-| 결과 저장 | `trading_backtest_result`에 종류 열 추가(마이그레이션) | infra |
-| 실행 | `POST /api/trading/backtests`에 종류 추가 | app |
+| 결과 저장 | `trading_backtest_result`에 종류 열(`kind`: `SINGLE`, `SIGNAL_SCORE`, `ROLLING`) 추가(V40). 신호 목록은 종류마다 최근 500건까지만 남긴다 | infra |
+| 실행 | 일반 백테스트(`POST /api/trading/backtests`) 옆에 따로 둔다: `POST /api/trading/backtests/signal-scores`, `POST /api/trading/backtests/rolling`, 조회는 각각 `.../latest`. 일반 백테스트와 한 번에 하나만 돈다 | app |
 
 ## 6. 엔진 전환 (측정을 넘은 뒤)
 

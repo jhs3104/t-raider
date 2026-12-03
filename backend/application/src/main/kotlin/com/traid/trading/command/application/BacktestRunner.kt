@@ -48,6 +48,21 @@ class BacktestRequestInvalid(
     message: String,
 ) : IllegalArgumentException(message)
 
+/** [BacktestRunner.prepare]가 정한 한 번의 실행. 두 측정(ADR-0033)도 같은 대상과 규칙 사본을 쓴다. */
+internal class PreparedBacktest(
+    val rules: RuleSet,
+    val limits: TradingLimits,
+    val priceOnly: Boolean,
+    val targets: List<Instrument>,
+    val useMembers: Boolean,
+    val members: IndexMembership,
+    val judgments: List<JudgmentInput>,
+    val windowStart: Instant,
+    val windowEnd: Instant,
+    val warmupDays: Long,
+    val usdKrw: BigDecimal,
+)
+
 /**
  * 대상 종목은 규칙의 범위를 따른다(ADR-0018 보강 5).
  * 구성 종목은 오늘 기준이다. 그 기간에 지수를 떠났거나 들어온 종목은 반영하지 못한다(시점 한계).
@@ -72,11 +87,44 @@ class BacktestRunner(
         exitPolicy: String? = null,
         chartFilter: Boolean? = null,
     ): BacktestRecord {
+        val prepared = prepare(from, to, priceOnly, symbols, entryPaths, exitPolicy, chartFilter, MAX_DAYS)
+        val series = fetch(prepared, from.minusDays(prepared.warmupDays), to)
+        val result = backtest(prepared, series, from, to)
+        val effective = prepared.rules
+        val byPath = exitPolicyByPath(effective)
+        val record =
+            BacktestRecord(
+                clock.instant(),
+                effective.version,
+                from,
+                to,
+                result,
+                priceOnly,
+                entryPaths = enabledPaths(effective),
+                exitPolicy = uniformPolicy(byPath),
+                exitByPath = byPath,
+                chartFilter = chartFilterOn(effective),
+            )
+        store.save(record)
+        return record
+    }
+
+    /** 요청을 검사하고 이 실행의 규칙 사본과 대상 종목을 정한다. 일봉은 받지 않는다. */
+    internal fun prepare(
+        from: LocalDate,
+        to: LocalDate,
+        priceOnly: Boolean,
+        symbols: List<String> = emptyList(),
+        entryPaths: List<String>? = null,
+        exitPolicy: String? = null,
+        chartFilter: Boolean? = null,
+        maxDays: Long,
+    ): PreparedBacktest {
         // 이 실행에만 쓰는 사본이다. 운영 규칙([liveRules])과 규칙 파일은 건드리지 않는다.
         val rules = variantOf(entryPaths, exitPolicy, chartFilter)
         if (to.isBefore(from)) throw BacktestRequestInvalid("to must not be before from")
-        if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_DAYS) {
-            throw BacktestRequestInvalid("range is limited to $MAX_DAYS days")
+        if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > maxDays) {
+            throw BacktestRequestInvalid("range is limited to $maxDays days")
         }
         val windowStart = from.minusDays(1).atTime(LocalTime.MIN).toInstant(ZoneOffset.UTC)
         val windowEnd = to.plusDays(1).atTime(LocalTime.MAX).toInstant(ZoneOffset.UTC)
@@ -124,45 +172,59 @@ class BacktestRunner(
         }
         val needsLevels =
             effective.breakout.enabled || effective.rebound.enabled || (effective.entry.enabled && effective.judgmentNeedsCandles)
-        val warmup = if (needsLevels) LEVEL_WARMUP_DAYS else WARMUP_DAYS
-        val warmupFrom = from.minusDays(warmup)
-        val series =
-            targets.mapNotNull { inst ->
-                val list = bars.bars(inst.symbol, inst.market, warmupFrom, to)
-                if (list.isEmpty()) null else BacktestSeries(inst.symbol, inst.market, list)
+        return PreparedBacktest(
+            rules = effective,
+            limits = limits,
+            priceOnly = priceOnly,
+            targets = targets,
+            useMembers = useMembers,
+            members = members,
+            judgments = judgments,
+            windowStart = windowStart,
+            windowEnd = windowEnd,
+            warmupDays = if (needsLevels) LEVEL_WARMUP_DAYS else WARMUP_DAYS,
+            usdKrw = runCatching { usdKrw() }.getOrDefault(BigDecimal("1400")),
+        )
+    }
+
+    /** 대상 종목마다 한 번 받는다. 받은 일봉이 없는 종목은 뺀다. */
+    internal fun fetch(
+        prepared: PreparedBacktest,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<BacktestSeries> =
+        prepared.targets.mapNotNull { inst ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("backtest cancelled")
+            val list = bars.bars(inst.symbol, inst.market, from, to)
+            if (list.isEmpty()) null else BacktestSeries(inst.symbol, inst.market, list)
+        }
+
+    internal fun backtest(
+        prepared: PreparedBacktest,
+        series: List<BacktestSeries>,
+        from: LocalDate,
+        to: LocalDate,
+    ): BacktestResult {
+        val nasdaq =
+            if (prepared.priceOnly) {
+                emptyList()
+            } else {
+                history.nasdaqReadings(prepared.windowStart.minus(Duration.ofDays(2)), prepared.windowEnd)
             }
-        val nasdaq = if (priceOnly) emptyList() else history.nasdaqReadings(windowStart.minus(Duration.ofDays(2)), windowEnd)
-        val result =
-            Backtester().run(
-                BacktestInput(
-                    rules = effective,
-                    limits = limits,
-                    series = series,
-                    judgments = judgments,
-                    nasdaqReadings = nasdaq,
-                    watchlist = if (useMembers) emptySet() else targets.map { it.symbol }.toSet(),
-                    members = members,
-                    usdKrw = runCatching { usdKrw() }.getOrDefault(BigDecimal("1400")),
-                    from = from,
-                    to = to,
-                ),
-            )
-        val byPath = exitPolicyByPath(effective)
-        val record =
-            BacktestRecord(
-                clock.instant(),
-                effective.version,
-                from,
-                to,
-                result,
-                priceOnly,
-                entryPaths = enabledPaths(effective),
-                exitPolicy = uniformPolicy(byPath),
-                exitByPath = byPath,
-                chartFilter = effective.entry.enabled && effective.entry.chartFilter.enabled,
-            )
-        store.save(record)
-        return record
+        return Backtester().run(
+            BacktestInput(
+                rules = prepared.rules,
+                limits = limits,
+                series = series,
+                judgments = prepared.judgments,
+                nasdaqReadings = nasdaq,
+                watchlist = if (prepared.useMembers) emptySet() else prepared.targets.map { it.symbol }.toSet(),
+                members = prepared.members,
+                usdKrw = prepared.usdKrw,
+                from = from,
+                to = to,
+            ),
+        )
     }
 
     /**
@@ -222,21 +284,23 @@ class BacktestRunner(
         )
     }
 
-    private fun exitPolicyByPath(r: RuleSet): Map<String, ExitPolicy> =
+    internal fun exitPolicyByPath(r: RuleSet): Map<String, ExitPolicy> =
         buildMap {
             if (r.entry.enabled) put(r.entry.id, r.entry.exitPolicy)
             if (r.breakout.enabled) put(r.breakout.id, r.breakout.exitPolicy)
             if (r.rebound.enabled) put(r.rebound.id, r.rebound.exitPolicy)
         }
 
-    private fun uniformPolicy(byPath: Map<String, ExitPolicy>): ExitPolicy? = byPath.values.distinct().singleOrNull()
+    internal fun uniformPolicy(byPath: Map<String, ExitPolicy>): ExitPolicy? = byPath.values.distinct().singleOrNull()
 
-    private fun enabledPaths(r: RuleSet): List<String> =
+    internal fun enabledPaths(r: RuleSet): List<String> =
         listOfNotNull(
             r.entry.id.takeIf { r.entry.enabled },
             r.breakout.id.takeIf { r.breakout.enabled },
             r.rebound.id.takeIf { r.rebound.enabled },
         )
+
+    internal fun chartFilterOn(r: RuleSet): Boolean = r.entry.enabled && r.entry.chartFilter.enabled
 
     private fun parse(raw: String): Instrument {
         val (market, symbol) = Symbol.parseAny(raw) ?: throw BacktestRequestInvalid("not a symbol: '${raw.trim().take(20)}'")

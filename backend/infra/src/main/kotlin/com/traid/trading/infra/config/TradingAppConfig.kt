@@ -4,6 +4,7 @@ import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.evaluation.query.ModelCheckGateQuery
 import com.traid.support.config.TraidProperties
 import com.traid.support.toss.TossClient
+import com.traid.trading.command.application.BacktestExecutor
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.BacktestRunner
 import com.traid.trading.command.application.BacktestUseCase
@@ -11,6 +12,12 @@ import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
 import com.traid.trading.command.application.PortfolioAssembler
+import com.traid.trading.command.application.RollingBacktestRunner
+import com.traid.trading.command.application.RollingBacktestStore
+import com.traid.trading.command.application.RollingBacktestUseCase
+import com.traid.trading.command.application.ScoreChartSignalsUseCase
+import com.traid.trading.command.application.SignalScoreStore
+import com.traid.trading.command.application.SignalScoringRunner
 import com.traid.trading.command.domain.repository.ClosedTradeRepository
 import com.traid.trading.command.domain.repository.DailyLedgerRepository
 import com.traid.trading.command.domain.repository.OrderRepository
@@ -23,12 +30,16 @@ import com.traid.trading.infra.adapter.RequestPacer
 import com.traid.trading.infra.adapter.StopFile
 import com.traid.trading.infra.client.TossBacktestBars
 import com.traid.trading.infra.client.TossQuoteSource
+import com.traid.trading.infra.persistence.JdbcRollingBacktestStore
+import com.traid.trading.infra.persistence.JdbcSignalScoreStore
 import com.traid.trading.infra.persistence.ViewIndexMembershipSource
 import com.traid.trading.infra.persistence.ViewJudgmentSource
 import com.traid.trading.infra.persistence.ViewWatchlistSource
 import com.traid.trading.infra.query.GoLiveGateQueryAdapter
+import com.traid.trading.infra.query.MeasurementQueryService
 import com.traid.trading.infra.query.TradingQueryService
 import com.traid.trading.query.GoLiveGateQuery
+import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.TradingQuery
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -36,6 +47,13 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
+
+/** 백테스트 실행마다 규칙 파일을 다시 확인한다. 읽지 못하면 실행할 때 실패한다. */
+fun interface BacktestRunnerFactory {
+    fun create(): BacktestRunner
+}
+
+private val MAX_MEASUREMENT_TIMEOUT: java.time.Duration = java.time.Duration.ofHours(2)
 
 /** 엔진(engine 모듈)은 이 설정을 올리지 않는다. 규칙 파일이 깨져도 app은 뜨고, 백테스트는 503으로 거절한다. */
 @Configuration
@@ -107,34 +125,88 @@ class TradingAppConfig {
             clock,
         )
 
+    /** 일반 백테스트와 두 측정(ADR-0033)이 같이 쓴다. 한 번에 하나만 돈다. */
     @Bean
-    fun tradingBacktestService(
+    fun tradingBacktestExecutor() = BacktestExecutor()
+
+    @Bean
+    fun tradingBacktestRunners(
         rules: TradingRulesHolder,
         jdbc: JdbcTemplate,
         toss: ObjectProvider<TossClient>,
         quotes: TossQuoteSource,
         backtests: BacktestResultStore,
-        props: TraidProperties,
         clock: Clock,
         @Value("\${traid.backtest.candles-per-second:4}") candlesPerSecond: Double,
-        @Value("\${traid.backtest.timeout:PT5M}") timeout: java.time.Duration,
-    ): BacktestUseCase {
+    ): BacktestRunnerFactory {
         val pacer = RequestPacer.perSecond(candlesPerSecond)
-        return BacktestUseCase({
+        return BacktestRunnerFactory {
             val loaded = rules.require()
             BacktestRunner(
                 loaded.rules,
                 loaded.limits,
                 ViewWatchlistSource(jdbc),
-                TossBacktestBars(toss.ifAvailable, pacer),
+                TossBacktestBars(toss.ifAvailable, pacer, clock),
                 ViewJudgmentSource(jdbc, loaded.rules.primaryModel),
                 backtests,
                 { quotes.usdKrw() },
                 clock,
                 ViewIndexMembershipSource(jdbc),
             )
-        }, timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestUseCase.DEFAULT_TIMEOUT))
+        }
     }
+
+    @Bean
+    fun tradingBacktestService(
+        runners: BacktestRunnerFactory,
+        executor: BacktestExecutor,
+        @Value("\${traid.backtest.timeout:PT5M}") timeout: java.time.Duration,
+    ): BacktestUseCase =
+        BacktestUseCase(
+            { runners.create() },
+            timeout.coerceIn(java.time.Duration.ofSeconds(30), BacktestUseCase.DEFAULT_TIMEOUT),
+            executor,
+        )
+
+    @Bean
+    fun tradingSignalScores(jdbc: JdbcTemplate): SignalScoreStore = JdbcSignalScoreStore(jdbc)
+
+    @Bean
+    fun tradingRollingBacktests(jdbc: JdbcTemplate): RollingBacktestStore = JdbcRollingBacktestStore(jdbc)
+
+    @Bean
+    fun tradingMeasurementQuery(
+        scores: SignalScoreStore,
+        rolling: RollingBacktestStore,
+    ): MeasurementQuery = MeasurementQueryService(scores, rolling)
+
+    @Bean
+    fun tradingScoreChartSignals(
+        runners: BacktestRunnerFactory,
+        scores: SignalScoreStore,
+        executor: BacktestExecutor,
+        clock: Clock,
+        @Value("\${traid.backtest.measurement-timeout:PT30M}") timeout: java.time.Duration,
+    ): ScoreChartSignalsUseCase =
+        ScoreChartSignalsUseCase(
+            { SignalScoringRunner(runners.create(), scores, clock) },
+            timeout.coerceIn(java.time.Duration.ofSeconds(30), MAX_MEASUREMENT_TIMEOUT),
+            executor,
+        )
+
+    @Bean
+    fun tradingRollingBacktestService(
+        runners: BacktestRunnerFactory,
+        rolling: RollingBacktestStore,
+        executor: BacktestExecutor,
+        clock: Clock,
+        @Value("\${traid.backtest.measurement-timeout:PT30M}") timeout: java.time.Duration,
+    ): RollingBacktestUseCase =
+        RollingBacktestUseCase(
+            { RollingBacktestRunner(runners.create(), rolling, clock) },
+            timeout.coerceIn(java.time.Duration.ofSeconds(30), MAX_MEASUREMENT_TIMEOUT),
+            executor,
+        )
 
     /** 규칙 파일을 읽지 못하면 ADR-0016 기본값. */
     @Bean

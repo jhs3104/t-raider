@@ -131,6 +131,16 @@ object RuleEvaluatorService {
         j: JudgmentInput,
     ): Boolean = tradable(rules, j) && j.direction == JudgmentDirection.POSITIVE && j.probability >= rules.entry.minProbability
 
+    /** 가격 신호 경로의 진입 지정가. 계획(손절·목표)은 이 가격으로 세운다. */
+    fun entryLimitPrice(
+        rules: RuleSet,
+        market: Market,
+        lastPrice: BigDecimal,
+    ): BigDecimal =
+        lastPrice
+            .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
+            .roundTo(market, RoundingMode.UP)
+
     fun protectiveOrderPrice(
         rules: RuleSet,
         position: Position,
@@ -262,20 +272,18 @@ object RuleEvaluatorService {
 
             val level = position.exitPolicy == ExitPolicy.LEVEL && position.stopPrice != null
             val maxHolding = position.maxHoldingTradingDays ?: rules.exit.maxHoldingTradingDays
-            val fired = mutableListOf<String>()
-            if (level) {
-                if (last <= position.stopPrice!!) fired += if (position.trailing) TRAILING_STOP else LEVEL_STOP
-            } else if (returnPct <= rules.exit.stopLossPct) {
-                fired += STOP_LOSS
-            }
-            if (negative.isNotEmpty()) fired += NEGATIVE_JUDGMENT
-            if (sellOpinion != null) fired += OPINION_SELL
-            if (level) {
-                if (position.targetPrice != null && last >= position.targetPrice) fired += LEVEL_TARGET
-            } else if (rules.exit.takeProfitPct != null && returnPct >= rules.exit.takeProfitPct) {
-                fired += TAKE_PROFIT
-            }
-            if (maxHolding != null && heldDays >= maxHolding) fired += MAX_HOLDING
+            val fired =
+                firedExitRules(
+                    rules,
+                    position,
+                    last,
+                    heldDays,
+                    between =
+                        listOfNotNull(
+                            NEGATIVE_JUDGMENT.takeIf { negative.isNotEmpty() },
+                            OPINION_SELL.takeIf { sellOpinion != null },
+                        ),
+                )
             val ruleId = fired.firstOrNull() ?: continue
 
             val limit =
@@ -324,6 +332,36 @@ object RuleEvaluatorService {
                 )
         }
         return out
+    }
+
+    /**
+     * 가격 [price]에서 발동하는 청산 규칙을 발동 순서대로 낸다: 손절, [between](악재 판정·의견 매도), 목표·익절, 최대 보유.
+     * 지지선 청산 보유 종목은 손절·목표 가격을, 옛 고정 규칙 종목은 퍼센트 손절·익절을 본다. 신호 채점(SignalOutcomeService)도 이 순서를 쓴다.
+     */
+    fun firedExitRules(
+        rules: RuleSet,
+        position: Position,
+        price: BigDecimal,
+        heldDays: Int,
+        between: List<String> = emptyList(),
+    ): List<String> {
+        val level = position.exitPolicy == ExitPolicy.LEVEL && position.stopPrice != null
+        val maxHolding = position.maxHoldingTradingDays ?: rules.exit.maxHoldingTradingDays
+        val returnPct = price.subtract(position.avgCost).multiply(HUNDRED).divide(position.avgCost, MathContext.DECIMAL64)
+        val fired = mutableListOf<String>()
+        if (level) {
+            if (price <= position.stopPrice!!) fired += if (position.trailing) TRAILING_STOP else LEVEL_STOP
+        } else if (returnPct <= rules.exit.stopLossPct) {
+            fired += STOP_LOSS
+        }
+        fired += between
+        if (level) {
+            if (position.targetPrice != null && price >= position.targetPrice) fired += LEVEL_TARGET
+        } else if (rules.exit.takeProfitPct != null && returnPct >= rules.exit.takeProfitPct) {
+            fired += TAKE_PROFIT
+        }
+        if (maxHolding != null && heldDays >= maxHolding) fired += MAX_HOLDING
+        return fired
     }
 
     /** ADR-0032. 진입 경로(C)와 같은 모델·프롬프트 버전의 의견만 믿는다. 엔진이 꺼져 있던 동안의 의견으로 나중에 팔지 않게 staleness 안의 것만 쓴다. */
@@ -561,8 +599,8 @@ object RuleEvaluatorService {
                         id = hit.id,
                         atr = hit.atr,
                         plan = { limit ->
-                            val plan = LevelPlannerService.plan(rules.levelExits, hit.market, limit, hit.atr, hit.levels)
-                            if (LevelPlannerService.hasRoom(plan, rule)) Planned(plan, null) else Planned(null, Rejection.NO_ROOM)
+                            LevelPlannerService.breakoutPlan(rules.levelExits, rule, hit, limit)?.let { Planned(it, null) }
+                                ?: Planned(null, Rejection.NO_ROOM)
                         },
                         values =
                             mapOf(
@@ -609,12 +647,8 @@ object RuleEvaluatorService {
                         id = hit.id,
                         atr = hit.atr,
                         plan = { limit ->
-                            if (limit <= BigDecimal.valueOf(hit.swingLow)) {
-                                Planned(null, Rejection.BELOW_REBOUND_LOW)
-                            } else {
-                                val levels = hit.levels.filter { BigDecimal.valueOf(it) > limit } + hit.swingLow
-                                Planned(LevelPlannerService.plan(rules.levelExits, hit.market, limit, hit.atr, levels), null)
-                            }
+                            LevelPlannerService.reboundPlan(rules.levelExits, hit, limit)?.let { Planned(it, null) }
+                                ?: Planned(null, Rejection.BELOW_REBOUND_LOW)
                         },
                         values =
                             mapOf(
@@ -719,10 +753,7 @@ object RuleEvaluatorService {
                 continue
             }
             val factor = if (isHalved(rules, inputs, market, now)) rules.sizing.nasdaqHalving.factor else BigDecimal.ONE
-            val limit =
-                snap.lastPrice
-                    .multiply(BigDecimal.ONE.add(rules.pricing.buyOffsetPct.divide(HUNDRED, MathContext.DECIMAL64)))
-                    .roundTo(market, RoundingMode.UP)
+            val limit = entryLimitPrice(rules, market, snap.lastPrice)
             val planned = signal.plan(limit)
             val plan = planned.plan
             if (plan == null) {
