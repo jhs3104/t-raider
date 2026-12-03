@@ -628,6 +628,123 @@ export interface BacktestSummary {
   exitByPath?: Record<string, "FIXED" | "LEVEL">;
 }
 
+// ---- 차트 신호 측정 (ADR-0033). 가격만 쓴 측정이며 AI 판단이 아니다. 퍼센트 값은 퍼센트 단위다(0.61 = 0.61%). ----
+
+export type SignalKind = "BREAKOUT" | "PULLBACK" | "REBOUND";
+
+export interface ScoredSignal {
+  symbol: string;
+  market: "KR" | "US";
+  barDate: string;
+  entryDate: string;
+  entryPrice: number;
+  stopPrice: number;
+  targetPrice: number;
+  exitDate: string;
+  exitPoint: string;
+  exitPrice: number;
+  exitRuleId: string;
+  heldTradingDays: number;
+  netReturnPct: number;
+  membersReturnPct: number;
+  excessOverMembersPct: number;
+}
+
+/** 신호 종류 하나를 시장 추세 관문을 끄거나 켜고 채점한 결과. 신호가 없으면 평균·신뢰구간·절반 평균이 null이다. */
+export interface SignalKindScore {
+  kind: SignalKind | string;
+  ruleId: string;
+  marketTrendGate: boolean;
+  signals: number;
+  days: number;
+  meanExcessOverMembersPct: number | null;
+  ci95LowerPct: number | null;
+  ci95UpperPct: number | null;
+  firstHalfMeanPct: number | null;
+  secondHalfMeanPct: number | null;
+  minSignals: number;
+  passed: boolean;
+  detected: number;
+  overlapping: number;
+  notEntered: Record<string, number>;
+  notEnteredTotal: number;
+  /** 관문을 켠 쪽에서만 있다. */
+  trendGateBlocked: Record<string, number>;
+  trendGateBlockedTotal: number;
+  unfinished: number;
+  unscored: number;
+  exitRules: Record<string, number>;
+  /** 최근 것부터 최대 500건. 통계는 모두로 낸다. */
+  scored: ScoredSignal[];
+  scoredTruncated: boolean;
+}
+
+export interface SignalScoreRun {
+  ranAt: string;
+  ruleSetVersion: string;
+  from: string;
+  to: string;
+  /** 채점 대상(지수 구성 종목) 수. */
+  targets: number;
+  /** 종류마다 관문을 끈 것과 켠 것이 차례로 있다. */
+  kinds: SignalKindScore[];
+  /** 시장(KR, US)마다 받은 완결 지수 일봉 수. */
+  indexBars: Record<string, number>;
+  /** 지수 일봉을 받지 못한 시장과 그 예외 종류. */
+  indexErrors: Record<string, string>;
+  note: string;
+}
+
+export interface RollingWindow {
+  from: string;
+  to: string;
+  tradeCount: number;
+  netPnlKrw: number;
+  maxDrawdownKrw: number;
+  winRate: number | null;
+}
+
+export interface RollingRun {
+  marketTrendGate: boolean;
+  windowCount: number;
+  positiveWindows: number;
+  medianNetPnlKrw: number | null;
+  medianMaxDrawdownKrw: number | null;
+  drawdownLimitKrw: number;
+  medianPositive: boolean;
+  mostlyPositive: boolean;
+  drawdownWithinLimit: boolean;
+  passed: boolean;
+  windows: RollingWindow[];
+}
+
+export interface RollingBacktestRun {
+  ranAt: string;
+  ruleSetVersion: string;
+  from: string;
+  to: string;
+  entryPaths: string[];
+  exitByPath: Record<string, string>;
+  chartFilter: boolean;
+  windowDays: number;
+  stepTradingDays: number;
+  /** 관문을 끈 실행과 켠 실행. 요청에서 하나만 골랐으면 하나다. */
+  runs: RollingRun[];
+  indexBars: Record<string, number>;
+  indexErrors: Record<string, string>;
+  note: string;
+}
+
+export interface RollingBacktestRequest {
+  from?: string;
+  to?: string;
+  entryPaths?: string[];
+  exitPolicy?: "FIXED" | "LEVEL";
+  chartFilter?: boolean;
+  /** 비우면 끈 것과 켠 것을 둘 다 돌린다. */
+  marketTrendGate?: boolean;
+}
+
 export interface GoLiveCriterion {
   id: string;
   title: string;

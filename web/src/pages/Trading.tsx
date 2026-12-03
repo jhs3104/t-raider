@@ -3,13 +3,16 @@ import { ApiError, ApiUnreachable, api } from "../api/client";
 import {
   sampleBacktest,
   sampleClosedTrades,
+  sampleRollingBacktest,
+  sampleSignalScores,
   sampleGoLiveGate,
   sampleTradingLimits,
   sampleTradingOrders,
   sampleTradingPositions,
   sampleTradingStatus,
 } from "../api/sample";
-import type { BacktestSummary, GoLiveGate, KillAction, TradingLimits, TradingOrder, TradingStatus, WatchlistItem } from "../api/types";
+import type { BacktestSummary, RollingBacktestRun, SignalScoreRun, GoLiveGate, KillAction, TradingLimits, TradingOrder, TradingStatus, WatchlistItem } from "../api/types";
+import { ChartSignalMeasurement } from "../components/ChartSignalMeasurement";
 import { Empty, ErrorBox, PageHead, Panel, SampleBadge, Skeleton } from "../components/ui";
 import { combineDisconnected } from "../lib/apiState";
 import {
@@ -52,7 +55,11 @@ export function Trading({ watchlist }: { watchlist: ApiState<WatchlistItem[]> })
   const gate = useApi(() => api.goLiveGate(), () => sampleGoLiveGate(), [], REST_MS);
   const backtest = useApi<BacktestSummary | null>(() => api.latestBacktest().then((b) => b ?? null), () => sampleBacktest(), [], REST_MS);
 
-  const all = [status, limits, positions, orders, closed, gate, backtest];
+  // 측정 결과는 몇 분씩 걸려 드물게 바뀌므로 주기적으로 다시 읽지 않는다.
+  const signalScores = useApi<SignalScoreRun | null>(() => api.latestSignalScores().then((r) => r ?? null), () => sampleSignalScores(), []);
+  const rolling = useApi<RollingBacktestRun | null>(() => api.latestRollingBacktest().then((r) => r ?? null), () => sampleRollingBacktest(), []);
+
+  const all = [status, limits, positions, orders, closed, gate, backtest, signalScores, rolling];
   const anySample = all.some((s) => s.sample);
   const names = useSymbolNames(
     [...(positions.data ?? []).map((p) => p.symbol), ...(orders.data ?? []).map((o) => o.symbol), ...(closed.data ?? []).map((t) => t.symbol), ...(backtest.data?.trades ?? []).map((t) => t.symbol)],
@@ -82,6 +89,7 @@ export function Trading({ watchlist }: { watchlist: ApiState<WatchlistItem[]> })
       <OrdersPanel orders={orders} names={names} />
       <ClosedPanel closed={closed} names={names} />
       <BacktestPanel latest={backtest} names={names} sample={backtest.sample} />
+      <ChartSignalMeasurement scores={signalScores} rolling={rolling} />
     </>
   );
 }

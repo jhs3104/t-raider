@@ -599,3 +599,458 @@
   color: var(--text-2);
   line-height: 1.6;
 }
+
+/* ---------- 차트 신호 측정 (ADR-0033). 가격만 쓴 사실이라 AI 문장 표시(점선)를 쓰지 않는다. ---------- */
+
+.ms-fact {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-tag);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ms-gate-select {
+  min-width: 12.5em;
+}
+.ms-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3) var(--s6);
+  margin-bottom: var(--s2);
+}
+.ms-form__group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ms-form__group legend {
+  padding: 0;
+  margin-bottom: var(--s2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ms-form__group legend .muted {
+  font-weight: 400;
+}
+.ms-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+}
+.ms-form label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+.ms-form .tr-check {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  gap: var(--s2);
+  color: var(--text-2);
+}
+.ms-form .field {
+  color-scheme: dark;
+}
+.ms-form .tr-bt-group {
+  font-size: var(--fs-label);
+}
+.ms-form__run {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.ms-form-hint {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+.ms-nowrap {
+  white-space: nowrap;
+}
+.ms-status p {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+.ms-status__pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ms-pulse 1.6s var(--ease-out) infinite;
+}
+@keyframes ms-pulse {
+  0% { opacity: 1; }
+  70% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-status__pulse { animation: none; }
+}
+
+.ms-verdict {
+  margin: 0;
+  font-size: var(--fs-title);
+}
+.ms-verdict strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.ms-verdict .muted {
+  font-size: var(--fs-label);
+}
+.ms-stats {
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+}
+.ms-stats dd {
+  font-size: var(--fs-body);
+}
+
+.ms-mark {
+  display: inline-block;
+  margin-left: var(--s2);
+  padding: 0 6px;
+  border-radius: var(--r-tag);
+  border: 1px solid var(--line-strong);
+  font-size: var(--fs-meta);
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.ms-mark--ok {
+  color: var(--text);
+  border-color: var(--text-2);
+}
+/* 미달이 흔한 측정이라 미달은 흐린 글자만, 충족은 채운 칩과 체크로 드러낸다. 호박색은 데이터 문제(지수 받기 실패)에만 쓴다. */
+.ms-mark--ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--neutral-wash);
+}
+.ms-mark--fail {
+  color: var(--muted);
+  border-color: transparent;
+  padding-left: 0;
+}
+.ms-mark--verdict.ms-mark--fail {
+  color: var(--text-2);
+  border-color: var(--line-strong);
+  padding-left: 6px;
+}
+.ms-check {
+  flex: none;
+}
+.ms-hit {
+  color: var(--text);
+  font-weight: 600;
+}
+.ms-hit .ms-check {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.ms-sub {
+  display: block;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* 신뢰구간 그림: 모든 줄이 같은 가로 범위를 쓰고 줄 사이 틈이 없어서 0선이 한 줄로 이어진다. */
+.ms-ci {
+  margin: 0;
+}
+.ms-ci__grid {
+  display: grid;
+  grid-template-columns: 7.5rem 4.25rem minmax(0, 1fr) 13.5rem;
+  align-items: stretch;
+}
+.ms-ci__kind {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding-right: var(--s3);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-body);
+}
+.ms-ci__kind .id {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ms-ci__gate,
+.ms-ci__val {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  font-size: var(--fs-label);
+}
+.ms-ci__gate {
+  color: var(--muted);
+}
+.ms-ci__val {
+  padding-left: var(--s4);
+  gap: 6px;
+  white-space: nowrap;
+}
+.ms-ci__val b {
+  font-weight: 600;
+  color: var(--text);
+}
+.ms-ci__gate.is-first,
+.ms-ci__val.is-first,
+.ms-ci__track.is-first {
+  border-top: 1px solid var(--line);
+}
+.ms-ci__track {
+  position: relative;
+  height: 34px;
+}
+.ms-ci__gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--line);
+}
+.ms-ci__zero {
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--text-2);
+  z-index: 1;
+}
+.ms-ci__bar {
+  position: absolute;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: var(--muted);
+  z-index: 2;
+}
+.ms-ci__bar--up {
+  background: var(--up);
+}
+.ms-ci__bar--down {
+  background: var(--down);
+}
+.ms-ci__mean {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--panel);
+  z-index: 3;
+}
+.ms-ci__axis-label {
+  grid-column: 1 / span 2;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-size: var(--fs-meta);
+}
+.ms-ci__axis {
+  position: relative;
+  height: 24px;
+  border-top: 1px solid var(--line);
+}
+.ms-ci__axis + div {
+  border-top: 1px solid var(--line);
+}
+.ms-ci__tick {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ms-ci__tick.is-zero {
+  color: var(--text);
+  font-weight: 600;
+}
+.ms-ci figcaption {
+  margin-top: var(--s2);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+}
+
+.ms-table th .ms-th-rule {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.ms-table td {
+  white-space: nowrap;
+}
+.ms-table tr:not(.ms-row-first) td {
+  border-top-color: transparent;
+}
+.ms-table tbody tr:first-child td {
+  border-top-color: var(--line);
+}
+.ms-miss {
+  color: var(--muted);
+}
+.ms-exits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s3);
+}
+.ms-flow summary {
+  margin-top: var(--s1);
+}
+.ms-flow .table-wrap {
+  margin-top: var(--s3);
+}
+
+/* 시작일을 옮기는 백테스트 */
+.ms-runs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--s6);
+}
+@media (max-width: 1100px) {
+  .ms-runs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ms-run {
+  display: grid;
+  gap: var(--s3);
+  align-content: start;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.ms-run__head {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.ms-crit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-label);
+}
+.ms-crit li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5.25em;
+  align-items: baseline;
+  gap: var(--s3);
+}
+.ms-crit__label {
+  color: var(--muted);
+}
+.ms-crit__val {
+  color: var(--text);
+  text-align: right;
+}
+.ms-crit li.ms-miss .ms-crit__val {
+  color: var(--muted);
+}
+.ms-crit li:not(.ms-miss) .ms-crit__val {
+  font-weight: 600;
+}
+.ms-crit .ms-mark {
+  margin-left: 0;
+  justify-self: start;
+}
+.ms-strip {
+  margin: 0;
+}
+.ms-strip__plot {
+  position: relative;
+  padding-left: 4.5rem;
+}
+.ms-strip svg {
+  display: block;
+  width: 100%;
+  height: 72px;
+}
+.ms-strip__y {
+  position: absolute;
+  left: 0;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+.ms-strip__y--top {
+  top: -2px;
+}
+.ms-strip__y--bottom {
+  bottom: -2px;
+}
+.ms-strip__y--mid {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ms-strip__bar {
+  fill: var(--muted);
+}
+.ms-strip__bar--up {
+  fill: var(--up);
+}
+.ms-strip__bar--down {
+  fill: var(--down);
+}
+.ms-strip__bar:hover {
+  opacity: 0.7;
+}
+.ms-strip__zero {
+  stroke: var(--text-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ms-strip__median {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.ms-strip figcaption span {
+  white-space: nowrap;
+}
+.ms-strip figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-top: var(--s1);
+  padding-left: 4.5rem;
+  font-size: var(--fs-label);
+}
+
+@media (max-width: 900px) {
+  .ms-ci__grid {
+    grid-template-columns: 5.5rem 3.75rem minmax(0, 1fr);
+    padding-right: var(--s4);
+  }
+  .ms-ci__val,
+  .ms-ci__kind .id {
+    display: none;
+  }
+  .ms-ci__axis + div {
+    display: none;
+  }
+}
+.ms-note {
+  font-size: var(--fs-label);
+}

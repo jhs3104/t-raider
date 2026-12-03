@@ -11,6 +11,10 @@ import type {
   DeliberationStep,
   BacktestSummary,
   ClosedTrade,
+  RollingBacktestRun,
+  RollingWindow,
+  SignalKindScore,
+  SignalScoreRun,
   GoLiveGate,
   TradingLimits,
   TradingOrder,
@@ -747,6 +751,89 @@ export function sampleGoLiveGate(): GoLiveGate {
 
 function seoulDayAgo(now: Date, days: number): string {
   return new Date(now.getTime() + 9 * 3600_000 - days * 24 * 3600_000).toISOString().slice(0, 10);
+}
+
+function sampleKindScore(kind: SignalKindScore["kind"], ruleId: string, gate: boolean, v: { n: number; mean: number; lo: number; hi: number; a: number; b: number; blocked: number }): SignalKindScore {
+  return {
+    kind,
+    ruleId,
+    marketTrendGate: gate,
+    signals: v.n,
+    days: Math.round(v.n * 0.55),
+    meanExcessOverMembersPct: v.n > 0 ? v.mean : null,
+    ci95LowerPct: v.n > 0 ? v.lo : null,
+    ci95UpperPct: v.n > 0 ? v.hi : null,
+    firstHalfMeanPct: v.n > 0 ? v.a : null,
+    secondHalfMeanPct: v.n > 0 ? v.b : null,
+    minSignals: 300,
+    passed: v.n >= 300 && v.mean > 0 && v.lo > 0 && v.a > 0 && v.b > 0,
+    detected: Math.round(v.n * 1.3) + v.blocked,
+    overlapping: Math.round(v.n * 0.05),
+    notEntered: { not_enough_room: Math.round(v.n * 0.15) },
+    notEnteredTotal: Math.round(v.n * 0.15),
+    trendGateBlocked: gate ? { market_trend_down: v.blocked } : {},
+    trendGateBlockedTotal: gate ? v.blocked : 0,
+    unfinished: gate ? 0 : 4,
+    unscored: 0,
+    exitRules: { "exit.level_stop": Math.round(v.n * 0.4), "exit.level_target": Math.round(v.n * 0.25), "exit.max_holding": Math.round(v.n * 0.35) },
+    scored: [],
+    scoredTruncated: false,
+  };
+}
+
+/** 예시 숫자다. 실제 측정 결과가 아니다. */
+export function sampleSignalScores(now = new Date()): SignalScoreRun {
+  return {
+    ranAt: ago(now, 90),
+    ruleSetVersion: "rules-2026-11-15",
+    from: seoulDayAgo(now, 730),
+    to: seoulDayAgo(now, 0),
+    targets: 200,
+    kinds: [
+      sampleKindScore("BREAKOUT", "entry.breakout", false, { n: 412, mean: -0.42, lo: -1.3, hi: 0.46, a: 0.12, b: -0.95, blocked: 0 }),
+      sampleKindScore("BREAKOUT", "entry.breakout", true, { n: 351, mean: -0.2, lo: -1.21, hi: 0.81, a: -0.05, b: -0.36, blocked: 88 }),
+      sampleKindScore("PULLBACK", "entry.pullback", false, { n: 140, mean: 0.38, lo: -1.4, hi: 2.16, a: 0.51, b: 0.24, blocked: 0 }),
+      sampleKindScore("PULLBACK", "entry.pullback", true, { n: 121, mean: 0.55, lo: -1.32, hi: 2.42, a: 0.8, b: 0.3, blocked: 19 }),
+      sampleKindScore("REBOUND", "entry.rebound", false, { n: 3300, mean: -0.29, lo: -0.54, hi: -0.04, a: -0.22, b: -0.36, blocked: 0 }),
+      sampleKindScore("REBOUND", "entry.rebound", true, { n: 2400, mean: -0.48, lo: -0.77, hi: -0.19, a: -0.51, b: -0.45, blocked: 4100 }),
+    ],
+    indexBars: { KR: 580, US: 600 },
+    indexErrors: {},
+    note: "PRICE-ONLY signal scoring (sample data).",
+  };
+}
+
+function sampleWindows(now: Date, count: number, base: number, swing: number): RollingWindow[] {
+  return Array.from({ length: count }, (_, i) => {
+    const netPnlKrw = Math.round(base + swing * Math.sin(i / 6) + (swing / 3) * Math.cos(i * 1.7));
+    const start = 730 - i * 7;
+    return { from: seoulDayAgo(now, start), to: seoulDayAgo(now, start - 119), tradeCount: 30 + (i % 9), netPnlKrw, maxDrawdownKrw: 90_000 + ((i * 7919) % 70_000), winRate: 0.4 + (i % 5) * 0.01 };
+  });
+}
+
+/** 예시 숫자다. 실제 측정 결과가 아니다. */
+export function sampleRollingBacktest(now = new Date()): RollingBacktestRun {
+  const off = sampleWindows(now, 80, -30_000, 60_000);
+  const on = sampleWindows(now, 80, -5_000, 40_000);
+  const positives = (ws: RollingWindow[]) => ws.filter((w) => w.netPnlKrw > 0).length;
+  return {
+    ranAt: ago(now, 80),
+    ruleSetVersion: "rules-2026-11-15",
+    from: seoulDayAgo(now, 730),
+    to: seoulDayAgo(now, 0),
+    entryPaths: ["entry.breakout"],
+    exitByPath: { "entry.breakout": "LEVEL" },
+    chartFilter: false,
+    windowDays: 120,
+    stepTradingDays: 5,
+    runs: [
+      { marketTrendGate: false, windowCount: off.length, positiveWindows: positives(off), medianNetPnlKrw: -31_200, medianMaxDrawdownKrw: 152_000, drawdownLimitKrw: 150_000, medianPositive: false, mostlyPositive: false, drawdownWithinLimit: false, passed: false, windows: off },
+      { marketTrendGate: true, windowCount: on.length, positiveWindows: positives(on), medianNetPnlKrw: -4_800, medianMaxDrawdownKrw: 128_000, drawdownLimitKrw: 150_000, medianPositive: false, mostlyPositive: false, drawdownWithinLimit: true, passed: false, windows: on },
+    ],
+    indexBars: { KR: 580, US: 600 },
+    indexErrors: {},
+    note: "PRICE-ONLY rolling backtest (sample data). Windows overlap, so this is not a statistical test.",
+  };
 }
 
 export function sampleBacktest(now = new Date()): BacktestSummary {

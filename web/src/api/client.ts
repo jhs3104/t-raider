@@ -30,6 +30,9 @@ import type {
   WatchlistItem,
   WatchlistRequest,
   BacktestSummary,
+  RollingBacktestRequest,
+  RollingBacktestRun,
+  SignalScoreRun,
   ClosedTrade,
   GoLiveGate,
   KillAction,
@@ -193,6 +196,22 @@ export const api = {
   tradingClosedTrades: () => request<ClosedTrade[]>("/api/trading/closed-trades"),
   /** 돌린 백테스트가 없으면 서버가 200과 JSON null을 준다. */
   latestBacktest: () => request<BacktestSummary | null | undefined>("/api/trading/backtests/latest"),
+  /** 신호 채점·시작일을 옮기는 백테스트(ADR-0033)의 마지막 결과. 없으면 JSON null. */
+  latestSignalScores: () => request<SignalScoreRun | null | undefined>("/api/trading/backtests/signal-scores/latest"),
+  latestRollingBacktest: () => request<RollingBacktestRun | null | undefined>("/api/trading/backtests/rolling/latest"),
+  /** 끝날 때까지 답하지 않는다(몇 분). 측정과 백테스트는 한 번에 하나만 돈다(409). */
+  runSignalScores: (from?: string, to?: string) =>
+    request<SignalScoreRun>("/api/trading/backtests/signal-scores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    }),
+  runRollingBacktest: (body: RollingBacktestRequest) =>
+    request<RollingBacktestRun>("/api/trading/backtests/rolling", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   goLiveGate: () => request<GoLiveGate>("/api/trading/go-live-gate"),
   agentSummary: (sinceHours = 24) => request<AgentSummary>(`/api/agents/summary${query({ sinceHours })}`),
   agentMessages: (agent?: AgentKind, limit = 50) => request<AgentMessage[]>(`/api/agents/messages${query({ agent, limit })}`),
