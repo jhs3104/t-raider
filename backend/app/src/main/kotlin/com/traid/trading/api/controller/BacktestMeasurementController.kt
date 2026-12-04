@@ -2,13 +2,17 @@ package com.traid.trading.api.controller
 
 import com.traid.support.web.error.ApiStatusException
 import com.traid.support.web.error.BadRequestException
+import com.traid.trading.api.dto.DisclosureCountRequest
 import com.traid.trading.api.dto.RollingBacktestRequest
 import com.traid.trading.api.dto.SignalScoreRequest
 import com.traid.trading.command.application.BacktestBusy
 import com.traid.trading.command.application.BacktestRequestInvalid
 import com.traid.trading.command.application.BacktestTimedOut
+import com.traid.trading.command.application.CountDisclosureSignalsUseCase
+import com.traid.trading.command.application.DisclosureHistoryUnavailable
 import com.traid.trading.command.application.RollingBacktestUseCase
 import com.traid.trading.command.application.ScoreChartSignalsUseCase
+import com.traid.trading.query.DisclosureCountView
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
 import com.traid.trading.query.SignalScoreView
@@ -20,11 +24,15 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033). 가격만 쓰는 측정이고 주문을 내지 않는다. 일반 백테스트와 한 번에 하나만 돈다. */
+/**
+ * 신호 채점과 시작일을 옮기는 백테스트(ADR-0033), 공시 종류별 건수 세기(ADR-0034). 주문을 내지 않는다.
+ * 일반 백테스트와 한 번에 하나만 돈다.
+ */
 @RestController
 class BacktestMeasurementController(
     private val scores: ScoreChartSignalsUseCase,
     private val rolling: RollingBacktestUseCase,
+    private val disclosures: CountDisclosureSignalsUseCase,
     private val query: MeasurementQuery,
     private val json: tools.jackson.databind.json.JsonMapper,
 ) {
@@ -50,6 +58,17 @@ class BacktestMeasurementController(
     @GetMapping("/api/trading/backtests/rolling/latest")
     fun latestRolling(): ResponseEntity<String> = jsonOrNull(query.latestRollingBacktest())
 
+    @PostMapping("/api/trading/backtests/disclosure-counts")
+    fun countDisclosures(
+        @RequestBody body: DisclosureCountRequest,
+    ): DisclosureCountView {
+        guarded { disclosures.run(body.from, body.to) }
+        return query.latestDisclosureCount() ?: notStored()
+    }
+
+    @GetMapping("/api/trading/backtests/disclosure-counts/latest")
+    fun latestDisclosureCount(): ResponseEntity<String> = jsonOrNull(query.latestDisclosureCount())
+
     private fun jsonOrNull(value: Any?): ResponseEntity<String> =
         ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(if (value == null) "null" else json.writeValueAsString(value))
 
@@ -60,6 +79,8 @@ class BacktestMeasurementController(
             work()
         } catch (e: BacktestRequestInvalid) {
             throw BadRequestException("측정 요청이 올바르지 않습니다: ${e.message}")
+        } catch (e: DisclosureHistoryUnavailable) {
+            throw ApiStatusException(HttpStatus.CONFLICT, "DART 키(DART_API_KEY)가 없어 과거 공시를 받을 수 없습니다")
         } catch (e: BacktestBusy) {
             throw ApiStatusException(HttpStatus.CONFLICT, "백테스트나 측정이 이미 돌고 있습니다")
         } catch (e: BacktestTimedOut) {

@@ -5,8 +5,14 @@ import com.traid.support.web.ApiTestBeans
 import com.traid.trading.command.application.BacktestBusy
 import com.traid.trading.command.application.BacktestRequestInvalid
 import com.traid.trading.command.application.BacktestTimedOut
+import com.traid.trading.command.application.CountDisclosureSignalsUseCase
+import com.traid.trading.command.application.DisclosureHistoryUnavailable
 import com.traid.trading.command.application.RollingBacktestUseCase
 import com.traid.trading.command.application.ScoreChartSignalsUseCase
+import com.traid.trading.query.DisclosureCountView
+import com.traid.trading.query.DisclosureFetchFailureView
+import com.traid.trading.query.DisclosureGroupCountView
+import com.traid.trading.query.DisclosureNameCountView
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
 import com.traid.trading.query.RollingRunView
@@ -41,6 +47,8 @@ class MeasurementTestBeans {
     @Bean fun rollingBacktests(): RollingBacktestUseCase = mockk()
 
     @Bean fun measurementQuery(): MeasurementQuery = mockk()
+
+    @Bean fun countDisclosureSignals(): CountDisclosureSignalsUseCase = mockk()
 }
 
 @WebMvcTest(controllers = [BacktestMeasurementController::class])
@@ -53,6 +61,8 @@ class BacktestMeasurementControllerTest {
     @Autowired lateinit var rolling: RollingBacktestUseCase
 
     @Autowired lateinit var query: MeasurementQuery
+
+    @Autowired lateinit var disclosures: CountDisclosureSignalsUseCase
 
     private val at = Instant.parse("2026-12-03T01:00:00Z")
     private val from = LocalDate.of(2024, 12, 3)
@@ -229,5 +239,88 @@ class BacktestMeasurementControllerTest {
         post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
         every { rolling.run(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("Toss credentials are not configured")
         post("/api/trading/backtests/rolling", "{}").andExpect { status { isServiceUnavailable() } }
+    }
+
+    private fun disclosureView() =
+        DisclosureCountView(
+            ranAt = at,
+            ruleSetVersion = "v1",
+            from = LocalDate.of(2023, 12, 4),
+            to = LocalDate.of(2026, 12, 4),
+            complete = false,
+            calls = 9000,
+            windowsPlanned = 13,
+            windowsFetched = 12,
+            rows = 880000,
+            stored = 4000,
+            failures = listOf(DisclosureFetchFailureView(LocalDate.of(2026, 9, 4), LocalDate.of(2026, 12, 3), 42, "status=020")),
+            groups =
+                listOf(
+                    DisclosureGroupCountView(
+                        "INDEX_MEMBERS_KR",
+                        200,
+                        mapOf("SHAREHOLDER_RETURN" to 310, "SUPPLY_CONTRACT" to 120, "DILUTION" to 15),
+                        mapOf("SHAREHOLDER_RETURN" to mapOf(2024 to 100, 2025 to 210)),
+                    ),
+                    DisclosureGroupCountView("KOSPI", null, mapOf("SHAREHOLDER_RETURN" to 900), emptyMap()),
+                ),
+            names =
+                listOf(
+                    DisclosureNameCountView("주식소각결정", 400, 12, "SHAREHOLDER_RETURN"),
+                    DisclosureNameCountView("자기주식취득결과보고서", 300, 0, null),
+                ),
+            namesTruncated = false,
+            nameKeywords = listOf("자기주식", "소각", "공급계약", "유상증자", "사채"),
+            note = "counts only",
+        )
+
+    @Test
+    fun disclosureCountRunsWithOrWithoutARangeAndReturnsTheStoredResult() {
+        every { disclosures.run(any(), any()) } returns mockk()
+        every { query.latestDisclosureCount() } returns disclosureView()
+        post("/api/trading/backtests/disclosure-counts", "{}").andExpect {
+            status { isOk() }
+            jsonPath("$.complete") { value(false) }
+            jsonPath("$.calls") { value(9000) }
+            jsonPath("$.windowsFetched") { value(12) }
+            jsonPath("$.failures[0].windowFrom") { value("2026-09-04") }
+            jsonPath("$.failures[0].page") { value(42) }
+            jsonPath("$.groups[0].group") { value("INDEX_MEMBERS_KR") }
+            jsonPath("$.groups[0].symbols") { value(200) }
+            jsonPath("$.groups[0].counts.SHAREHOLDER_RETURN") { value(310) }
+            jsonPath("$.groups[0].byYear.SHAREHOLDER_RETURN['2025']") { value(210) }
+            jsonPath("$.groups[1].symbols") { value(null) }
+            jsonPath("$.names[0].name") { value("주식소각결정") }
+            jsonPath("$.names[0].tagged") { value(12) }
+            jsonPath("$.names[1].kind") { value(null) }
+            jsonPath("$.nameKeywords[4]") { value("사채") }
+        }
+        verify { disclosures.run(null, null) }
+        post("/api/trading/backtests/disclosure-counts", """{"from":"2024-12-04","to":"2026-12-03"}""").andExpect { status { isOk() } }
+        verify { disclosures.run(LocalDate.of(2024, 12, 4), LocalDate.of(2026, 12, 3)) }
+        mvc.get("/api/trading/backtests/disclosure-counts/latest").andExpect {
+            status { isOk() }
+            jsonPath("$.stored") { value(4000) }
+        }
+        every { query.latestDisclosureCount() } returns null
+        mvc.get("/api/trading/backtests/disclosure-counts/latest").andExpect {
+            status { isOk() }
+            content { string("null") }
+        }
+    }
+
+    @Test
+    fun disclosureCountWithoutADartKeyIsAClearConflict() {
+        every { disclosures.run(any(), any()) } throws DisclosureHistoryUnavailable()
+        post("/api/trading/backtests/disclosure-counts", "{}").andExpect {
+            status { isConflict() }
+            jsonPath("$.error") { value(org.hamcrest.Matchers.containsString("DART_API_KEY")) }
+        }
+        every { disclosures.run(any(), any()) } throws BacktestBusy()
+        post("/api/trading/backtests/disclosure-counts", "{}").andExpect { status { isConflict() } }
+        every { disclosures.run(any(), any()) } throws BacktestRequestInvalid("range is limited to 1098 days")
+        post("/api/trading/backtests/disclosure-counts", "{}").andExpect { status { isBadRequest() } }
+        every { disclosures.run(any(), any()) } throws BacktestTimedOut(Duration.ofHours(3))
+        post("/api/trading/backtests/disclosure-counts", "{}").andExpect { status { isServiceUnavailable() } }
     }
 }

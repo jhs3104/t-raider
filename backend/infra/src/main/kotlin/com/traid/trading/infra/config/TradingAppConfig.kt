@@ -3,11 +3,18 @@ package com.traid.trading.infra.config
 import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.evaluation.query.ModelCheckGateQuery
 import com.traid.support.config.TraidProperties
+import com.traid.support.dart.DartListClient
 import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.BacktestExecutor
 import com.traid.trading.command.application.BacktestResultStore
 import com.traid.trading.command.application.BacktestRunner
 import com.traid.trading.command.application.BacktestUseCase
+import com.traid.trading.command.application.ClassifiedDisclosureStore
+import com.traid.trading.command.application.CountDisclosureSignalsUseCase
+import com.traid.trading.command.application.DisabledDisclosureHistory
+import com.traid.trading.command.application.DisclosureCountRunner
+import com.traid.trading.command.application.DisclosureCountStore
+import com.traid.trading.command.application.DisclosureHistorySource
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
@@ -28,9 +35,12 @@ import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.infra.adapter.CompositeKillSwitch
 import com.traid.trading.infra.adapter.RequestPacer
 import com.traid.trading.infra.adapter.StopFile
+import com.traid.trading.infra.client.DartDisclosureHistory
 import com.traid.trading.infra.client.TossBacktestBars
 import com.traid.trading.infra.client.TossIndexBars
 import com.traid.trading.infra.client.TossQuoteSource
+import com.traid.trading.infra.persistence.JdbcClassifiedDisclosureStore
+import com.traid.trading.infra.persistence.JdbcDisclosureCountStore
 import com.traid.trading.infra.persistence.JdbcRollingBacktestStore
 import com.traid.trading.infra.persistence.JdbcSignalScoreStore
 import com.traid.trading.infra.persistence.ViewIndexMembershipSource
@@ -46,6 +56,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
 
@@ -55,6 +66,8 @@ fun interface BacktestRunnerFactory {
 }
 
 private val MAX_MEASUREMENT_TIMEOUT: java.time.Duration = java.time.Duration.ofHours(2)
+
+private val MAX_DISCLOSURE_TIMEOUT: java.time.Duration = java.time.Duration.ofHours(6)
 
 /** 엔진(engine 모듈)은 이 설정을 올리지 않는다. 규칙 파일이 깨져도 app은 뜨고, 백테스트는 503으로 거절한다. */
 @Configuration
@@ -177,10 +190,48 @@ class TradingAppConfig {
     fun tradingRollingBacktests(jdbc: JdbcTemplate): RollingBacktestStore = JdbcRollingBacktestStore(jdbc)
 
     @Bean
+    fun tradingClassifiedDisclosures(jdbc: JdbcTemplate): ClassifiedDisclosureStore = JdbcClassifiedDisclosureStore(jdbc)
+
+    @Bean
+    fun tradingDisclosureCounts(jdbc: JdbcTemplate): DisclosureCountStore = JdbcDisclosureCountStore(jdbc)
+
+    /** DART 키가 없으면 꺼진 채로 만들어지고, 실행할 때 409로 거절한다. 앱은 뜬다. */
+    @Bean
+    @Profile("!fake")
+    fun tradingDisclosureHistory(
+        props: TraidProperties,
+        @Value("\${traid.backtest.dart-requests-per-second:4}") dartPerSecond: Double,
+        @Value("\${traid.backtest.dart-max-calls-per-run:15000}") maxCalls: Int,
+    ): DisclosureHistorySource =
+        DartDisclosureHistory(DartListClient(props.dart), DartDisclosureHistory.pacer(dartPerSecond), maxCalls.coerceAtLeast(1))
+
+    /** fake 프로필은 키가 있어도 DART를 부르지 않는다. */
+    @Bean
+    @Profile("fake")
+    fun fakeDisclosureHistory(): DisclosureHistorySource = DisabledDisclosureHistory
+
+    @Bean
     fun tradingMeasurementQuery(
         scores: SignalScoreStore,
         rolling: RollingBacktestStore,
-    ): MeasurementQuery = MeasurementQueryService(scores, rolling)
+        disclosureCounts: DisclosureCountStore,
+    ): MeasurementQuery = MeasurementQueryService(scores, rolling, disclosureCounts)
+
+    @Bean
+    fun tradingCountDisclosureSignals(
+        runners: BacktestRunnerFactory,
+        source: DisclosureHistorySource,
+        disclosures: ClassifiedDisclosureStore,
+        counts: DisclosureCountStore,
+        executor: BacktestExecutor,
+        clock: Clock,
+        @Value("\${traid.backtest.disclosure-timeout:PT3H}") timeout: java.time.Duration,
+    ): CountDisclosureSignalsUseCase =
+        CountDisclosureSignalsUseCase(
+            { DisclosureCountRunner(runners.create(), source, disclosures, counts, clock) },
+            timeout.coerceIn(java.time.Duration.ofSeconds(30), MAX_DISCLOSURE_TIMEOUT),
+            executor,
+        )
 
     @Bean
     fun tradingScoreChartSignals(

@@ -7,7 +7,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 
-/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033)가 같이 쓰는 기간 규칙. 일반 백테스트의 상한(BacktestRunner.MAX_DAYS)과 따로 둔다. */
+/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033), 공시 종류별 건수 세기(ADR-0034)가 같이 쓰는 기간 규칙. 일반 백테스트의 상한(BacktestRunner.MAX_DAYS)과 따로 둔다. */
 internal object MeasurementRange {
     const val DEFAULT_YEARS = 2L
 
@@ -18,9 +18,10 @@ internal object MeasurementRange {
         from: LocalDate?,
         to: LocalDate?,
         clock: Clock,
+        defaultYears: Long = DEFAULT_YEARS,
     ): Pair<LocalDate, LocalDate> {
         val end = to ?: LocalDate.now(clock.withZone(Market.KR.zone()))
-        return (from ?: end.minusYears(DEFAULT_YEARS)) to end
+        return (from ?: end.minusYears(defaultYears)) to end
     }
 
     /** 그 시장의 오늘 봉은 아직 진행 중일 수 있으므로 쓰지 않는다. */

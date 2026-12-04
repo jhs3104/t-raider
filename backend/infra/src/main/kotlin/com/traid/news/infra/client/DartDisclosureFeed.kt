@@ -13,17 +13,13 @@ import com.traid.news.command.domain.vo.Language
 import com.traid.news.command.domain.vo.SourceType
 import com.traid.news.command.domain.vo.TargetPriority
 import com.traid.support.config.TraidProperties
-import com.traid.support.http.HttpClients
-import com.traid.support.http.HttpFailures
-import com.traid.support.http.trimmedText
+import com.traid.support.dart.DartListClient
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
-import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * DART 목록 API는 접수 시각 없이 접수 날짜(rcept_dt)만 준다.
@@ -37,7 +33,7 @@ class DartDisclosureFeed(
     @Autowired
     constructor(props: TraidProperties) : this(props.dart)
 
-    private val client = HttpClients.restClient(config.baseUrl)
+    private val list = DartListClient(config)
     private val log = org.slf4j.LoggerFactory.getLogger(DartDisclosureFeed::class.java)
 
     override val sourceType = SourceType.DART
@@ -68,8 +64,8 @@ class DartDisclosureFeed(
         var rows = 0
         var lastStatus = ""
         while (page <= totalPages && page <= MAX_PAGES) {
-            val root = requestPage(fromDate, toDate, page) ?: break
-            val status = root.path("status").asString("")
+            val result = list.page(fromDate, toDate, page) ?: break
+            val status = result.status
             lastStatus = status
             when (status) {
                 "000" -> Unit
@@ -77,24 +73,24 @@ class DartDisclosureFeed(
                     log.info("DART {}..{}: no filings (status 013)", fromDate, toDate)
                     return FeedResult(emptyList(), emptyList())
                 }
-                else -> error("DART error status=$status message=${root.path("message").asString("")}")
+                else -> error("DART error status=$status message=${result.message}")
             }
-            totalPages = root.path("total_page").asInt(1)
-            for (row in root.path("list")) {
+            totalPages = result.totalPage
+            for (row in result.rows) {
                 rows++
-                val code = row.trimmedText("stock_code")
+                val code = row.stockCode
                 val priority = priorityByCode[code] ?: continue
-                val received = LocalDate.parse(row.path("rcept_dt").asString(""), DATE)
+                val received = LocalDate.parse(row.rceptDt, DartListClient.DATE)
                 val published = if (received == toDate) to else received.atStartOfDay(KST).toInstant()
                 if (published < startOfFrom) continue
-                val reportName = row.trimmedText("report_nm")
-                val rceptNo = row.trimmedText("rcept_no")
+                val reportName = row.reportName
+                val rceptNo = row.rceptNo
                 items +=
                     RawArticle(
                         sourceType = SourceType.DART,
                         externalKey = ExternalKey.ofDart(rceptNo),
                         kind = ArticleKind.DISCLOSURE,
-                        title = "[${row.trimmedText("corp_name")}] $reportName",
+                        title = "[${row.corpName}] $reportName",
                         summary = reportName,
                         url = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=$rceptNo",
                         publisher = "DART",
@@ -120,31 +116,8 @@ class DartDisclosureFeed(
         return FeedResult(items, emptyList())
     }
 
-    /** crtfc_key가 URL에 들어가므로 원본 예외를 달지 않는다. */
-    private fun requestPage(
-        fromDate: LocalDate,
-        toDate: LocalDate,
-        page: Int,
-    ): JsonNode? =
-        HttpFailures.redacted("DART request failed:") {
-            client
-                .get()
-                .uri(
-                    "/api/list.json?crtfc_key={k}&bgn_de={b}&end_de={e}&page_no={p}&page_count={c}",
-                    config.apiKey,
-                    fromDate.format(DATE),
-                    toDate.format(DATE),
-                    page,
-                    PAGE_COUNT,
-                ).retrieve()
-                .body(String::class.java)
-                ?.let { HttpClients.json.readTree(it) }
-        }
-
     private companion object {
-        const val PAGE_COUNT = 100
         const val MAX_PAGES = 200
         val KST: ZoneId = Market.KR.zone()
-        val DATE: DateTimeFormatter = DateTimeFormatter.BASIC_ISO_DATE
     }
 }

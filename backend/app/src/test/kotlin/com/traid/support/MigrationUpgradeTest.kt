@@ -179,4 +179,42 @@ class MigrationUpgradeTest {
             }
         }
     }
+
+    @Test
+    fun backtestResultKindsStoredBeforeV41SurviveAndDisclosureCountsAreAccepted() {
+        EmbeddedPostgres.builder().start().use { own ->
+            fun flywayOn(target: String?) =
+                Flyway
+                    .configure()
+                    .dataSource(own.getPostgresDatabase())
+                    .locations("classpath:db/migration", "classpath:db/vendor/postgresql")
+                    .apply { if (target != null) target(target) }
+                    .load()
+            flywayOn("40").migrate()
+            val jdbc = JdbcTemplate(DriverManagerDataSource(own.getJdbcUrl("postgres", "postgres"), "postgres", "postgres"))
+            for (kind in listOf("SINGLE", "SIGNAL_SCORE", "ROLLING")) {
+                jdbc.update(
+                    """insert into trading_backtest_result (id, ran_at, rules_version, from_date, to_date, price_only, result_json, kind)
+                       values (?, now(), 'v0', '2026-07-26', '2026-11-22', true, '{}', ?)""",
+                    kind.lowercase(),
+                    kind,
+                )
+            }
+            assertEquals(true, flywayOn(null).migrate().success)
+            assertEquals(
+                mapOf("single" to "SINGLE", "signal_score" to "SIGNAL_SCORE", "rolling" to "ROLLING"),
+                jdbc.queryForList("select id, kind from trading_backtest_result").associate { it["id"] as String to it["kind"] as String },
+            )
+            jdbc.update(
+                """insert into trading_backtest_result (id, ran_at, rules_version, price_only, result_json, kind)
+                   values ('count', now(), 'v0', true, '{}', 'DISCLOSURE_COUNT')""",
+            )
+            assertFailsWith<Exception> {
+                jdbc.update(
+                    """insert into trading_backtest_result (id, ran_at, rules_version, price_only, result_json, kind)
+                       values ('bad', now(), 'v0', true, '{}', 'OTHER')""",
+                )
+            }
+        }
+    }
 }

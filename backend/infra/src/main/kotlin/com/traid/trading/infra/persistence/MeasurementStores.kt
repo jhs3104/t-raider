@@ -2,6 +2,12 @@ package com.traid.trading.infra.persistence
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.application.DisclosureCountGroup
+import com.traid.trading.command.application.DisclosureCountRecord
+import com.traid.trading.command.application.DisclosureCountStore
+import com.traid.trading.command.application.DisclosureFetchFailure
+import com.traid.trading.command.application.DisclosureGroupCount
+import com.traid.trading.command.application.DisclosureNameCount
 import com.traid.trading.command.application.RollingBacktestRecord
 import com.traid.trading.command.application.RollingBacktestStore
 import com.traid.trading.command.application.RollingRun
@@ -9,6 +15,7 @@ import com.traid.trading.command.application.SignalKindScore
 import com.traid.trading.command.application.SignalScoreRecord
 import com.traid.trading.command.application.SignalScoreStore
 import com.traid.trading.command.domain.vo.ChartSignalKind
+import com.traid.trading.command.domain.vo.DisclosureSignalKind
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.PricePoint
@@ -357,4 +364,104 @@ class JdbcRollingBacktestStore(
                 indexErrors = n.marketErrors("indexErrors"),
             )
         }
+}
+
+class JdbcDisclosureCountStore(
+    jdbc: JdbcTemplate,
+) : DisclosureCountStore {
+    private val rows = MeasurementRows(jdbc, "DISCLOSURE_COUNT")
+
+    override fun save(record: DisclosureCountRecord) =
+        rows.insert(
+            record.ranAt,
+            record.ruleSetVersion,
+            record.from,
+            record.to,
+            TradingJson.write(
+                mapOf(
+                    "calls" to record.calls,
+                    "windowsPlanned" to record.windowsPlanned,
+                    "windowsFetched" to record.windowsFetched,
+                    "rows" to record.rows,
+                    "stored" to record.stored,
+                    "failures" to
+                        record.failures.map {
+                            mapOf(
+                                "windowFrom" to it.windowFrom.toString(),
+                                "windowTo" to it.windowTo.toString(),
+                                "page" to it.page,
+                                "reason" to it.reason,
+                            )
+                        },
+                    "groups" to
+                        record.groups.map { g ->
+                            mapOf(
+                                "group" to g.group.name,
+                                "symbols" to g.symbols,
+                                "counts" to g.counts.mapKeys { it.key.name },
+                                "byYear" to g.byYear.entries.associate { (k, years) -> k.name to years.mapKeys { it.key.toString() } },
+                            )
+                        },
+                    "names" to
+                        record.names.map { mapOf("name" to it.name, "count" to it.count, "tagged" to it.tagged, "kind" to it.kind?.name) },
+                    "namesTruncated" to record.namesTruncated,
+                    "nameKeywords" to record.nameKeywords,
+                ),
+            ),
+        )
+
+    override fun latest(): DisclosureCountRecord? =
+        rows.latest { ranAt, version, from, to, n ->
+            DisclosureCountRecord(
+                ranAt = ranAt,
+                ruleSetVersion = version,
+                from = from,
+                to = to,
+                calls = n.path("calls").asInt(),
+                windowsPlanned = n.path("windowsPlanned").asInt(),
+                windowsFetched = n.path("windowsFetched").asInt(),
+                rows = n.path("rows").asInt(),
+                stored = n.path("stored").asInt(),
+                failures =
+                    n.path("failures").values().map {
+                        DisclosureFetchFailure(
+                            LocalDate.parse(it.path("windowFrom").asString()),
+                            LocalDate.parse(it.path("windowTo").asString()),
+                            it.path("page").asInt(),
+                            it.path("reason").asString(""),
+                        )
+                    },
+                groups =
+                    n.path("groups").values().map { g ->
+                        DisclosureGroupCount(
+                            group = DisclosureCountGroup.valueOf(g.path("group").asString()),
+                            symbols = g.path("symbols").takeIf { it.isNumber }?.asInt(),
+                            counts = kinds(g.path("counts")) { it.asInt() },
+                            byYear = kinds(g.path("byYear"), ::years),
+                        )
+                    },
+                names =
+                    n.path("names").values().map {
+                        DisclosureNameCount(
+                            it.path("name").asString(""),
+                            it.path("count").asInt(),
+                            it.path("tagged").asInt(),
+                            it.path("kind").takeIf { k -> k.isString }?.let { k -> DisclosureSignalKind.valueOf(k.asString()) },
+                        )
+                    },
+                namesTruncated = n.path("namesTruncated").asBoolean(false),
+                nameKeywords = n.path("nameKeywords").values().mapNotNull { it.asString() },
+            )
+        }
+
+    private fun years(node: JsonNode): Map<Int, Int> = node.properties().associate { it.key.toInt() to it.value.asInt() }
+
+    private fun <T> kinds(
+        node: JsonNode,
+        read: (JsonNode) -> T,
+    ): Map<DisclosureSignalKind, T> =
+        node
+            .properties()
+            .mapNotNull { (k, v) -> DisclosureSignalKind.entries.firstOrNull { it.name == k }?.let { it to read(v) } }
+            .toMap()
 }

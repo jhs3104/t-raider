@@ -3,6 +3,8 @@ package com.traid
 import com.traid.news.query.EmbeddingClusteringOffReasonView
 import com.traid.news.query.EmbeddingClusteringQuery
 import com.traid.support.BlankExternalKeys
+import com.traid.trading.command.application.DisabledDisclosureHistory
+import com.traid.trading.command.application.DisclosureHistorySource
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -10,6 +12,8 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.TestPropertySource
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -23,6 +27,9 @@ class FakeProfileTest {
     @Autowired
     lateinit var embeddingClustering: EmbeddingClusteringQuery
 
+    @Autowired
+    lateinit var disclosureHistory: DisclosureHistorySource
+
     @Test
     fun fakeProfileRunsOnH2WithoutPostgres() {
         dataSource.connection.use { assertTrue(it.metaData.url.startsWith("jdbc:h2:mem:")) }
@@ -32,5 +39,12 @@ class FakeProfileTest {
     @Test
     fun clusterV2IsAlwaysOffInTheFakeProfile() {
         assertEquals(EmbeddingClusteringOffReasonView.FAKE_PROFILE, embeddingClustering.status().offReason)
+    }
+
+    /** fake 프로필은 DART 키가 있어도 과거 공시를 받지 않는다(ADR-0034). */
+    @Test
+    fun disclosureHistoryIsAlwaysOffInTheFakeProfile() {
+        assertSame(DisabledDisclosureHistory, disclosureHistory)
+        assertFalse(disclosureHistory.enabled)
     }
 }

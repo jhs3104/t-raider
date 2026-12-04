@@ -1,8 +1,13 @@
 package com.traid.trading.infra.query
 
+import com.traid.trading.command.application.DisclosureCountStore
 import com.traid.trading.command.application.RollingBacktestStore
 import com.traid.trading.command.application.SignalScoreStore
 import com.traid.trading.command.domain.vo.SignalScoreSummary
+import com.traid.trading.query.DisclosureCountView
+import com.traid.trading.query.DisclosureFetchFailureView
+import com.traid.trading.query.DisclosureGroupCountView
+import com.traid.trading.query.DisclosureNameCountView
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
 import com.traid.trading.query.RollingRunView
@@ -14,6 +19,7 @@ import com.traid.trading.query.SignalScoreView
 class MeasurementQueryService(
     private val scores: SignalScoreStore,
     private val rolling: RollingBacktestStore,
+    private val disclosureCounts: DisclosureCountStore,
 ) : MeasurementQuery {
     override fun latestSignalScore(): SignalScoreView? =
         scores.latest()?.let { r ->
@@ -115,7 +121,43 @@ class MeasurementQueryService(
             )
         }
 
+    override fun latestDisclosureCount(): DisclosureCountView? =
+        disclosureCounts.latest()?.let { r ->
+            DisclosureCountView(
+                ranAt = r.ranAt,
+                ruleSetVersion = r.ruleSetVersion,
+                from = r.from,
+                to = r.to,
+                complete = r.failures.isEmpty(),
+                calls = r.calls,
+                windowsPlanned = r.windowsPlanned,
+                windowsFetched = r.windowsFetched,
+                rows = r.rows,
+                stored = r.stored,
+                failures = r.failures.map { DisclosureFetchFailureView(it.windowFrom, it.windowTo, it.page, it.reason) },
+                groups =
+                    r.groups.map { g ->
+                        DisclosureGroupCountView(
+                            g.group.name,
+                            g.symbols,
+                            g.counts.mapKeys { it.key.name },
+                            g.byYear.mapKeys { it.key.name },
+                        )
+                    },
+                names = r.names.map { DisclosureNameCountView(it.name, it.count, it.tagged, it.kind?.name) },
+                namesTruncated = r.namesTruncated,
+                nameKeywords = r.nameKeywords,
+                note = DISCLOSURE_NOTE,
+            )
+        }
+
     private companion object {
+        const val DISCLOSURE_NOTE =
+            "COUNTS ONLY: no prices or returns were looked at (ADR-0034 stage 1). " +
+                "Kinds come from exact report names after NFKC and whitespace removal; " +
+                "names with a leading tag such as [기재정정] are not signals. " +
+                "Index members and scoring targets are today's (survivorship bias). " +
+                "The name table lists every report name containing a keyword, classified or not, to find spelling variants."
         const val SIGNAL_NOTE =
             "PRICE-ONLY signal scoring: every signal is followed on its own (no limits), " +
                 "one scoring trade per symbol and kind at a time, " +

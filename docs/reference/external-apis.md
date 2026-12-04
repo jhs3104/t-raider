@@ -90,6 +90,7 @@
 - `GET https://opendart.fss.or.kr/api/list.json?crtfc_key=&bgn_de=YYYYMMDD&end_de=YYYYMMDD&page_no=1&page_count=100`
 - 응답 `{status, message, page_no, page_count, total_count, total_page, list[] {corp_cls, corp_name, corp_code, stock_code, report_nm, rcept_no, flr_nm, rcept_dt, rm}}`. `status` `"000"` 정상, `"013"` 조회된 데이터 없음, 그 밖은 오류.
 - `corp_code` 없이 조회하면 기간이 최대 3개월이다. 전체 공시를 받아 `stock_code`가 수집 대상인 것만 남긴다.
+- `page_count`는 1~100(기본 10). 오류 `status` 가운데 `020`은 "요청 제한을 초과하였습니다. 일반적으로는 20,000건 이상의 요청에 대하여 이 에러 메시지가 발생되나, 요청 제한이 다르게 설정된 경우에는 이에 준하여 발생됩니다."이다. 하루 단위인지, 키 단위인지는 이 안내에 없다(FAQ "오픈API 이용한도는 어떻게 되나요?"는 읽지 못했다). 그 밖에 `010` 등록되지 않은 키, `011` 사용할 수 없는 키, `800` 시스템 점검, `900` 정의되지 않은 오류. 출처: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001 (2026-12-04 확인).
 - 원문 링크: `https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}`
 
 ## SEC EDGAR (미국 공시)

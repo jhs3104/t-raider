@@ -5,11 +5,13 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033)의 마지막 결과. 가격만 쓴 측정이며 AI 판단이 아니다. */
+/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033), 공시 종류별 건수 세기(ADR-0034)의 마지막 결과. AI 판단이 아니다. */
 interface MeasurementQuery {
     fun latestSignalScore(): SignalScoreView?
 
     fun latestRollingBacktest(): RollingBacktestView?
+
+    fun latestDisclosureCount(): DisclosureCountView?
 }
 
 data class SignalScoreView(
@@ -114,4 +116,55 @@ data class RollingWindowView(
     val netPnlKrw: BigDecimal,
     val maxDrawdownKrw: BigDecimal,
     val winRate: BigDecimal?,
+)
+
+/**
+ * 공시 종류별 건수(ADR-0034 1단계). 건수만 셌고 가격·수익률은 보지 않았다.
+ * [complete]가 false면 [failures]의 기간에서 멈췄고 그 뒤 기간은 세지 않았다.
+ */
+data class DisclosureCountView(
+    val ranAt: Instant,
+    val ruleSetVersion: String,
+    val from: LocalDate,
+    val to: LocalDate,
+    val complete: Boolean,
+    /** DART `list.json` 호출 수. */
+    val calls: Int,
+    val windowsPlanned: Int,
+    val windowsFetched: Int,
+    /** 받은 공시 줄 수(시장 전체, 상장 여부 무관). */
+    val rows: Int,
+    /** 공시 종류로 나뉘어 저장한 공시 수(시장 전체). */
+    val stored: Int,
+    val failures: List<DisclosureFetchFailureView>,
+    /** INDEX_MEMBERS_KR, SCORING_TARGETS_KR, KOSPI, KOSDAQ 차례다. */
+    val groups: List<DisclosureGroupCountView>,
+    /** 말머리를 뗀 이름 가운데 [nameKeywords] 하나라도 든 것. 많이 나온 것부터다. */
+    val names: List<DisclosureNameCountView>,
+    val namesTruncated: Boolean,
+    val nameKeywords: List<String>,
+    val note: String,
+)
+
+data class DisclosureFetchFailureView(
+    val windowFrom: LocalDate,
+    val windowTo: LocalDate,
+    val page: Int,
+    val reason: String,
+)
+
+/** [symbols]는 종목 목록으로 정한 묶음(구성 종목, 채점 대상)의 종목 수이고, 시장 구분(KOSPI, KOSDAQ)으로 정한 묶음은 null이다. [byYear]는 종류마다 접수일의 해별 건수다. */
+data class DisclosureGroupCountView(
+    val group: String,
+    val symbols: Int?,
+    val counts: Map<String, Int>,
+    val byYear: Map<String, Map<Int, Int>>,
+)
+
+/** [count]는 말머리 없이 나온 수, [tagged]는 정정 등 말머리가 붙어 신호가 아닌 수, [kind]는 말머리 없는 이름의 분류(없으면 null)다. */
+data class DisclosureNameCountView(
+    val name: String,
+    val count: Int,
+    val tagged: Int,
+    val kind: String?,
 )
