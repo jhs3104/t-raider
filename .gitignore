@@ -11,6 +11,8 @@ secrets/
 # build
 .gradle/
 build/
+# buildSrc 검사기의 패키지 이름(com.traid.build)은 빌드 산출물이 아니다
+!buildSrc/src/**/build/
 .kotlin/
 application-local.yml
 
