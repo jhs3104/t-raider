@@ -21,21 +21,21 @@ class TradingRulesOpinionLoaderTest {
     private fun refused(text: String): String = assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(text)) }.message!!
 
     @Test
-    fun theShippedFileTurnsTheOpinionPathAndTheMoodGateOnWithANewVersion() {
+    fun theShippedFileKeepsTheOpinionSettingsButTurnsTheOpinionPathAndTheMoodGateOff() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-12-01.2", r.version)
-        assertEquals(true, r.opinion.enabled)
+        assertEquals("2026-12-04.1", r.version)
+        assertEquals(false, r.opinion.enabled)
         assertEquals("entry.opinion", r.opinion.id)
         assertEquals("ollama:qwen3:30b", r.opinion.model)
         assertEquals("opinion-v3", r.opinion.promptVersion)
         assertEquals(0, r.opinion.minProbability.compareTo("0.8".toBigDecimal()))
         assertEquals(20, r.opinion.smaDays)
         assertEquals(ExitPolicy.FIXED, r.opinion.exitPolicy)
-        assertEquals(true, r.moodGate.enabled)
+        assertEquals(false, r.moodGate.enabled)
         assertEquals(listOf("entry.opinion"), r.moodGate.paths)
         assertEquals("mood-v1", r.moodGate.promptVersion)
         assertEquals(0, r.moodGate.neutralFactor.compareTo("0.5".toBigDecimal()))
-        assertEquals(true, r.entry.enabled)
+        assertEquals(false, r.entry.enabled)
         assertEquals(true, r.breakout.enabled)
         assertEquals(false, r.sizing.nasdaqHalving.enabled)
     }
@@ -100,10 +100,10 @@ class TradingRulesOpinionLoaderTest {
     }
 
     @Test
-    fun theShippedFileTurnsTheSellOpinionExitOn() {
+    fun theShippedFileTurnsTheSellOpinionExitOff() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-12-01.2", r.version)
-        assertEquals(0, r.exit.opinionSellMinProbability!!.compareTo("0.8".toBigDecimal()))
+        assertEquals("2026-12-04.1", r.version)
+        assertEquals(null, r.exit.opinionSellMinProbability)
     }
 
     @Test

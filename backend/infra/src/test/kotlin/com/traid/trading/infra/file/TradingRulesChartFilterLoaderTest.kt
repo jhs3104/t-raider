@@ -20,9 +20,9 @@ class TradingRulesChartFilterLoaderTest {
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + text)) }.message!!
 
     @Test
-    fun theShippedFileIsUnchangedAndHasNeitherSection() {
+    fun theShippedFileHasNeitherSection() {
         val loaded = TradingRulesLoader.load(null)
-        assertEquals("2026-12-01.2", loaded.version)
+        assertEquals("2026-12-04.1", loaded.version)
         assertEquals(false, loaded.rules.entry.chartFilter.enabled)
         assertEquals(false, loaded.rules.rebound.enabled)
         assertEquals(false, loaded.rules.judgmentNeedsCandles)

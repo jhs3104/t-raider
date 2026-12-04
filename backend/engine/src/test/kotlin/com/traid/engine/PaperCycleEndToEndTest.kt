@@ -60,7 +60,9 @@ class PaperCycleEndToEndTest {
     private lateinit var ctx: ConfigurableApplicationContext
     private lateinit var jdbc: JdbcTemplate
     private val samsung = Symbol("005930")
-    private val loaded = TradingRulesLoader.load(null)
+
+    // 출고 규칙(2026-12-04.1)은 판정 경로를 껐다(ADR-0035). 판정 경로의 진입·청산 흐름을 보려고 켠 사본을 쓴다.
+    private val loaded = TradingRulesLoader.load(TestRulesFiles.shippedWithEnabled("entry").toString())
     private val fingerprint = RulesFingerprint(loaded.version, loaded.hash)
     private val clock = SteppingClock(Instant.parse("2026-11-19T01:00:00Z"))
     private val quotes = FakeQuotes().also { it.clock = clock }

@@ -113,8 +113,19 @@ class EngineContextTest {
     }
 
     @Test
-    fun theShippedRulesWithTheOpinionPathBootAndReadTheContractViews() {
+    fun theShippedRulesBootWithOnlyTheBreakoutPathOn() {
         boot().use { ctx ->
+            val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
+            assertEquals("2026-12-04.1", rules.version)
+            assertTrue(rules.breakout.enabled)
+            assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled)
+        }
+    }
+
+    @Test
+    fun rulesWithTheOpinionPathAndTheMoodGateOnBootAndReadTheContractViews() {
+        val rulesFile = TestRulesFiles.shippedWithEnabled("opinion", "moodGate")
+        boot("--TRADING_RULES_FILE=$rulesFile").use { ctx ->
             val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
             assertTrue(rules.opinion.enabled && rules.moodGate.enabled)
             val now = java.time.Instant.now()

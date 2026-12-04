@@ -15,7 +15,12 @@
 # 2026-12-01.2: 의견 경로와 exit.opinion_sell이 읽는 의견을 협의의 최종(opinion-v3)으로 바꿨다(ADR-0022 2단계, 사용자 결정).
 #   바꾸기 전 성적(1거래일 채점, 확률 0.8 이상): opinion-v2 buy 29건 적중 48% 초과수익 -1.55%, opinion-v3 buy 12건 50% -0.13%.
 #   표본이 작아 v3가 낫다는 근거는 아니다. 통과 기준 2b는 opinion-v3로 처음부터 센다(ADR-0016, 0022).
-version: "2026-12-01.2"
+# 2026-12-04.1: 진입은 차트 규칙만, 청산은 가격 규칙만 쓴다(ADR-0035 1단계, 사용자 결정, 모의 모드).
+#   판정 경로(A)와 의견 경로(C)의 진입, 악재 판정 청산과 sell 의견 청산을 껐다. 돌파 경로(B)만 남는다. 분위기 관문은 걸 경로가 없어 껐다.
+#   돌파는 ADR-0033 신호 채점 기준을 넘지 못했다(2년, 490건, 초과수익 평균 -0.61%). 수익이 아니라 모의 운영을 백테스트와 견주려고 켠다.
+#   바꾸기 전 청산 성적: 판정 경로 3건 -21,521원, 돌파 1건 -9,768원. 이미 연 보유 종목은 열 때 저장한 FIXED 손절·익절·최대 보유를 그대로 따르고,
+#   뉴스 청산 둘은 이 version부터 보유 종목 모두에서 꺼진다. 판정 경로 청산 성적은 청산 주문의 rules_version으로 앞뒤를 갈라 본다.
+version: "2026-12-04.1"
 
 # 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
 primaryModel: jev
@@ -41,7 +46,7 @@ selection:
 
 # 진입 경로 A: 주 판정자가 호재, 확률 minProbability 이상, 마지막 종가가 smaDays일 이동평균 위. enabled: false면 이 경로는 끈다.
 entry:
-  enabled: true
+  enabled: false
   id: entry.judgment_sma
   minProbability: 0.8
   smaDays: 20
@@ -52,10 +57,10 @@ entry:
 exit:
   stopLossPct: -5
   takeProfitPct: 10
-  negativeJudgmentMinProbability: 0.8
+  negativeJudgmentMinProbability: null   # 2026-12-04.1에 껐다(ADR-0035). 켜려면 0.8
   maxHoldingTradingDays: 5
   # exit.opinion_sell (ADR-0032). 아래 opinion.model·opinion.promptVersion의 sell 의견만 쓴다. 의견 경로가 꺼져 있어도 돈다.
-  opinionSellMinProbability: 0.8
+  opinionSellMinProbability: null        # 2026-12-04.1에 껐다(ADR-0035). 켜려면 0.8
 
 # 진입 경로 B: 돌파 매수 (ADR-0020). 가격만 쓰므로 백테스트할 수 있다. 대상은 현재 지수 구성 종목(scope가 INDEX_MEMBERS일 때만).
 # 신호는 그 시장의 마지막 완결된 일봉에서만 낸다(진행 중인 봉은 쓰지 않는다). 시장마다 장이 끝난 뒤 하루 한 번 훑고, 다음 장에서 그 후보를 쓴다.
@@ -84,7 +89,7 @@ breakout:
 # 주문은 아래 규칙(이동평균), 한도, 비상 정지, 단일 주문 게이트가 정한다. 의견의 hold는 쓰지 않고 sell은 청산(exit.opinion_sell, ADR-0032)에만 쓴다.
 # 후보 = 확률 minProbability 이상, 판단 보류·늦음 아님, 의견 시각이 staleness(30분) 안. 같은 의견 ID로는 한 번만 산다.
 opinion:
-  enabled: true             # 출고 파일 값. 코드 기본값은 false(이 절이 없는 옛 파일은 그대로 돈다)
+  enabled: false            # 2026-12-04.1에 껐다(ADR-0035). 코드 기본값도 false
   id: entry.opinion
   model: "ollama:qwen3:30b"  # 의견 메시지의 model_id와 같아야 한다
   promptVersion: opinion-v3  # 협의의 최종만 읽힌다(trading_opinion_v). 고정한다. 새 버전을 쓰려면 규칙 version을 올린다
@@ -96,7 +101,7 @@ opinion:
 # 그 시장의 오늘 분위기: risk_on 1배, neutral neutralFactor배, risk_off·unknown·없음은 신규 매수 없음.
 # sizing.nasdaqHalving과 함께 켜면 engine은 시작하지 않는다(나스닥 등락이 분위기 점수에 이미 들어 있다).
 moodGate:
-  enabled: true             # 출고 파일 값. 코드 기본값은 false
+  enabled: false            # 2026-12-04.1에 껐다(ADR-0035, 걸 경로가 없다). 코드 기본값도 false
   paths: [entry.opinion]
   promptVersion: mood-v1
   neutralFactor: 0.5

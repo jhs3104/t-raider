@@ -115,7 +115,7 @@ class TradingRulesLoaderTest {
     @Test
     fun theDefaultFileCarriesTheBreakoutAndLevelExitDefaults() {
         val r = TradingRulesLoader.load(null).rules
-        assertTrue(r.entry.enabled)
+        assertEquals(false, r.entry.enabled)
         assertTrue(r.breakout.enabled)
         assertEquals("entry.breakout", r.breakout.id)
         assertEquals(2, r.breakout.minTouches)
@@ -135,7 +135,21 @@ class TradingRulesLoaderTest {
         assertEquals(0, r.levelExits.trailStartAtr.compareTo("1".toBigDecimal()))
         assertEquals(0, r.levelExits.trailAtr.compareTo("2".toBigDecimal()))
         assertEquals(0, r.levelExits.riskBudgetKrw.compareTo("15000".toBigDecimal()))
-        assertEquals("2026-12-01.2", r.version)
+        assertEquals(null, r.exit.negativeJudgmentMinProbability)
+        assertEquals("2026-12-04.1", r.version)
+    }
+
+    @Test
+    fun theNegativeJudgmentExitIsOffOnlyWhenTheFileSaysNull() {
+        assertEquals(
+            0,
+            TradingRulesLoader
+                .load(file(minimal))
+                .rules.exit.negativeJudgmentMinProbability!!
+                .compareTo("0.8".toBigDecimal()),
+        )
+        val off = TradingRulesLoader.load(file(minimal + "exit:\n  negativeJudgmentMinProbability: null\n")).rules
+        assertEquals(null, off.exit.negativeJudgmentMinProbability)
     }
 
     @Test
