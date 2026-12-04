@@ -1,0 +1,7 @@
+id: ADR-0033#rolling-backtest-criteria
+claim: 시작일을 옮기는 백테스트의 통과 기준은 순손익 중앙값 > 0, 창의 2/3 이상에서 순손익 > 0, 최대 낙폭 중앙값이 하루 손실 한도의 5배 안이다
+source: docs/adr/0033-chart-rules-enter-news-gates.md
+kind: test
+check:
+  - RollingBacktestSummaryTest.medianShareAndDrawdownAreTakenOverWindows
+  - RollingBacktestSummaryTest.eachCriterionCanFailOnItsOwn

@@ -12,6 +12,7 @@
 
 - 단계별로 진행하고, 단계가 끝나면 멈춰서 확인받는다.
 - 단계가 끝날 때 검증한다: 백엔드는 `./gradlew check`(모든 모듈), 화면은 `npm run check`.
+- 설계가 약속한 것은 `evals/cases/`에 케이스로 쓴다(ADR-0036). 새 ADR은 "지켜지는지" 항목마다 케이스를 두고, `./gradlew check`가 `evalCheck`로 확인한다. 단계 끝의 실행 요약은 `./gradlew evalReport`로 `evals/runs/`에 남긴다.
 - 단계가 끝나면 커밋하고 `main`을 원격에 push한다. 강제 push(`--force`, `-f`, `+refspec`)는 하지 않는다.
 - Gradle은 래퍼(`./gradlew`)로만 실행한다. JDK는 21 (`JAVA_HOME=$(/usr/libexec/java_home -v 21)`).
 - 주석은 최소로 둔다. 남기는 것은 안전 규칙의 이유, 코드로 알 수 없는 외부 API 사실, 숫자 기준의 출처(ADR 번호), 바꾸면 측정이 깨지는 불변 조건뿐이다. 코드를 다시 말하는 주석은 쓰지 않는다. 주석과 문서에는 실제 클래스 이름을 그대로 쓰고, 영어 이름을 억지로 우리말로 옮기지 않는다.
@@ -32,12 +33,13 @@
 | `support/kis/`·`support/http/`, 뉴스·시세 수집 어댑터, `docs/reference/external-apis.md` | `external-api-reviewer` |
 | `db/migration`, JPA 엔티티, `trading_*_v` 계약 뷰 | `db-migration-reviewer` |
 | `web/` | 검토자 없음. "디자인" 절의 impeccable 순서를 따른다 |
+| 단계가 끝날 때(문서만 바꾼 변경 제외) | `design-conformance-reviewer`. 그 단계의 ADR·설계 문서를 준다(ADR-0036) |
 
 ## 구조
 
 Kotlin + Spring Boot 앱을 계층별 Gradle 모듈 넷(`domain`, `application`, `infra`, `app`)으로 나누고(ADR-0010), 2단계의 매매 엔진 진입점 `engine`이 다섯째 모듈이다(ADR-0018). 의존 방향은 `app`·`engine` → `infra` → `application` → `domain`이고 거꾸로는 컴파일되지 않는다.
 
-모듈 폴더는 모두 `backend/` 아래에 있고, 화면은 루트의 `web/`이다. Gradle 프로젝트 이름은 폴더와 상관없이 `:domain`, `:app` 등 그대로다(`settings.gradle.kts`).
+모듈 폴더는 모두 `backend/` 아래에 있고, 화면은 루트의 `web/`이다. 루트의 `buildSrc/`는 빌드 도구(설계 약속 검사 `evalCheck`, ADR-0036)이고, 약속 케이스는 루트의 `evals/`에 있다. Gradle 프로젝트 이름은 폴더와 상관없이 `:domain`, `:app` 등 그대로다(`settings.gradle.kts`).
 
 ```
 backend/

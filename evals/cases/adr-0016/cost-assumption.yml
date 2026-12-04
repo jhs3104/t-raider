@@ -1,0 +1,7 @@
+id: ADR-0016#cost-assumption
+claim: 출고 규칙의 비용 가정 기본값은 왕복 국내 0.3%, 미국 0.5%다
+source: docs/adr/0016-go-live-gate.md
+kind: static
+check:
+  - { type: rules, path: costs.roundTripKrPct, equals: 0.3 }
+  - { type: rules, path: costs.roundTripUsPct, equals: 0.5 }

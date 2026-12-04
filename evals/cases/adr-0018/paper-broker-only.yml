@@ -1,0 +1,8 @@
+id: ADR-0018#paper-broker-only
+claim: 2단계의 주문 포트 구현은 paper 하나이고 토스 주문 경로 차단은 그대로다. 매매 코드에는 주문 경로 문자열도 GET 밖의 HTTP 호출도 없다
+source: docs/adr/0018-paper-trading-engine.md
+kind: test
+check:
+  - NoOrderPathTest.theOnlyBrokerImplementationInTheTradingSourcesIsThePaperBroker
+  - NoOrderPathTest.noOrderPathStringAppearsInEngineOrTradingSources
+  - NoOrderPathTest.noHttpClientCallsOtherThanGetAreUsedByEngineOrTradingCode

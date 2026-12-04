@@ -1,0 +1,10 @@
+id: ADR-0036#layout
+claim: evals/에 README, cases/<adr>/, rubrics/, runs/가 있고, 이 ADR 자신의 케이스는 evals/cases/adr-0036/에 있다
+source: docs/adr/0036-design-conformance-evals.md
+kind: static
+check:
+  - { type: exists, path: evals/README.md }
+  - { type: exists, path: evals/rubrics/design-conformance.md }
+  - { type: exists, path: evals/runs }
+  - { type: exists, path: evals/cases/adr-0036 }
+  - { type: exists, path: .claude/agents/design-conformance-reviewer.md }

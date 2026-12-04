@@ -1,0 +1,7 @@
+id: ADR-0034#tagged-corrections-excluded
+claim: report_nm이 [로 시작하는 말머리([기재정정], [첨부정정], [발행조건확정] 등)를 가진 공시는 신호가 아니다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureSignalKindServiceTest.classifiesTheFixedListExactlyAsTheAdrTable
+  - DisclosureSignalKindServiceTest.leadingTagsAreStrippedForTheNameTable

@@ -1,0 +1,11 @@
+id: ADR-0016#gate-thresholds
+claim: 통과 기준의 숫자(확률 0.8, 300건, 평균과 95% 신뢰구간 하한 > 0, 모의 4주·청산 30건)는 ADR-0016 그대로이고 경로가 늘어도 낮추지 않으며, 수동 항목은 늘 미충족이라 관문이 저절로 열리지 않는다
+source: docs/adr/0016-go-live-gate.md
+kind: test
+check:
+  - GoLiveGateServiceTest.theThresholdsAreTheAdr0016Numbers
+  - GoLiveGateServiceTest.theSampleNeedsEnoughJudgmentsAndBothTheMeanAndTheLowerBoundAboveZero
+  - GoLiveGateServiceTest.paperCriteria
+  - GoLiveGateServiceTest.manualItemsAreNeverMetAndTheGateNeverOpensByItself
+  - GoLiveGatePathsTest.theOpinionTargetsAreTheSameNumbersAndAreNotLowered
+  - GoLiveGatePathsTest.theManualCriteriaStillBlockGoingLive

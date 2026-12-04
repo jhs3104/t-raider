@@ -1,0 +1,8 @@
+id: ADR-0034#classify-by-exact-name
+claim: 공시 종류는 도메인의 순수 함수가 report_nm의 공백·호환 문자를 맞춘 뒤 고정한 목록의 이름과 같을 때만 나누고, 목록에 없는 이름(다른 가운뎃점, 해지·결과 보고, 실적)은 신호가 아니다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureSignalKindServiceTest.classifiesTheFixedListExactlyAsTheAdrTable
+  - DisclosureSignalKindServiceTest.aDifferentMiddleDotIsADifferentNameUntilTheListIsAligned
+  - DisclosureSignalKindServiceTest.whitespaceAndCompatibilityFormsAreNormalizedBeforeMatching

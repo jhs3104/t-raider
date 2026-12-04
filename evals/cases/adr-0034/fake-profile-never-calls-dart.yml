@@ -1,0 +1,6 @@
+id: ADR-0034#fake-profile-never-calls-dart
+claim: 테스트는 실제 외부 서비스를 부르지 않는다. fake 프로필은 DART 키가 있어도 과거 공시를 받지 않는다
+source: CLAUDE.md
+kind: test
+check:
+  - FakeProfileTest.disclosureHistoryIsAlwaysOffInTheFakeProfile

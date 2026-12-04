@@ -1,0 +1,7 @@
+id: ADR-0035#news-exits-off
+claim: 두 뉴스 청산은 파일이 null이라고 적을 때 꺼지고, 키가 없으면 코드 기본값(악재 판정 청산 0.8, sell 의견 청산 꺼짐)을 따른다(null·기본값 로더 테스트)
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - TradingRulesLoaderTest.theNegativeJudgmentExitIsOffOnlyWhenTheFileSaysNull
+  - TradingRulesOpinionLoaderTest.theSellOpinionExitIsOffUnlessTheFileTurnsItOn

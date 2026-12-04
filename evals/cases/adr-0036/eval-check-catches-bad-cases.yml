@@ -1,0 +1,14 @@
+id: ADR-0036#eval-check-catches-bad-cases
+claim: evalCheck는 틀린 케이스(없는 테스트, 어긋난 출고 규칙 값, 형식 오류, 겹친 id, 없는 rubric, design이 아닌 케이스의 pending)로 실패하고, 실패를 케이스 id와 이유로 한 번에 모두 보여 주며 GradleException으로 빌드를 멈춘다
+source: docs/adr/0036-design-conformance-evals.md
+kind: test
+check:
+  - EvalCheckerTest.aMissingTestMethodOrClassFails
+  - EvalCheckerTest.aWrongOrMissingRulesValueFails
+  - EvalCheckerTest.aBadIdMissingFieldsUnknownKindAndMissingSourceFail
+  - EvalCheckerTest.aDuplicateIdFailsInBothFiles
+  - EvalCheckerTest.aDesignCaseNeedsAnExistingRubricUnderTheRubricsFolder
+  - EvalCheckerTest.forbiddenTextFailsOutsideTheExceptedFilesAndAnEmptyGlobFails
+  - EvalCheckerTest.everyFailureIsListedInOneMessageWithItsCaseId
+  - EvalCheckerTest.anyFailureStopsTheBuildWithTheFullMessage
+  - EvalCheckerTest.pendingIsOnlyForDesignCasesAndIsCountedApartFromReviewerCases

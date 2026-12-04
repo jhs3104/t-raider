@@ -1,0 +1,6 @@
+id: ADR-0035#go-live-gate-fail-closed
+claim: 뉴스 경로가 모두 꺼져도 실거래 통과 기준(GoLiveGateService)은 켜진 진입 경로의 측정 통과(ADR-0033·0034)를 필수 항목으로 두고, 측정과 이어지기 전에는 늘 미충족이다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0035 2b단계

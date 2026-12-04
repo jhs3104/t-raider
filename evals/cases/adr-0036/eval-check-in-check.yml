@@ -1,0 +1,5 @@
+id: ADR-0036#eval-check-in-check
+claim: ./gradlew check는 evalCheck를 포함하고, 케이스가 하나라도 실패하면 빌드가 멈춘다(EvalReport.enforce가 GradleException을 던진다, EvalCheckerTest.anyFailureStopsTheBuildWithTheFullMessage). 검사기 자신의 테스트도 buildSrc를 만들 때마다 돈다(루트 build.gradle.kts의 check, buildSrc/build.gradle.kts의 jar finalizedBy test)
+source: docs/adr/0036-design-conformance-evals.md
+kind: design
+check: evals/rubrics/design-conformance.md

@@ -1,0 +1,9 @@
+id: ADR-0033#scoring-follows-every-signal
+claim: 신호 채점은 한도와 상관없이 신호를 하나씩 다음 날 시가에 사서 계획대로 끝까지 따라가고, 비용과 같은 기간 구성 종목 똑같이 나눠 들기의 수익률을 뺀다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - "SignalOutcomeServiceTest.buys at the next open and sells at the close that reaches the target"
+  - SignalScoringRunnerTest.theFirstSignalOfEachSymbolTradesLikeTheBacktesterWithoutLimitsInTheWay
+  - SignalScoringRunnerTest.theExcessReturnTakesOffCostsAndTheEqualWeightReturnOfTheScoredMembers
+  - "SignalOutcomeServiceTest.the benchmark holds every member with both prices equally weighted"

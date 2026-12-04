@@ -1,0 +1,9 @@
+id: ADR-0033#trend-gate-entries-only
+claim: 시장 추세 관문은 지수가 60일 이동평균 위가 아닐 때 신규 진입만 막고, 같은 순환의 청산(손절)은 그대로 낸다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - RuleEvaluatorPullbackTest.theMarketTrendGateBlocksEntriesOnlyWhenTheIndexIsNotAboveItsAverage
+  - RuleEvaluatorPullbackTest.theMarketTrendGateDoesNotTouchExits
+  - MarketTrendGateServiceTest.aLastCloseAboveTheSixtyDayAverageOpensTheGate
+  - MarketTrendGateServiceTest.aLastCloseAtOrBelowTheAverageClosesIt

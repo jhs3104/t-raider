@@ -1,0 +1,7 @@
+id: ADR-0016#paper-mode-only
+claim: 2단계는 모의 모드로만 돈다. 엔진은 paper가 아닌 매매 모드로는 시작하지 않는다
+source: docs/adr/0016-go-live-gate.md
+kind: test
+check:
+  - EngineContextTest.aNonPaperModeRefusesToStart
+  - EngineContextTest.paperInAnyCaseIsAccepted

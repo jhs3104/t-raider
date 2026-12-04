@@ -1,0 +1,6 @@
+id: ADR-0034#count-range-three-years
+claim: 건수 세기의 기본 기간은 채점 기간과 같은 약 3년(오늘까지)이다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureCountRunnerTest.defaultRangeIsThreeYearsEndingTodayAndRunStatsAreKept

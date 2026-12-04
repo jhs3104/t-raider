@@ -1,0 +1,6 @@
+id: ADR-0034#counts-committed-before-scoring
+claim: 1단계 실행 결과(종류별 건수)를 커밋한 뒤에 2단계(채점)를 시작한다. 수익률을 보기 전에 이름 목록이 고정됐다는 기록이다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0034 1단계 실행 결과 커밋

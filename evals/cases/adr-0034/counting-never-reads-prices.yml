@@ -1,0 +1,8 @@
+id: ADR-0034#counting-never-reads-prices
+claim: 1단계의 건수 세기는 종류별 건수만 내고 가격(종목 일봉, 지수 일봉)을 읽지 않는다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureCountRunnerTest.countsEachKindForEveryGroup
+  - DisclosureCountRunnerTest.countsPerKindPerYearByReceiptDate
+note: DisclosureCountRunnerTest의 backtests() 픽스처가 일봉·지수 일봉을 부르면 실패하게 만들어 모든 테스트에 걸린다

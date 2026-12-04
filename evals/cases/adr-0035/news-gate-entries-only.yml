@@ -1,0 +1,6 @@
+id: ADR-0035#news-gate-entries-only
+claim: 뉴스 관문(entryNewsGate)은 24시간 안의 주 판정자 악재 판정(0.8 이상, 판단 보류·늦음·소급 아님)이나 고정 모델·프롬프트의 sell 의견(0.8 이상)이 있는 종목의 진입만 막고, 막힌 후보를 사유와 함께 기록하며, 청산·보호 주문에는 닿지 않는다는 것을 시험한다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0035 3단계

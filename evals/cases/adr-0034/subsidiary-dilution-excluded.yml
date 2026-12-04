@@ -1,0 +1,6 @@
+id: ADR-0034#subsidiary-dilution-excluded
+claim: 종속회사의주요경영사항이 붙은 희석 공시는 DILUTION에서 뺀다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureSignalKindServiceTest.classifiesTheFixedListExactlyAsTheAdrTable

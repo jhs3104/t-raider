@@ -1,0 +1,9 @@
+id: ADR-0035#shipped-file-tests
+claim: 출고 파일 테스트가 두 뉴스 청산 값이 null이고 A·C·분위기 관문이 꺼져 돌파만 켜진 채 엔진이 뜨는 것을 지킨다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - TradingRulesLoaderTest.theDefaultFileCarriesTheBreakoutAndLevelExitDefaults
+  - TradingRulesOpinionLoaderTest.theShippedFileTurnsTheSellOpinionExitOff
+  - TradingRulesOpinionLoaderTest.theShippedFileKeepsTheOpinionSettingsButTurnsTheOpinionPathAndTheMoodGateOff
+  - EngineContextTest.theShippedRulesBootWithOnlyTheBreakoutPathOn

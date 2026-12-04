@@ -1,0 +1,10 @@
+id: ADR-0033#measurement-only-paths-stay-off-in-engine
+claim: 기준을 넘기 전에는 눌림목·반등 경로와 시장 추세 관문을 엔진 규칙 파일에서 켤 수 없고(측정 전용), 출고 파일에서도 꺼져 있다
+source: docs/adr/0033-chart-rules-enter-news-gates.md
+kind: test
+check:
+  - RuleEvaluatorPullbackTest.theEngineRulesFileMayNotSwitchThePullbackPathOrTheMarketTrendGateOn
+  - TradingRulesPullbackLoaderTest.theSectionsAreReadButCannotBeSwitchedOnInTheRulesFile
+  - TradingRulesPullbackLoaderTest.theShippedFileLeavesBothOffAndTheDefaultsAreTheDesignValues
+  - TradingRulesChartFilterLoaderTest.theReboundSectionIsReadButCannotBeSwitchedOnInTheRulesFile
+note: ADR-0035 2단계가 눌림목과 시장 추세 관문을 모의 엔진에 켜면 이 케이스를 같은 커밋에서 이유와 함께 고친다

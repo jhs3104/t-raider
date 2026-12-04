@@ -1,0 +1,15 @@
+id: ADR-0004#order-paths-only-in-guard
+claim: 토스 주문 계열 경로(/api/v1/orders, /api/v1/conditional-orders)는 어떤 코드에서도 호출하지 않고, 금지 경로 문자열은 TossOrderPathGuard.kt 한 곳에만 둔다
+source: docs/adr/0004-toss-live-trading-with-internal-paper-switch.md
+kind: static
+check:
+  - type: forbidden
+    glob: "backend/**/src/main/**"
+    text: "/api/v1/orders"
+    except: [ "backend/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt" ]
+  - type: forbidden
+    glob: "backend/**/src/main/**"
+    text: "/api/v1/conditional-orders"
+    except: [ "backend/infra/src/main/kotlin/com/traid/support/toss/TossOrderPathGuard.kt" ]
+  - { type: forbidden, glob: "web/src/**", text: "/api/v1/orders" }
+  - { type: forbidden, glob: "web/src/**", text: "/api/v1/conditional-orders" }

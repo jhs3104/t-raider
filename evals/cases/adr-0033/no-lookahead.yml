@@ -1,0 +1,11 @@
+id: ADR-0033#no-lookahead
+claim: 측정은 아직 거래 중일 수 있는 오늘 봉을 쓰지 않고, 신호는 그날까지의 봉으로만 낸다. 스캐너와 시장 추세 관문은 같은 마지막 완결 봉 날짜를 쓴다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - SignalScoringRunnerTest.aBarThatMayStillBeTradingIsNotUsed
+  - SignalScoringRunnerTest.everySignalIsDetectedFromBarsUpToItsOwnDayOnly
+  - SignalScoringRunnerTest.changingLaterBarsDoesNotChangeEarlierSignals
+  - CompletedBarDateTest.duringTheSessionOrBeforeTheOpenThePreviousTradingDayIs
+  - CompletedBarDateTest.theScannerAndTheTrendGateUseTheSameDate
+  - MarketTrendGateServiceTest.barsAfterTheLastCompletedDayAreNotRead

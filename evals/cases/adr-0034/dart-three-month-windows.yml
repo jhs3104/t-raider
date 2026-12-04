@@ -1,0 +1,7 @@
+id: ADR-0034#dart-three-month-windows
+claim: DART 과거 공시는 3개월 이하 구간으로 나눠 오래된 구간부터 이어 받는다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DartDisclosureHistoryTest.theRangeIsSplitIntoWindowsOfAtMostThreeMonthsOldestFirst
+  - DartDisclosureHistoryTest.pagesEachWindowThroughTotalPageAndAsksForAHundredRows

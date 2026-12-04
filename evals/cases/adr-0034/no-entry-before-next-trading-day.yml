@@ -1,0 +1,6 @@
+id: ADR-0034#no-entry-before-next-trading-day
+claim: 공시 신호 채점은 접수일 다음 거래일 시가보다 앞서 사지 않는다(접수일 당일 봉을 쓰면 실패하는 테스트가 있다)
+source: docs/adr/0034-disclosure-type-signals.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0034 2단계

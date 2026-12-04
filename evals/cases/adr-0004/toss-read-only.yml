@@ -1,0 +1,9 @@
+id: ADR-0004#toss-read-only
+claim: 토스 API는 시세·계좌 조회와 토큰 발급만 쓴다. 토스 클라이언트는 주문 경로를 대소문자·중복 슬래시·.. 변형까지 거절하고, GET과 토큰 발급 POST만 쓴다
+source: docs/adr/0004-toss-live-trading-with-internal-paper-switch.md
+kind: test
+check:
+  - TossClientTest.refusesOrderPaths
+  - NoOrderPathTest.theTossClientPackageUsesOnlyGetAndTheTokenIssuingPost
+  - NoOrderPathTest.theTossClientPublicSurfaceIsReadOnly
+  - NoOrderPathTest.anyReceiverTypedAsTossClientIsOnlyUsedForReadCalls

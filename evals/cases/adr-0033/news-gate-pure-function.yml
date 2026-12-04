@@ -1,0 +1,6 @@
+id: ADR-0033#news-gate-pure-function
+claim: 뉴스 관문은 RuleEvaluatorService 안의 순수 함수이고, 고정 입력으로 통과와 각 거절 사유(news_negative, opinion_sell)를 시험하며, 진입 주문만 줄이고 청산·보호 주문에는 닿지 않는다
+source: docs/adr/0033-chart-rules-enter-news-gates.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0035 3단계

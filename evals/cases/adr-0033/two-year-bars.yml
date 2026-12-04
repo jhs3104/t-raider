@@ -1,0 +1,6 @@
+id: ADR-0033#two-year-bars
+claim: 신호 채점의 기본 기간은 2년 일봉이다
+source: docs/adr/0033-chart-rules-enter-news-gates.md
+kind: test
+check:
+  - SignalScoringRunnerTest.theDefaultRangeIsTwoYearsAndTheRangeIsBounded

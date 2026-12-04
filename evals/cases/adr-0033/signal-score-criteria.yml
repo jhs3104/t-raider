@@ -1,0 +1,7 @@
+id: ADR-0033#signal-score-criteria
+claim: 신호 채점의 통과 기준은 채점된 신호 300건 이상, 비용을 뺀 초과수익 평균 > 0, 95% 신뢰구간 하한 > 0(날짜별 평균으로 잰다), 기간 앞뒤 절반 모두 평균 > 0이다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - SignalScoreSummaryTest.passingNeedsThreeHundredSignalsAPositiveMeanAndLowerBoundAndBothHalvesPositive
+  - SignalScoreSummaryTest.signalsOnTheSameDayAreAveragedFirstAndTheIntervalIsOverDays
