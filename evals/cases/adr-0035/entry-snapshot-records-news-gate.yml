@@ -1,0 +1,8 @@
+id: ADR-0035#entry-snapshot-records-news-gate
+claim: 뉴스 관문이 켜져 있으면 관문을 통과한 진입 주문의 입력 스냅샷에 관문이 본 판정·의견 ID와 창·기준 확률을 남긴다. 이 ID는 판정 경로가 "쓴 판정"으로 세지 않게 InputSnapshot.judgmentIds에 넣지 않는다. 관문이 꺼져 있으면 남기지 않는다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - RuleEvaluatorNewsGateTest.anEntryTheNewsGateLetsThroughRecordsWhatTheGateLookedAt
+  - NewsGatePathTest.withoutConfidentBadNewsTheEntryGoesThroughAndKeepsTheIdsTheGateSaw
+  - RuleEvaluatorNewsGateTest.withoutTheSectionTheGateIsOffAndTheOldBehaviorStays

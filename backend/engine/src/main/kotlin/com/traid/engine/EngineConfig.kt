@@ -43,6 +43,8 @@ import com.traid.trading.infra.client.TossTradingCalendar
 import com.traid.trading.infra.config.TradingRulesHolder
 import com.traid.trading.infra.file.LoadedRules
 import com.traid.trading.infra.persistence.JdbcEngineStatusStore
+import com.traid.trading.infra.persistence.JdbcNewsGateBlockStore
+import com.traid.trading.infra.persistence.RulesFingerprint
 import com.traid.trading.infra.persistence.ViewIndexMembershipSource
 import com.traid.trading.infra.persistence.ViewIndicatorSource
 import com.traid.trading.infra.persistence.ViewJudgmentSource
@@ -162,6 +164,13 @@ class EngineConfig {
         toss: ObjectProvider<TossClient>,
         clock: Clock,
     ) = TossIndexCloses(toss.ifAvailable, clock)
+
+    /** 뉴스 관문(ADR-0035 3단계)에 막힌 후보. 이 표는 engine만 쓴다. */
+    @Bean
+    fun newsGateBlocks(
+        jdbc: JdbcTemplate,
+        rules: LoadedRules,
+    ) = JdbcNewsGateBlockStore(jdbc) { RulesFingerprint(rules.version, rules.hash) }
 
     @Bean
     fun tradingCalendar(
@@ -326,6 +335,7 @@ class EngineConfig {
         opinions: ViewOpinionSource,
         moods: ViewMoodSource,
         indexCloses: TossIndexCloses,
+        newsGateBlocks: JdbcNewsGateBlockStore,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -350,6 +360,8 @@ class EngineConfig {
         opinionSource = opinions,
         moodSource = moods,
         indexCloses = indexCloses,
+        recentJudgments = judgments,
+        newsGateBlocks = newsGateBlocks,
     )
 
     @Bean

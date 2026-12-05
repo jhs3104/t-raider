@@ -3,4 +3,3 @@ claim: 뉴스 관문은 RuleEvaluatorService 안의 순수 함수이고, 고정 
 source: docs/adr/0033-chart-rules-enter-news-gates.md
 kind: design
 check: evals/rubrics/design-conformance.md
-pending: ADR-0035 3단계

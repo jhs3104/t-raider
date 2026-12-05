@@ -344,8 +344,9 @@ class PullbackPathTest {
     private fun runner(
         symbols: List<Symbol>,
         store: BacktestResultStore = MemoryStore(),
+        rules: RuleSet = live,
     ) = BacktestRunner(
-        live,
+        rules,
         TradingLimits(),
         { emptyList() },
         { symbol, _, f, t -> data.getValue(symbol).filter { !it.date.isBefore(f) && !it.date.isAfter(t) } },
@@ -374,6 +375,27 @@ class PullbackPathTest {
         val stopped = trades.first { it.symbol == down }
         assertTrue(stopped.exitRuleId in setOf("exit.level_stop", "protective.level_stop"), "got ${stopped.exitRuleId}")
         assertTrue(stopped.netPnlKrw.signum() < 0)
+    }
+
+    @Test
+    fun aBacktestRunsWithoutTheNewsGateEvenWhenTheRulesTurnItOn() {
+        val newsGateOn =
+            live.copy(
+                opinion =
+                    com.traid.trading.command.domain.vo
+                        .OpinionRule(model = "ollama:qwen3:30b"),
+                entryNewsGate =
+                    com.traid.trading.command.domain.vo
+                        .EntryNewsGate(enabled = true),
+            )
+        val record = runner(listOf(up, down, flat), rules = newsGateOn).run(from, to, true, entryPaths = listOf("entry.pullback"))
+        assertEquals(
+            setOf(up, down),
+            record.result.trades
+                .map { it.symbol }
+                .toSet(),
+            "the backtest has no news inputs and does not close on them",
+        )
     }
 
     @Test

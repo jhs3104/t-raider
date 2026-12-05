@@ -22,6 +22,7 @@ import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.MarketTrendDecision
+import com.traid.trading.command.domain.vo.NewsGateInputs
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
@@ -112,6 +113,9 @@ class RunTradingCycle(
     private val pullbackScanner: PullbackScanner? = if (rules.pullback.enabled) PullbackScanner(rules, quotes, calendar) else null,
     /** 시장 추세 관문(설계 4절)이 읽는 지수 종가. 없으면 관문이 켜졌을 때 모든 시장이 닫힌다(모르면 사지 않는다). */
     private val indexCloses: IndexCloseSource? = null,
+    /** 뉴스 관문(ADR-0035 3단계)의 판정. 없으면 관문이 켜졌을 때 사지 않는다. 의견은 [opinionSource]로 읽는다. */
+    private val recentJudgments: RecentJudgmentSource? = null,
+    private val newsGateBlocks: NewsGateBlockStore = NewsGateBlockStore.NONE,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -208,6 +212,9 @@ class RunTradingCycle(
             // 3. 보호 주문. 전체 정지에서 풀린 뒤 첫 순환이 가장 먼저 빠진 보호 주문을 다시 건다.
             r.guarded("protection", Unit) { ensureProtection(r, now) }
             // 4. 후보 선정, 규칙 평가, 제출.
+            val entriesBlocked =
+                ks.level == KillLevel.PAUSE_ENTRIES ||
+                    r.guarded("entryGate", "entry gate unreadable") { entryGate.blockedReason() } != null
             var evaluation: Evaluated? = null
             val intents =
                 r.guarded("evaluate", emptyList<OrderIntent>()) {
@@ -270,8 +277,22 @@ class RunTradingCycle(
                                 } else {
                                     emptyMap()
                                 },
+                            // 후보가 없으면 진입 주문도 없으므로 읽지 않는다. 읽지 못하면 null이고 관문이 닫힌다.
+                            newsGate =
+                                if (rules.entryNewsGate.enabled && snapshot.entryCandidates.isNotEmpty()) {
+                                    r.guarded<NewsGateInputs?>("newsGate", null) { newsGateInputs(r, snapshot.entryCandidates, now) }
+                                } else {
+                                    null
+                                },
                         )
                     val evaluated = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now, limits)
+                    r.failures += evaluated.newsGateErrors.map { "newsGate $it" }
+                    // 어차피 사지 않는 동안(PAUSE_ENTRIES, EntryGate)에는 관문이 막은 것이 아니므로 남기지 않는다.
+                    if (!entriesBlocked) {
+                        for (block in evaluated.newsGateBlocks) {
+                            r.guarded("newsGateBlock ${block.intent.symbol.value}", Unit) { newsGateBlocks.record(block) }
+                        }
+                    }
                     evaluation =
                         Evaluated(
                             selection,
@@ -286,9 +307,6 @@ class RunTradingCycle(
                         )
                     evaluated.intents
                 }
-            val entriesBlocked =
-                ks.level == KillLevel.PAUSE_ENTRIES ||
-                    r.guarded("entryGate", "entry gate unreadable") { entryGate.blockedReason() } != null
             val allowed = if (entriesBlocked) intents.filter { it.kind != OrderKind.ENTRY } else intents
             val entryOutcomes = mutableListOf<IntentResult>()
             for (intent in allowed) {
@@ -682,6 +700,30 @@ class RunTradingCycle(
                 }
             MarketTrendGateService.decide(rules.marketTrendGate, closes, completed)
         }
+
+    private fun newsGateInputs(
+        r: Run,
+        candidates: Set<Symbol>,
+        now: Instant,
+    ): NewsGateInputs {
+        val source = checkNotNull(recentJudgments) { "no recent judgment source" }
+        val from = now.minus(rules.entryNewsGate.window)
+        // 완결일을 모르는 시장은 빠지고, 그 시장의 일봉 신호 없는 후보만 관문이 닫힌다.
+        val barDates =
+            Market.entries
+                .mapNotNull { m ->
+                    r.guarded<LocalDate?>("completedBarDate ${m.name}", null) { CompletedBarDate.of(m, now, calendar) }?.let {
+                        m to
+                            it
+                    }
+                }.toMap()
+        return NewsGateInputs(
+            source.recentJudgments(from, now),
+            opinionSource.opinions(from, now),
+            newsGateBlocks.blocked(candidates),
+            barDates,
+        )
+    }
 
     private fun withRebounds(
         r: Run,

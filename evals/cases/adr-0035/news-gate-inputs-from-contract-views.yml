@@ -1,0 +1,8 @@
+id: ADR-0035#news-gate-inputs-from-contract-views
+claim: 뉴스 관문의 판정은 계약 뷰 trading_judgment_v에서 주 판정 모델의 것을 판단 보류·늦음·소급(기사 소급 포함)·매매 가능 표시와 함께 읽고, 의견은 trading_opinion_v에서 읽는다. 거르는 일은 도메인의 관문이 하고, 백테스트는 관문을 끄고 돈다(되돌려 잴 수 없다)
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - TradingViewsTest.theNewsGateReadsEveryPrimaryJudgmentWithItsFlagsAndLeavesTheFilteringToTheGate
+  - RuleEvaluatorNewsGateTest.aJudgmentJudgedAfterTheReferencePriceTimeStillBlocks
+  - PullbackPathTest.aBacktestRunsWithoutTheNewsGateEvenWhenTheRulesTurnItOn

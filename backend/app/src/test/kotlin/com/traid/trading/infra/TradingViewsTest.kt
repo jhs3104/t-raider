@@ -189,6 +189,31 @@ class TradingViewsTest : DbTest() {
     }
 
     @Test
+    fun theNewsGateReadsEveryPrimaryJudgmentWithItsFlagsAndLeavesTheFilteringToTheGate() {
+        val good = judgment(id(), verdict = "NEGATIVE")
+        val late = judgment(id(), verdict = "NEGATIVE", late = true)
+        val backfill = judgment(id(), verdict = "NEGATIVE", backfill = true)
+        val articleBackfill = judgment(id(), verdict = "NEGATIVE", articleBackfill = true)
+        val withheld = judgment(id(), verdict = "NEGATIVE", probability = "0.5")
+        val notActionable = judgment(id(), verdict = "NEGATIVE", outcomeActionable = false)
+        val oldRow = judgment(id(), verdict = "NEGATIVE", recorded = false)
+        judgment(id(), verdict = "NEGATIVE", model = "kev")
+        judgment(id(), verdict = "NEGATIVE", symbol = "")
+        judgment(id(), verdict = "NEGATIVE", judged = "2026-11-19T01:00:01Z")
+
+        val read = source.recentJudgments(from, asOf).associateBy { it.id }
+        assertEquals(setOf(good, late, backfill, articleBackfill, withheld, notActionable, oldRow), read.keys)
+        assertTrue(read.values.all { it.modelId == "jev" && it.direction == JudgmentDirection.NEGATIVE })
+        assertTrue(read.getValue(good).let { !it.withheld && !it.late && !it.backfill })
+        assertTrue(read.getValue(late).late)
+        assertTrue(read.getValue(backfill).backfill)
+        assertTrue(read.getValue(articleBackfill).backfill, "an article collected retroactively makes the judgment retroactive")
+        assertTrue(read.getValue(withheld).withheld)
+        assertFalse(read.getValue(notActionable).actionable)
+        assertTrue(read.getValue(oldRow).withheld, "a row without a stored withheld flag counts as withheld")
+    }
+
+    @Test
     fun nasdaqChangeIsTheLatestReadingAtOrBeforeAsOfAsPercent() {
         fun obs(
             at: String,

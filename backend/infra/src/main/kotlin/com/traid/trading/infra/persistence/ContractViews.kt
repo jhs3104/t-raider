@@ -10,6 +10,7 @@ import com.traid.trading.command.application.JudgmentSource
 import com.traid.trading.command.application.MoodSource
 import com.traid.trading.command.application.OpinionSource
 import com.traid.trading.command.application.Quote
+import com.traid.trading.command.application.RecentJudgmentSource
 import com.traid.trading.command.application.StoredJudgmentHistory
 import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.application.ThresholdSource
@@ -41,12 +42,31 @@ class ViewJudgmentSource(
     private val jdbc: JdbcTemplate,
     private val primaryModel: String,
 ) : JudgmentSource,
+    RecentJudgmentSource,
     StoredJudgmentHistory,
     ThresholdSource {
     override fun judgments(
         notBefore: Instant,
         asOf: Instant,
     ): List<JudgmentInput> = read(notBefore, asOf)
+
+    /** 뉴스 관문(ADR-0035 3단계). 주 판정자의 판정이면 판단 보류·늦음·소급·매매 가능 여부와 상관없이 표시와 함께 돌려준다. */
+    override fun recentJudgments(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<JudgmentInput> =
+        jdbc
+            .query(
+                """select judgment_id, symbol, market, model_id, verdict, probability, judged_at, published_at, late, backfill,
+                          article_backfill, withheld, outcome_actionable
+                   from trading_judgment_v
+                   where model_id = ? and judged_at >= ? and judged_at <= ? and symbol <> ''
+                   order by judged_at, judgment_id""",
+                ROW,
+                primaryModel,
+                Timestamp.from(notBefore),
+                Timestamp.from(asOf),
+            ).map { it.toInput() }
 
     override fun nasdaqChangePct(asOf: Instant): IndicatorReading? =
         jdbc
@@ -140,6 +160,7 @@ class ViewJudgmentSource(
         val publishedAt: Instant,
         val late: Boolean,
         val backfill: Boolean,
+        val articleBackfill: Boolean,
         val withheld: Boolean?,
         val outcomeActionable: Boolean?,
     )
@@ -155,7 +176,8 @@ class ViewJudgmentSource(
             decidedAt = judgedAt,
             withheld = withheld != false,
             late = late,
-            backfill = backfill,
+            // 소급 기사(운영 시작 전 기사)에 대한 판정도 소급이다.
+            backfill = backfill || articleBackfill,
             actionable = outcomeActionable ?: judgedBeforeEarliestReference(),
         )
 
@@ -192,6 +214,7 @@ class ViewJudgmentSource(
                     rs.getTimestamp("published_at").toInstant(),
                     rs.getBoolean("late"),
                     rs.getBoolean("backfill"),
+                    rs.getBoolean("article_backfill"),
                     rs.getObject("withheld")?.let { rs.getBoolean("withheld") },
                     rs.getObject("outcome_actionable")?.let { rs.getBoolean("outcome_actionable") },
                 )

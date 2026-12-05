@@ -40,6 +40,8 @@ data class RuleSet(
     val pullback: PullbackRule = PullbackRule(),
     /** 시장 추세 관문(ADR-0033, 설계 4절). ADR-0035 2단계부터 모의 엔진에서 켤 수 있다. */
     val marketTrendGate: MarketTrendGate = MarketTrendGate(),
+    /** 뉴스 관문(ADR-0033, 0035 3단계). 기본은 꺼짐이고, 꺼져 있으면 옛 동작과 같다. */
+    val entryNewsGate: EntryNewsGate = EntryNewsGate(),
 ) {
     init {
         require(version.isNotBlank()) { "version" }
@@ -245,6 +247,34 @@ data class MarketTrendGate(
 
     companion object {
         const val MAX_SMA_DAYS = 197
+    }
+}
+
+/**
+ * 뉴스 관문(ADR-0033, 0035 3단계, 설계 4절). 그 종목에 [windowHours]시간 안의 주 판정자 악재 판정이나
+ * 고정한 의견 모델·프롬프트(opinion.model, opinion.promptVersion)의 sell 의견이 기준 확률 이상이면 신규 매수만 막는다.
+ * 숫자는 설계의 제안값이고, 바꾸려면 규칙 version을 올린다(ADR-0035).
+ */
+data class EntryNewsGate(
+    val enabled: Boolean = false,
+    val windowHours: Int = 24,
+    val negativeJudgmentMinProbability: BigDecimal = BigDecimal("0.8"),
+    val opinionSellMinProbability: BigDecimal = BigDecimal("0.8"),
+) {
+    init {
+        require(windowHours in 1..MAX_WINDOW_HOURS) { "entryNewsGate.windowHours must be in 1..$MAX_WINDOW_HOURS" }
+        require(negativeJudgmentMinProbability.signum() > 0 && negativeJudgmentMinProbability <= BigDecimal.ONE) {
+            "entryNewsGate.negativeJudgmentMinProbability must be in (0, 1]"
+        }
+        require(opinionSellMinProbability.signum() > 0 && opinionSellMinProbability <= BigDecimal.ONE) {
+            "entryNewsGate.opinionSellMinProbability must be in (0, 1]"
+        }
+    }
+
+    val window: Duration get() = Duration.ofHours(windowHours.toLong())
+
+    companion object {
+        const val MAX_WINDOW_HOURS = 168
     }
 }
 

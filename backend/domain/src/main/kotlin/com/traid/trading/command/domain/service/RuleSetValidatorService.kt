@@ -35,6 +35,13 @@ object RuleSetValidatorService {
             }
             if (rules.opinion.promptVersion.isBlank()) out += "exit.opinionSellMinProbability requires opinion.promptVersion"
         }
+        // ADR-0035 3단계, fail closed. 의견 모델을 고정하지 않으면 어느 sell 의견이 막는지 정해지지 않는다.
+        if (rules.entryNewsGate.enabled) {
+            if (rules.opinion.model.isBlank()) out += "entryNewsGate.enabled requires opinion.model (the model_id of the opinion messages)"
+            if (rules.opinion.promptVersion.isBlank()) out += "entryNewsGate.enabled requires opinion.promptVersion"
+            // priceOnly는 AI 입력 없이 시세만 쓴다는 뜻이다. 판정·의견을 읽는 관문과 함께 둘 수 없다.
+            if (rules.priceOnly) out += "entryNewsGate.enabled cannot be on with priceOnly (price-only rules read no judgments or opinions)"
+        }
         // 규칙 ID가 겹치면 경로별 성적을 갈라 잴 수 없으므로 읽을 때 실패한다.
         val ids =
             listOf(

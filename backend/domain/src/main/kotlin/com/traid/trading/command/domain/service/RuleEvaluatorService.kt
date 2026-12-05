@@ -16,6 +16,10 @@ import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.MarketTrendDecision
 import com.traid.trading.command.domain.vo.MoodDecision
+import com.traid.trading.command.domain.vo.NewsGateBlock
+import com.traid.trading.command.domain.vo.NewsGateDecision
+import com.traid.trading.command.domain.vo.NewsGateEvidence
+import com.traid.trading.command.domain.vo.NewsGateInputs
 import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OrderId
@@ -36,6 +40,7 @@ import java.math.MathContext
 import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /** 주문은 이 규칙이 정한다. AI는 판단 재료만 준다(ADR-0005). 운영 엔진과 백테스트가 같은 코드를 쓴다. */
 object RuleEvaluatorService {
@@ -67,6 +72,9 @@ object RuleEvaluatorService {
         val moodDecisions: Map<Market, MoodDecision> = emptyMap(),
         val reboundRejections: Map<String, Int> = emptyMap(),
         val pullbackRejections: Map<String, Int> = emptyMap(),
+        val newsGateBlocks: List<NewsGateBlock> = emptyList(),
+        /** 뉴스 관문이 한 진입을 정하다 난 예외. 그 진입만 news_gate_unknown이 된다. */
+        val newsGateErrors: List<String> = emptyList(),
     )
 
     fun evaluate(
@@ -94,6 +102,8 @@ object RuleEvaluatorService {
         val moods = linkedMapOf<Market, MoodDecision>()
         val reboundRejections = linkedMapOf<String, Int>()
         val pullbackRejections = linkedMapOf<String, Int>()
+        val newsGateBlocks = mutableListOf<NewsGateBlock>()
+        val newsGateErrors = mutableListOf<String>()
         // 보호 주문과 손절·익절은 시세만으로 돈다. 청산이 읽는 에이전트 메시지는 sell 의견뿐이고, 없으면 그 규칙만 발동하지 않는다(ADR-0021 13절, ADR-0032).
         val out =
             exits(rules, snapshot, usable, inputs.exitOpinions, portfolio, now) +
@@ -111,8 +121,20 @@ object RuleEvaluatorService {
                     moods,
                     reboundRejections,
                     pullbackRejections,
+                    newsGateBlocks,
+                    newsGateErrors,
                 )
-        return Evaluation(out, rejections, breakoutRejections, opinionRejections, moods, reboundRejections, pullbackRejections)
+        return Evaluation(
+            out,
+            rejections,
+            breakoutRejections,
+            opinionRejections,
+            moods,
+            reboundRejections,
+            pullbackRejections,
+            newsGateBlocks,
+            newsGateErrors,
+        )
     }
 
     fun usableJudgments(
@@ -405,23 +427,43 @@ object RuleEvaluatorService {
         moods: MutableMap<Market, MoodDecision>,
         reboundRejections: MutableMap<String, Int>,
         pullbackRejections: MutableMap<String, Int>,
+        newsGateBlocks: MutableList<NewsGateBlock>,
+        newsGateErrors: MutableList<String>,
     ): List<OrderIntent> {
         val trendClosed = trendClosedMarkets(rules, inputs)
+        // 뉴스 관문이 막은 종목은 뒤 경로에서 고른 것으로 본다. 후보 종목마다 결정과 기록이 하나다.
+        val newsStopped = mutableSetOf<Symbol>()
 
-        // 시장 추세 관문(설계 4절)은 진입 주문만 줄인다. 청산과 보호 주문은 exits()에서 따로 나오므로 닿지 않는다.
-        // 통과한 진입에는 관문이 본 지수 값을 남긴다(설계 6절).
+        // 관문(설계 4절)은 시장 추세, 뉴스 순서이고 진입 주문만 줄인다. 청산과 보호 주문은 exits()와 protectiveOrder()에서 따로 나오므로 닿지 않는다.
+        // 통과한 진입에는 관문이 본 값을 남긴다(설계 6절).
         fun gated(
             intents: List<OrderIntent>,
             pathRejections: MutableMap<String, Int>,
         ): List<OrderIntent> =
             intents.mapNotNull { intent ->
-                val reason = trendClosed[intent.market]
-                if (reason != null) {
-                    pathRejections[reason] = (pathRejections[reason] ?: 0) + 1
-                    null
-                } else {
-                    withTrendInputs(rules, inputs, intent)
+                val trendReason = trendClosed[intent.market]
+                if (trendReason != null) {
+                    pathRejections[trendReason] = (pathRejections[trendReason] ?: 0) + 1
+                    return@mapNotNull null
                 }
+                val passed = withTrendInputs(rules, inputs, intent)
+                if (!rules.entryNewsGate.enabled) return@mapNotNull passed
+                // 한 진입을 정하다 난 예외는 그 진입만 닫는다. 같은 평가의 청산과 다른 후보는 그대로 나온다(모르면 사지 않는다).
+                val (news, barDate) =
+                    try {
+                        newsGateFor(rules, inputs.newsGate, passed, now)
+                    } catch (e: Exception) {
+                        newsGateErrors += "${intent.symbol.value}: ${e.javaClass.simpleName}"
+                        NewsGateDecision.unknown() to null
+                    }
+                val newsReason = news.reason ?: return@mapNotNull withNewsGateInputs(rules, passed, news)
+                pathRejections[newsReason] = (pathRejections[newsReason] ?: 0) + 1
+                newsStopped += intent.symbol
+                val evidence = news.evidence
+                if (evidence != null && barDate != null) {
+                    newsGateBlocks += NewsGateBlock(now, passed, barDate, newsReason, evidence, rules.version)
+                }
+                null
             }
         val out = mutableListOf<OrderIntent>()
         // 경로 순서는 설계 3.2다. 한 종목은 앞 경로가 고르면 뒤 경로가 사지 않는다.
@@ -430,24 +472,133 @@ object RuleEvaluatorService {
                 gated(judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections), rejections)
         }
         if (rules.breakout.enabled) {
-            val taken = out.map { it.symbol }.toSet()
+            val taken = out.map { it.symbol }.toSet() + newsStopped
             out += gated(breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections), breakoutRejections)
         }
         if (rules.pullback.enabled && inputs.pullbacks.isNotEmpty()) {
-            val taken = out.map { it.symbol }.toSet()
+            val taken = out.map { it.symbol }.toSet() + newsStopped
             out += gated(pullbackEntries(rules, limits, snapshot, inputs, portfolio, now, taken, pullbackRejections), pullbackRejections)
         }
         // 반등 신호는 백테스트만 넣는다(ADR-0024).
         if (rules.rebound.enabled && inputs.rebounds.isNotEmpty()) {
-            val taken = out.map { it.symbol }.toSet()
+            val taken = out.map { it.symbol }.toSet() + newsStopped
             out += gated(reboundEntries(rules, limits, snapshot, inputs, portfolio, now, taken, reboundRejections), reboundRejections)
         }
         if (rules.opinion.enabled && !rules.priceOnly) {
-            val taken = out.map { it.symbol }.toSet()
+            val taken = out.map { it.symbol }.toSet() + newsStopped
             out +=
                 gated(opinionEntries(rules, limits, snapshot, inputs, portfolio, now, taken, opinionRejections, moods), opinionRejections)
         }
         return out
+    }
+
+    /**
+     * 뉴스 관문(ADR-0033, 0035 3단계, 설계 4절). 그 종목에 [now] 전 [EntryNewsGate.windowHours]시간 안의
+     * 주 판정자 악재 판정(판단 보류·늦음·소급 아님)이나 고정 모델·프롬프트의 sell 의견(판단 보류·늦음 아님)이 기준 확률 이상이면 막는다.
+     * 둘 다 있으면 판정이 사유다. 입력을 읽지 못했으면([inputs]가 null) 막는다(모르면 사지 않는다).
+     * 기준 가격 시각(actionable)은 보지 않는다: 그것은 채점의 표본을 고르는 조건이고, 관문은 사는 것을 줄이기만 한다.
+     */
+    fun newsGate(
+        rules: RuleSet,
+        inputs: NewsGateInputs?,
+        market: Market,
+        symbol: Symbol,
+        now: Instant,
+    ): NewsGateDecision {
+        if (inputs == null) return NewsGateDecision.unknown()
+        val gate = rules.entryNewsGate
+
+        fun inWindow(at: Instant) = !at.isAfter(now) && Duration.between(at, now) <= gate.window
+        val judgments =
+            inputs.judgments.filter {
+                it.market == market &&
+                    Symbol.same(market, it.symbol, symbol) &&
+                    it.modelId == rules.primaryModel &&
+                    !it.withheld &&
+                    !it.late &&
+                    !it.backfill &&
+                    inWindow(it.decidedAt)
+            }
+        val opinions =
+            inputs.opinions.filter {
+                it.market == market &&
+                    Symbol.same(market, it.symbol, symbol) &&
+                    it.modelId == rules.opinion.model &&
+                    it.promptVersion == rules.opinion.promptVersion &&
+                    !it.withheld &&
+                    !it.late &&
+                    inWindow(it.decidedAt)
+            }
+        val negative =
+            judgments
+                .filter { it.direction == JudgmentDirection.NEGATIVE && it.probability >= gate.negativeJudgmentMinProbability }
+                .sortedWith(compareByDescending<JudgmentInput> { it.probability }.thenByDescending { it.decidedAt }.thenBy { it.id })
+                .firstOrNull()
+        val sell =
+            opinions
+                .filter { it.action == OpinionAction.SELL && it.probability >= gate.opinionSellMinProbability }
+                .sortedWith(compareByDescending<OpinionInput> { it.probability }.thenByDescending { it.decidedAt }.thenBy { it.id })
+                .firstOrNull()
+        val seenJudgments = judgments.map { it.id }
+        val seenOpinions = opinions.map { it.id }
+        return when {
+            negative != null ->
+                NewsGateDecision(
+                    Rejection.NEWS_NEGATIVE,
+                    NewsGateEvidence(negative.id, negative.modelId, null, negative.probability, negative.decidedAt),
+                    seenJudgments,
+                    seenOpinions,
+                )
+            sell != null ->
+                NewsGateDecision(
+                    Rejection.OPINION_SELL,
+                    NewsGateEvidence(sell.id, sell.modelId, sell.promptVersion, sell.probability, sell.decidedAt),
+                    seenJudgments,
+                    seenOpinions,
+                )
+            else -> NewsGateDecision(null, null, seenJudgments, seenOpinions)
+        }
+    }
+
+    /**
+     * 진입 하나에 대한 뉴스 관문 결정과 그 후보의 완결일. 이미 막혀 저장된 후보(같은 시장·종목·완결일)는 창과 상관없이 막고,
+     * 다시 저장하지 않도록 증거를 두지 않는다. 완결일을 정할 수 없으면 예외이고 부르는 쪽이 그 진입을 닫는다.
+     */
+    private fun newsGateFor(
+        rules: RuleSet,
+        inputs: NewsGateInputs?,
+        intent: OrderIntent,
+        now: Instant,
+    ): Pair<NewsGateDecision, LocalDate?> {
+        if (inputs == null) return NewsGateDecision.unknown() to null
+        val barDate =
+            intent.snapshot.values[PlanKeys.BAR_DATE]?.let { LocalDate.parse(it) }
+                ?: checkNotNull(inputs.completedBarDates[intent.market]) { "no completed bar date for ${intent.market}" }
+        val earlier =
+            inputs.blocked.firstOrNull {
+                it.market == intent.market && it.barDate == barDate && Symbol.same(intent.market, it.symbol, intent.symbol)
+            }
+        if (earlier != null) return NewsGateDecision(earlier.reason, null, emptyList(), emptyList()) to barDate
+        return newsGate(rules, inputs, intent.market, intent.symbol, now) to barDate
+    }
+
+    /** 관문이 본 ID는 values에만 둔다. InputSnapshot.judgmentIds에 넣으면 판정 경로가 "쓴 판정"으로 센다. */
+    private fun withNewsGateInputs(
+        rules: RuleSet,
+        intent: OrderIntent,
+        decision: NewsGateDecision,
+    ): OrderIntent {
+        val gate = rules.entryNewsGate
+        val values =
+            intent.snapshot.values +
+                mapOf(
+                    "newsGateJudgmentIds" to decision.judgmentIds.joinToString(","),
+                    "newsGateOpinionIds" to decision.opinionIds.joinToString(","),
+                    "newsGateWindowHours" to gate.windowHours.toString(),
+                    "newsGateNegativeMinProbability" to gate.negativeJudgmentMinProbability.toPlainString(),
+                    "newsGateOpinionSellMinProbability" to gate.opinionSellMinProbability.toPlainString(),
+                )
+        return intent.copy(snapshot = intent.snapshot.copy(values = values))
     }
 
     private fun withTrendInputs(
@@ -667,7 +818,7 @@ object RuleEvaluatorService {
                         values =
                             mapOf(
                                 PlanKeys.PATH to "breakout",
-                                "barDate" to hit.barDate.toString(),
+                                PlanKeys.BAR_DATE to hit.barDate.toString(),
                                 "breakoutKind" to hit.kind.name,
                                 "levelPrice" to hit.levelPrice.fmt(),
                                 "touches" to hit.touches.toString(),
@@ -719,7 +870,7 @@ object RuleEvaluatorService {
                         values =
                             mapOf(
                                 PlanKeys.PATH to "pullback",
-                                "barDate" to hit.barDate.toString(),
+                                PlanKeys.BAR_DATE to hit.barDate.toString(),
                                 "barClose" to hit.close.fmt(),
                                 "peakClose" to hit.peakClose.fmt(),
                                 "pullbackLowClose" to hit.pullbackLowClose.fmt(),
@@ -768,7 +919,7 @@ object RuleEvaluatorService {
                         values =
                             mapOf(
                                 PlanKeys.PATH to "rebound",
-                                "barDate" to hit.barDate.toString(),
+                                PlanKeys.BAR_DATE to hit.barDate.toString(),
                                 "barClose" to hit.close.fmt(),
                                 "peakClose" to hit.peakClose.fmt(),
                                 "troughClose" to hit.troughClose.fmt(),

@@ -116,11 +116,65 @@ class EngineContextTest {
     fun theShippedRulesBootWithTheChartPathsAndTheTrendGateOn() {
         boot().use { ctx ->
             val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
-            assertEquals("2026-12-05.1", rules.version)
+            assertEquals("2026-12-05.2", rules.version)
             assertTrue(rules.breakout.enabled && rules.pullback.enabled && rules.marketTrendGate.enabled)
             assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled || rules.rebound.enabled)
             assertNotNull(ctx.getBean(com.traid.trading.infra.client.TossIndexCloses::class.java))
             assertTrue(ctx.getBean(EngineRunner::class.java).startup().clean)
+        }
+    }
+
+    @Test
+    fun theShippedRulesTurnTheNewsGateOnAndTheEngineReadsTheJudgmentViewAndWritesTheBlockTable() {
+        boot().use { ctx ->
+            val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
+            assertEquals(
+                com.traid.trading.command.domain.vo
+                    .EntryNewsGate(enabled = true),
+                rules.entryNewsGate,
+            )
+            val now = java.time.Instant.now()
+            assertEquals(
+                emptyList(),
+                ctx
+                    .getBean(com.traid.trading.infra.persistence.ViewJudgmentSource::class.java)
+                    .recentJudgments(now.minus(rules.entryNewsGate.window), now),
+            )
+            val store = ctx.getBean(com.traid.trading.infra.persistence.JdbcNewsGateBlockStore::class.java)
+            val jdbc = ctx.getBean(org.springframework.jdbc.core.JdbcTemplate::class.java)
+            jdbc.update("delete from trading_news_gate_block")
+            val block =
+                com.traid.trading.command.domain.vo.NewsGateBlock(
+                    now,
+                    com.traid.trading.command.domain.vo.OrderIntent(
+                        "entry.breakout",
+                        com.traid.trading.command.domain.vo.OrderKind.ENTRY,
+                        com.traid.common.Symbol("005930"),
+                        com.traid.common.Market.KR,
+                        com.traid.trading.command.domain.vo.Side.BUY,
+                        3,
+                        java.math.BigDecimal("70000"),
+                        java.math.BigDecimal("70000"),
+                        java.math.BigDecimal("210000"),
+                        com.traid.trading.command.domain.vo
+                            .InputSnapshot(now, mapOf("hitId" to "breakout:005930:2026-12-04")),
+                    ),
+                    java.time.LocalDate.of(2026, 12, 4),
+                    "opinion_sell",
+                    com.traid.trading.command.domain.vo
+                        .NewsGateEvidence("op-1", "ollama:qwen3:30b", "opinion-v3", java.math.BigDecimal("0.9"), now),
+                    rules.version,
+                )
+            repeat(2) { store.record(block) }
+            assertEquals(1, jdbc.queryForObject("select count(*) from trading_news_gate_block", Int::class.java))
+            assertEquals(
+                "opinion_sell",
+                store
+                    .blocked(listOf(com.traid.common.Symbol("005930")))
+                    .single()
+                    .reason,
+            )
+            jdbc.update("delete from trading_news_gate_block")
         }
     }
 

@@ -1,0 +1,22 @@
+id: ADR-0035#news-gate-blocks-entries-only
+claim: 뉴스 관문은 그 종목에 24시간 안의 주 판정자 악재 판정(0.8 이상, 판단 보류·늦음·소급 아님)이 있으면 news_negative, 고정 모델·프롬프트의 sell 의견(0.8 이상, 판단 보류·늦음 아님)이 있으면 opinion_sell로 진입만 막고, 같은 순환의 손절 청산과 보호 주문은 그대로 낸다. 다른 판정 모델, 다른 의견 모델·프롬프트, 0.8 미만, 24시간 넘은 것, 다른 종목은 막지 않는다. 관문은 시장 추세 관문 다음이다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - RuleEvaluatorNewsGateTest.withNothingAgainstTheSymbolTheGatePasses
+  - RuleEvaluatorNewsGateTest.aConfidentNegativeJudgmentOfThePrimaryJudgeBlocksWithNewsNegative
+  - RuleEvaluatorNewsGateTest.aConfidentSellOpinionOfTheFixedModelAndPromptBlocksWithOpinionSell
+  - RuleEvaluatorNewsGateTest.whenBothAreThereTheJudgmentIsTheReasonAndTheStrongestOneIsKept
+  - RuleEvaluatorNewsGateTest.heldLateAndRetroactiveJudgmentsDoNotBlock
+  - RuleEvaluatorNewsGateTest.onlyThePrimaryJudgeCounts
+  - RuleEvaluatorNewsGateTest.belowTheMinimumProbabilityNothingBlocks
+  - RuleEvaluatorNewsGateTest.onlyTheWindowBeforeTheCycleCounts
+  - RuleEvaluatorNewsGateTest.otherModelsPromptsActionsAndFlaggedOpinionsDoNotBlock
+  - RuleEvaluatorNewsGateTest.anotherSymbolsNewsDoesNotBlock
+  - RuleEvaluatorNewsGateTest.theMinimumProbabilitiesComeFromTheRules
+  - RuleEvaluatorNewsGateTest.theNewsGateRunsAfterTheTrendGate
+  - RuleEvaluatorNewsGateTest.theNewsGateDoesNotTouchExitsOrProtectiveOrders
+  - NewsGatePathTest.aNegativeJudgmentBlocksThePullbackEntryButTheSameCycleStillSellsAHoldingAtItsStop
+  - NewsGatePathTest.aSellOpinionOfTheFixedModelBlocksAndIsRecorded
+  - NewsGatePathTest.withoutConfidentBadNewsTheEntryGoesThroughAndKeepsTheIdsTheGateSaw
+note: 기준 가격 시각(매매 가능 판정의 actionable)은 보지 않는다. 그것은 채점 표본을 고르는 조건이고 관문은 사는 것을 줄이기만 한다(RuleEvaluatorNewsGateTest.aJudgmentJudgedAfterTheReferencePriceTimeStillBlocks). sell 의견에서 판단 보류·늦음을 빼는 것은 CLAUDE.md(판단 보류는 매매에 쓰지 않는다)와 sell 의견 청산(exit.opinion_sell)의 조건을 따른 것이고, ADR-0035 변경 2026-12-05에 적는다

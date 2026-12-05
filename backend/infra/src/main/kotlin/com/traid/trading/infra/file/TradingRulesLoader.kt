@@ -4,6 +4,7 @@ import com.traid.trading.command.domain.service.RuleSetValidatorService
 import com.traid.trading.command.domain.vo.BreakoutRule
 import com.traid.trading.command.domain.vo.ChartFilterRule
 import com.traid.trading.command.domain.vo.CostAssumptions
+import com.traid.trading.command.domain.vo.EntryNewsGate
 import com.traid.trading.command.domain.vo.EntryRule
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.ExitRules
@@ -124,6 +125,7 @@ object TradingRulesLoader {
             "rebound",
             "pullback",
             "marketTrendGate",
+            "entryNewsGate",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
@@ -152,6 +154,9 @@ object TradingRulesLoader {
         )
         val trendGate = root.section("marketTrendGate")
         trendGate?.only("enabled", "smaDays")
+        // ADR-0035 3단계. 절이 없으면 관문이 없다(옛 동작).
+        val newsGate = root.section("entryNewsGate")
+        newsGate?.only("enabled", "windowHours", "negativeJudgmentMinProbability", "opinionSellMinProbability")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays", "opinionSellMinProbability")
         val sizing = root.section("sizing")
@@ -372,6 +377,15 @@ object TradingRulesLoader {
                     MarketTrendGate(
                         enabled = trendGate?.bool("enabled") ?: defaults.marketTrendGate.enabled,
                         smaDays = trendGate?.int("smaDays") ?: defaults.marketTrendGate.smaDays,
+                    ),
+                entryNewsGate =
+                    EntryNewsGate(
+                        enabled = newsGate?.bool("enabled") ?: defaults.entryNewsGate.enabled,
+                        windowHours = newsGate?.int("windowHours") ?: defaults.entryNewsGate.windowHours,
+                        negativeJudgmentMinProbability =
+                            newsGate?.decimal("negativeJudgmentMinProbability") ?: defaults.entryNewsGate.negativeJudgmentMinProbability,
+                        opinionSellMinProbability =
+                            newsGate?.decimal("opinionSellMinProbability") ?: defaults.entryNewsGate.opinionSellMinProbability,
                     ),
                 moodGate =
                     MoodGate(

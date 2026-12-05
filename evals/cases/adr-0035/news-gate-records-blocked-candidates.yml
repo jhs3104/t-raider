@@ -1,0 +1,19 @@
+id: ADR-0035#news-gate-records-blocked-candidates
+claim: 뉴스 관문에 막힌 후보는 engine이 trading_news_gate_block에 사유, 막은 판정·의견 ID와 모델·프롬프트 버전·확률·시각, 경로, 완결 일봉 날짜, 막지 않았다면 냈을 주문(지정가, 수량, 계획이 든 입력 스냅샷), 규칙 version·해시와 함께 남긴다. 후보는 시장·종목·완결일마다 한 행이다. 앞 경로에서 막힌 종목은 같은 순환의 뒤 경로가 다시 묻지 않고(고른 것으로 거절), 행은 처음 막은 경로의 것이다. 한 번 막힌 후보는 판정·의견이 창을 벗어나도 그 완결일 동안 계속 막혀서 같은 신호가 "막힘"이면서 "삼"이 되지 않는다. 사유와 근거가 맞지 않는 행은 표가 거절한다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - RuleEvaluatorNewsGateTest.theGateRemovesTheBlockedEntryAndReturnsItAsABlockedCandidate
+  - RuleEvaluatorNewsGateTest.aSymbolTheGateStoppedOnAnEarlierPathIsTakenForTheLaterPathsAndRecordedOnce
+  - RuleEvaluatorNewsGateTest.aCandidateBlockedOnItsBarDateStaysBlockedAfterTheNewsLeavesTheWindow
+  - RuleEvaluatorNewsGateTest.aPathWithoutABarDateUsesTheCompletedBarDateOfItsMarketAndClosesWithoutOne
+  - NewsGatePathTest.aBlockedCandidateIsRecordedWithItsReasonTheJudgmentAndThePlan
+  - NewsGatePathTest.aSellOpinionOfTheFixedModelBlocksAndIsRecorded
+  - NewsGatePathTest.aBlockedCandidateStaysBlockedForItsBarDateAfterTheNewsIsGone
+  - NewsGateBlockStoreTest.aBlockedCandidateIsStoredWithItsReasonEvidencePlanAndRules
+  - NewsGateBlockStoreTest.theSameCandidateIsStoredOnlyOnceAndKeepsTheFirstBlock
+  - NewsGateBlockStoreTest.theStoredBlocksAreReadBackForTheCandidateSymbols
+  - NewsGateBlockStoreTest.anOpinionBlockKeepsTheOpinionIdAndItsPromptVersion
+  - NewsGateBlockStoreTest.theTableRefusesAReasonWithoutItsOwnEvidence
+  - EngineContextTest.theShippedRulesTurnTheNewsGateOnAndTheEngineReadsTheJudgmentViewAndWritesTheBlockTable
+note: news_gate_unknown은 막은 판정·의견(근거)이 없으므로 경로의 거절 수에만 세고 표에는 남기지 않는다. 판정의 프롬프트 버전은 계약 뷰 trading_judgment_v에 없어서 판정이 막은 행은 비어 있다. "막지 않았다면" 수익의 채점은 아직 만들지 않았다(30건 이상 쌓인 뒤)

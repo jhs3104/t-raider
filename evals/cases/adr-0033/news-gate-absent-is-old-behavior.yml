@@ -3,4 +3,3 @@ claim: 규칙 파일에 entryNewsGate가 없으면 옛 동작과 같다
 source: docs/adr/0033-chart-rules-enter-news-gates.md
 kind: design
 check: evals/rubrics/design-conformance.md
-pending: ADR-0035 3단계

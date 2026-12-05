@@ -12,6 +12,8 @@ import com.traid.trading.command.domain.vo.InputSnapshot
 import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.NewsGateBlock
+import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
@@ -104,13 +106,48 @@ class LeakyJudgments(
 
 class PointInTimeJudgments(
     val all: MutableList<JudgmentInput> = mutableListOf(),
-) : JudgmentSource {
+) : JudgmentSource,
+    RecentJudgmentSource {
     override fun judgments(
         notBefore: Instant,
         asOf: Instant,
     ): List<JudgmentInput> = all.filter { !it.decidedAt.isBefore(notBefore) && !it.decidedAt.isAfter(asOf) }
 
+    var recentBroken = false
+
+    override fun recentJudgments(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<JudgmentInput> {
+        check(!recentBroken) { "view unreadable" }
+        return judgments(notBefore, asOf)
+    }
+
     override fun nasdaqChangePct(asOf: Instant): IndicatorReading? = null
+}
+
+/** JdbcNewsGateBlockStore처럼 같은 시장·종목·완결일은 처음 것 하나만 남긴다. */
+class InMemoryNewsGateBlocks : NewsGateBlockStore {
+    val records = mutableListOf<NewsGateBlock>()
+    var calls = 0
+    var readBroken = false
+
+    override fun record(block: NewsGateBlock) {
+        calls++
+        if (records.none {
+                it.intent.market == block.intent.market && it.intent.symbol == block.intent.symbol && it.barDate == block.barDate
+            }
+        ) {
+            records += block
+        }
+    }
+
+    override fun blocked(symbols: Collection<Symbol>): List<NewsGateBlockedCandidate> {
+        check(!readBroken) { "table unreadable" }
+        return records
+            .filter { it.intent.symbol in symbols }
+            .map { NewsGateBlockedCandidate(it.intent.market, it.intent.symbol, it.barDate, it.reason) }
+    }
 }
 
 enum class SpyMode { NORMAL, TIMEOUT_AFTER_DELIVERY, TIMEOUT_LOST, THROW, REJECT }
@@ -160,6 +197,8 @@ class Rig(
     backtestRebound: Boolean = false,
     /** 시장 추세 관문의 지수 종가. 없으면 관문이 켜졌을 때 사지 않는다. 눌림목 훑기는 규칙이 켜면 순환이 만든다. */
     indexCloses: IndexCloseSource? = null,
+    /** 뉴스 관문(ADR-0035 3단계)이 읽는 판정. 기본은 [judgmentSource]다. */
+    recentJudgments: RecentJudgmentSource? = judgmentSource as? RecentJudgmentSource,
 ) {
     val clock = SteppingClock(start)
     val quotes = FakeQuotes().also { it.clock = clock }
@@ -170,6 +209,9 @@ class Rig(
 
     var pauseOnly = false
     var killSwitchBroken = false
+
+    /** null이 아니면 EntryGate가 신규 진입을 막는다. */
+    var entryGateReason: String? = null
     val watch = mutableListOf(Instrument(SAMSUNG, Market.KR, "삼성전자"))
 
     var members: IndexMembership = IndexMembership.EMPTY
@@ -178,6 +220,7 @@ class Rig(
     val opinions = mutableListOf<com.traid.trading.command.domain.vo.OpinionInput>()
     val moods = mutableListOf<com.traid.trading.command.domain.vo.MoodInput>()
     var opinionsBroken = false
+    val newsGateBlocks = InMemoryNewsGateBlocks()
     private var seq = 0
     val portfolios = PortfolioAssembler(store.positions, store.orders)
     private val killSwitch =
@@ -226,7 +269,7 @@ class Rig(
             portfolios,
             store.status,
             clock,
-            EntryGate.OPEN,
+            { entryGateReason },
             fxSettler,
             membership = { members },
             onCandidates = { candidateHints += it },
@@ -241,6 +284,8 @@ class Rig(
             },
             reboundScanner = if (backtestRebound) ReboundScanner(rules, quotes, calendar) else null,
             indexCloses = indexCloses,
+            recentJudgments = recentJudgments,
+            newsGateBlocks = newsGateBlocks,
         )
 
     init {

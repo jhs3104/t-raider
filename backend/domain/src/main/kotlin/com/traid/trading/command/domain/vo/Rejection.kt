@@ -60,6 +60,11 @@ object Rejection {
     const val MARKET_TREND_DOWN = "market_trend_down"
     const val MARKET_TREND_UNKNOWN = "market_trend_unknown"
 
+    /** 뉴스 관문(ADR-0035 3단계, 설계 4절). 판정·의견을 읽지 못하면 사지 않는다. */
+    const val NEWS_NEGATIVE = "news_negative"
+    const val OPINION_SELL = "opinion_sell"
+    const val NEWS_GATE_UNKNOWN = "news_gate_unknown"
+
     /** 신호 채점(ADR-0033): 시가가 진입 지정가보다 높아 모의 증권사도 체결하지 않았을 신호(매수 가격 조정이 음수일 때만 생긴다). */
     const val NOT_FILLED_AT_OPEN = "not_filled_at_open"
 }

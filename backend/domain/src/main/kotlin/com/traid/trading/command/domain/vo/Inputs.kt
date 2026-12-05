@@ -120,6 +120,21 @@ data class RuleInputs(
     val pullbacks: List<PullbackHit> = emptyList(),
     /** 시장 추세 관문이 켜졌을 때만 읽는다. 시장이 없으면 그 시장은 닫힌 것으로 본다(설계 4절). */
     val marketTrend: Map<Market, MarketTrendDecision> = emptyMap(),
+    /** 뉴스 관문이 켜졌을 때만 읽는다. null이면 읽지 못한 것이고 관문이 닫힌다(설계 10절). */
+    val newsGate: NewsGateInputs? = null,
+)
+
+/**
+ * 뉴스 관문의 입력(ADR-0035 3단계). 판정은 주 판정자의 것을 판단 보류·늦음·소급 표시와 함께, 의견은 trading_opinion_v의 것을
+ * 그대로 담는다. 거르는 일은 [com.traid.trading.command.domain.service.RuleEvaluatorService.newsGate]가 한다.
+ */
+data class NewsGateInputs(
+    val judgments: List<JudgmentInput>,
+    val opinions: List<OpinionInput>,
+    /** 이미 막혀 저장된 후보. 같은 시장·종목·완결일이면 판정이 창을 벗어나도 그 신호는 사지 않는다. */
+    val blocked: List<NewsGateBlockedCandidate> = emptyList(),
+    /** 일봉 신호가 없는 경로(판정, 의견)의 완결일. 시장이 없으면 그 시장 후보는 관문이 닫힌다. */
+    val completedBarDates: Map<Market, LocalDate> = emptyMap(),
 )
 
 data class Portfolio(

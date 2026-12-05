@@ -1,0 +1,6 @@
+id: ADR-0035#news-gate-no-record-while-entries-blocked
+claim: 비상 정지 PAUSE_ENTRIES나 EntryGate로 신규 진입이 어차피 막힌 순환은 뉴스 관문에 막힌 후보를 trading_news_gate_block에 남기지 않는다(HALT는 평가하지 않는다). 진입이 다시 열리면 그때 남긴다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - NewsGatePathTest.nothingIsRecordedWhileEntriesAreBlockedAnyway

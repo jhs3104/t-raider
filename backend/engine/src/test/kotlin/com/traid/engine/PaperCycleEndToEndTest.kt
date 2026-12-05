@@ -61,7 +61,7 @@ class PaperCycleEndToEndTest {
     private lateinit var jdbc: JdbcTemplate
     private val samsung = Symbol("005930")
 
-    // 출고 규칙(2026-12-05.1)은 판정 경로를 껐다(ADR-0035). 판정 경로의 진입·청산 흐름을 보려고 켠 사본을 쓴다.
+    // 출고 규칙(2026-12-05.2)은 판정 경로를 껐다(ADR-0035). 판정 경로의 진입·청산 흐름을 보려고 켠 사본을 쓴다.
     private val loaded = TradingRulesLoader.load(TestRulesFiles.shippedWithEnabled("entry").toString())
     private val fingerprint = RulesFingerprint(loaded.version, loaded.hash)
     private val clock = SteppingClock(Instant.parse("2026-11-19T01:00:00Z"))
@@ -127,7 +127,7 @@ class PaperCycleEndToEndTest {
     )
 
     // 출고 규칙의 판정 경로는 고정 청산이다. 지지선 청산의 저장과 재시작을 보려고 판정 경로도 LEVEL로 바꾼다.
-    // 이 시험은 지수 종가를 넘기지 않으므로 시장 추세 관문을 끈다(켜 두면 모든 진입이 막힌다).
+    // 이 시험은 지수 종가와 뉴스 관문의 판정을 넘기지 않으므로 두 관문을 끈다(켜 두면 모든 진입이 막힌다).
     private val rules =
         loaded.rules
             .withExitPolicyForAllPaths(com.traid.trading.command.domain.vo.ExitPolicy.LEVEL)
@@ -135,6 +135,9 @@ class PaperCycleEndToEndTest {
                 marketTrendGate =
                     com.traid.trading.command.domain.vo
                         .MarketTrendGate(enabled = false),
+                entryNewsGate =
+                    com.traid.trading.command.domain.vo
+                        .EntryNewsGate(enabled = false),
             )
 
     private fun engine(source: JudgmentSource = judgments): Engine {

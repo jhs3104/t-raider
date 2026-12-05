@@ -176,10 +176,12 @@ class BacktestRunner(
         val cap = if (useMembers) MAX_MEMBER_SYMBOLS else MAX_SYMBOLS
         if (targets.size > cap) throw BacktestRequestInvalid("a backtest is limited to $cap symbols")
 
+        // 뉴스 관문은 판정이 쌓인 뒤로만 있어 되돌려 잴 수 없다(설계 4절). 백테스트는 관문 없이 돌리고, 관문은 막힌 후보 기록으로 따로 잰다.
         val effective =
             rules.copy(
                 priceOnly = priceOnly || rules.priceOnly,
                 scope = if (useMembers) TradingScope.INDEX_MEMBERS else TradingScope.WATCHLIST,
+                entryNewsGate = rules.entryNewsGate.copy(enabled = false),
             )
         if (entryPaths != null || exitPolicy != null || chartFilter != null || marketTrendGate != null) {
             rejectProblems(RuleSetValidatorService.problems(effective, limits, backtestVariant = true))

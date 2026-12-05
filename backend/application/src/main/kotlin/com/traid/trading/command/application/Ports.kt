@@ -10,6 +10,8 @@ import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.IndicatorReading
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.KillLevel
+import com.traid.trading.command.domain.vo.NewsGateBlock
+import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.Side
@@ -152,6 +154,37 @@ interface JudgmentSource {
     ): List<JudgmentInput>
 
     fun nasdaqChangePct(asOf: Instant): IndicatorReading?
+}
+
+/**
+ * 뉴스 관문(ADR-0035 3단계)이 읽는 판정. DB 계약 뷰 `trading_judgment_v`에서 주 판정자의 판정을 판단 보류·늦음·소급 표시와 함께
+ * 거르지 않고 돌려준다. 거르는 일은 RuleEvaluatorService.newsGate가 한다. 판정 시각이 [asOf]보다 늦은 것은 돌려주지 않는다.
+ * 읽지 못하면 예외를 던지고, 부르는 쪽이 관문을 닫는다.
+ */
+fun interface RecentJudgmentSource {
+    fun recentJudgments(
+        notBefore: Instant,
+        asOf: Instant,
+    ): List<JudgmentInput>
+}
+
+/**
+ * 뉴스 관문에 막힌 진입 후보(ADR-0035 3단계). engine만 쓴다. 같은 시장·종목·완결일은 처음 막힌 것 하나만 남는다.
+ * [blocked]를 읽지 못하면 예외를 던지고, 부르는 쪽이 관문을 닫는다.
+ */
+interface NewsGateBlockStore {
+    fun record(block: NewsGateBlock)
+
+    fun blocked(symbols: Collection<Symbol>): List<NewsGateBlockedCandidate>
+
+    companion object {
+        val NONE =
+            object : NewsGateBlockStore {
+                override fun record(block: NewsGateBlock) = Unit
+
+                override fun blocked(symbols: Collection<Symbol>): List<NewsGateBlockedCandidate> = emptyList()
+            }
+    }
 }
 
 /**

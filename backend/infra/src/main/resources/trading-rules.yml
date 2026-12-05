@@ -25,7 +25,10 @@
 #   시장 추세 관문도 켠다. 시작일을 옮기는 백테스트에서 켠 쪽이 덜 잃고 낙폭이 작았다(거래가 줄어서이고, 신호당 성적의 근거는 아니다).
 #   모의 성적은 "관문 켬" 분포와 견준다(ADR-0035).
 #   돌파와 1단계에서 끈 것은 그대로다. 이전 version(2026-12-04.1)의 성적은 규칙 ID별로 그대로 남는다.
-version: "2026-12-05.1"
+# 2026-12-05.2: 뉴스 관문(entryNewsGate)을 켰다(ADR-0035 3단계, 모의 모드). 값은 설계의 제안값(24시간, 0.8, 0.8)이다.
+#   신규 매수만 막고 청산과 보호 주문은 그대로다. 막힌 후보는 trading_news_gate_block에 남겨, 30건 이상 쌓이면 통과한 후보와 수익을 견준다.
+#   진입 경로, 시장 추세 관문, 청산은 이전 version(2026-12-05.1)과 같다.
+version: "2026-12-05.2"
 
 # 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
 primaryModel: jev
@@ -127,6 +130,16 @@ pullback:
 marketTrendGate:
   enabled: true
   smaDays: 60
+
+# 뉴스 관문 (ADR-0033, 0035 3단계). 그 종목에 windowHours시간 안의 주 판정자 악재 판정(확률 negativeJudgmentMinProbability 이상,
+# 판단 보류·늦음·소급 아님)이나 opinion.model·opinion.promptVersion의 sell 의견(확률 opinionSellMinProbability 이상, 판단 보류·늦음 아님)이
+# 있으면 사지 않는다(사유 news_negative, opinion_sell). 판정·의견을 읽지 못하면 사지 않는다(news_gate_unknown). 청산과 보호 주문은 보지 않는다.
+# 이 절이 없으면 관문이 없다. 켜면 opinion.model이 있어야 한다. 백테스트는 이 관문 없이 돈다(되돌려 잴 수 없다).
+entryNewsGate:
+  enabled: true
+  windowHours: 24
+  negativeJudgmentMinProbability: 0.8
+  opinionSellMinProbability: 0.8
 
 # 분위기 관문 (ADR-0021). 고른 진입 경로의 신규 매수만 막거나 줄인다. 청산과 보호 주문은 보지 않는다.
 # 그 시장의 오늘 분위기: risk_on 1배, neutral neutralFactor배, risk_off·unknown·없음은 신규 매수 없음.

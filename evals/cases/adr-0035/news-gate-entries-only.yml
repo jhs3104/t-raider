@@ -3,4 +3,3 @@ claim: 뉴스 관문(entryNewsGate)은 24시간 안의 주 판정자 악재 판�
 source: docs/adr/0035-chart-engine-news-only-blocks.md
 kind: design
 check: evals/rubrics/design-conformance.md
-pending: ADR-0035 3단계
