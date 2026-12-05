@@ -409,16 +409,22 @@ object RuleEvaluatorService {
         val trendClosed = trendClosedMarkets(rules, inputs)
 
         // 시장 추세 관문(설계 4절)은 진입 주문만 줄인다. 청산과 보호 주문은 exits()에서 따로 나오므로 닿지 않는다.
+        // 통과한 진입에는 관문이 본 지수 값을 남긴다(설계 6절).
         fun gated(
             intents: List<OrderIntent>,
             pathRejections: MutableMap<String, Int>,
         ): List<OrderIntent> =
-            intents.filter { intent ->
-                val reason = trendClosed[intent.market] ?: return@filter true
-                pathRejections[reason] = (pathRejections[reason] ?: 0) + 1
-                false
+            intents.mapNotNull { intent ->
+                val reason = trendClosed[intent.market]
+                if (reason != null) {
+                    pathRejections[reason] = (pathRejections[reason] ?: 0) + 1
+                    null
+                } else {
+                    withTrendInputs(rules, inputs, intent)
+                }
             }
         val out = mutableListOf<OrderIntent>()
+        // 경로 순서는 설계 3.2다. 한 종목은 앞 경로가 고르면 뒤 경로가 사지 않는다.
         if (rules.entry.enabled) {
             out +=
                 gated(judgmentEntries(rules, limits, snapshot, inputs, usable, portfolio, now, rejections), rejections)
@@ -427,11 +433,11 @@ object RuleEvaluatorService {
             val taken = out.map { it.symbol }.toSet()
             out += gated(breakoutEntries(rules, limits, snapshot, inputs, portfolio, now, taken, breakoutRejections), breakoutRejections)
         }
-        // 눌림목과 반등 신호는 백테스트만 넣는다. 운영 엔진에서는 이 경로로 주문이 나가지 않는다(ADR-0024, 0033). 순서는 설계 3.2다.
         if (rules.pullback.enabled && inputs.pullbacks.isNotEmpty()) {
             val taken = out.map { it.symbol }.toSet()
             out += gated(pullbackEntries(rules, limits, snapshot, inputs, portfolio, now, taken, pullbackRejections), pullbackRejections)
         }
+        // 반등 신호는 백테스트만 넣는다(ADR-0024).
         if (rules.rebound.enabled && inputs.rebounds.isNotEmpty()) {
             val taken = out.map { it.symbol }.toSet()
             out += gated(reboundEntries(rules, limits, snapshot, inputs, portfolio, now, taken, reboundRejections), reboundRejections)
@@ -442,6 +448,25 @@ object RuleEvaluatorService {
                 gated(opinionEntries(rules, limits, snapshot, inputs, portfolio, now, taken, opinionRejections, moods), opinionRejections)
         }
         return out
+    }
+
+    private fun withTrendInputs(
+        rules: RuleSet,
+        inputs: RuleInputs,
+        intent: OrderIntent,
+    ): OrderIntent {
+        if (!rules.marketTrendGate.enabled) return intent
+        val d = inputs.marketTrend[intent.market] ?: return intent
+        val values =
+            intent.snapshot.values +
+                mapOf(
+                    "marketTrendOpen" to d.open.toString(),
+                    "marketTrendBarDate" to d.barDate?.toString().orEmpty(),
+                    "marketTrendIndexClose" to d.close?.toPlainString().orEmpty(),
+                    "marketTrendSma" to d.sma?.toPlainString().orEmpty(),
+                    "marketTrendSmaDays" to rules.marketTrendGate.smaDays.toString(),
+                )
+        return intent.copy(snapshot = intent.snapshot.copy(values = values))
     }
 
     /** 관문이 꺼져 있으면 비어 있다. 켜져 있으면 결정이 없거나 열리지 않은 시장마다 그 사유다(모르면 사지 않는다). */
@@ -661,7 +686,7 @@ object RuleEvaluatorService {
         return priceSignalEntries(rules, limits, snapshot, inputs, portfolio, now, taken, rejections, path, signals)
     }
 
-    /** ADR-0033 2단계, 백테스트 전용. 운영 엔진의 순환은 RuleInputs.pullbacks를 채우지 않는다. */
+    /** ADR-0033, 0035 2단계. */
     private fun pullbackEntries(
         rules: RuleSet,
         limits: TradingLimits,

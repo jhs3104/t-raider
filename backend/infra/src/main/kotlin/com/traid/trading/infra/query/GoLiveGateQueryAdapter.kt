@@ -3,9 +3,9 @@ package com.traid.trading.infra.query
 import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.evaluation.query.ModelCheckGateQuery
 import com.traid.trading.command.domain.service.GoLiveGateService
+import com.traid.trading.command.domain.vo.EntryPaths
 import com.traid.trading.command.domain.vo.JudgmentSampleFacts
 import com.traid.trading.command.domain.vo.ModelCheckFacts
-import com.traid.trading.command.domain.vo.NewsPaths
 import com.traid.trading.command.domain.vo.OpinionSampleFacts
 import com.traid.trading.command.domain.vo.PaperFacts
 import com.traid.trading.query.GoLiveCriterionView
@@ -25,8 +25,8 @@ class GoLiveGateQueryAdapter(
     private val costKrPct: () -> BigDecimal,
     private val costUsPct: () -> BigDecimal,
     private val clock: Clock,
-    /** 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다(fail closed). */
-    private val newsPaths: () -> NewsPaths = { NewsPaths.BOTH },
+    /** 규칙 파일을 읽지 못하면 모두 켜진 것으로 본다(fail closed). */
+    private val entryPaths: () -> EntryPaths = { EntryPaths.ALL },
     private val opinionModel: () -> Pair<String, String>? = { null },
 ) : GoLiveGateQuery {
     override fun gate(): GoLiveGateView {
@@ -86,7 +86,7 @@ class GoLiveGateQueryAdapter(
                     s?.distinctDays ?: 0,
                 )
             }
-        val paths = runCatching { newsPaths() }.getOrDefault(NewsPaths.BOTH)
+        val paths = runCatching { entryPaths() }.getOrDefault(EntryPaths.ALL)
         val criteria = GoLiveGateService.evaluate(check, sampleFacts, paper, opinion, paths)
         return GoLiveGateView(
             criteria.map { GoLiveCriterionView(it.id, it.title, it.current, it.target, it.unit, it.met, it.note, it.required) },

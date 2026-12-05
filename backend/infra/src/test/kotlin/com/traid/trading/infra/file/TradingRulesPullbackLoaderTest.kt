@@ -1,6 +1,8 @@
 package com.traid.trading.infra.file
 
 import com.traid.trading.command.domain.vo.ExitPolicy
+import com.traid.trading.command.domain.vo.MarketTrendGate
+import com.traid.trading.command.domain.vo.PullbackRule
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -9,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** ADR-0033 2단계: 눌림목 경로와 시장 추세 관문은 규칙 파일에서 읽지만 켤 수는 없다(엔진이 시작하지 않는다). */
+/** ADR-0033 2단계에 만든 눌림목 경로와 시장 추세 관문을 ADR-0035 2단계부터 모의 엔진의 규칙 파일에서 켤 수 있다. */
 class TradingRulesPullbackLoaderTest {
     @TempDir lateinit var dir: Path
 
@@ -21,10 +23,14 @@ class TradingRulesPullbackLoaderTest {
         assertFailsWith<TradingRulesException> { TradingRulesLoader.load(file(minimal + text)) }.message!!
 
     @Test
-    fun theShippedFileLeavesBothOffAndTheDefaultsAreTheDesignValues() {
+    fun theShippedFileTurnsBothOnWithTheMeasuredValuesAndTheDefaultsAreTheDesignValues() {
         val shipped = TradingRulesLoader.load(null).rules
-        assertEquals(false, shipped.pullback.enabled)
-        assertEquals(false, shipped.marketTrendGate.enabled)
+        assertEquals(true, shipped.pullback.enabled)
+        assertEquals(true, shipped.marketTrendGate.enabled)
+        assertEquals(false, shipped.rebound.enabled)
+        assertEquals(ExitPolicy.LEVEL, shipped.pullback.exitPolicy)
+        assertEquals(PullbackRule().copy(enabled = true), shipped.pullback, "the shipped pullback values are the measured defaults")
+        assertEquals(MarketTrendGate(enabled = true), shipped.marketTrendGate)
         val r = TradingRulesLoader.load(file(minimal)).rules
         val p = r.pullback
         assertEquals("entry.pullback", p.id)
@@ -42,7 +48,7 @@ class TradingRulesPullbackLoaderTest {
     }
 
     @Test
-    fun theSectionsAreReadButCannotBeSwitchedOnInTheRulesFile() {
+    fun theSectionsAreReadAndMayBeSwitchedOnInTheRulesFile() {
         val r =
             TradingRulesLoader
                 .load(
@@ -58,8 +64,11 @@ class TradingRulesPullbackLoaderTest {
         assertEquals(0, r.pullback.touchAtr.compareTo("0.3".toBigDecimal()))
         assertEquals(ExitPolicy.FIXED, r.pullback.exitPolicy)
         assertEquals(50, r.marketTrendGate.smaDays)
-        assertTrue("pullback.enabled is backtest-only" in fails("pullback:\n  enabled: true\n  exitPolicy: FIXED\n"))
-        assertTrue("marketTrendGate.enabled is backtest-only" in fails("marketTrendGate:\n  enabled: true\n"))
+        val on =
+            TradingRulesLoader
+                .load(file(minimal + "pullback:\n  enabled: true\n  exitPolicy: FIXED\nmarketTrendGate:\n  enabled: true\n"))
+                .rules
+        assertTrue(on.pullback.enabled && on.marketTrendGate.enabled)
     }
 
     @Test
@@ -69,6 +78,13 @@ class TradingRulesPullbackLoaderTest {
         assertTrue("lookbackBars" in fails("pullback:\n  lookbackBars: 50\n"))
         assertTrue("minPullbackAtr" in fails("pullback:\n  minPullbackAtr: 0\n"))
         assertTrue("smaDays" in fails("marketTrendGate:\n  smaDays: 1\n"))
+        assertTrue("smaDays" in fails("marketTrendGate:\n  smaDays: 198\n"), "the index read is one Toss page of 200 bars")
+        assertEquals(
+            197,
+            TradingRulesLoader
+                .load(file(minimal + "marketTrendGate:\n  smaDays: 197\n"))
+                .rules.marketTrendGate.smaDays,
+        )
         assertTrue("more than once" in fails("pullback:\n  id: entry.breakout\n"))
     }
 }

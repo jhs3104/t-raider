@@ -7,6 +7,10 @@ import com.traid.trading.command.domain.vo.BreakoutHit
 import com.traid.trading.command.domain.vo.BreakoutKind
 import com.traid.trading.command.domain.vo.BreakoutRule
 import com.traid.trading.command.domain.vo.EntryRule
+import com.traid.trading.command.domain.vo.EntrySelection
+import com.traid.trading.command.domain.vo.IndexMember
+import com.traid.trading.command.domain.vo.IndexMemberSet
+import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.MarketTrendDecision
 import com.traid.trading.command.domain.vo.MarketTrendGate
@@ -151,6 +155,34 @@ class RuleEvaluatorPullbackTest {
     }
 
     @Test
+    fun inTheCandidateSelectionAPullbackOnASymbolTheBreakoutPickedIsTakenByTheEarlierPath() {
+        val all = rules.copy(breakout = BreakoutRule(enabled = true))
+        val members =
+            IndexMembership(
+                listOf(
+                    IndexMemberSet(
+                        "KOSPI200",
+                        Market.KR,
+                        now.minusSeconds(86_400),
+                        null,
+                        listOf(
+                            IndexMember("KOSPI200", Market.KR, sym, "삼성전자", 20.0),
+                            IndexMember("KOSPI200", Market.KR, held, "SK하이닉스", 10.0),
+                        ),
+                    ),
+                ),
+            )
+        val empty = EntrySelection(emptyList(), emptyList(), emptyList(), 0, 0, emptyMap())
+        val withBreakout = CandidateSelectorService.addBreakouts(all, empty, listOf(breakout), members, now)
+        val other = pullback().copy(symbol = held, name = "SK하이닉스")
+        val sel = CandidateSelectorService.addPullbacks(all, withBreakout, listOf(pullback(), other), members, now)
+        assertEquals(listOf(sym), sel.breakouts.map { it.symbol })
+        assertEquals(listOf(held), sel.pullbacks.map { it.symbol })
+        assertEquals(mapOf(Rejection.TAKEN_BY_EARLIER_PATH to 1), sel.pullbackRejections)
+        assertEquals(listOf(sym, held), sel.candidates.map { it.symbol }, "one candidate per symbol")
+    }
+
+    @Test
     fun theMarketTrendGateBlocksEntriesOnlyWhenTheIndexIsNotAboveItsAverage() {
         val gated = rules.copy(marketTrendGate = MarketTrendGate(enabled = true))
         val up = MarketTrendDecision(true, null, wed, bd("2600"), bd("2500"))
@@ -165,6 +197,45 @@ class RuleEvaluatorPullbackTest {
         assertTrue(unknown.intents.isEmpty(), "no decision for the market means no buy")
         assertEquals(mapOf("market_trend_unknown" to 1), unknown.pullbackRejections)
         assertEquals(1, eval(rules, inputs = base.copy(marketTrend = mapOf(Market.KR to down))).intents.size, "the gate is off by default")
+    }
+
+    @Test
+    fun anEntryTheTrendGateLetsThroughRecordsTheIndexDateCloseAndAverage() {
+        val up = MarketTrendDecision(true, null, wed, bd("2600"), bd("2512.345"))
+        val gated =
+            rules.copy(breakout = BreakoutRule(enabled = true), marketTrendGate = MarketTrendGate(enabled = true))
+        val trend = mapOf(Market.KR to up)
+        val expected =
+            mapOf(
+                "marketTrendOpen" to "true",
+                "marketTrendBarDate" to "2026-11-18",
+                "marketTrendIndexClose" to "2600",
+                "marketTrendSma" to "2512.345",
+                "marketTrendSmaDays" to "60",
+            )
+
+        val pullbackEntry =
+            eval(
+                gated,
+                inputs = RuleInputs(emptyList(), pullbacks = listOf(pullback()), marketTrend = trend),
+            ).intents.single()
+        assertEquals("entry.pullback", pullbackEntry.ruleId)
+        assertEquals(expected, pullbackEntry.snapshot.values.filterKeys { it.startsWith("marketTrend") })
+
+        val breakoutEntry =
+            eval(
+                gated,
+                inputs = RuleInputs(emptyList(), breakouts = listOf(breakout), marketTrend = trend),
+            ).intents.single()
+        assertEquals("entry.breakout", breakoutEntry.ruleId)
+        assertEquals(expected, breakoutEntry.snapshot.values.filterKeys { it.startsWith("marketTrend") })
+
+        val ungated = eval(rules, inputs = RuleInputs(emptyList(), pullbacks = listOf(pullback()), marketTrend = trend)).intents.single()
+        assertTrue(
+            ungated.snapshot.values.keys
+                .none { it.startsWith("marketTrend") },
+            "nothing is recorded while the gate is off",
+        )
     }
 
     @Test
@@ -193,14 +264,18 @@ class RuleEvaluatorPullbackTest {
     }
 
     @Test
-    fun theEngineRulesFileMayNotSwitchThePullbackPathOrTheMarketTrendGateOn() {
-        val live = RuleSet(version = "v", primaryModel = "jev", pullback = PullbackRule(enabled = true))
-        assertTrue(RuleSetValidatorService.problems(live, limits).any { "pullback.enabled is backtest-only" in it })
-        assertTrue(RuleSetValidatorService.problems(live, limits, backtestVariant = true).isEmpty())
-        val gate = RuleSet(version = "v", primaryModel = "jev", marketTrendGate = MarketTrendGate(enabled = true))
-        assertTrue(RuleSetValidatorService.problems(gate, limits).any { "marketTrendGate.enabled is backtest-only" in it })
-        assertTrue(RuleSetValidatorService.problems(gate, limits, backtestVariant = true).isEmpty())
-        assertTrue(RuleSetValidatorService.problems(RuleSet(version = "v", primaryModel = "jev"), limits).isEmpty())
+    fun theEngineRulesFileMaySwitchThePullbackPathAndTheMarketTrendGateOnButNotTheRebound() {
+        val live =
+            RuleSet(
+                version = "v",
+                primaryModel = "jev",
+                pullback = PullbackRule(enabled = true),
+                marketTrendGate = MarketTrendGate(enabled = true),
+            )
+        assertTrue(RuleSetValidatorService.problems(live, limits).isEmpty(), "${RuleSetValidatorService.problems(live, limits)}")
+        val rebound = RuleSet(version = "v", primaryModel = "jev", rebound = ReboundRule(enabled = true))
+        assertTrue(RuleSetValidatorService.problems(rebound, limits).any { "rebound.enabled is backtest-only" in it })
+        assertTrue(RuleSetValidatorService.problems(rebound, limits, backtestVariant = true).isEmpty())
     }
 
     @Test

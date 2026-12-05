@@ -36,9 +36,9 @@ data class RuleSet(
     val priceOnly: Boolean = false,
     /** 반등 경로(ADR-0024 2절). 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다([RuleSetValidatorService.problems]). */
     val rebound: ReboundRule = ReboundRule(),
-    /** 눌림목 경로(ADR-0033, 설계 3.1). 반등처럼 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다. */
+    /** 눌림목 경로(ADR-0033, 설계 3.1). ADR-0035 2단계부터 모의 엔진에서 켤 수 있다. */
     val pullback: PullbackRule = PullbackRule(),
-    /** 시장 추세 관문(ADR-0033, 설계 4절). 백테스트 전용이고, 규칙 파일에서 켜면 엔진이 시작하지 않는다. */
+    /** 시장 추세 관문(ADR-0033, 설계 4절). ADR-0035 2단계부터 모의 엔진에서 켤 수 있다. */
     val marketTrendGate: MarketTrendGate = MarketTrendGate(),
 ) {
     init {
@@ -192,7 +192,7 @@ data class ReboundRule(
 }
 
 /**
- * 눌림목 경로(ADR-0033, 설계 3.1, 백테스트 전용). 숫자는 설계의 제안값이고 결과를 보고 바꾸지 않는다.
+ * 눌림목 경로(ADR-0033, 설계 3.1). 숫자는 설계의 제안값이고 결과를 보고 바꾸지 않는다.
  * 손익비 하한과 최대 보유는 돌파 경로와 같은 값을 쓴다(설계 3절 표, 5.1).
  */
 data class PullbackRule(
@@ -239,7 +239,12 @@ data class MarketTrendGate(
     val smaDays: Int = 60,
 ) {
     init {
-        require(smaDays in 2..200) { "marketTrendGate.smaDays must be in 2..200" }
+        // 엔진은 토스 일봉 한 번(200개)에 완결 봉 여유 3개를 더해 받는다(TossIndexCloses).
+        require(smaDays in 2..MAX_SMA_DAYS) { "marketTrendGate.smaDays must be in 2..$MAX_SMA_DAYS" }
+    }
+
+    companion object {
+        const val MAX_SMA_DAYS = 197
     }
 }
 

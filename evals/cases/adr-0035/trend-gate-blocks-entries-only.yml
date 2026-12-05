@@ -1,0 +1,11 @@
+id: ADR-0035#trend-gate-blocks-entries-only
+claim: 모의 엔진의 순환에서 시장 추세 관문은 진입 주문만 줄이고 같은 순환의 손절 청산과 보호 주문은 그대로 낸다. 지수 일봉을 읽지 못하거나 토스 키가 없으면 관문이 닫힌다. 이동평균 일수는 토스 일봉 한 번에 받을 수 있는 197일까지다(넘으면 관문이 늘 닫히므로 엔진이 시작하지 않는다)
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - PullbackPathTest.aClosedTrendGateBlocksThePullbackEntryButTheSameCycleStillSellsAHoldingAtItsStop
+  - PullbackPathTest.withTheMarketTrendGateTheCycleBuysOnlyWhenTheIndexIsAboveItsAverage
+  - RunTradingCycleTest.aFailingIndexSourceClosesTheTrendGateButExitsStillGo
+  - TossIndexClosesTest.withoutTossKeysThereAreNoClosesAndNothingIsCalled
+  - TossIndexClosesTest.aFailedFetchIsThrownSoTheCycleRecordsItAndTheGateCloses
+  - TradingRulesPullbackLoaderTest.aBadSectionStopsTheEngine

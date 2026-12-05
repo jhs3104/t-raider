@@ -1,5 +1,6 @@
 package com.traid.trading.command.domain.service
 
+import com.traid.trading.command.domain.vo.EntryPaths
 import com.traid.trading.command.domain.vo.JudgmentSampleFacts
 import com.traid.trading.command.domain.vo.ModelCheckFacts
 import com.traid.trading.command.domain.vo.PaperFacts
@@ -33,7 +34,7 @@ class GoLiveGateServiceTest {
         sample: JudgmentSampleFacts = sample(),
         paper: PaperFacts = paper(),
         check: ModelCheckFacts? = null,
-    ) = GoLiveGateService.evaluate(check, sample, paper).associateBy { it.id }
+    ) = GoLiveGateService.evaluate(check, sample, paper, paths = EntryPaths(judgment = true, opinion = false)).associateBy { it.id }
 
     @Test
     fun theThresholdsAreTheAdr0016Numbers() {
@@ -87,6 +88,7 @@ class GoLiveGateServiceTest {
                 ModelCheckFacts(100, 100, 100, true),
                 sample(1000, "0.02", "0.01"),
                 paper(60, "x", 100, 100, "9999", 0),
+                paths = EntryPaths(judgment = true, opinion = false),
             )
         val manual = all.filter { it.unit == "manual" }
         assertEquals(setOf("kill_switch_drill", "broker_protective_orders", "user_switch"), manual.map { it.id }.toSet())
@@ -96,7 +98,7 @@ class GoLiveGateServiceTest {
 
     @Test
     fun textIsKoreanAndIdsAreStable() {
-        val all = GoLiveGateService.evaluate(null, sample(), paper())
+        val all = GoLiveGateService.evaluate(null, sample(), paper(), paths = EntryPaths(judgment = true, opinion = false))
         assertEquals(
             listOf(
                 "model_check_gate",

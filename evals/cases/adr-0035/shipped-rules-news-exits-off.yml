@@ -1,5 +1,5 @@
 id: ADR-0035#shipped-rules-news-exits-off
-claim: 출고 규칙(2026-12-04.1)에서 악재 판정 청산과 sell 의견 청산은 null로 꺼져 있다
+claim: 출고 규칙(2026-12-04.1부터)에서 악재 판정 청산과 sell 의견 청산은 null로 꺼져 있다
 source: docs/adr/0035-chart-engine-news-only-blocks.md
 kind: static
 check:

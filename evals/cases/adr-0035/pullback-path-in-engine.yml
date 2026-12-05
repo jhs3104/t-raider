@@ -1,0 +1,10 @@
+id: ADR-0035#pullback-path-in-engine
+claim: 규칙이 눌림목을 켜면 모의 엔진의 순환이 측정과 같은 탐지기로 훑어 지지선 청산과 보호 주문을 짝으로 사고, 돌파와 같은 비상 정지·한도·주문 게이트를 지난다. 같은 종목은 한 번만 사고 순서는 돌파, 눌림목이며 뒤 경로는 taken_by_other_path로 남는다. 끄면 훑지도 사지도 않는다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - PullbackPathTest.theEngineCycleBuysThroughThePullbackPathWithLevelExitsWhenTheRulesTurnItOn
+  - PullbackPathTest.aPullbackEntryGoesThroughTheKillSwitchAndTheLimitsLikeEveryOtherEntry
+  - PullbackPathTest.aSwitchedOffPullbackPathIsNeitherScannedNorBought
+  - RuleEvaluatorPullbackTest.onTheSameDayBreakoutComesFirstThenPullbackThenRebound
+  - RuleEvaluatorPullbackTest.inTheCandidateSelectionAPullbackOnASymbolTheBreakoutPickedIsTakenByTheEarlierPath

@@ -37,6 +37,7 @@ import com.traid.trading.command.domain.vo.TradingScope
 import com.traid.trading.infra.adapter.CompositeKillSwitch
 import com.traid.trading.infra.adapter.PendingKillState
 import com.traid.trading.infra.adapter.StopFile
+import com.traid.trading.infra.client.TossIndexCloses
 import com.traid.trading.infra.client.TossQuoteSource
 import com.traid.trading.infra.client.TossTradingCalendar
 import com.traid.trading.infra.config.TradingRulesHolder
@@ -154,6 +155,13 @@ class EngineConfig {
         },
         fallbackFx = { ViewIndicatorSource(jdbc).usdKrw() },
     )
+
+    /** 시장 추세 관문(ADR-0035 2단계)의 지수 종가. 측정과 같은 지수(KOSPI 지표, SPY)를 토스 GET으로 읽는다. */
+    @Bean
+    fun indexCloses(
+        toss: ObjectProvider<TossClient>,
+        clock: Clock,
+    ) = TossIndexCloses(toss.ifAvailable, clock)
 
     @Bean
     fun tradingCalendar(
@@ -317,6 +325,7 @@ class EngineConfig {
         tracker: CandidateTracker,
         opinions: ViewOpinionSource,
         moods: ViewMoodSource,
+        indexCloses: TossIndexCloses,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -340,6 +349,7 @@ class EngineConfig {
         limits = rules.limits,
         opinionSource = opinions,
         moodSource = moods,
+        indexCloses = indexCloses,
     )
 
     @Bean

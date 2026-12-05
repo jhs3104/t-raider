@@ -3,4 +3,3 @@ claim: 뉴스 경로가 모두 꺼져도 실거래 통과 기준(GoLiveGateServi
 source: docs/adr/0035-chart-engine-news-only-blocks.md
 kind: design
 check: evals/rubrics/design-conformance.md
-pending: ADR-0035 2b단계

@@ -108,9 +108,9 @@ class RunTradingCycle(
     private val moodSource: MoodSource = MoodSource.NONE,
     /** 백테스트만 넘긴다(ADR-0024 2절). 운영 엔진은 넘기지 않으므로 `rebound.enabled`가 true여도 반등 경로로 주문하지 않는다. 엔진에 연결하려면 ADR을 따로 쓴다. */
     private val reboundScanner: ReboundScanner? = null,
-    /** 백테스트만 넘긴다(ADR-0033 2단계). 운영 엔진은 넘기지 않으므로 `pullback.enabled`가 true여도 눌림목 경로로 주문하지 않는다. */
-    private val pullbackScanner: PullbackScanner? = null,
-    /** 시장 추세 관문(설계 4절)이 읽는 지수 종가. 백테스트만 넘긴다. 없으면 관문이 켜졌을 때 모든 시장이 닫힌다. */
+    /** ADR-0035 2단계. 돌파 훑기와 같은 탐지기 설정, 같은 완결 봉 날짜([CompletedBarDate])를 쓴다. */
+    private val pullbackScanner: PullbackScanner? = if (rules.pullback.enabled) PullbackScanner(rules, quotes, calendar) else null,
+    /** 시장 추세 관문(설계 4절)이 읽는 지수 종가. 없으면 관문이 켜졌을 때 모든 시장이 닫힌다(모르면 사지 않는다). */
     private val indexCloses: IndexCloseSource? = null,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
@@ -301,9 +301,9 @@ class RunTradingCycle(
             // 돌파 훑기는 순환의 맨 끝에서 한다. 신규 진입이 막힌 동안에는 훑지 않는다.
             val scanner = breakoutScanner
             if (scanner != null && !entriesBlocked) r.guarded("breakoutScan", Unit) { scanner.advance(r.members, now) }
-            // 눌림목과 반등 훑기는 백테스트에만 있다.
             val pullbacks = pullbackScanner
             if (pullbacks != null && !entriesBlocked) r.guarded("pullbackScan", Unit) { pullbacks.advance(r.members, now) }
+            // 반등 훑기는 백테스트에만 있다.
             val rebounds = reboundScanner
             if (rebounds != null && !entriesBlocked) r.guarded("reboundScan", Unit) { rebounds.advance(r.members, now) }
             val ev = evaluation
@@ -711,7 +711,7 @@ class RunTradingCycle(
         val sel = ev.selection
         val breakoutId = rules.breakout.id
         val opinionId = rules.opinion.id
-        // 반등 경로는 백테스트에만 있다. 운영 엔진에서는 이 ID로 나오는 주문도, 상태의 경로 항목도 없다.
+        // 반등 경로는 백테스트에만 있다. 운영 엔진에서는 이 ID로 나오는 주문도, 상태의 경로 항목도 없다. 눌림목은 규칙이 켰을 때만 있다.
         val reboundId = rules.rebound.id.takeIf { reboundScanner != null }
         val pullbackId = rules.pullback.id.takeIf { pullbackScanner != null }
         val otherPaths = setOfNotNull(breakoutId, opinionId, reboundId, pullbackId)

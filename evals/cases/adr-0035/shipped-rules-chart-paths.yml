@@ -1,0 +1,16 @@
+id: ADR-0035#shipped-rules-chart-paths
+claim: 출고 규칙은 version 2026-12-05.1이고, 판정(A)·의견(C) 진입과 분위기 관문은 꺼져 있고 돌파(B)와 눌림목이 지지선 청산(LEVEL)으로, 시장 추세 관문이 60일 이동평균으로 켜져 있다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: static
+check:
+  - { type: rules, path: version, equals: "2026-12-05.1" }
+  - { type: rules, path: entry.enabled, equals: false }
+  - { type: rules, path: opinion.enabled, equals: false }
+  - { type: rules, path: moodGate.enabled, equals: false }
+  - { type: rules, path: breakout.enabled, equals: true }
+  - { type: rules, path: breakout.exitPolicy, equals: LEVEL }
+  - { type: rules, path: pullback.enabled, equals: true }
+  - { type: rules, path: pullback.exitPolicy, equals: LEVEL }
+  - { type: rules, path: marketTrendGate.enabled, equals: true }
+  - { type: rules, path: marketTrendGate.smaDays, equals: 60 }
+note: 1단계(2026-12-04.1)에는 ADR-0035#shipped-rules-breakout-only였다. 2단계가 눌림목과 시장 추세 관문을 켜서 이름과 version을 바꿨다

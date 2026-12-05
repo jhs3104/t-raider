@@ -141,7 +141,7 @@ data class EntrySelection(
     /** 백테스트 전용이다. 운영 엔진에서는 늘 비어 있다(ADR-0024 2절). */
     val rebounds: List<ReboundHit> = emptyList(),
     val reboundRejections: Map<String, Int> = emptyMap(),
-    /** 백테스트 전용이다. 운영 엔진에서는 늘 비어 있다(ADR-0033 2단계). */
+    /** 규칙이 눌림목 경로를 켰을 때만 찬다(ADR-0033, 0035 2단계). */
     val pullbacks: List<PullbackHit> = emptyList(),
     val pullbackRejections: Map<String, Int> = emptyMap(),
 )

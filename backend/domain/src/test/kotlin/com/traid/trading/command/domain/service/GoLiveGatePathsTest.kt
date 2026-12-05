@@ -1,9 +1,9 @@
 package com.traid.trading.command.domain.service
 
+import com.traid.trading.command.domain.vo.EntryPaths
 import com.traid.trading.command.domain.vo.GoLiveCriterion
 import com.traid.trading.command.domain.vo.JudgmentSampleFacts
 import com.traid.trading.command.domain.vo.ModelCheckFacts
-import com.traid.trading.command.domain.vo.NewsPaths
 import com.traid.trading.command.domain.vo.OpinionSampleFacts
 import com.traid.trading.command.domain.vo.PaperFacts
 import org.junit.jupiter.api.Test
@@ -30,7 +30,7 @@ class GoLiveGatePathsTest {
     private fun criteria(
         sample: JudgmentSampleFacts,
         opinion: OpinionSampleFacts?,
-        paths: NewsPaths,
+        paths: EntryPaths,
     ) = GoLiveGateService.evaluate(check, sample, paper, opinion, paths).associateBy { it.id }
 
     private fun condition2Met(c: Map<String, GoLiveCriterion>) =
@@ -41,18 +41,27 @@ class GoLiveGatePathsTest {
 
     @Test
     fun withOnlyTheJudgmentPathOnCriterion2IsExactlyAsBefore() {
-        val c = criteria(goodJudgments, opinions(0, null, null), NewsPaths(judgment = true, opinion = false))
+        val c = criteria(goodJudgments, opinions(0, null, null), EntryPaths(judgment = true, opinion = false))
         assertTrue(condition2Met(c))
         assertFalse(c.getValue("opinion_sample_size").required)
         assertFalse(c.getValue("opinion_sample_size").met)
         assertTrue(c.getValue("judgment_sample_size").required)
-        val old = GoLiveGateService.evaluate(check, goodJudgments, paper).associateBy { it.id }
+        val old =
+            GoLiveGateService
+                .evaluate(
+                    check,
+                    goodJudgments,
+                    paper,
+                    paths = EntryPaths(judgment = true, opinion = false),
+                ).associateBy {
+                    it.id
+                }
         assertEquals(c.filterKeys { it.startsWith("judgment_") }, old.filterKeys { it.startsWith("judgment_") })
     }
 
     @Test
     fun withBothPathsOnBothSamplesMustPass() {
-        val paths = NewsPaths(judgment = true, opinion = true)
+        val paths = EntryPaths(judgment = true, opinion = true)
         assertFalse(condition2Met(criteria(goodJudgments, opinions(299, "0.01", "0.001"), paths)))
         assertFalse(condition2Met(criteria(goodJudgments, opinions(300, "0.01", "-0.001"), paths)))
         assertFalse(condition2Met(criteria(goodJudgments, opinions(300, "-0.001", null), paths)))
@@ -62,7 +71,7 @@ class GoLiveGatePathsTest {
 
     @Test
     fun withOnlyTheOpinionPathOnTheJudgmentSampleIsComparisonOnly() {
-        val c = criteria(noJudgments, opinions(300, "0.01", "0.001"), NewsPaths(judgment = false, opinion = true))
+        val c = criteria(noJudgments, opinions(300, "0.01", "0.001"), EntryPaths(judgment = false, opinion = true))
         assertTrue(condition2Met(c))
         assertFalse(c.getValue("judgment_sample_size").required)
         assertTrue(c.getValue("opinion_net_excess_ci_lower").required)
@@ -70,16 +79,16 @@ class GoLiveGatePathsTest {
 
     @Test
     fun theOpinionTargetsAreTheSameNumbersAndAreNotLowered() {
-        val c = criteria(goodJudgments, opinions(0, null, null), NewsPaths.BOTH)
+        val c = criteria(goodJudgments, opinions(0, null, null), EntryPaths.ALL)
         assertEquals(300, c.getValue("opinion_sample_size").target!!.toInt())
         assertEquals(0, c.getValue("opinion_net_excess_mean").target!!.signum())
         assertEquals(0, c.getValue("opinion_net_excess_ci_lower").target!!.signum())
-        assertFalse(criteria(goodJudgments, null, NewsPaths.BOTH).getValue("opinion_sample_size").met)
+        assertFalse(criteria(goodJudgments, null, EntryPaths.ALL).getValue("opinion_sample_size").met)
     }
 
     @Test
     fun theManualCriteriaStillBlockGoingLive() {
-        val c = GoLiveGateService.evaluate(check, goodJudgments, paper, opinions(300, "0.01", "0.001"), NewsPaths.BOTH)
+        val c = GoLiveGateService.evaluate(check, goodJudgments, paper, opinions(300, "0.01", "0.001"), EntryPaths.ALL)
         assertFalse(GoLiveGateService.allMet(c))
         assertTrue(c.filter { it.unit == "manual" }.all { it.required && !it.met })
     }

@@ -1,0 +1,12 @@
+id: ADR-0035#go-live-gate-requires-entry-measurement
+claim: 뉴스 경로가 모두 꺼지고 돌파·눌림목이 켜지면 통과 기준에 경로마다 "진입 경로 측정 통과(ADR-0033·0034)" 필수 항목이 생기고 늘 미충족이라 allMet이 false다. 켜진 경로는 규칙 스위치에서 도메인 한 곳(EntryPaths.of)이 정하고, 뉴스 경로 스위치와 상관없이 필수이며, 규칙 파일을 읽지 못하면 모든 차트 진입 경로가 켜진 것으로 본다. 기존 숫자(0.8, 300, 28일, 30건)는 그대로다
+source: docs/adr/0035-chart-engine-news-only-blocks.md
+kind: test
+check:
+  - GoLiveGateEntryMeasurementTest.withAllNewsPathsOffTheChartPathsStillNeedTheirMeasurementAndTheGateStaysShut
+  - GoLiveGateEntryMeasurementTest.eachEnabledEntryPathHasItsOwnCriterion
+  - GoLiveGateEntryMeasurementTest.theMeasurementIsRequiredWhateverTheNewsSwitchesSay
+  - GoLiveGateEntryMeasurementTest.theEntryPathsComeFromTheRuleSwitches
+  - GoLiveGateEntryMeasurementTest.unreadableRulesCountEveryChartEntryPathAsOn
+  - GoLiveGateEntryMeasurementTest.theExistingNumbersAreNotChanged
+  - TradingApiDbTest.theGateListsEveryCriterionAndNothingIsMetOnAnEmptyDatabase

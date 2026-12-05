@@ -1,10 +1,10 @@
 id: ADR-0033#measurement-only-paths-stay-off-in-engine
-claim: 기준을 넘기 전에는 눌림목·반등 경로와 시장 추세 관문을 엔진 규칙 파일에서 켤 수 없고(측정 전용), 출고 파일에서도 꺼져 있다
+claim: 반등 경로는 엔진 규칙 파일에서 켤 수 없다(측정 전용). 눌림목 경로와 시장 추세 관문은 모의 모드에서 켤 수 있다(ADR-0035)
 source: docs/adr/0033-chart-rules-enter-news-gates.md
 kind: test
 check:
-  - RuleEvaluatorPullbackTest.theEngineRulesFileMayNotSwitchThePullbackPathOrTheMarketTrendGateOn
-  - TradingRulesPullbackLoaderTest.theSectionsAreReadButCannotBeSwitchedOnInTheRulesFile
-  - TradingRulesPullbackLoaderTest.theShippedFileLeavesBothOffAndTheDefaultsAreTheDesignValues
+  - RuleEvaluatorPullbackTest.theEngineRulesFileMaySwitchThePullbackPathAndTheMarketTrendGateOnButNotTheRebound
+  - TradingRulesPullbackLoaderTest.theSectionsAreReadAndMayBeSwitchedOnInTheRulesFile
   - TradingRulesChartFilterLoaderTest.theReboundSectionIsReadButCannotBeSwitchedOnInTheRulesFile
-note: ADR-0035 2단계가 눌림목과 시장 추세 관문을 모의 엔진에 켜면 이 케이스를 같은 커밋에서 이유와 함께 고친다
+  - EngineContextTest.aRulesFileThatTurnsTheReboundPathOnRefusesToStart
+note: ADR-0035 2단계가 ADR-0033의 "통과한 신호만 켠다"를 모의 모드에 한해 바꿔 눌림목과 시장 추세 관문을 엔진에 켰다(모의 운영을 백테스트와 견주려고). 그래서 이 약속은 반등만 남는다. 실거래 기준(ADR-0016, 0033 측정)은 바뀌지 않았다

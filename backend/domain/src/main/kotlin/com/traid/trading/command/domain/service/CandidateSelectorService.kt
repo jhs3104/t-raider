@@ -94,7 +94,7 @@ object CandidateSelectorService {
         )
     }
 
-    /** ADR-0033 2단계, 백테스트 전용. 돌파 다음, 반등 앞이다(설계 3.2). 이미 고른 종목은 [Rejection.TAKEN_BY_EARLIER_PATH]다. */
+    /** ADR-0033, 0035 2단계. 돌파 다음, 반등 앞이다(설계 3.2). 이미 고른 종목은 [Rejection.TAKEN_BY_EARLIER_PATH]다. */
     fun addPullbacks(
         rules: RuleSet,
         selection: EntrySelection,

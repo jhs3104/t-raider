@@ -309,7 +309,7 @@ object StatusReason {
 
 /**
  * 시장 추세 관문(ADR-0033, 설계 4절)이 읽는 지수 종가. [before]보다 앞선 완결 일봉에서 최근 [count]개다.
- * 백테스트만 구현하고, 그때는 [IndexBarSource]로 받은 지수 일봉으로 만든다.
+ * 백테스트는 [IndexBarSource]로 받은 지수 일봉으로 만들고, 모의 엔진은 토스에서 읽는다(ADR-0035 2단계).
  */
 fun interface IndexCloseSource {
     fun closes(

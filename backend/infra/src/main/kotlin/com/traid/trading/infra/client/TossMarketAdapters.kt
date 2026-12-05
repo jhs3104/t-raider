@@ -9,6 +9,7 @@ import com.traid.support.toss.TossClient
 import com.traid.trading.command.application.BacktestBarSource
 import com.traid.trading.command.application.DailyBar
 import com.traid.trading.command.application.IndexBarSource
+import com.traid.trading.command.application.IndexCloseSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.QuoteSource
 import com.traid.trading.command.application.TradingCalendar
@@ -313,5 +314,57 @@ class TossIndexBars internal constructor(
     companion object {
         const val KR_INDEX = "KOSPI"
         const val US_INDEX = "SPY"
+    }
+}
+
+/**
+ * 모의 엔진의 시장 추세 관문(ADR-0035 2단계)이 읽는 지수 종가. 측정과 같은 지수, 같은 엔드포인트다([TossIndexBars]):
+ * 국내 토스 지표 일봉 `KOSPI`, 미국 `SPY` 종목 일봉(docs/reference/external-apis.md). 한 번에 이동평균에 필요한 만큼만 받는다.
+ * 토스 키가 없으면 비어 있고(관문이 닫힌다), 받지 못하면 예외를 던진다(순환이 실패로 남기고 관문이 닫힌다).
+ * 마지막 완결 봉([before] 전날)까지 받은 답만 [ttl] 동안 기억한다. 공급자가 그 봉을 아직 내지 않았으면 다음 순환에서 다시 받는다.
+ */
+class TossIndexCloses(
+    private val toss: TossClient?,
+    private val clock: Clock,
+    private val ttl: Duration = Duration.ofHours(1),
+) : IndexCloseSource {
+    private data class Cached(
+        val closes: List<DailyClose>,
+        val at: Instant,
+    )
+
+    private val cache = HashMap<Triple<Market, LocalDate, Int>, Cached>()
+
+    @Synchronized
+    override fun closes(
+        market: Market,
+        before: LocalDate,
+        count: Int,
+    ): List<DailyClose> {
+        val client = toss?.takeIf { it.enabled } ?: return emptyList()
+        val key = Triple(market, before, count)
+        val now = clock.instant()
+        cache.values.removeIf { Duration.between(it.at, now) >= ttl }
+        cache[key]?.let { return it.closes }
+        val wanted = minOf(count + EXTRA_CANDLES, TossBacktestBars.PAGE)
+        val page =
+            when (market) {
+                Market.KR -> client.indicatorCandles(TossIndexBars.KR_INDEX, "1d", wanted)
+                Market.US -> client.candles(Symbol(TossIndexBars.US_INDEX), "1d", wanted)
+            }
+        val zone = market.zone()
+        val result =
+            page.candles
+                .map { DailyClose(it.timestamp.atZoneSameInstant(zone).toLocalDate(), it.close) }
+                .filter { it.date.isBefore(before) }
+                .distinctBy { it.date }
+                .sortedBy { it.date }
+                .takeLast(count)
+        if (result.lastOrNull()?.date == before.minusDays(1)) cache[key] = Cached(result, now)
+        return result
+    }
+
+    private companion object {
+        const val EXTRA_CANDLES = 3
     }
 }

@@ -9,7 +9,7 @@ import com.traid.trading.command.domain.vo.PullbackResult
 import com.traid.trading.command.domain.vo.RuleSet
 import java.time.Duration
 
-/** 백테스트 전용이다(ADR-0033 2단계). [Backtester]만 만든다. 운영 엔진은 이 클래스를 만들지 않으므로 눌림목 신호로 주문하지 않는다. */
+/** ADR-0033에서 측정에 쓰고, ADR-0035 2단계부터 규칙이 눌림목 경로를 켜면 모의 엔진의 순환도 쓴다. 훑기 상한은 돌파와 같은 값이다. */
 class PullbackScanner(
     rules: RuleSet,
     quotes: QuoteSource,

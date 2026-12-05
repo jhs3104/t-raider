@@ -113,13 +113,23 @@ class EngineContextTest {
     }
 
     @Test
-    fun theShippedRulesBootWithOnlyTheBreakoutPathOn() {
+    fun theShippedRulesBootWithTheChartPathsAndTheTrendGateOn() {
         boot().use { ctx ->
             val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
-            assertEquals("2026-12-04.1", rules.version)
-            assertTrue(rules.breakout.enabled)
-            assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled)
+            assertEquals("2026-12-05.1", rules.version)
+            assertTrue(rules.breakout.enabled && rules.pullback.enabled && rules.marketTrendGate.enabled)
+            assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled || rules.rebound.enabled)
+            assertNotNull(ctx.getBean(com.traid.trading.infra.client.TossIndexCloses::class.java))
+            assertTrue(ctx.getBean(EngineRunner::class.java).startup().clean)
         }
+    }
+
+    @Test
+    fun aRulesFileThatTurnsTheReboundPathOnRefusesToStart() {
+        val rulesFile = TestRulesFiles.shippedPlus("rebound:\n  enabled: true\n")
+        val message = rootMessage(assertFailsWith<Exception> { boot("--TRADING_RULES_FILE=$rulesFile") })
+        assertTrue(message.contains("Engine refuses to start"), message)
+        assertTrue(message.contains("rebound.enabled is backtest-only"), message)
     }
 
     @Test

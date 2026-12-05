@@ -1,0 +1,7 @@
+id: ADR-0035#entry-snapshot-records-trend-gate
+claim: 시장 추세 관문이 켜져 있으면 관문을 통과한 진입 주문(돌파, 눌림목)의 입력 스냅샷에 지수의 마지막 완결 날짜, 종가, 60일 이동평균, 열림을 남긴다. 관문이 꺼져 있으면 남기지 않는다
+source: docs/superpowers/specs/2026-12-03-chart-based-trading-design.md
+kind: test
+check:
+  - RuleEvaluatorPullbackTest.anEntryTheTrendGateLetsThroughRecordsTheIndexDateCloseAndAverage
+note: 설계 6절의 "지수와 60일 이동평균"만 다룬다. 뉴스 관문이 본 판정 ID는 ADR-0035 3단계다

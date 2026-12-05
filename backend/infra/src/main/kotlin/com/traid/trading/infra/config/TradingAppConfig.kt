@@ -287,12 +287,12 @@ class TradingAppConfig {
             { costs().roundTripKrPct },
             { costs().roundTripUsPct },
             clock,
-            // 규칙 파일을 읽지 못하면 두 뉴스 경로를 모두 켠 것으로 본다(fail closed: 기준이 늘기만 한다).
-            newsPaths = {
+            // 규칙 파일을 읽지 못하면 모든 진입 경로를 켠 것으로 본다(fail closed: 기준이 늘기만 한다).
+            entryPaths = {
                 rules.loadedOrNull()?.rules?.let {
-                    com.traid.trading.command.domain.vo
-                        .NewsPaths(it.entry.enabled, it.opinion.enabled)
-                } ?: com.traid.trading.command.domain.vo.NewsPaths.BOTH
+                    com.traid.trading.command.domain.vo.EntryPaths
+                        .of(it)
+                } ?: com.traid.trading.command.domain.vo.EntryPaths.ALL
             },
             opinionModel = {
                 val r = rules.loadedOrNull()?.rules

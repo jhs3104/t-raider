@@ -181,7 +181,7 @@ class Backtester {
                     } else {
                         null
                     },
-                // 눌림목 경로와 시장 추세 관문(ADR-0033 2단계)도 백테스트에만 붙는다.
+                // 운영 엔진과 같은 훑기를 쓰되, 백테스트는 한 순환에 그날 구성 종목을 모두 훑는다.
                 pullbackScanner =
                     if (input.rules.pullback.enabled) {
                         PullbackScanner(input.rules, quotes, calendar, Int.MAX_VALUE, Duration.ofDays(1))

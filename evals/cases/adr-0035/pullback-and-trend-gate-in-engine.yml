@@ -3,5 +3,3 @@ claim: 눌림목 진입과 시장 추세 관문을 측정 단계의 탐지기·�
 source: docs/adr/0035-chart-engine-news-only-blocks.md
 kind: design
 check: evals/rubrics/design-conformance.md
-note: 만들면 ADR-0033#measurement-only-paths-stay-off-in-engine을 같은 커밋에서 이유와 함께 고친다
-pending: ADR-0035 2단계

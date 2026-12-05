@@ -133,7 +133,7 @@ object TradingRulesLoader {
         chartFilter?.only("enabled", "minRoomAtr", "rejectBelowFallingTrendline")
         val rebound = root.section("rebound")
         rebound?.only("enabled", "id", "lookbackBars", "minDrawdownAtr", "minBounceAtr", "smaDays", "maxHoldingTradingDays", "exitPolicy")
-        // ADR-0033 2단계. 눌림목 경로와 시장 추세 관문도 백테스트 전용이라 enabled: true면 RuleSetValidatorService가 거절한다.
+        // ADR-0033에서 측정하고 ADR-0035 2단계부터 모의 엔진에서 켤 수 있다.
         val pullback = root.section("pullback")
         pullback?.only(
             "enabled",

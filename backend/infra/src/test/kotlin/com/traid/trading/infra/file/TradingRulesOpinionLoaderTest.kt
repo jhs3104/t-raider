@@ -23,7 +23,7 @@ class TradingRulesOpinionLoaderTest {
     @Test
     fun theShippedFileKeepsTheOpinionSettingsButTurnsTheOpinionPathAndTheMoodGateOff() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-12-04.1", r.version)
+        assertEquals("2026-12-05.1", r.version)
         assertEquals(false, r.opinion.enabled)
         assertEquals("entry.opinion", r.opinion.id)
         assertEquals("ollama:qwen3:30b", r.opinion.model)
@@ -102,7 +102,7 @@ class TradingRulesOpinionLoaderTest {
     @Test
     fun theShippedFileTurnsTheSellOpinionExitOff() {
         val r = TradingRulesLoader.load(null).rules
-        assertEquals("2026-12-04.1", r.version)
+        assertEquals("2026-12-05.1", r.version)
         assertEquals(null, r.exit.opinionSellMinProbability)
     }
 

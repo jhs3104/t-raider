@@ -2,6 +2,8 @@ package com.traid.trading.command.application
 
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.entity.DailyLedger
+import com.traid.trading.command.domain.entity.Position
 import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.EntryRule
@@ -12,6 +14,7 @@ import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.IndicatorReading
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.MarketTrendGate
+import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.PullbackRule
 import com.traid.trading.command.domain.vo.RuleSet
@@ -104,8 +107,8 @@ class PullbackPathTest {
         }
 
     @Test
-    fun theEngineCycleNeverOrdersThroughThePullbackPathEvenWhenTheRuleSaysEnabled() {
-        val rig = Rig(rules = pullbackOn)
+    fun aSwitchedOffPullbackPathIsNeitherScannedNorBought() {
+        val rig = Rig(rules = pullbackOn.copy(pullback = PullbackRule(enabled = false)))
         rig.pullbackScene()
         val reports = (1..4).map { rig.cycle.run() }
         assertTrue(
@@ -114,8 +117,7 @@ class PullbackPathTest {
                 .isEmpty(),
             "no order of any kind",
         )
-        assertTrue(rig.quotes.candleCalls.isEmpty(), "the engine cycle does not scan for pullbacks")
-        assertTrue(reports.all { r -> r.intents.none { it.ruleId == "entry.pullback" } })
+        assertTrue(rig.quotes.candleCalls.isEmpty(), "the cycle does not scan for pullbacks")
         assertTrue(
             reports
                 .last()
@@ -128,8 +130,8 @@ class PullbackPathTest {
     }
 
     @Test
-    fun theSameSceneWithTheBacktestScannerBuysThroughThePullbackPath() {
-        val rig = Rig(rules = pullbackOn, backtestPullback = true)
+    fun theEngineCycleBuysThroughThePullbackPathWithLevelExitsWhenTheRulesTurnItOn() {
+        val rig = Rig(rules = pullbackOn)
         rig.pullbackScene()
         rig.cycle.run()
         assertTrue(rig.entries.isEmpty())
@@ -151,18 +153,24 @@ class PullbackPathTest {
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         assertTrue(position.stopPrice!! < bd(8_100), "the stop is below the pullback low, got ${position.stopPrice}")
         assertEquals(10, position.maxHoldingTradingDays)
+        assertTrue(
+            rig.store.orders
+                .all()
+                .any { it.kind == OrderKind.PROTECTIVE && it.symbol == SAMSUNG },
+            "a protective stop is paired",
+        )
     }
 
     @Test
-    fun withTheMarketTrendGateTheBacktestCycleBuysOnlyWhenTheIndexIsAboveItsAverage() {
+    fun withTheMarketTrendGateTheCycleBuysOnlyWhenTheIndexIsAboveItsAverage() {
         val gated = pullbackOn.copy(marketTrendGate = MarketTrendGate(enabled = true))
 
-        val rising = Rig(rules = gated, backtestPullback = true, indexCloses = indexCloses(+1))
+        val rising = Rig(rules = gated, indexCloses = indexCloses(+1))
         rising.pullbackScene()
         repeat(2) { rising.cycle.run() }
         assertEquals(listOf("entry.pullback"), rising.entries.map { it.ruleId })
 
-        val falling = Rig(rules = gated, backtestPullback = true, indexCloses = indexCloses(-1))
+        val falling = Rig(rules = gated, indexCloses = indexCloses(-1))
         falling.pullbackScene()
         val blocked = (1..2).map { falling.cycle.run() }.last()
         assertTrue(falling.entries.isEmpty())
@@ -174,7 +182,7 @@ class PullbackPathTest {
                 .rejections["market_trend_down"],
         )
 
-        val none = Rig(rules = gated, backtestPullback = true)
+        val none = Rig(rules = gated)
         none.pullbackScene()
         val unknown = (1..2).map { none.cycle.run() }.last()
         assertTrue(none.entries.isEmpty(), "no index closes, no buys")
@@ -185,6 +193,70 @@ class PullbackPathTest {
                 .first { it.id == "entry.pullback" }
                 .rejections["market_trend_unknown"],
         )
+    }
+
+    @Test
+    fun aClosedTrendGateBlocksThePullbackEntryButTheSameCycleStillSellsAHoldingAtItsStop() {
+        val rig = Rig(rules = pullbackOn.copy(marketTrendGate = MarketTrendGate(enabled = true)), indexCloses = indexCloses(-1))
+        rig.pullbackScene()
+        rig.store.positions.save(
+            Position(
+                symbol = hynix,
+                market = Market.KR,
+                quantity = 10,
+                avgCost = bd(10_000),
+                entryFee = BigDecimal.ZERO,
+                openedAt = rig.clock.now.minus(Duration.ofDays(1)),
+                entryRuleId = "entry.breakout",
+                entryOrderId = OrderId("o-old"),
+            ),
+        )
+        rig.price("9000", hynix)
+        val reports = (1..2).map { rig.cycle.run() }
+        assertTrue(rig.entries.isEmpty(), "the closed gate blocks the pullback entry")
+        val exits =
+            rig.store.orders
+                .all()
+                .filter { it.symbol == hynix && it.kind != OrderKind.ENTRY }
+        assertTrue(exits.any { it.kind == OrderKind.EXIT && it.ruleId == "exit.stop_loss" }, "the stop-loss exit still goes out: $exits")
+        assertTrue(exits.any { it.kind == OrderKind.PROTECTIVE }, "the protective order is still placed: $exits")
+        assertEquals(
+            1,
+            reports
+                .last()
+                .selection!!
+                .paths
+                .first { it.id == "entry.pullback" }
+                .rejections["market_trend_down"],
+        )
+    }
+
+    @Test
+    fun aPullbackEntryGoesThroughTheKillSwitchAndTheLimitsLikeEveryOtherEntry() {
+        val paused = Rig(rules = pullbackOn)
+        paused.pullbackScene()
+        paused.cycle.run()
+        paused.killed = true
+        paused.pauseOnly = true
+        val report = paused.cycle.run()
+        assertTrue(paused.entries.isEmpty(), "no pullback entry while entries are paused")
+        assertEquals(
+            1,
+            report.selection!!
+                .paths
+                .first { it.id == "entry.pullback" }
+                .rejections["entries_blocked"],
+        )
+
+        val full = Rig(rules = pullbackOn, limits = TradingLimits(maxOrdersPerDay = 1))
+        full.pullbackScene()
+        full.cycle.run()
+        full.store.ledgers.save(DailyLedger(DailyLedger.dateOf(full.clock.instant()), ordersSubmitted = 1))
+        val limited = full.cycle.run()
+        val refused = limited.intents.single { it.ruleId == "entry.pullback" }
+        assertEquals("REFUSED", refused.outcome)
+        assertEquals("ORDER_COUNT", refused.detail, "the order gateway refuses it on the same daily limit")
+        assertTrue(full.broker.submits.isEmpty())
     }
 
     private val to = LocalDate.of(2026, 11, 20)

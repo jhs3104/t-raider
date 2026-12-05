@@ -116,7 +116,7 @@ data class RuleInputs(
     val rebounds: List<ReboundHit> = emptyList(),
     /** exit.opinion_sell(ADR-0032)만 읽는다. 진입은 이 목록을 쓰지 않는다. 읽지 못했으면 비어 있다. */
     val exitOpinions: List<OpinionInput> = emptyList(),
-    /** 백테스트만 채운다. 운영 엔진은 늘 비워 둔다(ADR-0033 2단계). */
+    /** 규칙이 눌림목 경로를 켰을 때 채운다(ADR-0033, 0035 2단계). */
     val pullbacks: List<PullbackHit> = emptyList(),
     /** 시장 추세 관문이 켜졌을 때만 읽는다. 시장이 없으면 그 시장은 닫힌 것으로 본다(설계 4절). */
     val marketTrend: Map<Market, MarketTrendDecision> = emptyMap(),

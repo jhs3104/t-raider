@@ -1,9 +1,9 @@
 package com.traid.trading.command.domain.service
 
+import com.traid.trading.command.domain.vo.EntryPaths
 import com.traid.trading.command.domain.vo.GoLiveCriterion
 import com.traid.trading.command.domain.vo.JudgmentSampleFacts
 import com.traid.trading.command.domain.vo.ModelCheckFacts
-import com.traid.trading.command.domain.vo.NewsPaths
 import com.traid.trading.command.domain.vo.OpinionSampleFacts
 import com.traid.trading.command.domain.vo.PaperFacts
 import java.math.BigDecimal
@@ -15,6 +15,7 @@ object GoLiveGateService {
     const val TARGET_JUDGMENTS = 300
     const val TARGET_PAPER_DAYS = 28
     const val TARGET_TRADES = 30
+    const val ENTRY_MEASUREMENT_PREFIX = "entry_measurement:"
     private const val PCT_SCALE = 3
 
     fun evaluate(
@@ -23,7 +24,8 @@ object GoLiveGateService {
         paper: PaperFacts,
         /** 읽지 못했으면 null이고 0건으로 본다. */
         opinion: OpinionSampleFacts? = null,
-        paths: NewsPaths = NewsPaths(judgment = true, opinion = false),
+        /** 기본값이 없다. 부르는 쪽이 규칙에서 정하고, 모르면 [EntryPaths.ALL]을 넘긴다. */
+        paths: EntryPaths,
     ): List<GoLiveCriterion> {
         val out = mutableListOf<GoLiveCriterion>()
 
@@ -84,6 +86,7 @@ object GoLiveGateService {
                 required = paths.judgment,
             )
         out += opinionCriteria(opinion, sample, paths)
+        out += paths.measured.map(::entryMeasurement)
 
         val hasOrder = paper.firstOrder != null
         out +=
@@ -148,7 +151,7 @@ object GoLiveGateService {
     private fun opinionCriteria(
         o: OpinionSampleFacts?,
         costs: JudgmentSampleFacts,
-        paths: NewsPaths,
+        paths: EntryPaths,
     ): List<GoLiveCriterion> {
         val off = if (paths.opinion) "" else " (의견 경로가 꺼져 있어 비교용입니다)"
         val who = o?.let { "${it.modelId} ${it.promptVersion}" } ?: "의견 모델"
@@ -190,6 +193,21 @@ object GoLiveGateService {
             ),
         )
     }
+
+    /**
+     * ADR-0035 2b: 뉴스 경로 스위치와 상관없이 필수다. 측정 결과(신호 채점, 시작일을 옮기는 백테스트)와 이어지기 전에는 늘 미충족이다.
+     * 이어 붙일 때도 기준은 ADR-0033·0034의 것을 그대로 쓴다.
+     */
+    private fun entryMeasurement(pathId: String) =
+        GoLiveCriterion(
+            ENTRY_MEASUREMENT_PREFIX + pathId,
+            "진입 경로 측정 통과(ADR-0033·0034): $pathId",
+            null,
+            null,
+            "측정",
+            false,
+            "켜진 진입 경로는 신호 채점과 시작일을 옮기는 백테스트의 기준을 넘어야 합니다. 측정 결과와 아직 이어지지 않아 늘 미충족으로 둡니다(ADR-0035)",
+        )
 
     private fun manual(
         id: String,

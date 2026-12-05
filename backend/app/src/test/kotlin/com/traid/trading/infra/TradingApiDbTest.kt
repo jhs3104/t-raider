@@ -176,6 +176,8 @@ class TradingApiDbTest : DbTest() {
                 "opinion_sample_size",
                 "opinion_net_excess_mean",
                 "opinion_net_excess_ci_lower",
+                "entry_measurement:entry.breakout",
+                "entry_measurement:entry.pullback",
                 "paper_days",
                 "paper_closed_trades",
                 "paper_net_pnl",
@@ -188,6 +190,7 @@ class TradingApiDbTest : DbTest() {
         )
         assertEquals(false, g.allMet)
         assertTrue(g.criteria.none { it.met })
+        assertTrue(g.criteria.filter { it.id.startsWith("entry_measurement:") }.all { it.required }, "ADR-0035 2b")
         val manual = g.criteria.filter { it.unit == "manual" }
         assertEquals(3, manual.size)
         assertTrue(manual.all { !it.met && it.current == null })

@@ -1,9 +1,11 @@
 id: ADR-0035#shipped-file-tests
-claim: 출고 파일 테스트가 두 뉴스 청산 값이 null이고 A·C·분위기 관문이 꺼져 돌파만 켜진 채 엔진이 뜨는 것을 지킨다
+claim: 출고 파일 테스트가 두 뉴스 청산 값이 null이고 A·C·분위기 관문이 꺼져, 차트 경로(돌파·눌림목)와 시장 추세 관문만 켜진 채 엔진이 뜨는 것을 지킨다
 source: docs/adr/0035-chart-engine-news-only-blocks.md
 kind: test
 check:
   - TradingRulesLoaderTest.theDefaultFileCarriesTheBreakoutAndLevelExitDefaults
   - TradingRulesOpinionLoaderTest.theShippedFileTurnsTheSellOpinionExitOff
   - TradingRulesOpinionLoaderTest.theShippedFileKeepsTheOpinionSettingsButTurnsTheOpinionPathAndTheMoodGateOff
-  - EngineContextTest.theShippedRulesBootWithOnlyTheBreakoutPathOn
+  - TradingRulesPullbackLoaderTest.theShippedFileTurnsBothOnWithTheMeasuredValuesAndTheDefaultsAreTheDesignValues
+  - EngineContextTest.theShippedRulesBootWithTheChartPathsAndTheTrendGateOn
+note: 2단계에서 엔진 시험 이름을 theShippedRulesBootWithOnlyTheBreakoutPathOn에서 바꿨다(눌림목과 시장 추세 관문이 켜졌다)

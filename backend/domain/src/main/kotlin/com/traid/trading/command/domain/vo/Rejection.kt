@@ -47,7 +47,7 @@ object Rejection {
 
     const val BELOW_REBOUND_LOW = "below_rebound_low"
 
-    /** 눌림목 경로(ADR-0033, 설계 3.1, 백테스트 전용). */
+    /** 눌림목 경로(ADR-0033, 설계 3.1). */
     const val NOT_IN_UPTREND = "not_in_uptrend"
     const val NOT_PULLED_BACK = "not_pulled_back"
     const val PULLBACK_TOO_DEEP = "pullback_too_deep"
@@ -56,7 +56,7 @@ object Rejection {
     const val PULLBACK_USED = "pullback_already_used"
     const val BELOW_PULLBACK_LOW = "below_pullback_low"
 
-    /** 시장 추세 관문(설계 4절, 백테스트 전용). 지수 일봉을 모르면 사지 않는다. */
+    /** 시장 추세 관문(설계 4절). 지수 일봉을 모르면 사지 않는다. */
     const val MARKET_TREND_DOWN = "market_trend_down"
     const val MARKET_TREND_UNKNOWN = "market_trend_unknown"
 

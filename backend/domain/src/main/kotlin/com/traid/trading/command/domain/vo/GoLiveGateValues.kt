@@ -15,13 +15,35 @@ data class GoLiveCriterion(
     val required: Boolean = true,
 )
 
-/** 규칙 파일을 읽지 못하면 둘 다 켜진 것으로 본다(fail closed). */
-data class NewsPaths(
+/** 켜진 진입 경로. 규칙 파일을 읽지 못하면 [ALL]로 본다(fail closed: 필수 항목이 늘기만 한다). */
+data class EntryPaths(
     val judgment: Boolean,
     val opinion: Boolean,
+    /** 켜진 진입 경로 가운데 측정(ADR-0033·0034)을 넘어야 하는 것의 규칙 ID. 무엇이 들어가는지는 [of]가 정한다. */
+    val measured: List<String> = emptyList(),
 ) {
     companion object {
-        val BOTH = NewsPaths(judgment = true, opinion = true)
+        fun of(rules: RuleSet): EntryPaths =
+            EntryPaths(
+                judgment = rules.entry.enabled,
+                opinion = rules.opinion.enabled,
+                measured = chartPaths(rules).filter { it.second }.map { it.first },
+            )
+
+        /** 측정 통과가 필요한 차트 진입 경로와 켜짐 여부. [of]와 [ALL]이 이 목록 하나를 쓴다. */
+        private fun chartPaths(rules: RuleSet): List<Pair<String, Boolean>> =
+            listOf(
+                rules.breakout.id to rules.breakout.enabled,
+                rules.pullback.id to rules.pullback.enabled,
+                rules.rebound.id to rules.rebound.enabled,
+            )
+
+        val ALL =
+            EntryPaths(
+                judgment = true,
+                opinion = true,
+                measured = chartPaths(RuleSet(version = "unread", primaryModel = "unread")).map { it.first },
+            )
     }
 }
 
