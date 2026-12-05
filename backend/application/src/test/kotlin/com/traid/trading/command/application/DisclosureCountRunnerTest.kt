@@ -3,6 +3,7 @@ package com.traid.trading.command.application
 import com.traid.common.Exchange
 import com.traid.common.Market
 import com.traid.common.Symbol
+import com.traid.trading.command.domain.service.DisclosureSignalKindService
 import com.traid.trading.command.domain.vo.DisclosureSignalKind
 import com.traid.trading.command.domain.vo.DisclosureSignalKind.DILUTION
 import com.traid.trading.command.domain.vo.DisclosureSignalKind.SHAREHOLDER_RETURN
@@ -257,7 +258,7 @@ class DisclosureCountRunnerTest {
         assertNull(unlisted.symbol)
         assertNull(unlisted.exchange)
         assertEquals(DILUTION, unlisted.kind)
-        assertEquals("disclosure-kinds-v1", unlisted.kindRuleVersion)
+        assertEquals(DisclosureSignalKindService.RULE_VERSION, unlisted.kindRuleVersion)
         assertEquals(clock.instant(), unlisted.fetchedAt)
         assertEquals(
             Exchange.KOSPI,

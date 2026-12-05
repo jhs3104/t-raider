@@ -10,12 +10,14 @@ import java.text.Normalizer
  */
 object DisclosureSignalKindService {
     /** 아래 이름 목록이나 정규화를 바꾸면 올린다. 저장한 공시에 남고, 2단계 채점은 지금 버전의 행만 읽는다. */
-    const val RULE_VERSION = "disclosure-kinds-v1"
+    const val RULE_VERSION = "disclosure-kinds-v2"
 
     private val NAMES: Map<String, DisclosureSignalKind> =
         mapOf(
             "주요사항보고서(자기주식취득결정)" to DisclosureSignalKind.SHAREHOLDER_RETURN,
             "자기주식취득신탁계약체결결정" to DisclosureSignalKind.SHAREHOLDER_RETURN,
+            // v2: DART가 실제로 쓰는 이름. 1단계 이름별 건수에서 맞춘 표기 차이다(ADR-0034 1절).
+            "주요사항보고서(자기주식취득신탁계약체결결정)" to DisclosureSignalKind.SHAREHOLDER_RETURN,
             "주식소각결정" to DisclosureSignalKind.SHAREHOLDER_RETURN,
             "단일판매ㆍ공급계약체결" to DisclosureSignalKind.SUPPLY_CONTRACT,
             "단일판매ㆍ공급계약체결(자회사의주요경영사항)" to DisclosureSignalKind.SUPPLY_CONTRACT,

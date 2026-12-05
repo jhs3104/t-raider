@@ -12,6 +12,8 @@ class DisclosureSignalKindServiceTest {
         listOf(
             "주요사항보고서(자기주식취득결정)" to SHAREHOLDER_RETURN,
             "자기주식취득신탁계약체결결정" to SHAREHOLDER_RETURN,
+            // DART가 실제로 쓰는 이름(2026-06~12 이름별 건수 258건). ADR-0034 표의 이름은 말머리 없이 적혀 있었다.
+            "주요사항보고서(자기주식취득신탁계약체결결정)" to SHAREHOLDER_RETURN,
             "주식소각결정" to SHAREHOLDER_RETURN,
             "단일판매ㆍ공급계약체결" to SUPPLY_CONTRACT,
             "단일판매ㆍ공급계약체결(자회사의주요경영사항)" to SUPPLY_CONTRACT,
@@ -35,6 +37,8 @@ class DisclosureSignalKindServiceTest {
             "단일판매ㆍ공급계약해지" to null,
             "영업(잠정)실적(공정공시)" to null,
             "주식소각결정(자회사의주요경영사항)" to null,
+            "주요사항보고서(자기주식취득신탁계약해지결정)" to null,
+            "단일판매ㆍ공급계약체결(자율공시)" to null,
             "" to null,
         )
 
