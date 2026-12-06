@@ -26,6 +26,7 @@ import com.traid.judgment.query.JudgmentView
 import com.traid.market.query.IndexConstituentQuery
 import com.traid.news.query.ClusterKindView
 import com.traid.news.query.EventClusterQuery
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.TradingQuery
 import org.slf4j.LoggerFactory
@@ -123,7 +124,7 @@ class TradeOpinionUseCase(
         val judged = if (newsFirst.isEmpty()) emptyMap() else judgments.forArticles(newsFirst)
         val disclosureFirst = fresh.filter { it.kind == ClusterKindView.DISCLOSURE }.map { it.firstArticleId }
         val assessed = if (disclosureFirst.isEmpty()) emptyList() else messages.disclosuresFor(disclosureFirst)
-        val positions = runCatching { trading.positions() }.getOrDefault(emptyList())
+        val positions = runCatching { trading.positions(PaperBookView.RULES) }.getOrDefault(emptyList())
         val priorities = priorities(positions)
         // 이 프롬프트 버전의 횟수만 센다(그림자 협의가 버린 출력은 한 번짜리 의견의 횟수를 쓰지 않는다).
         val attempts = if (fresh.isEmpty()) emptyMap() else rejections.attemptsFor(setOf(prompt.version), fresh.map { it.id.toString() })

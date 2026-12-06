@@ -11,6 +11,7 @@ import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.LimitDecision
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RejectReason
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingMode
@@ -70,9 +71,10 @@ class OrderGateway(
 
     fun submit(intent: OrderIntent): SubmitOutcome {
         val now = clock.instant()
-        val portfolio = portfolios.load(now)
-        val ledger = ledgers.get(DailyLedger.dateOf(now))
-        val unsettled = pendingFx.unsettled()
+        // 한도는 주문의 장부 안에서만 센다. 비상 정지는 장부와 상관없이 건다(ADR-0037).
+        val portfolio = portfolios.load(intent.book, now)
+        val ledger = ledgers.get(intent.book, DailyLedger.dateOf(now))
+        val unsettled = pendingFx.unsettled(intent.book)
 
         val quote = runCatching { quotes.lastPrice(intent.symbol, intent.market) }.getOrNull()
         val ageSeconds = quote?.let { Duration.between(it.at, now).seconds }
@@ -100,6 +102,10 @@ class OrderGateway(
         // 종류와 방향이 맞지 않는 의도는 정지·시세 검사 전에 거절한다(아래 검사는 검증된 종류를 믿는다).
         intent.kindSideProblem()?.let { return refuse(created, RejectReason.INVALID_ORDER, it) }
 
+        // TEAM 장부는 모의 전용이다(ADR-0037). 실거래 모드가 생겨도 TEAM 주문은 여기서 막힌다.
+        if (intent.book == PaperBook.TEAM && mode != TradingMode.PAPER) {
+            return refuse(created, RejectReason.INVALID_ORDER, "the TEAM book trades in paper mode only (ADR-0037)")
+        }
         // 정지 상태를 읽지 못하면 전체 정지로 본다.
         val level = runCatching { killSwitch.state().level }.getOrDefault(KillLevel.HALT)
         if (level == KillLevel.HALT) return refuse(created, RejectReason.KILL_SWITCH, "kill switch HALT")
@@ -131,6 +137,7 @@ class OrderGateway(
 
         val request =
             BrokerOrderRequest(
+                book = intent.book,
                 orderId = id,
                 symbol = intent.symbol,
                 market = intent.market,

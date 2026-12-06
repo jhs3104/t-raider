@@ -10,6 +10,7 @@ import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingLimits
 import org.junit.jupiter.api.Test
@@ -133,6 +134,7 @@ class LevelPlannerServiceTest {
         high: String? = null,
         trailing: Boolean = false,
     ) = Position(
+        PaperBook.RULES,
         Symbol("AAA"),
         Market.US,
         10,
@@ -196,7 +198,17 @@ class LevelPlannerServiceTest {
     fun `an old position keeps its fixed protective price whatever the new rules say`() {
         val rules = RuleSet(version = "v", primaryModel = "jev", entry = EntryRule(exitPolicy = ExitPolicy.LEVEL))
         val old =
-            Position(Symbol("BBB"), Market.US, 5, bd("100"), BigDecimal.ZERO, Instant.EPOCH, "entry.judgment_sma", OrderId("o"))
+            Position(
+                PaperBook.RULES,
+                Symbol("BBB"),
+                Market.US,
+                5,
+                bd("100"),
+                BigDecimal.ZERO,
+                Instant.EPOCH,
+                "entry.judgment_sma",
+                OrderId("o"),
+            )
         assertEquals(bd("95.00"), RuleEvaluatorService.protectiveOrderPrice(rules, old))
         assertEquals(bd("97"), RuleEvaluatorService.protectiveOrderPrice(rules, held(stop = "97")))
     }

@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.repository.PositionRepository
 import com.traid.trading.command.domain.vo.FxSettled
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import java.time.Instant
 import java.time.LocalDate
 
@@ -37,24 +38,42 @@ class InMemoryOrders : OrderRepository {
 
     override fun findByStatus(statuses: Set<OrderStatus>): List<Order> = map.values.filter { it.status in statuses }
 
+    override fun findByStatus(
+        book: PaperBook,
+        statuses: Set<OrderStatus>,
+    ): List<Order> = findByStatus(statuses).filter { it.book == book }
+
     override fun findCreatedSince(from: Instant): List<Order> = map.values.filter { !it.createdAt.isBefore(from) }
+
+    override fun findCreatedSince(
+        book: PaperBook,
+        from: Instant,
+    ): List<Order> = findCreatedSince(from).filter { it.book == book }
 
     fun all(): List<Order> = map.values.toList()
 }
 
 class InMemoryPositions : PositionRepository {
-    private val map = LinkedHashMap<Symbol, Position>()
+    private val map = LinkedHashMap<Pair<PaperBook, Symbol>, Position>()
 
     override fun findAll(): List<Position> = map.values.toList()
 
-    override fun find(symbol: Symbol): Position? = map[symbol]
+    override fun findAll(book: PaperBook): List<Position> = map.values.filter { it.book == book }
+
+    override fun find(
+        book: PaperBook,
+        symbol: Symbol,
+    ): Position? = map[book to symbol]
 
     override fun save(position: Position) {
-        map[position.symbol] = position
+        map[position.book to position.symbol] = position
     }
 
-    override fun delete(symbol: Symbol) {
-        map.remove(symbol)
+    override fun delete(
+        book: PaperBook,
+        symbol: Symbol,
+    ) {
+        map.remove(book to symbol)
     }
 }
 
@@ -77,12 +96,15 @@ class InMemoryPendingFx : PendingFxRepository {
 }
 
 class InMemoryLedgers : DailyLedgerRepository {
-    private val map = LinkedHashMap<LocalDate, DailyLedger>()
+    private val map = LinkedHashMap<Pair<PaperBook, LocalDate>, DailyLedger>()
 
-    override fun get(date: LocalDate): DailyLedger = map[date] ?: DailyLedger(date)
+    override fun get(
+        book: PaperBook,
+        date: LocalDate,
+    ): DailyLedger = map[book to date] ?: DailyLedger(book, date)
 
     override fun save(ledger: DailyLedger) {
-        map[ledger.date] = ledger
+        map[ledger.book to ledger.date] = ledger
     }
 
     fun all(): List<DailyLedger> = map.values.toList()
@@ -95,7 +117,7 @@ class InMemoryTrades : ClosedTradeRepository {
         list += trade
     }
 
-    override fun findAll(): List<ClosedTrade> = list.toList()
+    override fun findAll(book: PaperBook): List<ClosedTrade> = list.filter { it.book == book }
 }
 
 class InMemoryEngineStatus : EngineStatusStore {

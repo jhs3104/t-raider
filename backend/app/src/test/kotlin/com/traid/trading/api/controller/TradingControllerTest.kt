@@ -13,6 +13,7 @@ import com.traid.trading.query.GoLiveCriterionView
 import com.traid.trading.query.GoLiveGateQuery
 import com.traid.trading.query.GoLiveGateView
 import com.traid.trading.query.LimitsUsageView
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import com.traid.trading.query.TradingStatusView
 import io.mockk.clearAllMocks
@@ -131,11 +132,22 @@ class TradingControllerTest {
 
     @Test
     fun limitsAndEmptyListsAreServed() {
-        every { query.limitsToday() } returns
-            LimitsUsageView(LocalDate.of(2026, 11, 19), 2, 10, BigDecimal("-100"), BigDecimal("30000"), 1, 5, BigDecimal("500000"), false)
-        every { query.positions() } returns emptyList()
-        every { query.closedTrades() } returns emptyList()
-        every { query.orders(50) } returns emptyList()
+        every { query.limitsToday(any()) } returns
+            LimitsUsageView(
+                PaperBookView.RULES,
+                LocalDate.of(2026, 11, 19),
+                2,
+                10,
+                BigDecimal("-100"),
+                BigDecimal("30000"),
+                1,
+                5,
+                BigDecimal("500000"),
+                false,
+            )
+        every { query.positions(any()) } returns emptyList()
+        every { query.closedTrades(any()) } returns emptyList()
+        every { query.orders(50, any()) } returns emptyList()
         mvc.get("/api/trading/limits").andExpect {
             status { isOk() }
             jsonPath("$.ordersToday") { value(2) }
@@ -144,14 +156,14 @@ class TradingControllerTest {
         mvc.get("/api/trading/positions").andExpect { status { isOk() } }
         mvc.get("/api/trading/closed-trades").andExpect { status { isOk() } }
         mvc.get("/api/trading/orders").andExpect { status { isOk() } }
-        verify { query.orders(50) }
+        verify { query.orders(50, any()) }
     }
 
     @Test
     fun ordersLimitIsBounded() {
         mvc.get("/api/trading/orders?limit=0").andExpect { status { isBadRequest() } }
         mvc.get("/api/trading/orders?limit=201").andExpect { status { isBadRequest() } }
-        every { query.orders(200) } returns emptyList()
+        every { query.orders(200, any()) } returns emptyList()
         mvc.get("/api/trading/orders?limit=200").andExpect { status { isOk() } }
     }
 
@@ -283,13 +295,59 @@ class TradingControllerTest {
     fun positionsAndOrdersCarryTheResolvedName() {
         val pos =
             com.traid.trading.query
-                .PositionView("005930", Market.KR, 1, BigDecimal("100"), null, null, at, "entry.judgment_sma", null)
-        every { query.positions() } returns listOf(pos)
-        every { query.orders(50) } returns emptyList()
+                .PositionView(PaperBookView.RULES, "005930", Market.KR, 1, BigDecimal("100"), null, null, at, "entry.judgment_sma", null)
+        every { query.positions(any()) } returns listOf(pos)
+        every { query.orders(50, any()) } returns emptyList()
         every { names.namesOf(any()) } returns mapOf(com.traid.common.Symbol("005930") to "삼성전자")
         mvc.get("/api/trading/positions").andExpect {
             status { isOk() }
             jsonPath("$[0].name") { value("삼성전자") }
+        }
+    }
+
+    @Test
+    fun theBookParameterDefaultsToRulesAndSelectsTheTeamBook() {
+        val team =
+            com.traid.trading.query
+                .PositionView(PaperBookView.TEAM, "000660", Market.KR, 1, BigDecimal("100"), null, null, at, "team", null)
+        every { query.positions(PaperBookView.RULES) } returns emptyList()
+        every { query.positions(PaperBookView.TEAM) } returns listOf(team)
+        every { query.orders(50, any()) } returns emptyList()
+        every { query.closedTrades(any()) } returns emptyList()
+        every { query.limitsToday(any()) } returns
+            LimitsUsageView(
+                PaperBookView.TEAM,
+                LocalDate.of(2026, 11, 19),
+                0,
+                10,
+                BigDecimal.ZERO,
+                BigDecimal("30000"),
+                1,
+                5,
+                BigDecimal("500000"),
+                false,
+            )
+
+        mvc.get("/api/trading/positions").andExpect { status { isOk() } }
+        verify { query.positions(PaperBookView.RULES) }
+        mvc.get("/api/trading/positions?book=TEAM").andExpect {
+            status { isOk() }
+            jsonPath("$[0].book") { value("TEAM") }
+            jsonPath("$[0].symbol") { value("000660") }
+        }
+        mvc.get("/api/trading/orders").andExpect { status { isOk() } }
+        verify { query.orders(50, PaperBookView.RULES) }
+        mvc.get("/api/trading/orders?book=team").andExpect { status { isOk() } }
+        verify { query.orders(50, PaperBookView.TEAM) }
+        mvc.get("/api/trading/closed-trades?book=TEAM").andExpect { status { isOk() } }
+        verify { query.closedTrades(PaperBookView.TEAM) }
+        mvc.get("/api/trading/limits?book=TEAM").andExpect {
+            status { isOk() }
+            jsonPath("$.book") { value("TEAM") }
+        }
+        verify { query.limitsToday(PaperBookView.TEAM) }
+        for (path in listOf("positions", "orders", "closed-trades", "limits")) {
+            mvc.get("/api/trading/$path?book=OTHER").andExpect { status { isBadRequest() } }
         }
     }
 

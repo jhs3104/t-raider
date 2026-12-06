@@ -3,6 +3,7 @@ package com.traid.engine
 import com.traid.trading.command.application.Broker
 import com.traid.trading.command.application.PaperBroker
 import com.traid.trading.command.application.RunTradingCycle
+import com.traid.trading.command.domain.vo.PaperBook
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -116,7 +117,7 @@ class EngineContextTest {
     fun theShippedRulesBootWithTheChartPathsAndTheTrendGateOn() {
         boot().use { ctx ->
             val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
-            assertEquals("2026-12-05.2", rules.version)
+            assertEquals("2026-12-06.1", rules.version)
             assertTrue(rules.breakout.enabled && rules.pullback.enabled && rules.marketTrendGate.enabled)
             assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled || rules.rebound.enabled)
             assertNotNull(ctx.getBean(com.traid.trading.infra.client.TossIndexCloses::class.java))
@@ -147,6 +148,7 @@ class EngineContextTest {
                 com.traid.trading.command.domain.vo.NewsGateBlock(
                     now,
                     com.traid.trading.command.domain.vo.OrderIntent(
+                        PaperBook.RULES,
                         "entry.breakout",
                         com.traid.trading.command.domain.vo.OrderKind.ENTRY,
                         com.traid.common.Symbol("005930"),

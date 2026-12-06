@@ -27,6 +27,7 @@ import com.traid.news.query.EventClusterQuery
 import com.traid.support.web.assembler.OverviewAssembler
 import com.traid.support.web.error.BadRequestException
 import com.traid.support.web.error.NotFoundException
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -99,7 +100,7 @@ class AgentController(
         val articleList = if (articleIds.isEmpty()) emptyList() else articles.byIds(articleIds).sortedBy { it.publishedAt }
 
         val related = (listOf(message) + downstream).map { it.id.toString() }.toSet()
-        val recentOrders = trading.orders(ORDER_SCAN)
+        val recentOrders = trading.orders(ORDER_SCAN, PaperBookView.RULES)
         val orderList = recentOrders.filter { o -> o.agentMessageIds.any { it in related } }.sortedBy { it.createdAt }
 
         val dtos = toDtos(listOf(message) + upstream + downstream)

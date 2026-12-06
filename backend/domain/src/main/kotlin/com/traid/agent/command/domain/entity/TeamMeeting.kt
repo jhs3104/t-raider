@@ -1,0 +1,143 @@
+package com.traid.agent.command.domain.entity
+
+import com.traid.agent.command.domain.vo.MeetingBudget
+import com.traid.agent.command.domain.vo.MeetingEndReason
+import com.traid.agent.command.domain.vo.MeetingPhase
+import com.traid.agent.command.domain.vo.MeetingSlot
+import com.traid.agent.command.domain.vo.PostFields
+import com.traid.agent.command.domain.vo.PostStatus
+import com.traid.agent.command.domain.vo.TeamAction
+import com.traid.agent.command.domain.vo.TeamDecisionItem
+import com.traid.agent.command.domain.vo.TeamDecisionStatus
+import com.traid.agent.command.domain.vo.TeamRole
+import com.traid.agent.command.domain.vo.TeamTool
+import com.traid.common.Market
+import com.traid.common.Symbol
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** 회의(ADR-0037 3절). 시작할 때 넣고, 끝은 [TeamMeetingEnd]로 따로 넣는다. 넣기만 하고 고치지 않는다. */
+data class TeamMeeting(
+    val id: UUID,
+    val market: Market,
+    val sessionDate: LocalDate,
+    val slot: MeetingSlot,
+    val modelId: String,
+    val budget: MeetingBudget,
+    val agendaPool: List<Symbol>,
+    val startedAt: Instant,
+) {
+    init {
+        require(modelId.isNotBlank() && modelId.length <= 100) { "modelId" }
+    }
+}
+
+/** 끝 줄이 없는 회의는 도중에 멈춘 것이다. */
+data class TeamMeetingEnd(
+    val meetingId: UUID,
+    val endedAt: Instant,
+    val reason: MeetingEndReason,
+    val rounds: Int,
+    val llmCalls: Int,
+    val agenda: List<Symbol>,
+) {
+    val budgetExceeded: Boolean get() = reason.budgetExceeded
+}
+
+/**
+ * 게시글(ADR-0037 4절). 버린 글도 이유와 함께 남긴다. 저장하면 고치지 않는다.
+ * [inputRefs]는 이 글을 쓸 때 본 도구 호출 ID와 게시글 ID다. [checkVersion]은 이 글에 건 글 검사 규칙의 버전이다.
+ */
+data class MeetingPost(
+    val id: UUID,
+    val meetingId: UUID,
+    val seq: Int,
+    val role: TeamRole,
+    val phase: MeetingPhase,
+    val round: Int,
+    val modelId: String,
+    val promptVersion: String,
+    val checkVersion: String,
+    val status: PostStatus,
+    val fields: PostFields?,
+    val discardReason: String?,
+    val rawExcerpt: String?,
+    val inputRefs: List<String>,
+    val inputHash: String,
+    val latencyMs: Int?,
+    val createdAt: Instant,
+) {
+    init {
+        require(modelId.isNotBlank() && modelId.length <= 100) { "modelId" }
+        require(promptVersion.isNotBlank()) { "promptVersion" }
+        require(checkVersion.isNotBlank() && checkVersion.length <= 30) { "checkVersion" }
+        when (status) {
+            PostStatus.DISCARDED -> require(discardReason != null) { "a discarded post keeps its reason" }
+            PostStatus.POSTED -> require(fields != null && discardReason == null && !fields.isPass) { "posted fields" }
+            PostStatus.PASSED -> require(fields != null && discardReason == null && fields.isPass) { "passed fields" }
+        }
+        require(rawExcerpt == null || rawExcerpt.length <= RAW_EXCERPT_MAX) { "raw excerpt" }
+    }
+
+    companion object {
+        const val RAW_EXCERPT_MAX = 500
+
+        fun excerpt(raw: String?): String? = raw?.take(RAW_EXCERPT_MAX)
+    }
+}
+
+/**
+ * 도구 호출 기록(ADR-0037 5절). 결과의 ID를 남기고, 나중에 바뀌는 값(장부, 지수, 글로벌 지표, 일봉 지표)은
+ * 역할이 본 그대로 [resultSnapshot]에도 남긴다. 고치지 않는 기록(판정, 공시 판정, 기사)은 ID만 남긴다.
+ */
+data class MeetingToolCall(
+    val id: UUID,
+    val meetingId: UUID,
+    val role: TeamRole,
+    val tool: TeamTool,
+    val input: Map<String, Any?>,
+    val resultIds: List<String>,
+    val resultSnapshot: Any?,
+    val failed: Boolean,
+    val calledAt: Instant,
+) {
+    init {
+        require(tool in TeamTool.allowedFor(role)) { "$role may not call $tool" }
+    }
+}
+
+/**
+ * 팀 결정(ADR-0037 6절). 스키마에 어긋나면 DISCARDED이고 [items]가 없다.
+ * 예산을 넘긴 회의는 [items]에 BUY가 없다(원래 출력은 [payload]에 남는다).
+ * [inputRefs]는 결정을 낼 때 본 도구 호출 ID와 게시글 ID다.
+ */
+data class TeamDecision(
+    val id: UUID,
+    val meetingId: UUID,
+    val market: Market,
+    val modelId: String,
+    val promptVersion: String,
+    val status: TeamDecisionStatus,
+    val discardReason: String?,
+    val budgetExceeded: Boolean,
+    val validUntil: Instant,
+    val items: List<TeamDecisionItem>,
+    val payload: Map<String, Any?>,
+    val inputRefs: List<String>,
+    val rawExcerpt: String?,
+    val inputHash: String,
+    val latencyMs: Int?,
+    val createdAt: Instant,
+) {
+    init {
+        when (status) {
+            TeamDecisionStatus.ACCEPTED -> require(discardReason == null) { "accepted decision" }
+            TeamDecisionStatus.DISCARDED -> require(discardReason != null && items.isEmpty()) { "a discarded decision has no items" }
+        }
+        require(!budgetExceeded || items.none { it.action == TeamAction.BUY }) { "no new buy after the budget ran out" }
+        require(items.all { it.market == market }) { "items are in the meeting's market" }
+        require(items.map { it.symbol }.toSet().size == items.size) { "one item per symbol" }
+        require(rawExcerpt == null || rawExcerpt.length <= MeetingPost.RAW_EXCERPT_MAX) { "raw excerpt" }
+    }
+}

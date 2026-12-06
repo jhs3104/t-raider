@@ -1,0 +1,11 @@
+id: ADR-0037#shipped-rules-team-on
+claim: 출고 규칙은 version 2026-12-06.1이고 TEAM 장부의 팀 결정(team.enabled)은 켜져 있으며(2026-12-06 사용자 결정), 울타리 값은 보호 손절 기본 5%, 허용 범위 2~10%, 최대 보유 20거래일이다
+source: docs/adr/0037-team-paper-book.md
+kind: static
+check:
+  - { type: rules, path: version, equals: "2026-12-06.1" }
+  - { type: rules, path: team.enabled, equals: true }
+  - { type: rules, path: team.defaultStopPct, equals: 5 }
+  - { type: rules, path: team.minStopPct, equals: 2 }
+  - { type: rules, path: team.maxStopPct, equals: 10 }
+  - { type: rules, path: team.maxHoldingTradingDays, equals: 20 }

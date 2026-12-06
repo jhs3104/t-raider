@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.NewsGateBlock
 import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import java.math.BigDecimal
 import java.time.Instant
@@ -21,6 +22,7 @@ import java.time.LocalDate
 
 /** 지정가만 있다. 보호 주문(PROTECTIVE)은 [limitPrice]가 발동 가격인 조건주문이다. */
 data class BrokerOrderRequest(
+    val book: PaperBook,
     val orderId: OrderId,
     val symbol: Symbol,
     val market: Market,
@@ -78,6 +80,7 @@ data class BrokerOrderState(
 )
 
 data class BrokerPosition(
+    val book: PaperBook,
     val symbol: Symbol,
     val market: Market,
     val quantity: Int,
@@ -199,6 +202,19 @@ fun interface OpinionSource {
 
     companion object {
         val NONE = OpinionSource { _, _ -> emptyList() }
+    }
+}
+
+/**
+ * DB 계약 뷰 `trading_team_decision_v`만 읽는다(ADR-0037 1절). 엔진은 agent 패키지를 모른다.
+ * [asOf]에 쓸 수 있는 결정(받아들여졌고, 결정 시각이 [asOf] 이전이고, 유효 기간이 남은 것)의 항목만 돌려준다.
+ * 읽지 못하면 예외를 던지고, 부르는 쪽은 그 순환에서 팀 결정으로 주문하지 않는다.
+ */
+fun interface TeamDecisionSource {
+    fun decisions(asOf: Instant): List<com.traid.trading.command.domain.vo.TeamDecisionInput>
+
+    companion object {
+        val NONE = TeamDecisionSource { emptyList() }
     }
 }
 

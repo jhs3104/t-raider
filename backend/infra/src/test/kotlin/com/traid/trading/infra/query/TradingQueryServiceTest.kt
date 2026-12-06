@@ -14,7 +14,9 @@ import com.traid.trading.command.application.bd
 import com.traid.trading.command.domain.entity.KillSwitchState
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.TradingMode
+import com.traid.trading.query.PaperBookView
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -82,7 +84,7 @@ class TradingQueryServiceTest {
         val rig = Rig()
         rig.enter("106")
         rig.price("111.3")
-        val p = service(rig).positions().single()
+        val p = service(rig).positions(PaperBookView.RULES).single()
         assertEquals("005930", p.symbol)
         assertEquals(2830, p.quantity)
         assertEquals(0, bd("5.00").compareTo(p.returnPct))
@@ -93,12 +95,12 @@ class TradingQueryServiceTest {
     fun anOldPositionIsShownAsFixedAndALevelPositionShowsItsStopTargetAndTrailState() {
         val rig = Rig()
         rig.enter("106")
-        val old = service(rig).positions().single()
+        val old = service(rig).positions(PaperBookView.RULES).single()
         assertEquals("FIXED", old.exitPolicy)
         assertNull(old.stopPrice)
         assertEquals(false, old.trailing)
 
-        val held = rig.store.positions.find(com.traid.trading.command.application.SAMSUNG)!!
+        val held = rig.store.positions.find(PaperBook.RULES, com.traid.trading.command.application.SAMSUNG)!!
         rig.store.positions.save(
             held.copy(
                 exitPolicy = com.traid.trading.command.domain.vo.ExitPolicy.LEVEL,
@@ -109,7 +111,7 @@ class TradingQueryServiceTest {
                 maxHoldingTradingDays = 10,
             ),
         )
-        val level = service(rig).positions().single()
+        val level = service(rig).positions(PaperBookView.RULES).single()
         assertEquals("LEVEL", level.exitPolicy)
         assertEquals(0, bd("104").compareTo(level.stopPrice))
         assertEquals(0, bd("120").compareTo(level.targetPrice))
@@ -122,7 +124,7 @@ class TradingQueryServiceTest {
     fun ordersShowReasonsSnapshotAndLimitState() {
         val rig = Rig()
         rig.enter()
-        val orders = service(rig).orders(10)
+        val orders = service(rig).orders(10, PaperBookView.RULES)
         assertEquals(2, orders.size)
         val entry = orders.single { it.kind == OrderKind.ENTRY.name }
         assertEquals("entry.judgment_sma", entry.ruleId)
@@ -132,14 +134,14 @@ class TradingQueryServiceTest {
         assertEquals(10, entry.limits.maxOrdersPerDay)
         assertEquals(true, entry.optimisticFill)
         assertNotNull(entry.fillPrice)
-        assertEquals(1, service(rig).orders(1).size)
+        assertEquals(1, service(rig).orders(1, PaperBookView.RULES).size)
     }
 
     @Test
     fun limitsTodayShowUsage() {
         val rig = Rig()
         rig.enter()
-        val l = service(rig).limitsToday()
+        val l = service(rig).limitsToday(PaperBookView.RULES)
         assertEquals(2, l.ordersToday)
         assertEquals(1, l.holdings)
         assertEquals(false, l.buysHalted)

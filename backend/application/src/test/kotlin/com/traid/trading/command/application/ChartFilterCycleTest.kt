@@ -5,6 +5,7 @@ import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.EntryRule
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingScope
 import org.junit.jupiter.api.Test
@@ -132,8 +133,8 @@ class ChartFilterCycleTest {
         assertEquals("2.0750", v["chartRoomAtr"])
         assertEquals("false", v["chartFallingTrendline"])
         assertEquals(old.inputSnapshot.values, v.filterKeys { !it.startsWith("chart") })
-        val position = assertNotNull(rig.store.positions.find(SAMSUNG))
-        val oldPosition = assertNotNull(before.store.positions.find(SAMSUNG))
+        val position = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
+        val oldPosition = assertNotNull(before.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(ExitPolicy.FIXED, position.exitPolicy)
         assertNull(position.stopPrice)
         assertEquals(oldPosition.maxHoldingTradingDays, position.maxHoldingTradingDays)

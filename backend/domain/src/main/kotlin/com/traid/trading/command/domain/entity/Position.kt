@@ -5,11 +5,13 @@ import com.traid.common.MarketSessions
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
 data class Position(
+    val book: PaperBook,
     val symbol: Symbol,
     val market: Market,
     val quantity: Int,

@@ -5,6 +5,7 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.vo.CostAssumptions
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -25,7 +26,7 @@ class PaperBrokerTest {
         kind: OrderKind = if (side == Side.BUY) OrderKind.ENTRY else OrderKind.EXIT,
         symbol: Symbol = SAMSUNG,
         market: Market = Market.KR,
-    ) = BrokerOrderRequest(OrderId(id), symbol, market, side, qty, bd(limit), kind)
+    ) = BrokerOrderRequest(PaperBook.RULES, OrderId(id), symbol, market, side, qty, bd(limit), kind)
 
     private fun hold(qty: Int = 10) {
         quotes.prices[SAMSUNG] = bd("100")

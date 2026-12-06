@@ -25,7 +25,7 @@ class TradingRulesNewsGateLoaderTest {
     @Test
     fun theShippedFileIs20261205Dot2WithTheGateOnAtTheDesignValues() {
         val shipped = TradingRulesLoader.load(null).rules
-        assertEquals("2026-12-05.2", shipped.version)
+        assertEquals("2026-12-06.1", shipped.version)
         assertEquals(EntryNewsGate(enabled = true), shipped.entryNewsGate, "24 hours, 0.8 and 0.8 are the design values")
         assertEquals(24, shipped.entryNewsGate.windowHours)
         assertEquals(0, BigDecimal("0.8").compareTo(shipped.entryNewsGate.negativeJudgmentMinProbability))

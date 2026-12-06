@@ -105,6 +105,7 @@ class BreakoutRulesTest {
     private fun buy(values: Map<String, String>): Pair<Order, Fill> {
         val intent =
             OrderIntent(
+                PaperBook.RULES,
                 "entry.breakout",
                 OrderKind.ENTRY,
                 sym,
@@ -119,8 +120,8 @@ class BreakoutRulesTest {
         val st =
             LimitCheckService.stateOf(
                 intent,
-                Portfolio(),
-                DailyLedger(LocalDate.of(2026, 11, 19)),
+                Portfolio(PaperBook.RULES),
+                DailyLedger(PaperBook.RULES, LocalDate.of(2026, 11, 19)),
                 limits,
                 BigDecimal.ONE,
                 UnsettledFx.NONE,

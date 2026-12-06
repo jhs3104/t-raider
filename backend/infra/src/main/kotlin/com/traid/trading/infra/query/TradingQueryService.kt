@@ -24,6 +24,7 @@ import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.LimitsState
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.query.BacktestSummaryView
 import com.traid.trading.query.ClosedTradeView
@@ -32,6 +33,7 @@ import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.MembershipView
 import com.traid.trading.query.MoodGateView
 import com.traid.trading.query.OrderView
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.PaperStatsView
 import com.traid.trading.query.PathView
 import com.traid.trading.query.PositionView
@@ -62,15 +64,16 @@ class TradingQueryService(
     private val portfolios: PortfolioAssembler,
     private val clock: Clock,
 ) : TradingQuery {
-    override fun positions(): List<PositionView> {
+    override fun positions(book: PaperBookView): List<PositionView> {
         val protective =
             orders
-                .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
+                .findByStatus(book.domain(), setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
                 .filter { it.kind == OrderKind.PROTECTIVE }
                 .groupBy { it.symbol }
-        return positions.findAll().sortedBy { it.symbol.value }.map { p ->
+        return positions.findAll(book.domain()).sortedBy { it.symbol.value }.map { p ->
             val last = quotes.lastPrice(p.symbol, p.market)?.price
             PositionView(
+                book = p.book.view(),
                 symbol = p.symbol.value,
                 market = p.market,
                 quantity = p.quantity,
@@ -95,18 +98,22 @@ class TradingQueryService(
         }
     }
 
-    override fun orders(limit: Int): List<OrderView> =
+    override fun orders(
+        limit: Int,
+        book: PaperBookView,
+    ): List<OrderView> =
         orders
-            .findCreatedSince(Instant.EPOCH)
+            .findCreatedSince(book.domain(), Instant.EPOCH)
             .sortedWith(compareByDescending<Order> { it.createdAt }.thenByDescending { it.id.value })
             .take(limit)
             .map(::toView)
 
-    override fun limitsToday(): LimitsUsageView {
+    override fun limitsToday(book: PaperBookView): LimitsUsageView {
         val now = clock.instant()
-        val ledger = ledgers.get(TradingDayService.of(now))
-        val held = LimitCheckService.holdingsCount(portfolios.load(now))
+        val ledger = ledgers.get(book.domain(), TradingDayService.of(now))
+        val held = LimitCheckService.holdingsCount(portfolios.load(book.domain(), now))
         return LimitsUsageView(
+            book,
             ledger.date,
             ledger.ordersSubmitted,
             limits.maxOrdersPerDay,
@@ -115,7 +122,7 @@ class TradingQueryService(
             held,
             limits.maxHoldings,
             limits.perSymbolMaxKrw,
-            LimitCheckService.buysHalted(ledger, limits, pendingFx.unsettled()),
+            LimitCheckService.buysHalted(ledger, limits, pendingFx.unsettled(book.domain())),
         )
     }
 
@@ -214,25 +221,26 @@ class TradingQueryService(
             s.moods.map { MoodGateView(it.market, it.state, it.sessionDate, it.messageId, it.factor, it.blockedReason) },
         )
 
-    override fun paperStats(): PaperStatsView {
-        val all = orders.findCreatedSince(Instant.EPOCH)
-        val closed = trades.findAll()
+    override fun paperStats(book: PaperBookView): PaperStatsView {
+        val all = orders.findCreatedSince(book.domain(), Instant.EPOCH)
+        val closed = trades.findAll(book.domain())
         return PaperStatsView(
             firstOrderAt = all.minOfOrNull { it.createdAt },
             ordersTotal = all.size,
             closedTrades = closed.size,
             netPnlKrw = closed.fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) },
             ordersWithoutRecord = all.count { it.ruleId.isBlank() || it.inputSnapshot.values.isEmpty() },
-            pendingFxSettlements = pendingFx.unsettled().count,
+            pendingFxSettlements = pendingFx.unsettled(book.domain()).count,
         )
     }
 
-    override fun closedTrades(): List<ClosedTradeView> =
+    override fun closedTrades(book: PaperBookView): List<ClosedTradeView> =
         trades
-            .findAll()
+            .findAll(book.domain())
             .sortedByDescending { it.exitAt }
             .map {
                 ClosedTradeView(
+                    it.book.view(),
                     it.symbol.value,
                     it.market,
                     it.quantity,
@@ -266,6 +274,7 @@ class TradingQueryService(
                 r.result.refusals,
                 r.result.trades.map { t ->
                     ClosedTradeView(
+                        t.book.view(),
                         t.symbol.value,
                         t.market,
                         t.quantity,
@@ -311,11 +320,16 @@ class TradingQueryService(
                 "This is not evidence for the judgment-based rule."
     }
 
+    private fun PaperBookView.domain(): PaperBook = PaperBook.valueOf(name)
+
+    private fun PaperBook.view(): PaperBookView = PaperBookView.valueOf(name)
+
     private fun stat(s: RuleStat) = RuleStatView(s.ruleId, s.trades, s.wins, s.netPnlKrw)
 
     private fun toView(o: Order) =
         OrderView(
             id = o.id.value,
+            book = o.book.view(),
             mode = o.mode.name,
             status = o.status.name,
             kind = o.kind.name,
@@ -329,7 +343,7 @@ class TradingQueryService(
             reason = o.reason,
             inputValues = o.inputSnapshot.values,
             judgmentIds = o.inputSnapshot.judgmentIds,
-            limits = o.limitsState.toView(),
+            limits = o.limitsState.toView(o.book.view()),
             fillPrice = o.fill?.price,
             optimisticFill = o.fill?.optimistic,
             agentMessageIds = o.inputSnapshot.agentMessageIds,
@@ -341,8 +355,9 @@ class TradingQueryService(
                 .OrderId(id)
         }.getOrNull()?.let { orders.find(it) }?.let(::toView)
 
-    private fun LimitsState.toView() =
+    private fun LimitsState.toView(book: PaperBookView) =
         LimitsUsageView(
+            book,
             date,
             ordersToday,
             maxOrdersPerDay,

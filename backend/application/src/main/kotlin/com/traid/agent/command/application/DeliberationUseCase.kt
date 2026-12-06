@@ -19,6 +19,7 @@ import com.traid.common.CanonicalJson
 import com.traid.common.Symbol
 import com.traid.common.sha256Hex
 import com.traid.news.query.EventClusterQuery
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -88,7 +89,17 @@ class DeliberationUseCase(
             eligible
                 .sortedWith(compareBy<AgentMessage>({ !held.contains(it.market to it.symbol) }, { it.createdAt }, { it.id }))
                 .take(settings.deliberationMaxPerCycle)
-        val facts = if (jobs.isEmpty()) null else snapshots.facts(now, runCatching { trading.positions() }.getOrDefault(emptyList()))
+        val facts =
+            if (jobs.isEmpty()) {
+                null
+            } else {
+                snapshots.facts(
+                    now,
+                    runCatching {
+                        trading.positions(PaperBookView.RULES)
+                    }.getOrDefault(emptyList()),
+                )
+            }
         var completed = 0
         var closed = 0
         for (source in jobs) {
@@ -111,7 +122,7 @@ class DeliberationUseCase(
 
     private fun heldSymbols(): Set<Pair<com.traid.common.Market, Symbol?>> {
         val out = mutableSetOf<Pair<com.traid.common.Market, Symbol?>>()
-        runCatching { trading.positions() }.getOrDefault(emptyList()).forEach { p ->
+        runCatching { trading.positions(PaperBookView.RULES) }.getOrDefault(emptyList()).forEach { p ->
             runCatching { Symbol(p.symbol) }.getOrNull()?.let { out += p.market to it }
         }
         runCatching { account.holdings() }.getOrDefault(emptyList()).forEach { out += it.market to it.symbol }

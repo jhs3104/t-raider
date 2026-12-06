@@ -5,6 +5,7 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RejectReason
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
@@ -25,7 +26,7 @@ class FxPendingTest {
             intent(Side.BUY, OrderKind.ENTRY, qty = 1, limit = "100", last = "100", symbol = aapl).copy(market = Market.US)
         assertIs<SubmitOutcome.Sent>(gateway.submit(entry))
         paper.pollFills().forEach { fills.apply(it) }
-        assertNotNull(store.positions.find(aapl))
+        assertNotNull(store.positions.find(PaperBook.RULES, aapl))
     }
 
     @Test
@@ -53,7 +54,7 @@ class FxPendingTest {
         rig.price("90", aapl)
         rig.cycle.run()
 
-        assertNull(rig.store.positions.find(aapl))
+        assertNull(rig.store.positions.find(PaperBook.RULES, aapl))
         assertEquals(
             OrderStatus.FILLED,
             rig.store.orders
@@ -63,7 +64,7 @@ class FxPendingTest {
         )
         assertTrue(
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .isEmpty(),
         )
         val pending =
@@ -74,7 +75,7 @@ class FxPendingTest {
         assertEquals(
             bd("0"),
             rig.store.ledgers
-                .get(DailyLedger.dateOf(rig.clock.instant()))
+                .get(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()))
                 .realizedPnlKrw,
         )
         assertTrue(
@@ -92,7 +93,7 @@ class FxPendingTest {
             0,
             expected.compareTo(
                 rig.store.trades
-                    .findAll()
+                    .findAll(PaperBook.RULES)
                     .single()
                     .netPnlKrw,
             ),
@@ -101,7 +102,7 @@ class FxPendingTest {
             0,
             expected.compareTo(
                 rig.store.ledgers
-                    .get(pending.ledgerDate)
+                    .get(PaperBook.RULES, pending.ledgerDate)
                     .realizedPnlKrw,
             ),
         )
@@ -117,14 +118,14 @@ class FxPendingTest {
         assertEquals(
             1,
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .size,
         )
         assertEquals(
             0,
             expected.compareTo(
                 rig.store.ledgers
-                    .get(pending.ledgerDate)
+                    .get(PaperBook.RULES, pending.ledgerDate)
                     .realizedPnlKrw,
             ),
         )
@@ -154,7 +155,7 @@ class FxPendingTest {
         assertEquals(RejectReason.DAILY_LOSS, refused.reason)
         assertTrue(
             rig.store.pendingFx
-                .unsettled()
+                .unsettled(PaperBook.RULES)
                 .hasLoss,
         )
 
@@ -193,19 +194,19 @@ class FxPendingTest {
         assertEquals(
             1,
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .size,
         )
         val krw =
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .single()
                 .netPnlKrw
         assertEquals(
             0,
             krw.compareTo(
                 rig.store.ledgers
-                    .get(seen.single().ledgerDate)
+                    .get(PaperBook.RULES, seen.single().ledgerDate)
                     .realizedPnlKrw,
             ),
         )

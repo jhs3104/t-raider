@@ -2,6 +2,7 @@ package com.traid.trading.command.application
 
 import com.traid.common.Symbol
 import com.traid.trading.command.domain.entity.Position
+import com.traid.trading.command.domain.vo.PaperBook
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -23,6 +24,7 @@ class ReconcileOnStartupTest {
         val rig = Rig()
         rig.store.positions.save(
             Position(
+                PaperBook.RULES,
                 SAMSUNG,
                 com.traid.common.Market.KR,
                 3,
@@ -34,7 +36,7 @@ class ReconcileOnStartupTest {
                     .OrderId("e"),
             ),
         )
-        assertEquals(listOf(Mismatch.PositionOnlyInStore(SAMSUNG, 3)), startup(rig).mismatches)
+        assertEquals(listOf(Mismatch.PositionOnlyInStore(PaperBook.RULES, SAMSUNG, 3)), startup(rig).mismatches)
     }
 
     @Test
@@ -43,12 +45,12 @@ class ReconcileOnStartupTest {
         rig.enter()
         rig.store.positions.save(
             rig.store.positions
-                .find(SAMSUNG)!!
+                .find(PaperBook.RULES, SAMSUNG)!!
                 .let { it.copy(quantity = 1) },
         )
-        assertEquals(listOf(Mismatch.PositionQuantity(SAMSUNG, 1, 2830)), startup(rig).mismatches)
-        rig.store.positions.delete(SAMSUNG)
-        assertEquals(listOf(Mismatch.PositionOnlyAtBroker(SAMSUNG, 2830)), startup(rig).mismatches)
+        assertEquals(listOf(Mismatch.PositionQuantity(PaperBook.RULES, SAMSUNG, 1, 2830)), startup(rig).mismatches)
+        rig.store.positions.delete(PaperBook.RULES, SAMSUNG)
+        assertEquals(listOf(Mismatch.PositionOnlyAtBroker(PaperBook.RULES, SAMSUNG, 2830)), startup(rig).mismatches)
     }
 
     @Test
@@ -57,6 +59,7 @@ class ReconcileOnStartupTest {
         rig.price("110")
         rig.paper.submit(
             BrokerOrderRequest(
+                PaperBook.RULES,
                 com.traid.trading.command.domain.vo
                     .OrderId("ghost"),
                 SAMSUNG,

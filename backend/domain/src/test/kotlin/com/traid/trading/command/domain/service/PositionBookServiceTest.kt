@@ -9,6 +9,7 @@ import com.traid.trading.command.domain.vo.InputSnapshot
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Side
 import com.traid.trading.command.domain.vo.TradingLimits
@@ -34,6 +35,7 @@ class PositionBookServiceTest {
     ): Order {
         val intent =
             OrderIntent(
+                PaperBook.RULES,
                 rule,
                 if (side == Side.BUY) OrderKind.ENTRY else OrderKind.EXIT,
                 sym,
@@ -48,8 +50,8 @@ class PositionBookServiceTest {
         val st =
             LimitCheckService.stateOf(
                 intent,
-                Portfolio(),
-                DailyLedger(LocalDate.of(2026, 11, 19)),
+                Portfolio(PaperBook.RULES),
+                DailyLedger(PaperBook.RULES, LocalDate.of(2026, 11, 19)),
                 TradingLimits(),
                 java.math.BigDecimal.ONE,
                 UnsettledFx.NONE,

@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
@@ -58,7 +59,8 @@ class RuleEvaluatorOpinionSellTest {
             bd("1400"),
         )
 
-    private fun position() = Position(sym, Market.KR, 3, bd("100"), BigDecimal.ZERO, openedAt, "entry.judgment_sma", OrderId("e1"))
+    private fun position() =
+        Position(PaperBook.RULES, sym, Market.KR, 3, bd("100"), BigDecimal.ZERO, openedAt, "entry.judgment_sma", OrderId("e1"))
 
     private fun sell(
         id: String = "op-s1",
@@ -83,7 +85,7 @@ class RuleEvaluatorOpinionSellTest {
                 r,
                 snapshot(last),
                 RuleInputs(judgments, exitOpinions = opinions),
-                Portfolio(positions = listOf(position())),
+                Portfolio(PaperBook.RULES, positions = listOf(position())),
                 now,
             ).filter { it.kind == OrderKind.EXIT }
 
@@ -189,7 +191,7 @@ class RuleEvaluatorOpinionSellTest {
                 on,
                 snapshot(),
                 RuleInputs(emptyList(), exitOpinions = listOf(buy)),
-                Portfolio(),
+                Portfolio(PaperBook.RULES),
                 now,
             )
         assertTrue(out.isEmpty())

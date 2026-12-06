@@ -10,6 +10,7 @@ import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Resolution
 import com.traid.trading.command.domain.vo.Side
@@ -31,6 +32,7 @@ class OrderTest {
 
     private val intent =
         OrderIntent(
+            PaperBook.RULES,
             "entry.judgment_sma",
             OrderKind.ENTRY,
             sym,
@@ -45,8 +47,8 @@ class OrderTest {
     private val state =
         LimitCheckService.stateOf(
             intent,
-            Portfolio(),
-            DailyLedger(LocalDate.of(2026, 11, 19)),
+            Portfolio(PaperBook.RULES),
+            DailyLedger(PaperBook.RULES, LocalDate.of(2026, 11, 19)),
             TradingLimits(),
             java.math.BigDecimal.ONE,
             UnsettledFx.NONE,

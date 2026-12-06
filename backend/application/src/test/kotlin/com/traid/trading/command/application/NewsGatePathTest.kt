@@ -17,6 +17,7 @@ import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PullbackRule
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingScope
@@ -96,6 +97,7 @@ class NewsGatePathTest {
     private fun Rig.holdHynixBelowItsStop() {
         store.positions.save(
             Position(
+                PaperBook.RULES,
                 symbol = hynix,
                 market = Market.KR,
                 quantity = 10,

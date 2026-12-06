@@ -139,6 +139,19 @@ class ArchitectureTest {
             .check(classes)
     }
 
+    // 엔진은 팀 결정을 계약 뷰 trading_team_decision_v로만 읽는다(ADR-0037). trading은 agent의 어느 패키지도 모른다.
+    @ArchTest
+    fun tradingDoesNotImportAgent(classes: JavaClasses) {
+        noClasses()
+            .that()
+            .resideInAPackage("com.traid.trading..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("com.traid.agent..")
+            .allowEmptyShould(false)
+            .check(classes)
+    }
+
     private companion object {
         val CONTEXTS = listOf("market", "news", "judgment", "insight", "evaluation", "account", "trading", "agent")
     }

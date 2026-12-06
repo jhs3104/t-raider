@@ -1,0 +1,12 @@
+id: ADR-0037#paper-state-per-book
+claim: 주문, 보유 종목, 체결, 하루 장부, 청산 거래는 주문의 장부를 따른다. 모의 증권사는 보유 수량을 장부마다 세어 한 장부의 매도가 다른 장부의 주식을 팔 수 없고, 보유 종목이 닫히면 같은 장부의 매도 주문만 취소하며, 시작할 때 대사는 장부와 종목을 함께 견준다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - PaperBookTest.anOrderAndThePositionAndTradeItMakesStayInTheIntentsBook
+  - PaperBookTest.aFillCannotChangeAPositionOfAnotherBook
+  - PaperBookIsolationTest.theSameSymbolIsHeldSeparatelyInEachBook
+  - PaperBookIsolationTest.fillsBookIntoTheLedgerAndTradesOfTheirOwnBook
+  - PaperBookIsolationTest.closingAPositionCancelsOnlyTheSellOrdersOfItsOwnBook
+  - PaperBookIsolationTest.startupReconcileComparesPositionsBookByBook
+  - TradingStoresTest.thePaperBrokerStoreKeepsPositionsPerBookAcrossARestart

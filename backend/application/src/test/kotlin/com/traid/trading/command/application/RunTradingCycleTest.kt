@@ -11,6 +11,7 @@ import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.MarketTrendGate
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
@@ -41,7 +42,7 @@ class RunTradingCycleTest {
 
         val second = rig.cycle.run()
         assertEquals(1, second.fillsApplied)
-        val position = assertNotNull(rig.store.positions.find(SAMSUNG))
+        val position = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(2830, position.quantity)
         val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(entry.id, stop.protects)
@@ -80,7 +81,7 @@ class RunTradingCycleTest {
         assertEquals(RuleEvaluatorService.STOP_LOSS, rig.orders().single { it.kind == OrderKind.EXIT }.ruleId)
         rig.price("99.5")
         rig.cycle.run()
-        assertNull(rig.store.positions.find(SAMSUNG))
+        assertNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertTrue(rig.live().isEmpty(), "no live orders left: ${rig.live()}")
         assertEquals(
             1,
@@ -94,7 +95,7 @@ class RunTradingCycleTest {
         assertEquals(
             RuleEvaluatorService.PROTECTIVE,
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .single()
                 .exitRuleId,
         )
@@ -107,7 +108,7 @@ class RunTradingCycleTest {
         rig.price("118")
         rig.cycle.run()
         rig.cycle.run()
-        assertNull(rig.store.positions.find(SAMSUNG))
+        assertNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(OrderStatus.CANCELLED, stop.status)
         assertEquals(
@@ -121,13 +122,13 @@ class RunTradingCycleTest {
         assertEquals(
             "exit.take_profit",
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .single()
                 .exitRuleId,
         )
         assertTrue(
             rig.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .single()
                 .netPnlKrw
                 .signum() > 0,
@@ -164,7 +165,7 @@ class RunTradingCycleTest {
                 ?.status,
         )
         assertTrue(rig.broker.cancels.contains(pending.id))
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertTrue(rig.orders().none { it.kind == OrderKind.EXIT })
         val stop = rig.orders().single { it.kind == OrderKind.PROTECTIVE }
         assertEquals(OrderStatus.CANCELLED, stop.status)
@@ -258,7 +259,9 @@ class RunTradingCycleTest {
     fun limitHitStopsEntriesButExitsStillGo() {
         val rig = Rig()
         rig.enter()
-        rig.store.ledgers.save(DailyLedger(DailyLedger.dateOf(rig.clock.instant()), realizedPnlKrw = bd("-30000"), ordersSubmitted = 2))
+        rig.store.ledgers.save(
+            DailyLedger(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()), realizedPnlKrw = bd("-30000"), ordersSubmitted = 2),
+        )
         rig.price("100.5")
         rig.judge("j9", symbol = SAMSUNG)
         val report = rig.cycle.run()
@@ -274,7 +277,7 @@ class RunTradingCycleTest {
                         .TradingLimits(maxOrdersPerDay = 1),
             )
         rig.price("106")
-        rig.store.ledgers.save(DailyLedger(DailyLedger.dateOf(rig.clock.instant()), ordersSubmitted = 1))
+        rig.store.ledgers.save(DailyLedger(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()), ordersSubmitted = 1))
         rig.judge()
         val report = rig.cycle.run()
         assertEquals(listOf("REFUSED"), report.intents.map { it.outcome })
@@ -302,7 +305,7 @@ class RunTradingCycleTest {
                 ?.status,
         )
         assertTrue(report.fillsApplied + report.reconciled.size >= 1)
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
     }
 
     @Test
@@ -440,7 +443,7 @@ class RunTradingCycleTest {
         rig.killed = true
         rig.price("90")
         rig.cycle.run()
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(OrderStatus.CANCELLED, rig.orders().single { it.kind == OrderKind.PROTECTIVE }.status)
         rig.killed = false
         rig.cycle.run()
@@ -510,7 +513,7 @@ class RunTradingCycleTest {
         rig.killed = true
         rig.cycle.run()
         assertTrue(rig.orders().single().status == OrderStatus.CANCELLED)
-        assertNull(rig.store.positions.find(SAMSUNG))
+        assertNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
     }
 
     @Test
@@ -545,7 +548,7 @@ class RunTradingCycleTest {
                 ).copy(market = com.traid.common.Market.US)
         assertTrue(rig.gateway.submit(entry) is SubmitOutcome.Sent)
         rig.paper.pollFills().forEach { rig.fills.apply(it) }
-        assertNotNull(rig.store.positions.find(aapl))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, aapl))
         rig.quotes.fxFails = true
         rig.cycle.run()
         val protective = rig.orders().single { it.kind == OrderKind.PROTECTIVE && it.symbol == aapl }

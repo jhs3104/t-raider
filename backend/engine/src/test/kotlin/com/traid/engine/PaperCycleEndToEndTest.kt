@@ -30,6 +30,7 @@ import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.infra.file.TradingRulesLoader
 import com.traid.trading.infra.persistence.JdbcClosedTradeRepository
 import com.traid.trading.infra.persistence.JdbcDailyLedgerRepository
@@ -253,11 +254,11 @@ class PaperCycleEndToEndTest {
         restarted.cycle.run()
 
         assertEquals(0, count("select count(*) from trading_position"))
-        val trade = JdbcClosedTradeRepository(jdbc).findAll().single()
+        val trade = JdbcClosedTradeRepository(jdbc).findAll(PaperBook.RULES).single()
         assertEquals(RuleEvaluatorService.PROTECTIVE_LEVEL, trade.exitRuleId)
         assertEquals("entry.judgment_sma", trade.entryRuleId)
         assertTrue(trade.netPnlKrw.signum() < 0)
-        val ledger = JdbcDailyLedgerRepository(jdbc).get(DailyLedger.dateOf(clock.now))
+        val ledger = JdbcDailyLedgerRepository(jdbc).get(PaperBook.RULES, DailyLedger.dateOf(clock.now))
         assertTrue(ledger.realizedPnlKrw.signum() < 0)
         assertEquals(2, ledger.ordersSubmitted)
         assertEquals(0, count("select count(*) from trading_order where status in ('SUBMITTED', 'UNKNOWN')"))
@@ -294,7 +295,7 @@ class PaperCycleEndToEndTest {
         assertEquals(0, count("select count(*) from trading_order"))
         assertTrue(report.failures.isEmpty())
         assertNotNull(JdbcEngineStatusStore(jdbc).find())
-        assertNull(JdbcPositionRepository(jdbc).find(samsung))
+        assertNull(JdbcPositionRepository(jdbc).find(PaperBook.RULES, samsung))
         assertEquals(UUID.nameUUIDFromBytes("x".toByteArray()).toString().length, 36)
     }
 

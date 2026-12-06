@@ -1,0 +1,7 @@
+id: ADR-0037#engine-reads-team-decisions-only-via-view
+claim: 엔진은 계약 뷰 trading_team_decision_v로만 팀 결정을 읽고 agent 패키지를 import하지 않는다. agent는 주문 포트와 trading.command를 모른다(ArchUnit)
+source: docs/adr/0037-team-paper-book.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0037 3단계(코드는 있고 테스트는 사용자 결정으로 뒤로 미룸)
+note: ArchUnit 부분은 이미 있다(ArchitectureTest.tradingDoesNotImportAgent, ArchitectureTest.agentDoesNotReachTradingCommandOrToss, EngineArchitectureTest.engineImportsNothingFromOtherContexts). 뷰만 읽는다는 부분(ViewTeamDecisionSource, V46)의 DB 테스트가 뒤로 미뤄졌다

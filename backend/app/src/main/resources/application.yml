@@ -103,6 +103,14 @@ traid:
     deliberation:
       enabled: true
       max-per-cycle: 3
+    # 에이전트 팀 회의(ADR-0037). 시장마다 하루 세 번 회의를 열고 결정을 저장한다. 엔진은 규칙 파일의 team.enabled가 켜졌을 때만 읽는다.
+    # 2026-12-06 사용자 결정으로 켰다(ADR-0037 변경 2026-12-06, 켜기). 예산은 ADR-0037 3절의 숫자다(6라운드, LLM 호출 40번, 20분).
+    team:
+      enabled: true
+      pool-size: 10
+      max-rounds: 6
+      max-calls: 40
+      max-duration: PT20M
   trading:
     # 비상 정지 파일 경로. 엔진과 같은 환경변수를 읽는다. 비어 있으면 ${user.home}/.t-raider/STOP
     stop-file: ${TRADING_STOP_FILE:}

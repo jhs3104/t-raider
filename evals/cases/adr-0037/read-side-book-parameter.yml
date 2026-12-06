@@ -1,0 +1,9 @@
+id: ADR-0037#read-side-book-parameter
+claim: 매매 조회 API(보유 종목, 주문, 한도, 청산 거래)는 book을 받고 적지 않으면 RULES 장부를 보며, 모르는 장부는 400이다. 실거래 통과 기준의 모의 성적은 RULES 장부로만 센다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - TradingControllerTest.theBookParameterDefaultsToRulesAndSelectsTheTeamBook
+  - TradingApiDbTest.theReadSideDefaultsToTheRulesBookAndServesTheTeamBookOnRequest
+  - TradingApiDbTest.theGoLiveGateCountsOnlyTheRulesBook
+note: 화면에서 장부를 고르는 일은 5단계에서 한다

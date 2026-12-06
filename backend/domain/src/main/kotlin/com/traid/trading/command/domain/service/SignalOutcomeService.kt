@@ -7,6 +7,7 @@ import com.traid.trading.command.domain.vo.DailyCandle
 import com.traid.trading.command.domain.vo.DailyClose
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PricePoint
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
@@ -57,6 +58,7 @@ object SignalOutcomeService {
         // 엔진이 주문 입력 스냅샷에서 보유 종목으로 옮기는 값과 같다(ATR은 소수 넷째 자리로 남는다).
         var position =
             Position(
+                book = PaperBook.RULES,
                 symbol = signal.symbol,
                 market = signal.market,
                 quantity = 1,

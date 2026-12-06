@@ -10,6 +10,7 @@ import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Resolution
 import com.traid.trading.command.domain.vo.Side
 import com.traid.trading.command.domain.vo.TradingMode
@@ -20,6 +21,7 @@ import java.time.Instant
 data class Order(
     /** 멱등 키다. */
     val id: OrderId,
+    val book: PaperBook,
     val mode: TradingMode,
     val kind: OrderKind,
     val ruleId: String,
@@ -98,6 +100,7 @@ data class Order(
         ): Order =
             Order(
                 id = id,
+                book = intent.book,
                 mode = mode,
                 kind = intent.kind,
                 ruleId = intent.ruleId,

@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -93,7 +94,7 @@ class RuleEvaluatorBreakoutTest {
         rules: RuleSet,
         snapshot: MarketSnapshot,
         inputs: RuleInputs,
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
     ) = RuleEvaluatorService.evaluateDetailed(rules, snapshot, inputs, portfolio, now)
 
     @Test
@@ -207,12 +208,12 @@ class RuleEvaluatorBreakoutTest {
     @Test
     fun `the same hit is not used twice`() {
         val snapshot = market(snap(sym, "100"), breakouts = setOf(sym))
-        val used = Portfolio(usedBreakoutHitIds = setOf("breakout:005930:2026-11-18"))
+        val used = Portfolio(PaperBook.RULES, usedBreakoutHitIds = setOf("breakout:005930:2026-11-18"))
         val r = eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit())), used)
         assertTrue(r.intents.isEmpty())
         assertEquals(1, r.breakoutRejections[Rejection.BREAKOUT_USED])
         assertNull(r.breakoutRejections[Rejection.JUDGMENT_USED])
-        val mixed = Portfolio(usedJudgmentIds = setOf("breakout:005930:2026-11-18"))
+        val mixed = Portfolio(PaperBook.RULES, usedJudgmentIds = setOf("breakout:005930:2026-11-18"))
         assertEquals(1, eval(base, snapshot, RuleInputs(emptyList(), breakouts = listOf(hit())), mixed).intents.size)
     }
 
@@ -242,6 +243,7 @@ class RuleEvaluatorBreakoutTest {
         holding: Int? = null,
         openedAt: Instant = Instant.parse("2026-11-17T01:00:00Z"),
     ) = Position(
+        PaperBook.RULES,
         sym,
         Market.KR,
         3,
@@ -263,7 +265,7 @@ class RuleEvaluatorBreakoutTest {
         position: Position,
         last: String,
         rules: RuleSet = withLevels,
-    ) = eval(rules, market(snap(sym, last)), RuleInputs(emptyList()), Portfolio(positions = listOf(position))).intents
+    ) = eval(rules, market(snap(sym, last)), RuleInputs(emptyList()), Portfolio(PaperBook.RULES, positions = listOf(position))).intents
 
     @Test
     fun `an old position keeps the fixed stop even when level exits are on`() {

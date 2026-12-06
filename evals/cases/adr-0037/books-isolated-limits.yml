@@ -1,0 +1,11 @@
+id: ADR-0037#books-isolated-limits
+claim: TEAM 장부의 손실·주문 수·보유 종목 수·종목당 금액·확정 못 한 환율 손실은 RULES 장부의 한도를 쓰지 않고, 그 반대도 같다. 한도 검사는 주문과 다른 장부의 보유 종목이나 하루 장부로 하지 않고(INVALID_ORDER), 저장소도 장부마다 주문·보유·하루 장부·청산 거래·환율 대기를 따로 읽는다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - PaperBookIsolationTest.aDailyLossInOneBookDoesNotHaltBuysInTheOther
+  - PaperBookIsolationTest.ordersOfOneBookDoNotUseTheOtherBooksOrdersPerDay
+  - PaperBookIsolationTest.holdingsAndSymbolAmountAreCountedPerBook
+  - PaperBookIsolationTest.anUnsettledFxLossHaltsBuysOnlyInItsBook
+  - PaperBookTest.anIntentIsNeverCheckedAgainstAnotherBooksPortfolioOrLedger
+  - TradingStoresTest.eachBookKeepsItsOwnOrdersPositionsLedgerTradesAndPendingFx

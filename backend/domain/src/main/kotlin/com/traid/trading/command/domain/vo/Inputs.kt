@@ -137,7 +137,9 @@ data class NewsGateInputs(
     val completedBarDates: Map<Market, LocalDate> = emptyMap(),
 )
 
+/** 한 장부의 보유 종목과 열린 주문이다. 다른 장부의 것은 들지 않는다(ADR-0037). */
 data class Portfolio(
+    val book: PaperBook,
     val positions: List<Position> = emptyList(),
     val openBuySymbols: Set<Symbol> = emptySet(),
     val openSellSymbols: Set<Symbol> = emptySet(),
@@ -196,6 +198,8 @@ data class InputSnapshot(
 
 /** 한도 검사를 통과해야 주문이 된다. */
 data class OrderIntent(
+    /** 이 장부의 보유 종목·하루 장부·한도로만 검사한다. */
+    val book: PaperBook,
     val ruleId: String,
     val kind: OrderKind,
     val symbol: Symbol,

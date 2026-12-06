@@ -99,7 +99,7 @@ class TossQuoteSource(
         val now = clock.instant()
         closes[key]?.let { if (Duration.between(it.at, now) < closesTtl) return it.value }
         val zone = market.zone()
-        val page = client.candles(symbol, "1d", count + EXTRA_CANDLES)
+        val page = client.candles(symbol, "1d", minOf(count + EXTRA_CANDLES, MAX_CANDLES))
         val result =
             page.candles
                 .map { DailyClose(it.timestamp.atZoneSameInstant(zone).toLocalDate(), it.close) }

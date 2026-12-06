@@ -19,8 +19,8 @@ import java.time.LocalTime
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
-/** 로컬 LLM 등급: MOOD P0, OPINION_HELD P1, DISCLOSURE P2, OPINION_OTHER P3. */
-enum class AgentWork { MOOD, OPINION_HELD, DISCLOSURE, OPINION_OTHER }
+/** 로컬 LLM 등급: TEAM_MEETING·MOOD P0, OPINION_HELD P1, DISCLOSURE P2, OPINION_OTHER P3. 회의 시간에는 회의를 먼저 처리한다(ADR-0037 3절). */
+enum class AgentWork { MOOD, OPINION_HELD, DISCLOSURE, OPINION_OTHER, TEAM_MEETING }
 
 /** 지시는 [system], 데이터는 [user]로 나눈다. [format]은 출력 스키마다. */
 data class LlmRequest(

@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.MarketTrendDecision
 import com.traid.trading.command.domain.vo.MarketTrendGate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.PullbackHit
@@ -92,7 +93,7 @@ class RuleEvaluatorPullbackTest {
         r: RuleSet = rules,
         snap: MarketSnapshot = snapshot(),
         inputs: RuleInputs = RuleInputs(emptyList(), pullbacks = listOf(pullback())),
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
     ) = RuleEvaluatorService.evaluateDetailed(r, snap, inputs, portfolio, now, limits)
 
     @Test
@@ -132,7 +133,7 @@ class RuleEvaluatorPullbackTest {
 
     @Test
     fun theSameHitIsNotBoughtTwice() {
-        val used = eval(portfolio = Portfolio(usedBreakoutHitIds = setOf("pullback:005930:2026-11-18")))
+        val used = eval(portfolio = Portfolio(PaperBook.RULES, usedBreakoutHitIds = setOf("pullback:005930:2026-11-18")))
         assertEquals(mapOf("pullback_already_used" to 1), used.pullbackRejections)
     }
 
@@ -243,6 +244,7 @@ class RuleEvaluatorPullbackTest {
         val gated = rules.copy(marketTrendGate = MarketTrendGate(enabled = true))
         val position =
             Position(
+                PaperBook.RULES,
                 symbol = held,
                 market = Market.KR,
                 quantity = 10,
@@ -257,7 +259,7 @@ class RuleEvaluatorPullbackTest {
                 gated,
                 snap = snapshot(heldPrice = "9000"),
                 inputs = RuleInputs(emptyList(), pullbacks = listOf(pullback())),
-                portfolio = Portfolio(positions = listOf(position)),
+                portfolio = Portfolio(PaperBook.RULES, positions = listOf(position)),
             )
         assertTrue(r.intents.none { it.kind == OrderKind.ENTRY }, "the closed gate blocks the entry")
         assertTrue(r.intents.any { it.kind == OrderKind.EXIT && it.symbol == held }, "the stop-loss exit still fires: ${r.intents}")

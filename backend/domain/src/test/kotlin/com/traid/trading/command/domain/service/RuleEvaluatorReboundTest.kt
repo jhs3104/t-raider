@@ -7,6 +7,7 @@ import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelExitRules
 import com.traid.trading.command.domain.vo.MarketSnapshot
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.ReboundHit
@@ -66,7 +67,7 @@ class RuleEvaluatorReboundTest {
     private fun eval(
         r: RuleSet = rules,
         snap: MarketSnapshot = snapshot(),
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
     ) = RuleEvaluatorService.evaluateDetailed(r, snap, RuleInputs(emptyList(), rebounds = listOf(hit)), portfolio, now, limits)
 
     @Test
@@ -106,9 +107,9 @@ class RuleEvaluatorReboundTest {
 
     @Test
     fun theSameHitIsNotBoughtTwiceAndAHeldSymbolIsSkipped() {
-        val used = eval(portfolio = Portfolio(usedBreakoutHitIds = setOf("rebound:005930:2026-11-18")))
+        val used = eval(portfolio = Portfolio(PaperBook.RULES, usedBreakoutHitIds = setOf("rebound:005930:2026-11-18")))
         assertEquals(mapOf("rebound_already_used" to 1), used.reboundRejections)
-        val held = eval(portfolio = Portfolio(openBuySymbols = setOf(sym)))
+        val held = eval(portfolio = Portfolio(PaperBook.RULES, openBuySymbols = setOf(sym)))
         assertEquals(mapOf("held_or_order_open" to 1), held.reboundRejections)
     }
 
