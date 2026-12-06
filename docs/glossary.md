@@ -79,3 +79,9 @@
 | 검토 에이전트 | 협의에서 초안 의견의 필드만 보고 반박 코드, 되묻기 요청, 확률 조정 제안을 내는 에이전트. 사라고 말할 칸이 없다 | `OPINION_REVIEW`, `review-v1` | 감시자, 심판, 악마의 변호인 |
 | 반박 코드 | 검토 에이전트가 고르는 정해진 반박 종류(분위기가 반대, 같은 사건 반복, 근거 부족 등). 자유 글이 아니라 enum이다 | `ReviewChallenge` | 피드백, 코멘트 |
 | 되묻기 | 검토 에이전트가 요청하고 코드가 실행하는 추가 사실 가져오기(공시 판정, 60일 차트, 같은 지수 종목 움직임). 협의당 한 번, 정해진 목록 안에서만 | `FollowUpRequest` | 질의, 툴 호출 |
+| 회의 | `TEAM` 장부의 매매를 정하려고 에이전트 팀이 여는 회의(ADR-0037). 시장마다 하루 세 번(정규장 시작 40분 전, 장중, 마감 30분 전) 브리핑 → 게시판 라운드 → 리스크 검토 → 결정 순서로 연다. 예산(6라운드, LLM 호출 40번, 20분)을 넘기면 그 회의는 새로 사지 않는다. 시작과 끝을 따로 넣고 고치지 않는다 | `TeamMeeting`, `TeamMeetingEnd`, `MeetingSlot`(`PRE_OPEN`, `MIDDAY`, `PRE_CLOSE`), `MeetingBudget`, `TeamMeetingUseCase`, `team_meeting` | 채팅방, 토론, 세션 |
+| 의장 | 회의를 열고 발언 순서와 예산을 지키고 끝내는 코드. LLM이 아니고 의견을 내지 않는다. 역할마다 허용된 도구를 불러 그 결과를 그 역할의 입력에만 넣는다 | `MeetingChair`(진행), `MeetingChairService`(끝내는 규칙, 의제, 글·결정 해석) | 사회자 에이전트, 오케스트레이터, 매니저 |
+| 회의 역할 | 회의에서 같은 모델에 역할마다 다른 프롬프트를 준 LLM 다섯: 종목, 뉴스, 시장, 리스크, 매매. 기사 원문은 뉴스 역할만 본다. 리스크는 매수를 새로 제안하지 않는다 | `TeamRole`(`STOCK_ANALYST`, `NEWS_ANALYST`, `MARKET_ANALYST`, `RISK`, `TRADER`), `TeamPrompts` | 봇, 에이전트 1·2, 페르소나 |
+| 게시글 | 회의 게시판에 오르는 역할의 글. 자유 글(600자까지)과 정해진 칸(종목별 입장·확신, 사유 코드, 받는 역할)을 함께 낸다. 게시 전에 검사해서 지시문 같은 표현, URL, 코드 블록, 길이 초과가 걸리면 버리고 이유를 남긴다. 저장하면 고치지 않는다 | `MeetingPost`, `PostStatus`(`POSTED`, `PASSED`, `DISCARDED`), `Stance`, `TeamReasonCode`, `MeetingPostCheckService`, `team_meeting_post` | 메시지(에이전트 메시지와 다르다), 댓글, 채팅 |
+| 회의 도구 | 의장이 역할마다 정해진 목록에서 부르는 읽기 전용 조회(일봉 지표·지지·저항, 공시, 주 판정자의 판정, 헤드라인, 시장 분위기·지수, `TEAM` 장부). 호출마다 도구 이름, 입력, 결과의 ID를 남긴다 | `TeamTool`, `MeetingToolCall`, `TeamMeetingTools`, `team_meeting_tool_call` | 툴 호출, 플러그인, 함수 |
+| 팀 결정 | 회의 끝에 매매 역할이 내는 결정 목록. 줄마다 시장, 종목, 행동(`buy`, `sell`, `hold`), 목표 비중, 손절가, 목표가, 예정 보유 거래일, 사유 코드, 찬성·반대 역할을 담는다. 스키마에 어긋나면 결정 전체를 버리고 그 회의는 매매하지 않는다. 다음 회의 전까지 유효하다 | `TeamDecision`, `TeamDecisionItem`, `TeamAction`, `team_decision`, `team_decision_item` | 주문(엔진이 낸다), 시그널, 추천 |

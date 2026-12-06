@@ -9,13 +9,19 @@ import com.traid.agent.command.application.AssessMarketMoodUseCase
 import com.traid.agent.command.application.DeliberationFollowUps
 import com.traid.agent.command.application.DeliberationUseCase
 import com.traid.agent.command.application.MarketCalendar
+import com.traid.agent.command.application.MeetingChair
 import com.traid.agent.command.application.OpinionSnapshotBuilder
+import com.traid.agent.command.application.TeamMeetingSettings
+import com.traid.agent.command.application.TeamMeetingTools
+import com.traid.agent.command.application.TeamMeetingUseCase
 import com.traid.agent.command.application.TradeOpinionUseCase
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
+import com.traid.agent.command.domain.vo.MeetingBudget
 import com.traid.agent.command.domain.vo.OpinionTriggerConfig
 import com.traid.agent.infra.client.OllamaAgentLlm
 import com.traid.agent.infra.persistence.JdbcAgentMessageStore
 import com.traid.agent.infra.persistence.JdbcAgentRejectionStore
+import com.traid.agent.infra.persistence.JdbcTeamMeetingStore
 import com.traid.common.Market
 import com.traid.common.MarketSessions
 import com.traid.common.SessionStatus
@@ -164,6 +170,51 @@ class AgentConfig {
     )
 
     @Bean
+    fun teamMeetingStore(
+        jdbc: JdbcTemplate,
+        transactions: PlatformTransactionManager,
+    ) = JdbcTeamMeetingStore(jdbc, transactions)
+
+    /** ADR-0037 2단계(그림자). 회의 도구는 다른 컨텍스트의 query만 읽는다. */
+    @Bean
+    fun teamMeetingService(
+        props: TraidProperties,
+        llm: AgentLlm,
+        market: MarketQuery,
+        clusters: EventClusterQuery,
+        judgments: JudgmentQuery,
+        articles: ArticleQuery,
+        trading: TradingQuery,
+        index: IndexConstituentQuery,
+        store: JdbcAgentMessageStore,
+        meetings: JdbcTeamMeetingStore,
+        calendar: MarketCalendar,
+        clock: Clock,
+    ): TeamMeetingUseCase {
+        val t = props.agent.team
+        val chair =
+            MeetingChair(
+                llm,
+                TeamMeetingTools(market, clusters, judgments, articles, trading, store),
+                meetings,
+                clock,
+                MeetingBudget(t.maxRounds, t.maxCalls, t.maxDuration),
+                calendar::isTradingDay,
+            )
+        return TeamMeetingUseCase(
+            chair,
+            meetings,
+            llm,
+            trading,
+            index,
+            clusters,
+            calendar,
+            TeamMeetingSettings(enabled = t.enabled, poolSize = t.poolSize),
+            clock,
+        )
+    }
+
+    @Bean
     fun opinionWaker(service: TradeOpinionUseCase) = OpinionWaker(service)
 
     @Bean
@@ -249,6 +300,7 @@ class AgentScheduler(
     private val disclosures: AssessDisclosuresUseCase,
     private val opinions: TradeOpinionUseCase,
     private val deliberations: DeliberationUseCase,
+    private val teamMeetings: TeamMeetingUseCase,
     private val rejections: AgentRejectionRepository,
     private val clock: Clock,
 ) {
@@ -296,6 +348,16 @@ class AgentScheduler(
             if (r.started > 0) log.info("Deliberations (shadow): {}", r)
         } catch (e: Exception) {
             log.error("Deliberation scan failed", e)
+        }
+    }
+
+    /** 꺼져 있으면(출고 설정) 아무것도 하지 않는다. */
+    @Scheduled(initialDelayString = "PT90S", fixedDelayString = "PT1M")
+    fun teamMeetings() {
+        try {
+            teamMeetings.runDue()
+        } catch (e: Exception) {
+            log.error("Team meeting run failed", e)
         }
     }
 

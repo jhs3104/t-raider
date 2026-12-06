@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode
 import java.net.SocketTimeoutException
 import java.time.Duration
 
-/** LocalLlmGate 등급(ADR-0021 12절): 분위기 P0, 보유 종목 의견 P1, 공시 판정 P2, 나머지 의견 P3. */
+/** LocalLlmGate 등급(ADR-0021 12절, ADR-0037 3절): 회의·분위기 P0, 보유 종목 의견 P1, 공시 판정 P2, 나머지 의견 P3. */
 class OllamaAgentLlm(
     private val baseUrl: String,
     private val modelName: String,
@@ -55,6 +55,7 @@ class OllamaAgentLlm(
                 AgentWork.OPINION_HELD -> LlmPriority.P1
                 AgentWork.DISCLOSURE -> LlmPriority.P2
                 AgentWork.OPINION_OTHER -> LlmPriority.P3
+                AgentWork.TEAM_MEETING -> LlmPriority.P0
             }
 
         fun parse(raw: String): Any? =

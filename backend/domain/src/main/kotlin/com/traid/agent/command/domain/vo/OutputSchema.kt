@@ -78,6 +78,47 @@ sealed interface FieldSpec {
         override fun jsonSchema(): Map<String, Any> =
             mapOf("type" to "array", "items" to mapOf("type" to "string", "maxLength" to maxLength), "maxItems" to maxItems)
     }
+
+    /** 길이는 코드 포인트로 잰다. */
+    data class Text(
+        val maxLength: Int,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "string", "maxLength" to maxLength)
+    }
+
+    data object Flag : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "boolean")
+    }
+
+    data class WholeNumber(
+        val min: Int,
+        val max: Int,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "integer", "minimum" to min, "maximum" to max)
+    }
+
+    /** null이면 값을 내지 않은 것이다. */
+    data class OptionalNumber(
+        val min: BigDecimal,
+        val max: BigDecimal,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to listOf("number", "null"), "minimum" to min, "maximum" to max)
+    }
+
+    /** com.traid.common.Symbol과 같은 모양이다. */
+    data object SymbolCode : FieldSpec {
+        val PATTERN = Regex("^[A-Za-z0-9.\\-]{1,12}$")
+
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "string", "pattern" to PATTERN.pattern)
+    }
+
+    /** 원소 하나라도 [item]에 어긋나면 전체가 어긋난 것이다. */
+    data class ObjectArray(
+        val item: OutputSchema,
+        val maxItems: Int,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "array", "items" to item.format(), "maxItems" to maxItems)
+    }
 }
 
 /** 실패 설명에는 필드 이름만 싣고 값은 싣지 않는다. */
@@ -118,6 +159,12 @@ class OutputSchema(
                     is FieldSpec.EnumArray -> v is List<*> && v.all { it is String }
                     is FieldSpec.TextArray -> v is List<*> && v.all { it is String }
                     is FieldSpec.FlagObject -> v is Map<*, *> && v.keys.all { it is String } && v.values.all { it is Boolean }
+                    is FieldSpec.Text -> v is String
+                    is FieldSpec.Flag -> v is Boolean
+                    is FieldSpec.WholeNumber -> v is Number && decimal(v)?.let { it.stripTrailingZeros().scale() <= 0 } == true
+                    is FieldSpec.OptionalNumber -> v == null || v is Number
+                    is FieldSpec.SymbolCode -> v is String
+                    is FieldSpec.ObjectArray -> v is List<*> && v.all { it is Map<*, *> }
                 }
             if (!ok) return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "wrong type for $name")
         }
@@ -135,6 +182,17 @@ class OutputSchema(
             if (spec !is FieldSpec.NumberRange) continue
             val n = decimal(values[name] as Number) ?: return Validation.Invalid(RejectionReason.OUT_OF_RANGE, "$name is not finite")
             if (n < spec.min || n > spec.max) return Validation.Invalid(RejectionReason.OUT_OF_RANGE, "$name out of range")
+        }
+        for ((name, spec) in fields) {
+            val v = values[name]
+            val outOfRange =
+                when (spec) {
+                    is FieldSpec.WholeNumber -> decimal(v as Number)!!.let { it < BigDecimal(spec.min) || it > BigDecimal(spec.max) }
+                    is FieldSpec.OptionalNumber ->
+                        v != null && (decimal(v as Number)?.let { it < spec.min || it > spec.max } ?: true)
+                    else -> false
+                }
+            if (outOfRange) return Validation.Invalid(RejectionReason.OUT_OF_RANGE, "$name out of range")
         }
         for ((name, spec) in fields) {
             when (spec) {
@@ -177,10 +235,38 @@ class OutputSchema(
                         )
                     }
                 }
+                is FieldSpec.Text -> {
+                    val text = values[name] as String
+                    if (text.codePointCount(0, text.length) > spec.maxLength) {
+                        return Validation.Invalid(RejectionReason.TOO_LONG, "$name too long")
+                    }
+                }
+                is FieldSpec.SymbolCode -> {
+                    if (!FieldSpec.SymbolCode.PATTERN.matches(values[name] as String)) {
+                        return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "$name is not a symbol")
+                    }
+                }
+                is FieldSpec.ObjectArray -> {
+                    val list = values[name] as List<*>
+                    if (list.size > spec.maxItems) return Validation.Invalid(RejectionReason.TOO_LONG, "$name has too many items")
+                    for (item in list) {
+                        val r = spec.item.validate(item)
+                        if (r is Validation.Invalid) return Validation.Invalid(r.reason, "$name item: ${r.detail}")
+                    }
+                }
                 else -> Unit
             }
         }
-        val normalized = values.mapValues { (k, v) -> if (fields[k] is FieldSpec.NumberRange) decimal(v as Number) else v }
+        val normalized =
+            values.mapValues { (k, v) ->
+                when (val spec = fields[k]) {
+                    is FieldSpec.NumberRange -> decimal(v as Number)
+                    is FieldSpec.OptionalNumber -> (v as Number?)?.let(::decimal)
+                    is FieldSpec.WholeNumber -> decimal(v as Number)!!.toInt()
+                    is FieldSpec.ObjectArray -> (v as List<*>).map { (spec.item.validate(it) as Validation.Valid).values }
+                    else -> v
+                }
+            }
         return Validation.Valid(normalized)
     }
 

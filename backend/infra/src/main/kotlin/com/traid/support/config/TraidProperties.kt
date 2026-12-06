@@ -170,6 +170,16 @@ data class TraidProperties(
         val mood: AgentMood = AgentMood(),
         val opinion: AgentOpinion = AgentOpinion(),
         val deliberation: AgentDeliberation = AgentDeliberation(),
+        val team: AgentTeam = AgentTeam(),
+    )
+
+    /** ADR-0037 2단계(그림자). 출고 설정은 꺼짐이다. 켜면 회의만 열고 엔진은 결정을 읽지 않는다. */
+    data class AgentTeam(
+        val enabled: Boolean = false,
+        val poolSize: Int = 10,
+        val maxRounds: Int = 6,
+        val maxCalls: Int = 40,
+        val maxDuration: Duration = Duration.ofMinutes(20),
     )
 
     /** ADR-0022 1단계(그림자)에서는 엔진이 협의 결과를 쓰지 않는다. */
