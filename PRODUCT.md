@@ -49,7 +49,7 @@ Vite + React + TypeScript, 차트는 Lightweight Charts, 글로벌 지표는 서
 
 ## Brand Commitments
 
-- 이름: t-raider. (저장소, 시안)
+- 이름: T-Raider. 화면과 문서에 보이는 이름이다. 서비스 이름·폴더·패키지 같은 식별자는 소문자 `t-raider`로 둔다(`com.t-raider.app`, `~/.t-raider/`, 저장소).
 - 방향: 사용자가 보낸 참고 화면(어두운 투자 리서치 대시보드)을 따른다. 어두운 바탕, 왼쪽 고정 메뉴, 연두색 포인트 한 가지, 촘촘한 카드, 데이터 출처를 밝히는 작은 문구. 참고 화면을 그대로 베끼지 않는다. 참고 이미지는 `.superpowers/reference/style-reference.png`(로컬 전용). (설계 11절)
 - 색 규칙: 빨강 `#f2606b` 상승·호재, 파랑 `#5b8dff` 하락·악재(국내 관례), 연두 `#c9f26b` 포인트. 사용자가 이 색으로 된 시안을 보고 괜찮다고 했다. (설계 11절, CLAUDE.md)
 - 승인된 시안: `docs/superpowers/specs/assets/2026-11-07-main-mockup.html`("괜찮은듯"), `docs/superpowers/specs/assets/2026-11-07-global-indicators-mockup.html`("좋은듯"). (설계 11절)

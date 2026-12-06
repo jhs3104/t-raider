@@ -38,7 +38,7 @@ export function App() {
   const watchlist = useApi(() => api.watchlist(), () => sampleWatchlist(), [watchlistVersion], 5 * 60_000);
 
   useEffect(() => {
-    document.title = `${TITLES[route.page]} · t-raider`;
+    document.title = `${TITLES[route.page]} · T-Raider`;
     window.scrollTo(0, 0);
   }, [route.page]);
 
