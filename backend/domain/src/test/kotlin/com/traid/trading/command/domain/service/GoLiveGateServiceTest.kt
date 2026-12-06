@@ -114,12 +114,13 @@ class GoLiveGateServiceTest {
                 "orders_without_record",
                 "kill_switch_drill",
                 "broker_protective_orders",
+                "team_book_paper_only",
                 "user_switch",
             ),
             all.map { it.id },
         )
         assertTrue(all.all { c -> c.title.any { it in '가'..'힣' } && c.note.any { it in '가'..'힣' } })
-        assertTrue(all.all { it.unit in setOf("건", "일", "원", "%", "manual") })
+        assertTrue(all.all { it.unit in setOf("건", "일", "원", "%", "manual", "고정") })
     }
 
     @Test

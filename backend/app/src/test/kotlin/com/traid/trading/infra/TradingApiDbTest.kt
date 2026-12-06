@@ -187,6 +187,7 @@ class TradingApiDbTest : DbTest() {
                 "orders_without_record",
                 "kill_switch_drill",
                 "broker_protective_orders",
+                "team_book_paper_only",
                 "user_switch",
             ),
             ids,

@@ -117,7 +117,7 @@ class EngineContextTest {
     fun theShippedRulesBootWithTheChartPathsAndTheTrendGateOn() {
         boot().use { ctx ->
             val rules = ctx.getBean(com.traid.trading.infra.file.LoadedRules::class.java).rules
-            assertEquals("2026-12-05.2", rules.version)
+            assertEquals("2026-12-06.1", rules.version)
             assertTrue(rules.breakout.enabled && rules.pullback.enabled && rules.marketTrendGate.enabled)
             assertFalse(rules.entry.enabled || rules.opinion.enabled || rules.moodGate.enabled || rules.rebound.enabled)
             assertNotNull(ctx.getBean(com.traid.trading.infra.client.TossIndexCloses::class.java))

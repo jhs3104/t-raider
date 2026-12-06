@@ -50,6 +50,7 @@ import com.traid.trading.infra.persistence.ViewIndicatorSource
 import com.traid.trading.infra.persistence.ViewJudgmentSource
 import com.traid.trading.infra.persistence.ViewMoodSource
 import com.traid.trading.infra.persistence.ViewOpinionSource
+import com.traid.trading.infra.persistence.ViewTeamDecisionSource
 import com.traid.trading.infra.persistence.ViewWatchlistSource
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -131,6 +132,10 @@ class EngineConfig {
 
     @Bean
     fun moodSource(jdbc: JdbcTemplate) = ViewMoodSource(jdbc)
+
+    /** ADR-0037: 팀 결정은 계약 뷰 trading_team_decision_v로만 읽는다. */
+    @Bean
+    fun teamDecisionSource(jdbc: JdbcTemplate) = ViewTeamDecisionSource(jdbc)
 
     /** ADR-0018 보강 5: 지수 구성 종목은 계약 뷰 trading_index_member_v로만 읽는다. */
     @Bean
@@ -336,6 +341,7 @@ class EngineConfig {
         moods: ViewMoodSource,
         indexCloses: TossIndexCloses,
         newsGateBlocks: JdbcNewsGateBlockStore,
+        teamDecisions: ViewTeamDecisionSource,
     ) = RunTradingCycle(
         rules.rules,
         broker,
@@ -362,6 +368,7 @@ class EngineConfig {
         indexCloses = indexCloses,
         recentJudgments = judgments,
         newsGateBlocks = newsGateBlocks,
+        teamDecisions = teamDecisions,
     )
 
     @Bean

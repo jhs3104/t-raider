@@ -6,6 +6,7 @@ import com.traid.trading.command.domain.entity.Position
 import com.traid.trading.command.domain.vo.ClosedOutcome
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.Fill
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.PositionChange
 import com.traid.trading.command.domain.vo.Side
@@ -24,7 +25,8 @@ private fun Position.withPlanFrom(order: Order): Position {
     val stop = decimal(PlanKeys.STOP_PRICE)
     val atr = decimal(PlanKeys.ATR)
     // 손절 없는 보유 종목이 생기지 않게, 계획이 덜 갖춰진 LEVEL 주문은 옛 고정 규칙으로 둔다.
-    if (stop == null || atr == null) return copy(maxHoldingTradingDays = holding)
+    // TEAM 주문은 ATR 없이 울타리의 손절만 갖는다. entryAtr가 없으면 추적 손절(TrailingStopService)도 돌지 않는다(ADR-0037 6절).
+    if (stop == null || (atr == null && order.book != PaperBook.TEAM)) return copy(maxHoldingTradingDays = holding)
     return copy(
         exitPolicy = ExitPolicy.LEVEL,
         stopPrice = stop,

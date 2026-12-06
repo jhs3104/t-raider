@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.service.CandidateSelectorService
 import com.traid.trading.command.domain.service.FxService
 import com.traid.trading.command.domain.service.MarketTrendGateService
 import com.traid.trading.command.domain.service.RuleEvaluatorService
+import com.traid.trading.command.domain.service.TeamFenceService
 import com.traid.trading.command.domain.service.TrailingStopService
 import com.traid.trading.command.domain.vo.EntrySelection
 import com.traid.trading.command.domain.vo.ExitPolicy
@@ -28,12 +29,16 @@ import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
 import com.traid.trading.command.domain.vo.PaperBook
+import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.Resolution
 import com.traid.trading.command.domain.vo.RuleInputs
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SymbolSnapshot
+import com.traid.trading.command.domain.vo.TeamAction
+import com.traid.trading.command.domain.vo.TeamDecisionInput
+import com.traid.trading.command.domain.vo.TeamFenceOutcome
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingScope
 import org.slf4j.LoggerFactory
@@ -79,7 +84,8 @@ data class CycleReport(
  * 정지 단계의 취소는 체결을 가져오기 전에 한다(정지를 읽은 뒤 진입이 체결되어 보호 없이 남지 않게).
  * 입력이 실패하면 빈 입력으로 이어 가서 청산과 보호 주문은 계속 평가한다.
  * 주문은 모두 [OrderGateway]를 거친다. 이 클래스는 [Broker.submit]을 직접 부르지 않는다.
- * 규칙으로 사고파는 장부는 RULES뿐이다. 비상 정지의 취소, 체결·대사, 추적 손절, 보호 주문은 두 장부 모두에 한다(ADR-0037).
+ * 규칙으로 사고파는 장부는 RULES뿐이다. 비상 정지의 취소, 체결·대사, 보호 주문은 두 장부 모두에 한다(ADR-0037).
+ * 추적 손절은 RULES 장부에만 건다. TEAM 장부는 팀 결정을 울타리([TeamFenceService])에 거쳐 사고, 보호 손절·최대 보유·팀의 sell로만 판다.
  */
 class RunTradingCycle(
     private val rules: RuleSet,
@@ -118,6 +124,8 @@ class RunTradingCycle(
     /** 뉴스 관문(ADR-0035 3단계)의 판정. 없으면 관문이 켜졌을 때 사지 않는다. 의견은 [opinionSource]로 읽는다. */
     private val recentJudgments: RecentJudgmentSource? = null,
     private val newsGateBlocks: NewsGateBlockStore = NewsGateBlockStore.NONE,
+    /** DB 계약 뷰 `trading_team_decision_v`로만 읽는다(ADR-0037). `team.enabled`가 false면 읽지 않는다. */
+    private val teamDecisions: TeamDecisionSource = TeamDecisionSource.NONE,
 ) {
     private val log = LoggerFactory.getLogger(RunTradingCycle::class.java)
 
@@ -152,6 +160,7 @@ class RunTradingCycle(
         val raised = mutableListOf<String>()
 
         var members: IndexMembership = IndexMembership.EMPTY
+        var teamPath: PathStatus? = null
     }
 
     private class Evaluated(
@@ -321,6 +330,8 @@ class RunTradingCycle(
             // 돌파 훑기는 순환의 맨 끝에서 한다. 신규 진입이 막힌 동안에는 훑지 않는다.
             val scanner = breakoutScanner
             if (scanner != null && !entriesBlocked) r.guarded("breakoutScan", Unit) { scanner.advance(r.members, now) }
+            // 5. TEAM 장부(ADR-0037 3단계). RULES 장부의 주문이 끝난 뒤에 한다.
+            r.guarded("team", Unit) { runTeamBook(r, now, entriesBlocked) }
             val pullbacks = pullbackScanner
             if (pullbacks != null && !entriesBlocked) r.guarded("pullbackScan", Unit) { pullbacks.advance(r.members, now) }
             // 반등 훑기는 백테스트에만 있다.
@@ -335,6 +346,7 @@ class RunTradingCycle(
                     r.guarded<SelectionStatus?>("selectionStatus", null) { selectionStatus(ev, entryOutcomes, blocked, now) }
                         ?: notEvaluated("the selection status could not be computed", now)
                 }
+            r.teamPath?.let { team -> r.selection = r.selection?.let { it.copy(paths = it.paths + team) } }
         } else {
             // 전체 정지에서는 규칙을 평가하지 않는다. 지난 순환의 선정 결과를 현재인 것처럼 남기지 않는다.
             r.selection = notEvaluated("kill switch is HALT: entries are not evaluated", now)
@@ -542,7 +554,7 @@ class RunTradingCycle(
         r: Run,
         now: Instant,
     ) {
-        for (p in positions.findAll().filter { it.exitPolicy == ExitPolicy.LEVEL }.sortedBy { it.symbol.value }) {
+        for (p in positions.findAll(PaperBook.RULES).filter { it.exitPolicy == ExitPolicy.LEVEL }.sortedBy { it.symbol.value }) {
             // 종목마다 따로 가둔다. 한 종목이 실패해도 다른 종목의 손절은 올라간다.
             r.guarded("trail ${p.symbol.value}", Unit) {
                 val today = MarketSessions.tradingDateOf(p.market, now)
@@ -553,6 +565,158 @@ class RunTradingCycle(
             }
         }
     }
+
+    /**
+     * TEAM 장부(ADR-0037 6절). 최대 보유 청산은 팀이 꺼져 있어도 TEAM 보유 종목에 돈다(진입 멈춤이어도 청산은 한다).
+     * 팀 결정은 `team.enabled`이고 진입이 막히지 않았을 때만 읽는다. 결정은 울타리를 거쳐 주문 게이트로 간다.
+     */
+    private fun runTeamBook(
+        r: Run,
+        now: Instant,
+        entriesBlocked: Boolean,
+    ) {
+        val team = rules.team
+        val held = positions.findAll(PaperBook.TEAM)
+        val decide = team.enabled && !entriesBlocked
+        if (held.isEmpty() && !decide) return
+        val open = openMarkets(now)
+        var portfolio = portfolios.load(PaperBook.TEAM, now)
+        val exited = mutableSetOf<Symbol>()
+
+        fun snapshotOf(
+            symbol: Symbol,
+            market: Market,
+            closes: Int,
+        ): SymbolSnapshot? =
+            r.guarded("team quote ${symbol.value}", null) {
+                val q = quotes.lastPrice(symbol, market) ?: return@guarded null
+                val bars =
+                    if (closes > 0) {
+                        quotes.dailyCloses(symbol, market, MarketSessions.tradingDateOf(market, now), closes)
+                    } else {
+                        emptyList()
+                    }
+                SymbolSnapshot(symbol, market, q.price, q.at, bars)
+            }
+
+        // 보유 기간을 세려면 진입 뒤의 완결 일봉이 모두 있어야 한다(늘린 최대 보유까지).
+        fun closesFor(p: Position) = (p.maxHoldingTradingDays ?: team.maxHoldingTradingDays) + 1
+
+        for (p in held.sortedBy { it.symbol.value }) {
+            if (p.market !in open) continue
+            r.guarded("team maxHolding ${p.symbol.value}", Unit) {
+                val snap = snapshotOf(p.symbol, p.market, closesFor(p)) ?: return@guarded
+                val intent = TeamFenceService.maxHoldingExit(team, limits, p, snap, portfolio, rules.version, now) ?: return@guarded
+                r.results += submit(r, intent, now)
+                exited += p.symbol
+            }
+        }
+        if (!decide) return
+
+        val decisions = teamDecisions.decisions(now).sortedWith(compareBy({ it.decidedAt }, { it.decisionId }, { it.seq }))
+        val reasons = linkedMapOf<String, Int>()
+        val outcomes = mutableListOf<IntentResult>()
+        if (decisions.isNotEmpty()) {
+            if (exited.isNotEmpty()) portfolio = portfolios.load(PaperBook.TEAM, now)
+            // 거절된 주문도 같은 결정 항목을 다시 쓰지 않게 막는다(같은 판정을 다시 쓰지 않는 RULES와 같은 방식).
+            val used =
+                orders
+                    .findCreatedSince(PaperBook.TEAM, decisions.minOf { it.decidedAt })
+                    .mapNotNull { o ->
+                        val v = o.inputSnapshot.values
+                        val id = v[PlanKeys.TEAM_DECISION_ID] ?: return@mapNotNull null
+                        val seq = v[PlanKeys.TEAM_DECISION_SEQ] ?: return@mapNotNull null
+                        TeamDecisionInput.keyOf(id, seq)
+                    }.toMutableSet()
+            val buys = decisions.filter { it.action == TeamAction.BUY }
+            val inScope: (Market, Symbol) -> Boolean = if (buys.isEmpty()) ({ _, _ -> false }) else teamScope(r, now)
+            val usd =
+                if (buys.any { it.market == Market.US }) r.guarded<BigDecimal?>("team usdKrw", null) { quotes.usdKrw() } else null
+            for (d in decisions) {
+                if (d.symbol in exited) {
+                    reasons.add(Rejection.ALREADY_HELD_OR_OPEN)
+                    continue
+                }
+                r.guarded("team decision ${d.key}", Unit) {
+                    val position = portfolio.position(d.market, d.symbol)
+                    val needsCloses = position != null && d.action != TeamAction.SELL
+                    val snap = snapshotOf(d.symbol, d.market, if (needsCloses) closesFor(position!!) else 0)
+                    val fx = if (d.market == Market.KR) BigDecimal.ONE else usd
+                    val outcome =
+                        TeamFenceService.decide(
+                            team,
+                            limits,
+                            d,
+                            portfolio,
+                            inScope(d.market, d.symbol),
+                            d.market in open,
+                            snap,
+                            fx,
+                            used,
+                            rules.version,
+                            now,
+                        )
+                    when (outcome) {
+                        is TeamFenceOutcome.Submit -> {
+                            val result = submit(r, outcome.intent, now)
+                            r.results += result
+                            outcomes += result
+                            used += d.key
+                            log.info("team decision {} {} {}: {}", d.key, d.action, d.symbol.value, result.outcome)
+                            portfolio = portfolios.load(PaperBook.TEAM, now)
+                        }
+                        is TeamFenceOutcome.Extend -> {
+                            positions.save(outcome.position)
+                            log.info(
+                                "team decision {} keeps {}: max holding {} -> {}",
+                                d.key,
+                                d.symbol.value,
+                                outcome.fromDays,
+                                outcome.toDays,
+                            )
+                            portfolio = portfolios.load(PaperBook.TEAM, now)
+                        }
+                        is TeamFenceOutcome.Rejected -> {
+                            reasons.add(outcome.reason)
+                            if (outcome.reason != Rejection.TEAM_DECISION_USED && loggedTeamRejections.add("${d.key}:${outcome.reason}")) {
+                                log.info(
+                                    "team decision {} {} {} rejected: {} {}",
+                                    d.key,
+                                    d.action,
+                                    d.symbol.value,
+                                    outcome.reason,
+                                    outcome.detail ?: "",
+                                )
+                            }
+                        }
+                        TeamFenceOutcome.NoOrder -> Unit
+                    }
+                }
+            }
+            if (loggedTeamRejections.size > MAX_LOGGED_TEAM_REJECTIONS) loggedTeamRejections.clear()
+        }
+        val entered = reasons.addOutcomes(outcomes)
+        r.teamPath = PathStatus(TEAM_PATH_ID, team.enabled, decisions.size, entered, reasons.values.sum(), reasons.sorted())
+    }
+
+    /** 엔진과 같은 대상 종목(ADR-0037 6절). 읽지 못하면 아무것도 대상이 아니다(사지 않는다). */
+    private fun teamScope(
+        r: Run,
+        now: Instant,
+    ): (Market, Symbol) -> Boolean =
+        when (rules.scope) {
+            TradingScope.INDEX_MEMBERS -> {
+                val live =
+                    r.guarded("team membership", IndexMembership.EMPTY) { membership.read() }.fresh(now, rules.selection.membershipMaxAge)
+                val f: (Market, Symbol) -> Boolean = { m, s -> live.member(m, s) != null }
+                f
+            }
+            TradingScope.WATCHLIST -> {
+                val listed = r.guarded("team watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
+                val f: (Market, Symbol) -> Boolean = { m, s -> listed.any { it.market == m && Symbol.same(m, it.symbol, s) } }
+                f
+            }
+        }
 
     private fun notEvaluated(
         reason: String,
@@ -1006,7 +1170,11 @@ class RunTradingCycle(
 
     private fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
 
+    private val loggedTeamRejections = LinkedHashSet<String>()
+
     private companion object {
+        const val TEAM_PATH_ID = "team"
+        const val MAX_LOGGED_TEAM_REJECTIONS = 10_000
         const val MAX_REJECTS = 3
         const val MEMO_DAYS = 2L
 

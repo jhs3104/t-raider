@@ -16,6 +16,7 @@ object GoLiveGateService {
     const val TARGET_PAPER_DAYS = 28
     const val TARGET_TRADES = 30
     const val ENTRY_MEASUREMENT_PREFIX = "entry_measurement:"
+    const val TEAM_BOOK_PAPER_ONLY = "team_book_paper_only"
     private const val PCT_SCALE = 3
 
     fun evaluate(
@@ -141,6 +142,7 @@ object GoLiveGateService {
 
         out += manual("kill_switch_drill", "비상 정지 훈련", "화면과 엔진 로컬 명령 두 경로에서 직접 훈련하고 기록합니다. 자동으로 확인하지 않습니다")
         out += manual("broker_protective_orders", "증권사 보호 주문 유지 확인", "기계가 꺼져도 보호 주문이 토스에 남는지 아직 확인하지 못했습니다(ADR-0016 조건 5)")
+        out += teamBookPaperOnly()
         out += manual("user_switch", "사용자의 실거래 전환", "사용자가 직접 켜야 합니다. 이 코드에는 실거래 모드가 없습니다")
         return out
     }
@@ -207,6 +209,21 @@ object GoLiveGateService {
             "측정",
             false,
             "켜진 진입 경로는 신호 채점과 시작일을 옮기는 백테스트의 기준을 넘어야 합니다. 측정 결과와 아직 이어지지 않아 늘 미충족으로 둡니다(ADR-0035)",
+        )
+
+    /**
+     * ADR-0037: TEAM 장부는 모의 전용이다. 팀 결정이 켜졌든 꺼졌든 늘 미충족인 필수 항목으로 둔다.
+     * 이 항목을 풀려면 새 ADR이 필요하다. 지금의 통과 기준(모의 일수, 청산 거래, 순손익)은 RULES 장부로만 잰다.
+     */
+    private fun teamBookPaperOnly() =
+        GoLiveCriterion(
+            TEAM_BOOK_PAPER_ONLY,
+            "TEAM 장부는 모의 전용(ADR-0037)",
+            null,
+            null,
+            "고정",
+            false,
+            "에이전트 팀이 정하는 TEAM 장부는 실거래로 옮기지 않습니다. 실거래 판단은 RULES 장부와 새 ADR로 하며, 이 항목은 늘 미충족입니다",
         )
 
     private fun manual(

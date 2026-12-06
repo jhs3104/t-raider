@@ -19,6 +19,7 @@ import com.traid.trading.command.domain.vo.ReboundRule
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
 import com.traid.trading.command.domain.vo.SizingOptions
+import com.traid.trading.command.domain.vo.TeamRule
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingScope
 import org.slf4j.LoggerFactory
@@ -126,6 +127,7 @@ object TradingRulesLoader {
             "pullback",
             "marketTrendGate",
             "entryNewsGate",
+            "team",
         )
         val defaults = RuleSet(version = "x", primaryModel = "x")
         val entry = root.section("entry")
@@ -157,6 +159,9 @@ object TradingRulesLoader {
         // ADR-0035 3단계. 절이 없으면 관문이 없다(옛 동작).
         val newsGate = root.section("entryNewsGate")
         newsGate?.only("enabled", "windowHours", "negativeJudgmentMinProbability", "opinionSellMinProbability")
+        // ADR-0037 3단계. 절이 없으면 팀은 꺼져 있다.
+        val team = root.section("team")
+        team?.only("enabled", "defaultStopPct", "minStopPct", "maxStopPct", "maxHoldingTradingDays")
         val exit = root.section("exit")
         exit?.only("stopLossPct", "takeProfitPct", "negativeJudgmentMinProbability", "maxHoldingTradingDays", "opinionSellMinProbability")
         val sizing = root.section("sizing")
@@ -386,6 +391,14 @@ object TradingRulesLoader {
                             newsGate?.decimal("negativeJudgmentMinProbability") ?: defaults.entryNewsGate.negativeJudgmentMinProbability,
                         opinionSellMinProbability =
                             newsGate?.decimal("opinionSellMinProbability") ?: defaults.entryNewsGate.opinionSellMinProbability,
+                    ),
+                team =
+                    TeamRule(
+                        enabled = team?.bool("enabled") ?: defaults.team.enabled,
+                        defaultStopPct = team?.decimal("defaultStopPct") ?: defaults.team.defaultStopPct,
+                        minStopPct = team?.decimal("minStopPct") ?: defaults.team.minStopPct,
+                        maxStopPct = team?.decimal("maxStopPct") ?: defaults.team.maxStopPct,
+                        maxHoldingTradingDays = team?.int("maxHoldingTradingDays") ?: defaults.team.maxHoldingTradingDays,
                     ),
                 moodGate =
                     MoodGate(

@@ -42,6 +42,8 @@ data class RuleSet(
     val marketTrendGate: MarketTrendGate = MarketTrendGate(),
     /** 뉴스 관문(ADR-0033, 0035 3단계). 기본은 꺼짐이고, 꺼져 있으면 옛 동작과 같다. */
     val entryNewsGate: EntryNewsGate = EntryNewsGate(),
+    /** TEAM 장부의 울타리(ADR-0037 6절). 기본은 꺼짐이고, 꺼져 있으면 엔진은 팀 결정을 읽지 않는다. */
+    val team: TeamRule = TeamRule(),
 ) {
     init {
         require(version.isNotBlank()) { "version" }
@@ -275,6 +277,35 @@ data class EntryNewsGate(
 
     companion object {
         const val MAX_WINDOW_HOURS = 168
+    }
+}
+
+/**
+ * TEAM 장부의 울타리(ADR-0037 6절). 무엇을 사고팔지는 팀이 정하고 이 값은 엔진이 강제한다.
+ * 한도 숫자는 RULES와 같은 limits를 쓰고 장부마다 따로 센다. 파일은 ADR의 범위(손절 -2%~-10%, 최대 보유 20거래일)를 좁힐 수만 있다.
+ */
+data class TeamRule(
+    val enabled: Boolean = false,
+    /** 팀 손절가가 없거나 범위 밖이면 진입가에서 이만큼 아래에 보호 손절을 건다. */
+    val defaultStopPct: BigDecimal = BigDecimal("5"),
+    val minStopPct: BigDecimal = BigDecimal("2"),
+    val maxStopPct: BigDecimal = BigDecimal("10"),
+    /** 이 거래일이 지나면 판다. 팀이 다시 들겠다고 정하면 그 시점부터 이만큼 늘린다. */
+    val maxHoldingTradingDays: Int = 20,
+) {
+    init {
+        require(minStopPct.signum() > 0) { "team.minStopPct must be positive" }
+        require(maxStopPct <= BigDecimal(MAX_STOP_PCT)) { "team.maxStopPct must be at most $MAX_STOP_PCT (ADR-0037)" }
+        require(minStopPct < maxStopPct) { "team.minStopPct must be below team.maxStopPct" }
+        require(defaultStopPct >= minStopPct && defaultStopPct <= maxStopPct) {
+            "team.defaultStopPct must be between team.minStopPct and team.maxStopPct"
+        }
+        require(maxHoldingTradingDays in 1..MAX_HOLDING_DAYS) { "team.maxHoldingTradingDays must be in 1..$MAX_HOLDING_DAYS (ADR-0037)" }
+    }
+
+    companion object {
+        const val MAX_STOP_PCT = 10
+        const val MAX_HOLDING_DAYS = 20
     }
 }
 

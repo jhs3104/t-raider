@@ -28,7 +28,10 @@
 # 2026-12-05.2: 뉴스 관문(entryNewsGate)을 켰다(ADR-0035 3단계, 모의 모드). 값은 설계의 제안값(24시간, 0.8, 0.8)이다.
 #   신규 매수만 막고 청산과 보호 주문은 그대로다. 막힌 후보는 trading_news_gate_block에 남겨, 30건 이상 쌓이면 통과한 후보와 수익을 견준다.
 #   진입 경로, 시장 추세 관문, 청산은 이전 version(2026-12-05.1)과 같다.
-version: "2026-12-05.2"
+# 2026-12-06.1: TEAM 장부의 울타리(team)를 더했다(ADR-0037 3단계, 모의 모드). 출고 파일에서는 꺼 둔다(team.enabled: false).
+#   켜면 엔진이 계약 뷰 trading_team_decision_v의 팀 결정을 울타리에 거쳐 TEAM 장부로 주문한다. RULES 장부의 규칙은 이전 version(2026-12-05.2)과 같다.
+#   추적 손절은 RULES 장부에만 건다. TEAM 보유 종목은 이 변경 전에도 없었다.
+version: "2026-12-06.1"
 
 # 이 모델의 판정만 매매 입력으로 쓴다. 판정 테이블의 model_id와 같아야 한다.
 primaryModel: jev
@@ -140,6 +143,19 @@ entryNewsGate:
   windowHours: 24
   negativeJudgmentMinProbability: 0.8
   opinionSellMinProbability: 0.8
+
+# TEAM 장부 (ADR-0037 6절). 에이전트 팀이 무엇을 사고팔지 정하고, 엔진은 아래 울타리를 강제한다. 모의 모드에서만 돈다.
+# 대상은 엔진과 같은 대상 종목(scope)이고, 한도(limits)는 RULES와 같은 숫자를 장부마다 따로 센다.
+# 수량 = 내림(목표 비중 x limits.perSymbolMaxKrw / 지정가), 지정가 = 마지막 가격 ± limits.priceBandPct.
+# 보호 손절: 팀 손절가가 진입가 -minStopPct ~ -maxStopPct% 안이면 그 값, 밖이거나 없으면 -defaultStopPct%. maxStopPct는 10을 넘을 수 없다.
+# 최대 보유: maxHoldingTradingDays(20 이하) 거래일이 지나면 판다. 팀이 hold·buy로 다시 정하면 그 결정 시점부터 다시 센다.
+# 꺼져 있으면 팀 결정을 읽지 않는다. 이미 연 TEAM 보유 종목의 보호 손절과 최대 보유 청산은 꺼져 있어도 돈다.
+team:
+  enabled: false
+  defaultStopPct: 5
+  minStopPct: 2
+  maxStopPct: 10
+  maxHoldingTradingDays: 20
 
 # 분위기 관문 (ADR-0021). 고른 진입 경로의 신규 매수만 막거나 줄인다. 청산과 보호 주문은 보지 않는다.
 # 그 시장의 오늘 분위기: risk_on 1배, neutral neutralFactor배, risk_off·unknown·없음은 신규 매수 없음.

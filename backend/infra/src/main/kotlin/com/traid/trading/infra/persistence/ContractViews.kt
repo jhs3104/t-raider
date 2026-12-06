@@ -12,6 +12,7 @@ import com.traid.trading.command.application.OpinionSource
 import com.traid.trading.command.application.Quote
 import com.traid.trading.command.application.RecentJudgmentSource
 import com.traid.trading.command.application.StoredJudgmentHistory
+import com.traid.trading.command.application.TeamDecisionSource
 import com.traid.trading.command.application.ThresholdRead
 import com.traid.trading.command.application.ThresholdSource
 import com.traid.trading.command.application.WatchlistSource
@@ -25,6 +26,8 @@ import com.traid.trading.command.domain.vo.MoodInput
 import com.traid.trading.command.domain.vo.MoodState
 import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
+import com.traid.trading.command.domain.vo.TeamAction
+import com.traid.trading.command.domain.vo.TeamDecisionInput
 import com.traid.trading.command.domain.vo.ThresholdSample
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
@@ -377,4 +380,54 @@ class ViewMoodSource(
                 java.sql.Date.valueOf(from),
             ).filterNotNull()
     }
+}
+
+/**
+ * ADR-0037 1절. 엔진은 팀 결정을 계약 뷰 `trading_team_decision_v`로만 읽는다(agent 표를 직접 읽지 않는다).
+ * 모르는 행동이나 시장, 읽을 수 없는 종목 코드의 줄은 버린다(fail closed).
+ */
+class ViewTeamDecisionSource(
+    private val jdbc: JdbcTemplate,
+) : TeamDecisionSource {
+    override fun decisions(asOf: Instant): List<TeamDecisionInput> =
+        jdbc
+            .query(
+                """select decision_id, meeting_id, seq, market, symbol, action, target_weight, stop_price, target_price, holding_days,
+                          decided_at, valid_until
+                   from trading_team_decision_v
+                   where decided_at <= ? and valid_until > ?
+                   order by decided_at, decision_id, seq""",
+                { rs, _ ->
+                    val market = runCatching { Market.valueOf(rs.getString("market")) }.getOrNull()
+                    val symbol = market?.let { Symbol.normalize(it, rs.getString("symbol").orEmpty()) }
+                    val action =
+                        when (rs.getString("action")) {
+                            "BUY" -> TeamAction.BUY
+                            "SELL" -> TeamAction.SELL
+                            "HOLD" -> TeamAction.HOLD
+                            else -> null
+                        }
+                    val weight = rs.getBigDecimal("target_weight")
+                    if (market == null || symbol == null || action == null || weight == null) {
+                        null
+                    } else {
+                        TeamDecisionInput(
+                            decisionId = rs.getString("decision_id"),
+                            meetingId = rs.getString("meeting_id"),
+                            seq = rs.getInt("seq"),
+                            market = market,
+                            symbol = symbol,
+                            action = action,
+                            targetWeight = weight,
+                            stopPrice = rs.getBigDecimal("stop_price"),
+                            targetPrice = rs.getBigDecimal("target_price"),
+                            holdingDays = rs.getInt("holding_days"),
+                            decidedAt = rs.getTimestamp("decided_at").toInstant(),
+                            validUntil = rs.getTimestamp("valid_until").toInstant(),
+                        )
+                    }
+                },
+                Timestamp.from(asOf),
+                Timestamp.from(asOf),
+            ).filterNotNull()
 }

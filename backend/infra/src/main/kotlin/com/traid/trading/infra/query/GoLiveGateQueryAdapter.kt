@@ -58,7 +58,7 @@ class GoLiveGateQueryAdapter(
                 costUsPct = costUsPct(),
             )
 
-        // 실거래 통과 기준은 RULES 장부로만 잰다. TEAM 장부의 늘 미충족인 필수 항목은 ADR-0037 3단계에서 더한다.
+        // 실거래 통과 기준은 RULES 장부로만 잰다. TEAM 장부는 늘 미충족인 필수 항목(team_book_paper_only)으로만 나온다(ADR-0037).
         val stats = trading.paperStats(PaperBookView.RULES)
         val paper =
             PaperFacts(

@@ -67,4 +67,10 @@ object Rejection {
 
     /** 신호 채점(ADR-0033): 시가가 진입 지정가보다 높아 모의 증권사도 체결하지 않았을 신호(매수 가격 조정이 음수일 때만 생긴다). */
     const val NOT_FILLED_AT_OPEN = "not_filled_at_open"
+
+    /** TEAM 장부의 울타리(ADR-0037 6절). */
+    const val OUT_OF_SCOPE = "out_of_scope"
+    const val TEAM_DECISION_EXPIRED = "team_decision_expired"
+    const val TEAM_DECISION_USED = "team_decision_already_used"
+    const val TEAM_SELL_NOT_HELD = "team_sell_not_held"
 }
