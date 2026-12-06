@@ -1,6 +1,9 @@
 id: ADR-0037#team-always-unmet-go-live-item
 claim: 모드는 모의뿐이고, 실거래 통과 기준에 TEAM 장부의 늘 미충족인 필수 항목이 있다
 source: docs/adr/0037-team-paper-book.md
-kind: design
-check: evals/rubrics/design-conformance.md
-pending: ADR-0037 3단계(코드는 있고 테스트는 사용자 결정으로 뒤로 미룸)
+kind: test
+check:
+  - GoLiveGateServiceTest.theTeamBookItemIsRequiredAndNeverMet
+  - GoLiveGateServiceTest.textIsKoreanAndIdsAreStable
+  - TeamBookCycleTest.theTeamBookTradesInPaperModeOnly
+note: OrderGateway의 "TEAM이고 모드가 PAPER가 아니면 거절" 분기는 TradingMode에 PAPER뿐이라 부를 수 없다. theTeamBookTradesInPaperModeOnly는 모드가 PAPER 하나뿐임을 확인하므로, 모드가 늘면 깨지고 그때 거절을 직접 시험한다
