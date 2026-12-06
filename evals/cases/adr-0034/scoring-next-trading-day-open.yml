@@ -1,0 +1,13 @@
+id: ADR-0034#scoring-next-trading-day-open
+claim: 공시 신호 채점은 접수일 뒤 그 시장의 첫 거래일(주말 접수면 그다음 거래일) 시가에 사고, 접수일 봉과 아직 거래 중일 수 있는 오늘 봉은 쓰지 않는다. 다음 거래일은 종목 자신의 다음 봉이 아니라 시장의 거래일이고, 그 종목에 그날 봉이 없으면(거래 정지 등) 사지 않고 entryMissing으로 따로 센다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureOutcomeServiceTest.entryIsTheOpenOfTheFirstTradingDayAfterTheReceiptDateNeverTheReceiptDayBar
+  - DisclosureOutcomeServiceTest.aReceiptOnAWeekendBuysOnTheNextTradingDay
+  - DisclosureOutcomeServiceTest.theNextTradingDayIsTheMarketsAndASymbolWithoutABarThatDayIsNotBought
+  - DisclosureOutcomeServiceTest.aDisclosureThatWasNotBoughtDoesNotBlockTheNextOne
+  - DisclosureScoringRunnerTest.theRunnerBuysTheDayAfterReceiptEvenWhenTheReceiptDayBarExists
+  - DisclosureScoringRunnerTest.theNextTradingDayIsTheMarketsAndASymbolWithoutThatBarIsCountedNotScored
+  - DisclosureScoringRunnerTest.aBarThatMayStillBeTradingIsNotUsed
+note: 시장의 거래일은 받은 국내 구성 종목 일봉 날짜의 합집합이다(ADR-0034 변경 2026-12-06)

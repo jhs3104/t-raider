@@ -5,13 +5,19 @@ import com.traid.trading.command.application.DisclosureCountRecord
 import com.traid.trading.command.application.DisclosureCountStore
 import com.traid.trading.command.application.DisclosureFetchFailure
 import com.traid.trading.command.application.DisclosureGroupCount
+import com.traid.trading.command.application.DisclosureKindScore
 import com.traid.trading.command.application.DisclosureNameCount
+import com.traid.trading.command.application.DisclosureScoreRecord
+import com.traid.trading.command.application.DisclosureScoreStore
 import com.traid.trading.command.application.RollingBacktestRecord
 import com.traid.trading.command.application.RollingBacktestStore
 import com.traid.trading.command.application.SignalScoreRecord
 import com.traid.trading.command.application.SignalScoreStore
+import com.traid.trading.command.domain.vo.DisclosureScoreCriteria
+import com.traid.trading.command.domain.vo.DisclosureScoreSummary
 import com.traid.trading.command.domain.vo.DisclosureSignalKind
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -20,10 +26,12 @@ import kotlin.test.assertTrue
 
 class MeasurementQueryDisclosureTest {
     private val none =
-        object : SignalScoreStore, RollingBacktestStore {
+        object : SignalScoreStore, RollingBacktestStore, DisclosureScoreStore {
             override fun save(record: SignalScoreRecord) {}
 
             override fun save(record: RollingBacktestRecord) {}
+
+            override fun save(record: DisclosureScoreRecord) {}
 
             override fun latest(): Nothing? = null
         }
@@ -64,7 +72,7 @@ class MeasurementQueryDisclosureTest {
 
     @Test
     fun mapsTheLatestCountToTheView() {
-        val view = MeasurementQueryService(none, none, One(record)).latestDisclosureCount()!!
+        val view = MeasurementQueryService(none, none, One(record), none).latestDisclosureCount()!!
         assertTrue(view.complete)
         assertEquals(mapOf("DILUTION" to 3), view.groups.single().counts)
         assertEquals(mapOf("DILUTION" to mapOf(2025 to 3)), view.groups.single().byYear)
@@ -80,13 +88,76 @@ class MeasurementQueryDisclosureTest {
             record.copy(
                 failures = listOf(DisclosureFetchFailure(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 3, 31), 3, "status=020")),
             )
-        val view = MeasurementQueryService(none, none, One(failed)).latestDisclosureCount()!!
+        val view = MeasurementQueryService(none, none, One(failed), none).latestDisclosureCount()!!
         assertEquals(false, view.complete)
         assertEquals(3, view.failures.single().page)
     }
 
     @Test
     fun nothingStoredIsNull() {
-        assertNull(MeasurementQueryService(none, none, One(null)).latestDisclosureCount())
+        assertNull(MeasurementQueryService(none, none, One(null), none).latestDisclosureCount())
+    }
+
+    private class Scores(
+        val record: DisclosureScoreRecord?,
+    ) : DisclosureScoreStore {
+        override fun save(record: DisclosureScoreRecord) {}
+
+        override fun latest(): DisclosureScoreRecord? = record
+    }
+
+    private fun summary(vararg pct: String) =
+        DisclosureScoreSummary.of(
+            pct.mapIndexed { i, p -> LocalDate.of(2025, 1, 1).plusDays(i.toLong()) to BigDecimal(p) },
+            LocalDate.of(2025, 1, 1),
+            LocalDate.of(2025, 1, 1).plusDays(pct.size - 1L),
+        )
+
+    @Test
+    fun mapsTheLatestDisclosureScoreWithItsCriteriaAndChecks() {
+        val score =
+            DisclosureScoreRecord(
+                ranAt = Instant.parse("2026-12-06T01:00:00Z"),
+                ruleSetVersion = "v1",
+                kindRuleVersion = "disclosure-kinds-v2",
+                from = LocalDate.of(2023, 12, 4),
+                to = LocalDate.of(2026, 12, 4),
+                targets = 201,
+                targetsWithBars = 199,
+                disclosures = 10,
+                outsideTargets = 2,
+                kinds =
+                    listOf(DisclosureSignalKind.SUPPLY_CONTRACT, DisclosureSignalKind.DILUTION).map { k ->
+                        DisclosureKindScore(
+                            kind = k,
+                            criteria = DisclosureScoreCriteria.of(k),
+                            summary = summary("-1", "-2", "-1.5", "-1.2"),
+                            detected = 4,
+                            overlapping = 0,
+                            unfinished = 0,
+                            withoutBars = 0,
+                            entryMissing = 0,
+                            unscored = 0,
+                            scored = 4,
+                            exits = mapOf("MAX_HOLDING" to 4),
+                            signals = emptyList(),
+                            signalsTruncated = false,
+                        )
+                    },
+            )
+        val view = MeasurementQueryService(none, none, One(null), Scores(score)).latestDisclosureScore()!!
+        val supply = view.kinds[0]
+        assertEquals("ENTRY", supply.use)
+        assertEquals("97.5", supply.confidencePct)
+        assertEquals(300, supply.minSignals)
+        assertEquals(mapOf("signals" to false, "mean" to false, "ci" to false, "halves" to false), supply.checks)
+        assertEquals(false, supply.passed)
+        val dilution = view.kinds[1]
+        assertEquals("GATE", dilution.use)
+        assertEquals("95", dilution.confidencePct)
+        assertEquals(mapOf("signals" to false, "mean" to true, "ci" to true), dilution.checks)
+        assertEquals("disclosure-kinds-v2", view.kindRuleVersion)
+        assertTrue(view.note.startsWith("DISCLOSURE"))
+        assertNull(MeasurementQueryService(none, none, One(null), Scores(null)).latestDisclosureScore())
     }
 }

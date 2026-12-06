@@ -1,0 +1,6 @@
+id: ADR-0034#scoring-never-calls-dart
+claim: 2단계 채점은 DART를 다시 부르지 않고 1단계가 저장한 공시만 읽는다(채점 실행기는 공시 받기 포트를 갖지 않는다)
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureScoringRunnerTest.scoringHasNoDisclosureSourceSoItCannotCallDart

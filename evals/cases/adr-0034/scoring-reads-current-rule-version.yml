@@ -1,0 +1,9 @@
+id: ADR-0034#scoring-reads-current-rule-version
+claim: 2단계 채점은 저장된 공시 가운데 지금 이름 목록 버전(DisclosureSignalKindService.RULE_VERSION)의 행만 읽고, 기간(기본 오늘까지 약 3년) 밖의 행은 채점하지 않는다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureScoringRunnerTest.onlyRowsOfTheCurrentKindRuleVersionAreRead
+  - DisclosureScoringRunnerTest.rowsOutsideTheRangeAreNotScored
+  - DisclosureScoringRunnerTest.defaultRangeIsThreeYearsEndingToday
+  - DisclosureStoresTest.scoringReadsOnlyTheAskedKindRuleVersionWithinTheRange

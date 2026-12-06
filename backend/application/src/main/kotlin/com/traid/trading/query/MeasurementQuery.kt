@@ -5,13 +5,15 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033), 공시 종류별 건수 세기(ADR-0034)의 마지막 결과. AI 판단이 아니다. */
+/** 신호 채점과 시작일을 옮기는 백테스트(ADR-0033), 공시 종류별 건수 세기와 공시 신호 채점(ADR-0034)의 마지막 결과. AI 판단이 아니다. */
 interface MeasurementQuery {
     fun latestSignalScore(): SignalScoreView?
 
     fun latestRollingBacktest(): RollingBacktestView?
 
     fun latestDisclosureCount(): DisclosureCountView?
+
+    fun latestDisclosureScore(): DisclosureScoreView?
 }
 
 data class SignalScoreView(
@@ -167,4 +169,79 @@ data class DisclosureNameCountView(
     val count: Int,
     val tagged: Int,
     val kind: String?,
+)
+
+/**
+ * 공시 신호 채점(ADR-0034 2단계). [targets]는 오늘 기준 국내 구성 종목 수다(생존 편향).
+ * [disclosures]는 기간 안의 지금 이름 목록 버전([kindRuleVersion]) 공시 수이고 [outsideTargets]는 그중 구성 종목 밖이라 채점하지 않은 수다.
+ */
+data class DisclosureScoreView(
+    val ranAt: Instant,
+    val ruleSetVersion: String,
+    val kindRuleVersion: String,
+    val from: LocalDate,
+    val to: LocalDate,
+    val targets: Int,
+    val targetsWithBars: Int,
+    val disclosures: Int,
+    val outsideTargets: Int,
+    /** SHAREHOLDER_RETURN, SUPPLY_CONTRACT, DILUTION 차례다. */
+    val kinds: List<DisclosureKindScoreView>,
+    val note: String,
+)
+
+/**
+ * 수익률은 퍼센트이고 초과수익은 국내 구성 종목 균등 평균 대비다. 평균과 신뢰구간은 진입일별 평균으로 낸다.
+ * [use]가 ENTRY면 평균과 [confidencePct] 신뢰구간 하한이 0보다 커야 하고, GATE(사지 않기)면 평균과 상한이 0보다 작아야 한다.
+ * [checks]의 키는 signals, mean, ci이고 [bothHalves]면 halves가 더 있다.
+ */
+data class DisclosureKindScoreView(
+    val kind: String,
+    val use: String,
+    val minSignals: Int,
+    /** "95" 또는 "97.5". 진입 후보는 본페로니로 나눈 97.5%다(ADR-0034 3절, DisclosureScoreCriteria). */
+    val confidencePct: String,
+    val bothHalves: Boolean,
+    val checks: Map<String, Boolean>,
+    val passed: Boolean,
+    val signals: Int,
+    val days: Int,
+    val meanExcessOverMembersPct: BigDecimal?,
+    val ci95LowerPct: BigDecimal?,
+    val ci95UpperPct: BigDecimal?,
+    val ci975LowerPct: BigDecimal?,
+    val ci975UpperPct: BigDecimal?,
+    val firstHalfMeanPct: BigDecimal?,
+    val secondHalfMeanPct: BigDecimal?,
+    val detected: Int,
+    /** 같은 종류·종목의 앞 채점용 거래가 청산되기 전(청산일 포함)에 접수되어 채점하지 않은 공시. */
+    val overlapping: Int,
+    val unfinished: Int,
+    /** 그 종목의 일봉을 받지 못해 채점하지 않은 공시. */
+    val withoutBars: Int,
+    /** 시장의 다음 거래일에 그 종목 봉이 없어(거래 정지 등) 사지 않은 공시. */
+    val entryMissing: Int,
+    val unscored: Int,
+    /** STOP_LOSS, MAX_HOLDING. 숫자는 DisclosureOutcomeService의 상수다(ADR-0034 2절). */
+    val exits: Map<String, Int>,
+    /** 최근 것부터 종류마다 최대 500건이다. 통계는 모두로 낸다. */
+    val scored: List<ScoredDisclosureView>,
+    val scoredTruncated: Boolean,
+)
+
+data class ScoredDisclosureView(
+    val rceptNo: String,
+    val symbol: String,
+    val receivedOn: LocalDate,
+    val entryDate: LocalDate,
+    val entryPrice: BigDecimal,
+    val stopPrice: BigDecimal,
+    val exitDate: LocalDate,
+    val exitPoint: String,
+    val exitPrice: BigDecimal,
+    val exit: String,
+    val heldTradingDays: Int,
+    val netReturnPct: BigDecimal,
+    val membersReturnPct: BigDecimal,
+    val excessOverMembersPct: BigDecimal,
 )

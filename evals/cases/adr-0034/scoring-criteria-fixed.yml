@@ -1,0 +1,14 @@
+id: ADR-0034#scoring-criteria-fixed
+claim: 통과 기준은 종류마다 코드에 고정되어 결과와 같이 저장된다. 진입 후보(SHAREHOLDER_RETURN, SUPPLY_CONTRACT)는 300건 이상, 평균 > 0, 97.5% 신뢰구간 하한 > 0, 앞뒤 절반 평균 > 0이고, 희석(DILUTION)은 30건 이상, 평균 < 0, 95% 신뢰구간 상한 < 0이다. 신뢰구간은 신호 채점(ADR-0033)과 같은 방법(날짜별 평균)으로 내되 진입일로 묶고, 같은 표본이면 평균·95% 구간·앞뒤 절반이 신호 채점과 같다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureScoreCriteriaTest.theCriteriaAreFixedPerKindAsTheAdrWroteThemBeforeTheResults
+  - DisclosureScoreCriteriaTest.theSameSamplesGiveTheSameNumbersAsChartSignalScoring
+  - DisclosureScoreCriteriaTest.theIntervalsAreOverDayMeansAtBothLevels
+  - DisclosureScoreCriteriaTest.entryCandidatesNeedThreeHundredAPositiveMeanA975LowerBoundAboveZeroAndBothHalvesPositive
+  - DisclosureScoreCriteriaTest.anEntryCandidateWhose95LowerBoundIsAboveZeroButWhose975IsNotFails
+  - DisclosureScoreCriteriaTest.dilutionAsAGateNeedsThirtyANegativeMeanAndA95UpperBoundBelowZero
+  - DisclosureScoreCriteriaTest.anEmptyOrOneDaySampleHasNoIntervalAndPassesNothing
+  - DisclosureStoresTest.scoreResultsRoundTripWithTheirCriteriaAndTheLatestWins
+  - MeasurementQueryDisclosureTest.mapsTheLatestDisclosureScoreWithItsCriteriaAndChecks
