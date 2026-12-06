@@ -150,8 +150,9 @@ entryNewsGate:
 # 보호 손절: 팀 손절가가 진입가 -minStopPct ~ -maxStopPct% 안이면 그 값, 밖이거나 없으면 -defaultStopPct%. maxStopPct는 10을 넘을 수 없다.
 # 최대 보유: maxHoldingTradingDays(20 이하) 거래일이 지나면 판다. 팀이 hold·buy로 다시 정하면 그 결정 시점부터 다시 센다.
 # 꺼져 있으면 팀 결정을 읽지 않는다. 이미 연 TEAM 보유 종목의 보호 손절과 최대 보유 청산은 꺼져 있어도 돈다.
+# 2026-12-06 사용자 결정으로 켰다(ADR-0037 변경 2026-12-06, 켜기). 이 version은 배포된 적 없이 켰으므로 version을 올리지 않았다.
 team:
-  enabled: false
+  enabled: true
   defaultStopPct: 5
   minStopPct: 2
   maxStopPct: 10
