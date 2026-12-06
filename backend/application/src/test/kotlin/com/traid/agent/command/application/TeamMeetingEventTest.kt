@@ -155,7 +155,10 @@ class TeamMeetingEventTest {
 
         override fun insertToolCall(call: MeetingToolCall) = Unit
 
-        override fun insertToolRequests(requests: List<MeetingToolRequest>) = Unit
+        override fun insertPostWithToolRequests(
+            post: MeetingPost,
+            requests: List<MeetingToolRequest>,
+        ) = Unit
 
         override fun insertDecision(decision: TeamDecision) {
             decisions += decision

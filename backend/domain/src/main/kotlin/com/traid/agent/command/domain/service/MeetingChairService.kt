@@ -26,7 +26,7 @@ import java.time.Duration
 /**
  * 의장의 규칙(ADR-0037 2·3절, ADR-0039, ADR-0040). 의장은 코드이고 의견을 내지 않는다.
  * 회의가 끝나는 것은 라운드 수와 시간이 보장한다. LLM 호출 수는 묶지 않는다(ADR-0040). 다시 부르기는 차례마다 한 번이라
- * 회의 하나의 호출 수는 라운드 수 × 역할 수 × 2 + 2를 넘지 않는다.
+ * 회의 하나의 호출 수는 (브리핑 역할 수 + 라운드 수 × 라운드 역할 수) × 2 + 3(리스크 검토와 그 다시 부르기, 결정)을 넘지 않는다.
  */
 object MeetingChairService {
     const val MAX_CANDIDATES = 5
@@ -151,11 +151,20 @@ object MeetingChairService {
         }
     }
 
-    /** 결정 응답을 받은 뒤 시간이 다했으면 회의도 시간 초과로 끝난다. team_meeting_end와 team_decision의 budget_exceeded가 같아진다. */
+    /** 결정 응답을 받은 뒤 시간이 다했으면([decisionLate]) 회의도 시간 초과로 끝난다. */
     fun closingEnd(
         roundsEnd: MeetingEndReason,
-        decisionBudgetExceeded: Boolean,
-    ): MeetingEndReason = if (decisionBudgetExceeded && !roundsEnd.budgetExceeded) MeetingEndReason.BUDGET_TIME else roundsEnd
+        decisionLate: Boolean,
+    ): MeetingEndReason = if (decisionLate && !roundsEnd.budgetExceeded) MeetingEndReason.BUDGET_TIME else roundsEnd
+
+    /**
+     * 결정에서 새 매수를 빼는지(ADR-0037 3절: 모르면 안 사는 쪽). 예산을 넘겨 끝났거나, 모든 역할을 부른 라운드가 하나도 없이
+     * [MeetingEndReason.TIME_RESERVE]로 토론을 멈춘 회의다(ADR-0040 변경 2026-12-06 검토). 한 라운드라도 다 돌았으면 TIME_RESERVE는 매수를 남긴다.
+     */
+    fun noNewBuy(
+        end: MeetingEndReason,
+        fullRounds: Int,
+    ): Boolean = end.budgetExceeded || (end == MeetingEndReason.TIME_RESERVE && fullRounds == 0)
 
     /** 사건 회의의 의제(ADR-0038 1절): TEAM 보유 종목과 사건 종목. 브리핑으로 거르지 않는다. 지수 사건은 종목이 없어 보유 종목만 남는다. */
     fun eventAgenda(

@@ -222,9 +222,13 @@ class JdbcTeamMeetingStore(
         )
     }
 
-    override fun insertToolRequests(requests: List<MeetingToolRequest>) {
-        if (requests.isEmpty()) return
+    override fun insertPostWithToolRequests(
+        post: MeetingPost,
+        requests: List<MeetingToolRequest>,
+    ) {
+        require(requests.all { it.postId == post.id && it.meetingId == post.meetingId }) { "requests of another post" }
         tx.executeWithoutResult {
+            insertPost(post)
             requests.forEach { r ->
                 jdbc.update(
                     """insert into team_meeting_tool_request (id, meeting_id, post_id, seq, role, tool, market, symbols, tool_call_id, reused,

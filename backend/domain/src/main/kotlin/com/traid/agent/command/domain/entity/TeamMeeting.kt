@@ -69,7 +69,7 @@ data class MeetingTrigger(
     val values: Map<String, Any?>,
     val observedAt: Instant,
     val occurredAt: Instant = observedAt,
-    val holding: Boolean = kind == MeetingTriggerKind.PRICE_MOVE || kind == MeetingTriggerKind.INDEX_MOVE,
+    val holding: Boolean,
 ) {
     init {
         require(
@@ -186,6 +186,7 @@ data class MeetingToolRequest(
     val requestedAt: Instant,
 ) {
     init {
+        require(seq >= 1) { "request seq" }
         require((toolCallId == null) == (rejection != null)) { "a request is either run or rejected" }
         require(!reused || toolCallId != null) { "a reused request points at the earlier call" }
         require(toolCallId == null || request.tool in TeamTool.allowedFor(role)) { "$role may not call ${request.tool}" }

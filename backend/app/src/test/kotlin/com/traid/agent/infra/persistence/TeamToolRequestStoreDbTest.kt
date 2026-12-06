@@ -21,6 +21,10 @@ class TeamToolRequestStoreDbTest : DbTest() {
     fun toolRequestsAreStoredWithTheirCallsAndReasons() = cases.toolRequestsAreStoredWithTheirCallsAndReasons()
 
     @Test
+    fun aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting() =
+        cases.aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting(TeamToolRequestStoreCases(store, jdbc).save())
+
+    @Test
     fun toolRequestsAreInsertOnly() {
         val s = cases.save()
         val id = s.requests.first().id
@@ -57,6 +61,8 @@ class TeamToolRequestStoreDbTest : DbTest() {
         )
 
         insert("RISK", "HEADLINES", null, false, "HEADLINES_NEWS_ONLY", 1)
+        insert("STOCK_ANALYST", "CHART_LEVELS", null, false, "SAVE_FAILED", 8)
+        insert("STOCK_ANALYST", "CHART_LEVELS", null, false, "FOLLOW_UP", 9)
         // 실행한 HEADLINES는 뉴스 역할만 갖는다.
         assertFailsWith<Exception> { insert("RISK", "HEADLINES", s.requested.id, false, null, 2) }
         // 실행과 거절은 둘 중 하나다.

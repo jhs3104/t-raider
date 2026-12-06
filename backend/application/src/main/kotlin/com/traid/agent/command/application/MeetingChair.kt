@@ -28,6 +28,7 @@ import com.traid.agent.command.domain.vo.TeamRole
 import com.traid.agent.command.domain.vo.TeamTool
 import com.traid.agent.command.domain.vo.ToolCallKey
 import com.traid.agent.command.domain.vo.ToolCallOrigin
+import com.traid.agent.command.domain.vo.ToolRequestRejection
 import com.traid.agent.command.domain.vo.Validation
 import com.traid.common.CanonicalJson
 import com.traid.common.Market
@@ -100,9 +101,11 @@ class MeetingChair(
         val values: Map<String, Any?>?,
     )
 
+    /** [saved]가 아니면 호출 줄이 없어서 요청 줄이나 다른 차례가 그 ID를 가리키지 않는다. */
     private data class ToolSeen(
         val callId: UUID,
         val result: ToolResult,
+        val saved: Boolean,
     )
 
     private inner class MeetingRun(
@@ -133,6 +136,7 @@ class MeetingChair(
             meetings.insertMeeting(TeamMeeting(id, market, sessionDate, slot, llm.modelId, budget, pool, started, triggers))
             var end: MeetingEndReason? = null
             var round = 0
+            var fullRounds = 0
 
             // 1. 브리핑: 서로의 글을 보지 않는다.
             var stockBriefing: MeetingPost? = null
@@ -167,7 +171,10 @@ class MeetingChair(
                     }
                     if (role == TeamRole.TRADER && post.status != PostStatus.DISCARDED && post.fields!!.readyToDecide) ready = true
                 }
-                if (end == null) end = MeetingChairService.afterRound(budget, round, ready, newPosts, elapsed())
+                if (end == null) {
+                    fullRounds++
+                    end = MeetingChairService.afterRound(budget, round, ready, newPosts, elapsed())
+                }
             }
             var reason = end!!
 
@@ -179,9 +186,10 @@ class MeetingChair(
                     if (review.status == PostStatus.POSTED) board += review
                 }
                 // 4. 결정
-                decision = decide(reason.budgetExceeded)
-                reason = MeetingChairService.closingEnd(reason, decision.budgetExceeded)
-                save("decision") { meetings.insertDecision(decision) }
+                val (decided, late) = decide(MeetingChairService.noNewBuy(reason, fullRounds))
+                decision = decided
+                reason = MeetingChairService.closingEnd(reason, late)
+                save("decision") { meetings.insertDecision(decided) }
             }
             save("end") { meetings.insertEnd(TeamMeetingEnd(id, clock.instant(), reason, round, calls, agendaNow)) }
             return MeetingOutcome(
@@ -209,12 +217,13 @@ class MeetingChair(
         ): ToolSeen {
             val r = tools.run(key.tool, market, sessionDate, key.symbols, clock.instant())
             val callId = UUID.randomUUID()
-            save("tool call") {
-                meetings.insertToolCall(
-                    MeetingToolCall(callId, id, role, key.tool, r.input, r.resultIds, r.snapshot, r.failed, clock.instant(), origin),
-                )
-            }
-            return ToolSeen(callId, r).also { toolCalls.putIfAbsent(key, it) }
+            val saved =
+                save("tool call") {
+                    meetings.insertToolCall(
+                        MeetingToolCall(callId, id, role, key.tool, r.input, r.resultIds, r.snapshot, r.failed, clock.instant(), origin),
+                    )
+                }
+            return ToolSeen(callId, r, saved).also { if (saved) toolCalls.putIfAbsent(key, it) }
         }
 
         private fun toolsFor(role: TeamRole): List<ToolSeen> =
@@ -313,7 +322,9 @@ class MeetingChair(
 
         /**
          * 역할의 차례 하나. 글에 도구 요청이 있으면 의장이 검사하고(ADR-0039 2절), 통과한 요청이 있으면 실행한 뒤 그 역할을 한 번 더 부른다.
-         * 그때는 첫 글을 SUPERSEDED로 기록만 하고 다시 부른 글이 이 차례의 글이다. 다시 부른 출력의 요청은 보지 않는다.
+         * 그때는 첫 글을 SUPERSEDED로 기록만 하고 다시 부른 글이 이 차례의 글이다. 다시 부른 출력의 요청은 실행하지 않고 FOLLOW_UP으로 남긴다.
+         * 저장하지 못한 도구 호출은 SAVE_FAILED로 남기고 결과를 쓰지 않는다. 요청 줄을 넣지 못했거나 도구를 부르는 사이 남은 시간이
+         * 결정 몫뿐이면 다시 부르지 않고 첫 글이 이 차례의 글이다(ADR-0039 변경 2026-12-06 검토).
          */
         fun ask(
             role: TeamRole,
@@ -338,36 +349,52 @@ class MeetingChair(
                     postDiscarded = first.post.status == PostStatus.DISCARDED,
                     followUpTime = MeetingChairService.discussionTimeLeft(budget, elapsed()),
                 )
-            val followUp = checks.any { it.rejection == null }
-            val kept = keep(if (followUp) first.post.copy(status = PostStatus.SUPERSEDED) else first.post, phase)
-            if (kept.discardReason == RejectionReason.SAVE_FAILED.wire) return kept
-
             val seen = mutableListOf<ToolSeen>()
             val rows =
                 checks.mapIndexed { i, c ->
                     val call =
                         when {
                             c.rejection != null -> null
-                            c.reuse -> toolCalls.getValue(c.key)
+                            c.reuse -> toolCalls[c.key]
                             else -> runTool(role, c.key, ToolCallOrigin.REQUEST).also { toolRequestsRun++ }
-                        }
+                        }?.takeIf { it.saved }
                     call?.let { if (seen.none { s -> s.callId == it.callId }) seen += it }
                     MeetingToolRequest(
                         UUID.randomUUID(),
                         id,
-                        kept.id,
+                        first.post.id,
                         i + 1,
                         role,
                         c.request,
                         call?.callId,
-                        c.reuse,
-                        c.rejection,
+                        c.reuse && call != null,
+                        c.rejection ?: if (call == null) ToolRequestRejection.SAVE_FAILED else null,
                         clock.instant(),
                     )
                 }
-            save("tool requests") { meetings.insertToolRequests(rows) }
-            if (!followUp) return kept
-            return keep(answer(role, prompt, phase, round, visible, seen).post, phase)
+            val followUp = seen.isNotEmpty() && MeetingChairService.discussionTimeLeft(budget, elapsed())
+            if (!followUp) return keep(first.post, phase, rows)
+            val superseded = first.post.copy(status = PostStatus.SUPERSEDED)
+            if (!save("post and tool requests") { meetings.insertPostWithToolRequests(superseded, rows) }) return keep(first.post, phase)
+
+            val again = answer(role, prompt, phase, round, visible, seen)
+            val ignored =
+                again.values?.let(MeetingChairService::parseToolRequests).orEmpty().mapIndexed { i, r ->
+                    val now = clock.instant()
+                    MeetingToolRequest(
+                        UUID.randomUUID(),
+                        id,
+                        again.post.id,
+                        i + 1,
+                        role,
+                        r,
+                        null,
+                        false,
+                        ToolRequestRejection.FOLLOW_UP,
+                        now,
+                    )
+                }
+            return keep(again.post, phase, ignored)
         }
 
         private fun answer(
@@ -426,13 +453,17 @@ class MeetingChair(
             }
         }
 
-        /** 글을 저장한다. 저장하지 못한 글은 버린 글로 본다. */
+        /** 글을 저장한다. [requests]와 같이 넣지 못하면 글만 넣는다. 저장하지 못한 글은 버린 글로 본다. */
         private fun keep(
             result: MeetingPost,
             phase: MeetingPhase,
+            requests: List<MeetingToolRequest> = emptyList(),
         ): MeetingPost {
             if (result.status == PostStatus.DISCARDED) discarded++
-            if (!save("post") { meetings.insertPost(result) }) {
+            val saved =
+                (requests.isNotEmpty() && save("post and tool requests") { meetings.insertPostWithToolRequests(result, requests) }) ||
+                    save("post") { meetings.insertPost(result) }
+            if (!saved) {
                 if (result.status != PostStatus.DISCARDED) discarded++
                 return result.copy(status = PostStatus.DISCARDED, fields = null, discardReason = RejectionReason.SAVE_FAILED.wire)
             }
@@ -443,10 +474,10 @@ class MeetingChair(
         private fun headlinesFor(role: TeamRole): List<String> = toolsFor(role).flatMap { it.result.headlineTexts }
 
         /**
-         * [roundsExceeded]는 라운드가 예산을 넘겨 끝났는지다. 결정 응답을 받은 뒤 시간이 다했어도 예산 초과로 보고 BUY를 뺀다.
-         * 돌려준 결정의 budgetExceeded가 회의 끝 이유([MeetingChairService.closingEnd])를 정한다.
+         * [noBuy]는 토론이 끝난 이유로 새 매수를 빼는지다([MeetingChairService.noNewBuy]). 결정 응답을 받은 뒤 시간이 다했어도 BUY를 뺀다.
+         * 둘째 값은 결정을 시간 안에 받지 못했는지이고, 회의 끝 이유([MeetingChairService.closingEnd])를 정한다.
          */
-        private fun decide(roundsExceeded: Boolean): TeamDecision {
+        private fun decide(noBuy: Boolean): Pair<TeamDecision, Boolean> {
             val prompt = TeamPrompts.DECISION_PROMPT
             val (user, refs) = userFor(TeamRole.TRADER, null, 0, board.toList())
             val hash = sha256Hex(CanonicalJson.write(user))
@@ -485,10 +516,11 @@ class MeetingChair(
                 clock.instant(),
             )
             if (!MeetingChairService.closingCallAllowed(budget, elapsed())) {
-                return decision(TeamDecisionStatus.DISCARDED, TeamDecisionDiscard.BUDGET, true, emptyList(), emptyMap(), null, null)
+                return decision(TeamDecisionStatus.DISCARDED, TeamDecisionDiscard.BUDGET, true, emptyList(), emptyMap(), null, null) to true
             }
             val reply = chat(prompt, user)
-            val budgetExceeded = roundsExceeded || elapsed() >= budget.maxDuration
+            val late = elapsed() >= budget.maxDuration
+            val budgetExceeded = noBuy || late
             return when (reply) {
                 is LlmReply.Failed ->
                     decision(
@@ -528,7 +560,7 @@ class MeetingChair(
                                     decision(TeamDecisionStatus.ACCEPTED, null, budgetExceeded, d.items, v.values, null, reply.latencyMs)
                             }
                     }
-            }
+            } to late
         }
 
         private fun save(

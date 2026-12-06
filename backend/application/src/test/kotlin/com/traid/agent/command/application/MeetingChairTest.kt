@@ -129,6 +129,12 @@ class MeetingChairTest {
         val decisions = mutableListOf<TeamDecision>()
         val ends = mutableListOf<TeamMeetingEnd>()
 
+        /** 도구 호출을 넣는 동안 할 일(시계를 미는 등). 예외를 던지면 그 호출을 저장하지 못한 것이다. */
+        var onToolCall: (MeetingToolCall) -> Unit = {}
+
+        /** 참이면 글과 도구 요청을 같이 넣지 못한다(글만은 넣는다). */
+        var failRequests = false
+
         override fun insertMeeting(meeting: TeamMeeting) {
             order += "meeting"
             meetings += meeting
@@ -140,11 +146,19 @@ class MeetingChairTest {
         }
 
         override fun insertToolCall(call: MeetingToolCall) {
+            onToolCall(call)
             order += "tool"
             toolCalls += call
         }
 
-        override fun insertToolRequests(requests: List<MeetingToolRequest>) {
+        override fun insertPostWithToolRequests(
+            post: MeetingPost,
+            requests: List<MeetingToolRequest>,
+        ) {
+            check(!failRequests) { "request rows" }
+            // 저장된 글과 도구 호출만 가리킨다(V48의 외래 키).
+            check(requests.all { r -> r.toolCallId == null || toolCalls.any { it.id == r.toolCallId } }) { "unsaved tool call" }
+            insertPost(post)
             order += "requests"
             toolRequests += requests
         }
@@ -703,6 +717,7 @@ class MeetingChairTest {
         "cluster:${UUID.randomUUID()}",
         mapOf("probability" to BigDecimal("0.85")),
         start.minus(ago),
+        holding = false,
     )
 
     private fun holdEvent(
@@ -741,6 +756,7 @@ class MeetingChairTest {
                 "index:KOSPI@2026-12-07:-1",
                 emptyMap(),
                 start,
+                holding = true,
             )
         holdEvent(TeamLlm(clock, reply = standard()), listOf(index))
         assertEquals(listOf(held), meetings.ends.single().agenda)
@@ -827,7 +843,7 @@ class MeetingChairTest {
         assertEquals(listOf(candidate.value), requested.single().input["symbols"])
         assertEquals(1, outcome.toolRequestsRun)
 
-        val row = meetings.toolRequests.single()
+        val (row, followUp) = meetings.toolRequests
         assertEquals(requested.single().id, row.toolCallId)
         assertFalse(row.reused)
         assertNull(row.rejection)
@@ -835,6 +851,11 @@ class MeetingChairTest {
 
         val (first, second) = meetings.posts.filter { it.role == TeamRole.STOCK_ANALYST && it.phase == MeetingPhase.ROUND }
         assertEquals(first.id, row.postId)
+        // 다시 부른 글의 요청은 실행하지 않고 FOLLOW_UP으로 그 글에 남는다.
+        assertEquals(second.id, followUp.postId)
+        assertEquals(TeamTool.DISCLOSURES, followUp.request.tool)
+        assertEquals(ToolRequestRejection.FOLLOW_UP, followUp.rejection)
+        assertNull(followUp.toolCallId)
         assertEquals(PostStatus.SUPERSEDED, first.status)
         assertEquals(PostStatus.POSTED, second.status)
         assertEquals(first.seq + 1, second.seq)
@@ -847,9 +868,9 @@ class MeetingChairTest {
                 .map { (it as Map<*, *>)["postId"] }
         assertTrue(second.id in boardIds)
         assertFalse(first.id in boardIds)
-        // 첫 글을 넣은 뒤에 요청을 실행하고 기록한다(요청은 그 글을 가리킨다).
+        // 요청을 실행한 뒤 첫 글과 요청을 같이 넣는다(요청은 그 글과 호출을 가리킨다).
         val afterFirst = meetings.order.drop(meetings.order.indexOf("requests") - 2).take(4)
-        assertEquals(listOf("post", "tool", "requests", "post"), afterFirst)
+        assertEquals(listOf("tool", "post", "requests", "post"), afterFirst)
     }
 
     @Test
@@ -1046,5 +1067,131 @@ class MeetingChairTest {
         // 다시 부른 글도 요청으로 받은 기사를 옮겨 쓰면 버린다.
         val again = meetings.posts.last { it.role == TeamRole.NEWS_ANALYST && it.phase == MeetingPhase.ROUND }
         assertEquals("copies_headline", again.discardReason)
+    }
+
+    /** 종목 역할이 라운드 1의 첫 부름에서 [requests]를 낸다. 다시 부른 글은 요청 없이 후보에 입장을 낸다. */
+    private fun stockRequests(vararg requests: Map<String, Any?>): (Seen) -> Map<String, Any?>? =
+        standard(override = {
+            when {
+                it.role == TeamRole.STOCK_ANALYST && it.phase == "ROUND" && it.round == 1 && !it.followUp ->
+                    post("차트를 더 보고 싶다", requests = requests.toList())
+                it.role == TeamRole.STOCK_ANALYST && it.phase == "ROUND" && it.round == 1 ->
+                    post("후보의 차트가 좋다", listOf(candidate to "POSITIVE"))
+                else -> null
+            }
+        })
+
+    private fun stockRoundPosts() = meetings.posts.filter { it.role == TeamRole.STOCK_ANALYST && it.phase == MeetingPhase.ROUND }
+
+    @Test
+    fun aToolCallThatCannotBeSavedIsRecordedAsNotRunAndTheOtherRequestsStillSave() {
+        meetings.onToolCall = { call ->
+            if (call.origin == ToolCallOrigin.REQUEST && call.input["symbols"] == listOf(candidate.value)) error("db down")
+        }
+        val llm =
+            TeamLlm(
+                clock,
+                reply = stockRequests(request(TeamTool.CHART_LEVELS, listOf(candidate)), request(TeamTool.CHART_LEVELS, listOf(held))),
+            )
+        hold(llm)
+
+        val saved = meetings.toolCalls.single { it.origin == ToolCallOrigin.REQUEST }
+        assertEquals(listOf(held.value), saved.input["symbols"])
+        val (failed, run) = meetings.toolRequests
+        assertEquals(ToolRequestRejection.SAVE_FAILED, failed.rejection)
+        assertNull(failed.toolCallId)
+        assertFalse(failed.reused)
+        assertNull(run.rejection)
+        assertEquals(saved.id, run.toolCallId)
+        // 저장한 호출의 결과만 넣어 다시 부른다.
+        val again = llm.seen.single { it.followUp }
+        assertEquals(listOf(listOf(held.value)), again.requested.map { (it as Map<*, *>)["symbols"] })
+        assertEquals(listOf(PostStatus.SUPERSEDED, PostStatus.POSTED), stockRoundPosts().map { it.status })
+    }
+
+    @Test
+    fun whenTheRequestRowsCannotBeSavedTheFirstPostIsTheTurnAndThereIsNoFollowUp() {
+        meetings.failRequests = true
+        val llm = TeamLlm(clock, reply = stockRequests(request(TeamTool.CHART_LEVELS, listOf(candidate))))
+        hold(llm)
+
+        assertTrue(llm.seen.none { it.followUp })
+        assertTrue(meetings.toolRequests.isEmpty())
+        val first = stockRoundPosts().single()
+        assertEquals(PostStatus.POSTED, first.status)
+        val next = llm.seen.first { it.role == TeamRole.NEWS_ANALYST && it.phase == "ROUND" }
+        assertTrue(first.id in next.board.map { (it as Map<*, *>)["postId"] })
+    }
+
+    @Test
+    fun noFollowUpWhenRunningTheToolsLeavesOnlyTheClosingReserve() {
+        meetings.onToolCall = { if (it.origin == ToolCallOrigin.REQUEST) clock.now = clock.now.plus(Duration.ofSeconds(18 * 60 + 30)) }
+        val llm = TeamLlm(clock, reply = stockRequests(request(TeamTool.CHART_LEVELS, listOf(candidate))))
+        val outcome = hold(llm)
+
+        assertTrue(llm.seen.none { it.followUp })
+        // 실행한 요청은 그대로 기록에 남는다.
+        val row = meetings.toolRequests.single()
+        assertNull(row.rejection)
+        assertEquals(meetings.toolCalls.single { it.origin == ToolCallOrigin.REQUEST }.id, row.toolCallId)
+        assertEquals(PostStatus.POSTED, stockRoundPosts().single().status)
+        assertEquals(stockRoundPosts().single().id, row.postId)
+        assertEquals(MeetingEndReason.TIME_RESERVE, outcome.end)
+    }
+
+    private fun assertNoBuyButNotOverBudget(outcome: MeetingOutcome) {
+        assertEquals(MeetingEndReason.TIME_RESERVE, outcome.end)
+        assertFalse(meetings.ends.single().budgetExceeded)
+        val d = meetings.decisions.single()
+        assertEquals(TeamDecisionStatus.ACCEPTED, d.status)
+        assertTrue(d.budgetExceeded)
+        assertEquals(listOf(held to TeamAction.SELL), d.items.map { it.symbol to it.action })
+        assertEquals(2, (d.payload["decisions"] as List<*>).size)
+    }
+
+    @Test
+    fun aTimeReserveDuringTheBriefingBuysNothing() {
+        val llm =
+            TeamLlm(
+                clock,
+                after = {
+                    if (it.role == TeamRole.STOCK_ANALYST &&
+                        it.phase == "BRIEFING"
+                    ) {
+                        Duration.ofSeconds(18 * 60 + 30)
+                    } else {
+                        Duration.ZERO
+                    }
+                },
+                reply = standard(),
+            )
+        val outcome = hold(llm)
+
+        assertEquals(0, outcome.rounds)
+        assertEquals(listOf("STOCK_ANALYST/BRIEFING/0", "RISK/RISK_REVIEW/0", "DECISION/DECISION/0"), llm.seen.map { it.label })
+        assertNoBuyButNotOverBudget(outcome)
+    }
+
+    @Test
+    fun aTimeReserveBeforeTheFirstRoundIsDoneBuysNothing() {
+        val llm =
+            TeamLlm(
+                clock,
+                after = {
+                    if (it.role == TeamRole.MARKET_ANALYST &&
+                        it.phase == "ROUND"
+                    ) {
+                        Duration.ofSeconds(18 * 60 + 30)
+                    } else {
+                        Duration.ZERO
+                    }
+                },
+                reply = standard(),
+            )
+        val outcome = hold(llm)
+
+        assertEquals(1, outcome.rounds)
+        assertEquals(listOf("MARKET_ANALYST/ROUND/1", "RISK/RISK_REVIEW/1", "DECISION/DECISION/0"), llm.seen.takeLast(3).map { it.label })
+        assertNoBuyButNotOverBudget(outcome)
     }
 }

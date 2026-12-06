@@ -1,0 +1,9 @@
+id: ADR-0039#follow-up-requests-recorded
+claim: 다시 부른 출력의 toolRequests는 실행하지 않지만 버리지도 않는다. team_meeting_tool_request에 다시 부른 글을 가리키는 FOLLOW_UP 거절로 남긴다
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairTest.aRoleThatRequestsAToolIsAskedOnceMoreWithTheResultAndItsSecondPostIsTheTurn
+  - TeamToolRequestStoreDbTest.aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting
+  - TeamToolRequestStoreDbTest.theDatabaseKeepsRequestOutcomesAndHeadlinesWithTheNewsAnalyst
+note: 2026-12-06 검토에서 더했다(ADR-0039 변경 2026-12-06 검토).

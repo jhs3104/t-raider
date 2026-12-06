@@ -133,6 +133,49 @@ class TossQuoteSourceTest {
     }
 
     @Test
+    fun usDailyBarsMapToTheNewYorkSessionDateInWinterAndSummer() {
+        val t = toss()
+        val aapl = Symbol("AAPL")
+
+        // 토스 일봉의 timestamp는 그 시장 날짜의 자정이다: 뉴욕은 겨울 05:00Z, 서머타임 04:00Z(external-apis.md).
+        fun candle(
+            at: String,
+            close: String,
+        ): TossCandle {
+            val c = BigDecimal(close)
+            return TossCandle(OffsetDateTime.parse(at), c, c, c, c, BigDecimal.ONE, "USD")
+        }
+        every { t.candles(aapl, "1d", any(), null) } returns
+            TossCandlePage(
+                listOf(
+                    candle("2026-12-03T05:00:00Z", "103"),
+                    candle("2026-12-02T05:00:00Z", "102"),
+                    candle("2026-07-02T04:00:00Z", "72"),
+                    candle("2026-07-01T04:00:00Z", "71"),
+                ),
+                null,
+            )
+        val closes = TossQuoteSource(t, clock).dailyCloses(aapl, Market.US, LocalDate.of(2026, 12, 4), 4)
+        assertEquals(
+            listOf("2026-07-01" to "71", "2026-07-02" to "72", "2026-12-02" to "102", "2026-12-03" to "103"),
+            closes.map { it.date.toString() to it.close.toPlainString() },
+        )
+    }
+
+    @Test
+    fun dailyBarRequestsStayWithinTheCandleLimit() {
+        val t = toss()
+        every { t.candles(samsung, "1d", any(), null) } returns TossCandlePage(emptyList(), null)
+        val q = TossQuoteSource(t, clock)
+        // candles의 count는 200까지다(external-apis.md).
+        q.dailyCloses(samsung, Market.KR, LocalDate.of(2026, 11, 19), 250)
+        q.dailyCandles(samsung, Market.KR, LocalDate.of(2026, 11, 19), 250)
+        verify(exactly = 2) { t.candles(samsung, "1d", 200, null) }
+        q.dailyCloses(samsung, Market.KR, LocalDate.of(2026, 11, 19), 20)
+        verify(exactly = 1) { t.candles(samsung, "1d", 23, null) }
+    }
+
+    @Test
     fun cachedDailyCandlesOlderThanADayAreEvicted() {
         val t = toss()
         every { t.candles(samsung, "1d", any(), null) } returns TossCandlePage(emptyList(), null)

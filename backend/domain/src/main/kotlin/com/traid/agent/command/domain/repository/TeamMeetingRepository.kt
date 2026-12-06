@@ -41,8 +41,14 @@ interface TeamMeetingRepository {
 
     fun insertToolCall(call: MeetingToolCall)
 
-    /** 한 글의 도구 요청들을 한 트랜잭션으로 넣는다(ADR-0039 4절). */
-    fun insertToolRequests(requests: List<MeetingToolRequest>)
+    /**
+     * 글과 그 글의 도구 요청들을 한 트랜잭션으로 넣는다(ADR-0039 4절). 하나라도 실패하면 글도 남지 않는다.
+     * 요청이 가리키는 도구 호출은 먼저 넣은 것이어야 한다.
+     */
+    fun insertPostWithToolRequests(
+        post: MeetingPost,
+        requests: List<MeetingToolRequest>,
+    )
 
     /** 결정과 그 줄들을 한 트랜잭션으로 넣는다. */
     fun insertDecision(decision: TeamDecision)

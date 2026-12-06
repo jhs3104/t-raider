@@ -7,19 +7,24 @@ alter table team_meeting add column max_tool_requests integer;
 
 alter table team_meeting_tool_call add column origin varchar(10) default 'BASE' not null;
 
+alter table team_meeting_post add constraint ux_team_meeting_post_meeting unique (id, meeting_id);
+alter table team_meeting_tool_call add constraint ux_team_meeting_tool_call_meeting unique (id, meeting_id);
+
 create table team_meeting_tool_request (
     id uuid primary key,
     meeting_id uuid not null references team_meeting (id),
-    post_id uuid not null references team_meeting_post (id),
+    post_id uuid not null,
     seq integer not null,
     role varchar(20) not null,
     tool varchar(20) not null,
     market varchar(2) not null,
     symbols varchar(200) not null,
-    tool_call_id uuid references team_meeting_tool_call (id),
+    tool_call_id uuid,
     reused boolean not null,
     reject_reason varchar(20),
-    requested_at timestamp with time zone not null
+    requested_at timestamp with time zone not null,
+    constraint fk_team_meeting_tool_request_post foreign key (post_id, meeting_id) references team_meeting_post (id, meeting_id),
+    constraint fk_team_meeting_tool_request_call foreign key (tool_call_id, meeting_id) references team_meeting_tool_call (id, meeting_id)
 );
 create unique index ux_team_meeting_tool_request_seq on team_meeting_tool_request (post_id, seq);
 create index ix_team_meeting_tool_request_meeting on team_meeting_tool_request (meeting_id);

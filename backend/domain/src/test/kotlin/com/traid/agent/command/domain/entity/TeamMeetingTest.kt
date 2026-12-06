@@ -161,11 +161,12 @@ class TeamMeetingTest {
             callId: UUID?,
             rejection: ToolRequestRejection?,
             reused: Boolean = false,
+            seq: Int = 1,
         ) = MeetingToolRequest(
             UUID.randomUUID(),
             meetingId,
             UUID.randomUUID(),
-            1,
+            seq,
             role,
             ToolRequest(tool, Market.KR, listOf(Symbol("005930"))),
             callId,
@@ -185,6 +186,11 @@ class TeamMeetingTest {
         assertFailsWith<IllegalArgumentException> {
             request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, ToolRequestRejection.NO_TIME, reused = true)
         }
+        assertFailsWith<IllegalArgumentException> {
+            request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, ToolRequestRejection.NO_TIME, seq = 0)
+        }
+        request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, ToolRequestRejection.SAVE_FAILED)
+        request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, ToolRequestRejection.FOLLOW_UP)
     }
 
     private fun trigger(
@@ -193,7 +199,17 @@ class TeamMeetingTest {
         symbol: String? = "000660",
         indexId: String? = null,
         market: Market = Market.KR,
-    ) = MeetingTrigger(UUID.randomUUID(), market, kind, symbol?.let(::Symbol), indexId, "ref:${kind.name}", emptyMap(), now.minus(ago))
+    ) = MeetingTrigger(
+        UUID.randomUUID(),
+        market,
+        kind,
+        symbol?.let(::Symbol),
+        indexId,
+        "ref:${kind.name}",
+        emptyMap(),
+        now.minus(ago),
+        holding = kind == MeetingTriggerKind.PRICE_MOVE || kind == MeetingTriggerKind.INDEX_MOVE,
+    )
 
     private fun meeting(
         slot: MeetingSlot,

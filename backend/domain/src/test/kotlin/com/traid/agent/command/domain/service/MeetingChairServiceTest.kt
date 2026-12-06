@@ -237,6 +237,17 @@ class MeetingChairServiceTest {
     }
 
     @Test
+    fun aTimeReserveBeforeAFullRoundBuysNothingButAfterOneItDoes() {
+        assertTrue(MeetingChairService.noNewBuy(MeetingEndReason.TIME_RESERVE, fullRounds = 0))
+        assertFalse(MeetingChairService.noNewBuy(MeetingEndReason.TIME_RESERVE, fullRounds = 1))
+        assertFalse(MeetingChairService.noNewBuy(MeetingEndReason.TRADER_READY, fullRounds = 1))
+        assertTrue(MeetingChairService.noNewBuy(MeetingEndReason.BUDGET_ROUNDS, fullRounds = 6))
+        assertTrue(MeetingChairService.noNewBuy(MeetingEndReason.BUDGET_TIME, fullRounds = 2))
+        // 회의 끝 이유는 TIME_RESERVE로 남는다. 결정 응답이 늦었을 때만 BUDGET_TIME이 된다.
+        assertEquals(MeetingEndReason.TIME_RESERVE, MeetingChairService.closingEnd(MeetingEndReason.TIME_RESERVE, false))
+    }
+
+    @Test
     fun theAgendaIsEveryHoldingAndAtMostFiveCandidates() {
         val holdings = listOf(Symbol("000660"), Symbol("005380"))
         val pool = (1..9).map { Symbol("00000$it") } + holdings

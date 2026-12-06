@@ -1,0 +1,12 @@
+id: ADR-0039#unsaved-rows-not-referenced
+claim: 요청 줄은 저장한 글과 도구 호출만 가리킨다. 도구를 불렀지만 그 호출을 저장하지 못하면 그 요청은 SAVE_FAILED(실행하지 않은 요청, tool_call_id 없음)로 남기고 결과를 다시 부른 입력에 넣지 않으며, 같은 글의 다른 요청 줄은 그대로 저장한다. 글과 그 요청 줄은 한 트랜잭션으로 넣고, 요청 줄을 넣지 못하면 다시 부르지 않고 첫 글(SUPERSEDED가 아님)이 그 차례의 글이다. V48은 요청이 같은 회의의 글과 호출만 가리키게 (id, meeting_id) 외래 키를 둔다
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairTest.aToolCallThatCannotBeSavedIsRecordedAsNotRunAndTheOtherRequestsStillSave
+  - MeetingChairTest.whenTheRequestRowsCannotBeSavedTheFirstPostIsTheTurnAndThereIsNoFollowUp
+  - TeamMeetingTest.aToolRequestIsEitherRunOrRejectedAndARunRequestStaysInsideTheRolesTools
+  - TeamToolRequestStoreDbTest.aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting
+  - TeamToolRequestStoreH2Test.aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting
+  - TeamToolRequestStoreDbTest.theDatabaseKeepsRequestOutcomesAndHeadlinesWithTheNewsAnalyst
+note: 2026-12-06 검토에서 더했다(ADR-0039 변경 2026-12-06 검토).

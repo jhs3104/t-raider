@@ -1,5 +1,5 @@
 id: ADR-0037#budget-exceeded-no-buy
-claim: 회의가 예산(라운드와 시간, ADR-0040으로 LLM 호출 수 상한은 없어졌다)을 넘기면 그 회의의 결정에는 BUY 줄이 없다. sell·hold는 남고 원래 출력은 payload에 남는다. 20분이 지나면 더 부르지 않는다. 라운드 중에 20분이 지나면 리스크 검토와 결정을 묻지 않고 결정을 budget 이유로 버린다. 결정 응답이 20분 뒤에 와도 BUY를 빼고 끝 이유를 BUDGET_TIME으로 남겨 team_meeting_end와 team_decision의 budget_exceeded가 같다. 예산을 넘긴 결정은 BUY 줄을 가질 수 없다(MeetingChairService.beforeCall, afterRound, closingEnd, parseDecision, TeamDecision의 불변 조건)
+claim: 회의가 예산(라운드와 시간, ADR-0040으로 LLM 호출 수 상한은 없어졌다)을 넘기면 그 회의의 결정에는 BUY 줄이 없다. sell·hold는 남고 원래 출력은 payload에 남는다. 20분이 지나면 더 부르지 않는다. 라운드 중에 20분이 지나면 리스크 검토와 결정을 묻지 않고 결정을 budget 이유로 버린다. 결정 응답이 20분 뒤에 와도 BUY를 빼고 끝 이유를 BUDGET_TIME으로 남겨 team_meeting_end와 team_decision의 budget_exceeded가 같다. 모든 역할을 부른 라운드가 하나도 없이 TIME_RESERVE로 멈춘 회의도 BUY를 뺀다(ADR-0040 변경 2026-12-06 검토, 그때는 결정의 budget_exceeded만 참이다). 예산을 넘긴 결정은 BUY 줄을 가질 수 없다(MeetingChairService.beforeCall, afterRound, closingEnd, parseDecision, TeamDecision의 불변 조건)
 source: docs/adr/0037-team-paper-book.md
 kind: test
 check:
@@ -10,4 +10,5 @@ check:
   - MeetingChairTest.aDecisionThatArrivesAfterTwentyMinutesHasNoBuyAndEndsAsBudgetTime
   - MeetingChairTest.whenTimeRunsOutInARoundTheDecisionIsNotAskedAndHasNoItems
   - TeamMeetingTest.aBudgetExceededDecisionCannotHoldABuy
+  - MeetingChairTest.aTimeReserveDuringTheBriefingBuysNothing
 note: 2026-12-06 ADR-0040이 호출 수 상한(40번)과 결정 몫 2번을 시간 몫 2분으로 바꿨다. 그래서 claim에서 호출 수를 뺐다.

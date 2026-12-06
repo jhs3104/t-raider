@@ -54,3 +54,9 @@
 - **결정 몫 2분:** 남은 시간이 2분보다 적으면 새 라운드를 열지 않을 뿐 아니라, 라운드 안에서도 다음 역할을 부르지 않고 리스크 검토와 결정으로 간다. 끝 이유는 새 값 `TIME_RESERVE`이고 예산 초과가 아니다(새 매수가 남는다). 결정 응답이 20분을 넘겨 오면 그대로 `BUDGET_TIME`이다.
 - **호출 수:** `MeetingBudget`에서 호출 수와 예비 호출 몫을 뺐다. `MeetingEndReason.BUDGET_CALLS`는 옛 기록을 읽으려고 남기고 새로 쓰지 않는다. `team_meeting.max_calls`는 V48부터 비고(옛 줄은 그대로), 도구 요청 실행 상한은 `team_meeting.max_tool_requests`에 남는다.
 - **설정:** `traid.agent.team.max-calls`, `traid.agent.team.event.max-calls`를 없애고 `max-tool-requests`(30, 15)를 더했다. 이 ADR의 숫자보다 느슨한 값(라운드, 시간, 도구 요청 실행)은 `MeetingBudget`과 `MeetingChair`가 거절해 앱이 기동하지 않는다.
+
+## 변경 (2026-12-06, 검토)
+
+- **호출 수의 위:** 고려한 선택지 (나)의 "라운드 수 × 역할 수 × 2 + 2"는 브리핑과 리스크 검토의 다시 부르기를 빠뜨렸다. 바른 위는 (브리핑 역할 수 + 라운드 수 × 라운드 역할 수) × 2 + 3(리스크 검토와 그 다시 부르기, 결정)이다. 정해진 회의는 (4 + 6 × 5) × 2 + 3 = 71번이다. 상한이 아니라 기록과 비교하는 기준이다.
+- **라운드를 다 돌기 전의 TIME_RESERVE:** 모든 역할을 부른 라운드가 하나도 없이(브리핑 중이거나 라운드 1을 다 돌기 전) 남은 시간이 결정 몫뿐이 되면, 토론 없이 정하는 것이라 예산 초과처럼 새 매수를 뺀다(ADR-0037 3절: 모르면 안 사는 쪽). 회의 끝 이유는 `TIME_RESERVE`로 남고 `team_meeting_end.budget_exceeded`는 거짓이며, `team_decision.budget_exceeded`가 참이라 계약 뷰도 BUY를 내놓지 않는다. 한 라운드라도 다 돈 뒤의 `TIME_RESERVE`는 위 결정대로 매수를 남긴다.
+- **맞았는지:** 시간 초과로 끝난 회의 비율을 잴 때 `BUDGET_TIME`과 나란히 `TIME_RESERVE`로 끝난 회의를 따로 세고, 그 가운데 라운드를 다 돌기 전에 멈춘 회의도 따로 센다. 10% 기준은 `BUDGET_TIME`에 그대로 둔다.

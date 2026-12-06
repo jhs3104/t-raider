@@ -284,6 +284,8 @@ data class ToolCallKey(
 /**
  * 의장이 도구 요청을 거절한 이유(ADR-0039 2절, ADR-0040).
  * [NO_TIME]은 남은 시간이 리스크 검토와 결정 몫뿐이라 다시 부르지 않은 것이고, [POST_DISCARDED]는 요청과 함께 낸 글이 글 검사에 걸린 것이다.
+ * [SAVE_FAILED]는 도구는 불렀지만 그 호출을 저장하지 못해 결과를 쓰지 않은 것이고, [FOLLOW_UP]은 다시 부른 글이 낸 요청이다(차례마다 다시 부르기는 한 번).
+ * 둘 다 실행하지 않은 요청으로 남는다(ADR-0039 변경 2026-12-06 검토).
  */
 enum class ToolRequestRejection {
     PER_TURN_LIMIT,
@@ -294,6 +296,8 @@ enum class ToolRequestRejection {
     MEETING_LIMIT,
     NO_TIME,
     POST_DISCARDED,
+    SAVE_FAILED,
+    FOLLOW_UP,
 }
 
 /** 요청 하나의 검사 결과. 거절이 없고 [reuse]가 아니면 의장이 실행한다. [reuse]면 같은 회의의 앞 결과를 준다. */

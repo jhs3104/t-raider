@@ -1,0 +1,10 @@
+id: ADR-0040#early-time-reserve-no-buy
+claim: 모든 역할을 부른 라운드가 하나도 없이(브리핑 중이거나 라운드 1을 다 돌기 전) TIME_RESERVE로 토론을 멈춘 회의는 예산 초과처럼 결정에서 새 매수를 뺀다(ADR-0037 모르면 안 사는 쪽). 이때 회의 끝 이유는 TIME_RESERVE로 남고 team_meeting_end는 예산 초과가 아니며 team_decision의 budget_exceeded가 참이다. 한 라운드라도 다 돈 뒤의 TIME_RESERVE는 매수를 남긴다
+source: docs/adr/0040-meeting-budget-time-and-rounds.md
+kind: test
+check:
+  - MeetingChairServiceTest.aTimeReserveBeforeAFullRoundBuysNothingButAfterOneItDoes
+  - MeetingChairTest.aTimeReserveDuringTheBriefingBuysNothing
+  - MeetingChairTest.aTimeReserveBeforeTheFirstRoundIsDoneBuysNothing
+  - MeetingChairTest.withLessThanTwoMinutesLeftNoNewRoundOpensAndTheTeamDecides
+note: 2026-12-06 검토에서 더했다(ADR-0040 변경 2026-12-06 검토).

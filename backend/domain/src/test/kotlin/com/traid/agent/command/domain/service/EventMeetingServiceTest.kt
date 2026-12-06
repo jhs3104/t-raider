@@ -34,6 +34,7 @@ class EventMeetingServiceTest {
         "cluster:${UUID.randomUUID()}",
         mapOf("probability" to BigDecimal("0.85")),
         now.minus(ago),
+        holding = false,
     )
 
     private fun index() =
@@ -46,6 +47,7 @@ class EventMeetingServiceTest {
             "index:KOSPI@2026-12-07:-1",
             mapOf("changeRate" to BigDecimal("-0.021")),
             now,
+            holding = true,
         )
 
     private fun plan(

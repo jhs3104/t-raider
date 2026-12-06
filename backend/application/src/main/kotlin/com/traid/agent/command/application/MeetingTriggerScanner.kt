@@ -55,7 +55,8 @@ class MeetingTriggerScanner(
         positions: List<PositionView>,
     ): List<MeetingTrigger> {
         val since = now.minus(lookback)
-        val found = disclosures(m, since, now, scope) + news(m, since, now, scope)
+        val held = positions.filter { it.market == m }.mapNotNull { runCatching { Symbol(it.symbol) }.getOrNull() }.toSet()
+        val found = disclosures(m, since, now, scope, held) + news(m, since, now, scope, held)
         if (!inSession) return found
         return found + priceMoves(m, sessionDate, now, positions) + listOfNotNull(indexMove(m, sessionDate, now))
     }
@@ -69,6 +70,7 @@ class MeetingTriggerScanner(
         since: Instant,
         now: Instant,
         scope: Set<Symbol>,
+        held: Set<Symbol>,
     ): List<MeetingTrigger> {
         val found =
             messages
@@ -101,6 +103,7 @@ class MeetingTriggerScanner(
                 ),
                 msg.createdAt,
                 occurredAt = published[msg.id] ?: msg.createdAt,
+                holding = msg.symbol in held,
             )
         }
     }
@@ -137,6 +140,7 @@ class MeetingTriggerScanner(
         since: Instant,
         now: Instant,
         scope: Set<Symbol>,
+        held: Set<Symbol>,
     ): List<MeetingTrigger> {
         val opened =
             clusters
@@ -177,6 +181,7 @@ class MeetingTriggerScanner(
                     "threshold" to limits.newsMinProbability,
                 ),
                 maxOf(c.createdAt, j.judgedAt),
+                holding = c.symbol in held,
             )
         }
     }
@@ -211,6 +216,7 @@ class MeetingTriggerScanner(
                     "step" to band,
                 ),
                 now,
+                holding = true,
             )
         }
     }
@@ -270,6 +276,7 @@ class MeetingTriggerScanner(
             "index:$id@$sessionDate:${signed(band)}",
             mapOf("value" to quote.value, "changeRate" to rate, "asOf" to asOf, "indexMove" to limits.indexMove, "step" to band),
             now,
+            holding = true,
         )
     }
 

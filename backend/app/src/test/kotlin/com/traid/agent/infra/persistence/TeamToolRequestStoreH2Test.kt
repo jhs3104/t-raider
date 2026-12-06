@@ -22,4 +22,8 @@ class TeamToolRequestStoreH2Test {
 
     @Test
     fun toolRequestsAreStoredWithTheirCallsAndReasons() = cases.toolRequestsAreStoredWithTheirCallsAndReasons()
+
+    @Test
+    fun aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting() =
+        cases.aPostAndItsRequestsAreSavedTogetherAndStayInsideTheirMeeting(TeamToolRequestStoreCases(store, jdbc).save())
 }
