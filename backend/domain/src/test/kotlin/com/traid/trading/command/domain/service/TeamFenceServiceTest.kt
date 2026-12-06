@@ -305,6 +305,36 @@ class TeamFenceServiceTest {
         assertEquals(TeamFenceOutcome.NoOrder, decide(decision(TeamAction.HOLD)))
     }
 
+    /**
+     * 장 마감 뒤 사건 회의의 결정이 끝나면 그 결정에 가려졌던 장전 결정이 다시 유효해진다(ADR-0038 4절).
+     * 되살아난 결정이 최대 보유를 늘리지 않게, 연장은 결정한 매매일의 장 마감 전까지만 한다. 장 시작 전 연장은 그대로 한다.
+     */
+    @Test
+    fun aPreOpenDecisionUncoveredAfterTheCloseDoesNotExtendTheMaxHolding() {
+        val decidedOn = LocalDate.of(2026, 11, 19)
+        val closes = weekdaysAfter(entryDay, 12).map { DailyClose(it, bd("10000")) }
+        val held = Portfolio(PaperBook.TEAM, positions = listOf(position(max = 20)))
+        val snap = snapshot(closes = closes)
+        val preOpen = Instant.parse("2026-11-18T23:20:00Z")
+        val validUntil = Instant.parse("2026-11-19T23:20:00Z")
+
+        for (action in listOf(TeamAction.HOLD, TeamAction.BUY)) {
+            val d = decision(action, decidedAt = preOpen, validUntil = validUntil)
+            assertIs<TeamFenceOutcome.Extend>(
+                decide(d, held, marketOpen = false, snap = snap, at = Instant.parse("2026-11-18T23:25:00Z")),
+                "before the open",
+            )
+            assertIs<TeamFenceOutcome.Extend>(decide(d, held, snap = snap, at = Instant.parse("2026-11-19T03:00:00Z")), "in session")
+            for (after in listOf("2026-11-19T06:30:00Z", "2026-11-19T07:10:00Z", "2026-11-19T23:00:00Z")) {
+                assertEquals(
+                    TeamFenceOutcome.NoOrder,
+                    decide(d, held, marketOpen = false, snap = snap, at = Instant.parse(after)),
+                    "$action after the close of $decidedOn at $after",
+                )
+            }
+        }
+    }
+
     @Test
     fun aTeamPositionIsSoldAfterTwentyTradingDays() {
         val p = position(qty = 7, max = 20)

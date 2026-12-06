@@ -1,5 +1,5 @@
 id: ADR-0038#events-open-meetings
-claim: 사건 셋이 각각 사건 회의를 연다. 판단 보류가 아니고 큰 영향(materiality high)인 공시 판정, 새 사건 묶음 첫 기사에 대한 주 판정자의 호재·악재 판정(판단 보류·늦음·소급 아님, 확률 0.8 이상), TEAM 보유 종목의 전일 종가 대비 ±5% 또는 대표 지수(KOSPI, S&P 500)의 오늘 ±2%. 대상 종목(지수 구성 종목)과 TEAM 보유 종목 밖, 판단 보류·늦음·소급, 다른 모델, 중립, 기준 아래, 다른 날의 지수 값은 회의를 열지 않는다. 지수 사건의 의제는 TEAM 보유 종목뿐이다
+claim: 사건 셋이 각각 사건 회의를 연다. 판단 보류·늦음이 아니고 큰 영향(materiality high)인 공시 판정, 새 사건 묶음 첫 기사에 대한 주 판정자의 호재·악재 판정(판단 보류·늦음·소급 아님, 확률 0.8 이상), TEAM 보유 종목의 전일 종가 대비 ±5% 또는 대표 지수(KOSPI, S&P 500)의 오늘 ±2%. 대상 종목(지수 구성 종목)과 TEAM 보유 종목 밖, 판단 보류·늦음·소급, 다른 모델, 중립, 기준 아래, 다른 날의 지수 값은 회의를 열지 않는다. 지수 사건의 의제는 TEAM 보유 종목뿐이다. 전일 종가는 (종목, 매매일)마다 토스 일봉 5개로 한 번만 받고, 실패하거나 없으면 그 종목은 10분 동안 다시 부르지 않는다
 source: docs/adr/0038-event-driven-team-meetings.md
 kind: test
 check:
@@ -9,5 +9,9 @@ check:
   - TeamMeetingEventTest.theRepresentativeIndexMovingTwoPercentOpensAMeetingAboutTheHoldingsOnly
   - TeamMeetingEventTest.eventsOutsideTheUniverseWithheldLateBackfilledOrBelowTheBarOpenNoMeeting
   - TeamMeetingEventTest.anIndexValueFromAnotherDayOpensNoMeeting
+  - TeamMeetingEventTest.aLateDisclosureAssessmentOpensNoMeeting
+  - TeamMeetingEventTest.thePreviousCloseIsFetchedOncePerSymbolAndSessionWithAShortRange
+  - TeamMeetingEventTest.afterAFailedPreviousCloseTheSymbolIsNotAskedForTenMinutes
+  - TeamMeetingEventTest.noPreviousCloseAlsoWaitsTenMinutes
   - EventMeetingServiceTest.movesCountInStepsOfTheThreshold
   - MeetingChairTest.anIndexEventMeetingHasOnlyTheHoldingsOnItsAgenda

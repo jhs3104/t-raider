@@ -38,7 +38,7 @@ object EventMeetingService {
                 val last = history.subjectMeetingAt[t.subject]
                 val reason =
                     when {
-                        t.observedAt.isBefore(now.minus(limits.maxAge)) -> TriggerSkipReason.STALE
+                        t.occurredAt.isBefore(now.minus(limits.maxAge)) -> TriggerSkipReason.STALE
                         t.kind == MeetingTriggerKind.INDEX_MOVE && holdings.isEmpty() -> TriggerSkipReason.NO_HOLDINGS
                         last != null && now.isBefore(last.plus(limits.subjectCooldown)) -> TriggerSkipReason.SUBJECT_COOLDOWN
                         else -> null

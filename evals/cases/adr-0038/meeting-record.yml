@@ -1,5 +1,5 @@
 id: ADR-0038#meeting-record
-claim: 회의 기록(team_meeting)에 종류(slot의 PRE_OPEN, EVENT)가 남고, 사건 회의면 가장 이른 사건의 종류·입력 ID와 사건에서 회의 시작까지의 시간(ms)이 남는다. 회의에 모인 사건과 열지 못한 사건은 모두 입력 ID·값·이유와 함께 team_meeting_trigger에 넣기만 하고(PostgreSQL 트리거가 UPDATE·DELETE·TRUNCATE를 거절), 사건 회의는 하루 여러 번 넣을 수 있고 정해진 회의는 하루 한 번이다. H2 판도 같게 기록한다
+claim: 회의 기록(team_meeting)에 종류(slot의 PRE_OPEN, EVENT)가 남고, 사건 회의면 가장 이른 사건의 종류·입력 ID와 사건에서 회의 시작까지의 시간(ms)이 남는다(셋 다 not null, PostgreSQL CHECK). 사건 값에는 적용한 기준값(뉴스 threshold, 가격 priceMove와 step, 지수 indexMove와 step, 공시 minMateriality와 threshold)도 남는다. 회의에 모인 사건과 열지 못한 사건은 모두 입력 ID·값·이유와 함께 team_meeting_trigger에 넣기만 하고(PostgreSQL 트리거가 UPDATE·DELETE·TRUNCATE를 거절), 사건 회의는 하루 여러 번 넣을 수 있고 정해진 회의는 하루 한 번이다. H2 판도 같게 기록한다
 source: docs/adr/0038-event-driven-team-meetings.md
 kind: test
 check:
@@ -10,6 +10,11 @@ check:
   - EventMeetingStoreDbTest.skippedTriggersAreRecordedWithTheirReasonAndCountAsRecorded
   - EventMeetingStoreDbTest.aScheduledMeetingIsStillHeldOnceADay
   - EventMeetingStoreDbTest.theDatabaseKeepsTriggerColumnsOnEventMeetingsOnly
+  - EventMeetingStoreDbTest.anEventMeetingWithANullTriggerKindRefOrDelayIsRejected
+  - TeamMeetingEventTest.aBigDisclosureAssessmentOpensAnEventMeeting
+  - TeamMeetingEventTest.aStrongPrimaryNewsJudgmentOnANewClusterOpensAnEventMeeting
+  - TeamMeetingEventTest.aTeamHoldingMovingFivePercentFromThePreviousCloseOpensAnEventMeeting
+  - TeamMeetingEventTest.theRepresentativeIndexMovingTwoPercentOpensAMeetingAboutTheHoldingsOnly
   - EventMeetingStoreDbTest.triggerRowsRejectUpdateDeleteAndTruncate
   - EventMeetingStoreH2Test.eventMeetingsAreHeldManyTimesADayWithTheirTriggersAndDelay
   - EventMeetingStoreH2Test.skippedTriggersAreRecordedWithTheirReasonAndCountAsRecorded

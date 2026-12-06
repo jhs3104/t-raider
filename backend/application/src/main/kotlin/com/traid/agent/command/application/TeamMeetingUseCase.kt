@@ -153,7 +153,9 @@ class TeamMeetingUseCase(
 
     private fun firstSeenAt(t: MeetingTrigger): MeetingTrigger {
         val first = firstSeen.merge(t.inputRef, t.observedAt) { a, b -> minOf(a, b) }!!
-        return if (first == t.observedAt) t else t.copy(observedAt = first)
+        if (first == t.observedAt) return t
+        // 사건 시각을 따로 갖지 않는 사건(가격·지수 등)은 오래됨도 처음 본 때부터 잰다.
+        return t.copy(observedAt = first, occurredAt = if (t.occurredAt == t.observedAt) first else t.occurredAt)
     }
 
     private fun forgetOld(now: Instant) {

@@ -92,4 +92,15 @@ class TeamMeetingScheduleServiceTest {
             TeamMeetingScheduleService.eventValidUntil(Market.US, Instant.parse("2026-12-07T15:00:00Z"), weekdays),
         )
     }
+
+    /** 장 마감 뒤에 끝난 사건 회의의 결정은 곧바로 만료된다. 다음 장전 회의까지 남아 있지 않는다. */
+    @Test
+    fun anEventDecisionMadeAfterTheCloseExpiresAtOnce() {
+        for (at in listOf("2026-12-07T06:30:00Z", "2026-12-07T06:41:00Z", "2026-12-07T14:59:00Z")) {
+            val decided = Instant.parse(at)
+            assertEquals(decided, TeamMeetingScheduleService.eventValidUntil(Market.KR, decided, weekdays), at)
+        }
+        val us = Instant.parse("2026-12-07T21:05:00Z")
+        assertEquals(us, TeamMeetingScheduleService.eventValidUntil(Market.US, us, weekdays))
+    }
 }

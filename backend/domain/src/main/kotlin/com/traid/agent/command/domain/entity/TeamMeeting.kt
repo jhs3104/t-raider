@@ -50,7 +50,9 @@ data class TeamMeeting(
 /**
  * 회의 사건(ADR-0038 2절). [inputRef]는 사건 입력 ID다: 공시 판정(`disclosure:<메시지 ID>`), 사건 묶음(`cluster:<ID>`),
  * 가격·지수(`price:<종목>@<매매일>:<단계>`, `index:<지수>@<매매일>:<단계>`). 같은 입력은 한 번만 기록한다.
- * [values]는 사건을 정한 값(확률, 가격, 등락률 등)이다.
+ * [values]는 사건을 정한 값(확률, 가격, 등락률 등)과 적용한 기준값이다.
+ * [observedAt]은 사건을 본 때이고 사건에서 회의까지의 시간을 여기서 잰다. [occurredAt]은 오래됨(STALE)을 재는 사건 시각이다:
+ * 공시는 공시가 나온 때이고, 나머지는 [observedAt]과 같다. 기록에는 [observedAt]만 열로 남는다(공시 시각은 [values]에 있다).
  */
 data class MeetingTrigger(
     val id: UUID,
@@ -61,6 +63,7 @@ data class MeetingTrigger(
     val inputRef: String,
     val values: Map<String, Any?>,
     val observedAt: Instant,
+    val occurredAt: Instant = observedAt,
 ) {
     init {
         require((kind == MeetingTriggerKind.INDEX_MOVE) == (symbol == null)) { "only an index move has no symbol" }

@@ -13,8 +13,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.sql.Date
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlin.random.Random
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -60,11 +62,12 @@ class EventMeetingStoreDbTest : DbTest() {
         kind: String?,
         ref: String?,
         delay: Long?,
+        date: LocalDate = cases.sessionDate,
     ) = jdbc.update(
         """insert into team_meeting (id, market, session_date, slot, model_id, max_rounds, max_calls, max_duration_seconds, agenda_pool,
                started_at, trigger_kind, trigger_ref, trigger_delay_ms) values (?, 'KR', ?, ?, 'ollama:test', 4, 25, 720, '', ?, ?, ?, ?)""",
         UUID.randomUUID(),
-        Date.valueOf(cases.sessionDate),
+        Date.valueOf(date),
         slot,
         Timestamp.from(at),
         kind,
@@ -80,6 +83,17 @@ class EventMeetingStoreDbTest : DbTest() {
         assertFailsWith<Exception> { rawMeeting("EVENT", "RUMOR", "cluster:x", 1) }
         assertFailsWith<Exception> { rawMeeting("MIDDAY", "NEWS", "cluster:x", 1) }
         assertFailsWith<Exception> { rawMeeting("LUNCH", null, null, null) }
+    }
+
+    /** CHECK는 NULL을 통과시키므로 사건 회의의 세 열이 모두 있어야 함을 따로 적는다. */
+    @Test
+    fun anEventMeetingWithANullTriggerKindRefOrDelayIsRejected() {
+        val date = LocalDate.of(3600, 1, 1).plusDays(Random.nextLong(0, 36000))
+        rawMeeting("EVENT", "NEWS", "cluster:${UUID.randomUUID()}", 0, date)
+        assertFailsWith<Exception> { rawMeeting("EVENT", null, "cluster:x", 1000, date) }
+        assertFailsWith<Exception> { rawMeeting("EVENT", "NEWS", "cluster:x", null, date) }
+        assertFailsWith<Exception> { rawMeeting("EVENT", "NEWS", null, 1000, date) }
+        assertFailsWith<Exception> { rawMeeting("EVENT", null, null, 1000, date) }
     }
 
     private fun rawTrigger(

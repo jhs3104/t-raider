@@ -9,9 +9,10 @@ alter table team_meeting add constraint ck_team_meeting_slot check (slot in ('PR
 alter table team_meeting add column trigger_kind varchar(12);
 alter table team_meeting add column trigger_ref varchar(200);
 alter table team_meeting add column trigger_delay_ms bigint;
+-- CHECK는 NULL로 평가되면 통과하므로, 사건 회의의 세 열은 is not null을 따로 적는다.
 alter table team_meeting add constraint ck_team_meeting_trigger check (
-    (slot = 'EVENT' and trigger_kind in ('DISCLOSURE', 'NEWS', 'PRICE_MOVE', 'INDEX_MOVE') and trigger_ref is not null
-        and trigger_delay_ms >= 0)
+    (slot = 'EVENT' and trigger_kind is not null and trigger_ref is not null and trigger_delay_ms is not null
+        and trigger_kind in ('DISCLOSURE', 'NEWS', 'PRICE_MOVE', 'INDEX_MOVE') and trigger_delay_ms >= 0)
     or (slot <> 'EVENT' and trigger_kind is null and trigger_ref is null and trigger_delay_ms is null)
 );
 

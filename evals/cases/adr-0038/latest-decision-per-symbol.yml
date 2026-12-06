@@ -1,9 +1,11 @@
 id: ADR-0038#latest-decision-per-symbol
-claim: 같은 종목에 유효한 팀 결정이 둘 이상이면(정해진 회의와 사건 회의) 엔진은 가장 늦게 정한 것만 쓴다(TeamFenceService.latestPerSymbol). 사건 회의의 결정은 그 매매일 장 마감과 다음 정해진 회의 가운데 이른 때까지 유효하고, 정해진 회의의 결정은 다음 정해진 회의까지 유효하다
+claim: 같은 종목에 유효한 팀 결정이 둘 이상이면(정해진 회의와 사건 회의) 엔진은 가장 늦게 정한 것만 쓴다(TeamFenceService.latestPerSymbol). 사건 회의의 결정은 그 매매일 장 마감과 다음 정해진 회의 가운데 이른 때까지 유효하고(장 마감 뒤에 정한 결정은 곧바로 만료), 정해진 회의의 결정은 다음 정해진 회의까지 유효하다. 장 마감 뒤 다시 유효해진 장전 결정은 최대 보유를 늘리지 않는다(연장은 결정한 매매일의 장 마감 전까지만)
 source: docs/adr/0038-event-driven-team-meetings.md
 kind: test
 check:
   - TeamFenceServiceTest.onlyTheLatestDecisionPerSymbolIsKept
   - TeamBookCycleTest.whenTwoValidDecisionsNameTheSameSymbolOnlyTheLaterOneIsUsed
   - TeamMeetingScheduleServiceTest.anEventDecisionIsValidUntilTheCloseOfItsSession
+  - TeamMeetingScheduleServiceTest.anEventDecisionMadeAfterTheCloseExpiresAtOnce
+  - TeamFenceServiceTest.aPreOpenDecisionUncoveredAfterTheCloseDoesNotExtendTheMaxHolding
   - TeamMeetingScheduleServiceTest.nextAfterIsTheNextPreOpenSkippingNonTradingDays

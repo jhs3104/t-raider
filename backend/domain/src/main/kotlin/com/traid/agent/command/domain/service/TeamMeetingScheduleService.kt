@@ -77,6 +77,7 @@ object TeamMeetingScheduleService {
     /**
      * 사건 회의 결정의 유효 기간 끝. 다음 사건 회의 시각은 미리 알 수 없어서, 다음 정해진 회의와 그 매매일의 장 마감 가운데 이른 것으로 한다.
      * 같은 종목에 유효한 결정이 겹치면 엔진은 가장 늦게 정한 것만 쓴다(ADR-0038 4절).
+     * 장 마감 뒤에 정한 결정은 곧바로 만료된다([at]). 다음 장전 회의까지 남으면 그 회의의 의제에 없던 종목에 하루 묵은 결정이 남는다.
      */
     fun eventValidUntil(
         market: Market,
@@ -84,6 +85,7 @@ object TeamMeetingScheduleService {
         isTradingDay: (LocalDate) -> Boolean,
     ): Instant {
         val close = MarketSessions.regularSession(market, MarketSessions.tradingDateOf(market, at)).second.toInstant()
+        if (!close.isAfter(at)) return at
         val next = nextAfter(market, at, isTradingDay)
         return if (close.isAfter(at) && close.isBefore(next)) close else next
     }

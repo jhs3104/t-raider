@@ -24,7 +24,8 @@ import com.traid.common.Symbol
 import com.traid.judgment.query.JudgmentQuery
 import com.traid.judgment.query.JudgmentView
 import com.traid.judgment.query.VerdictView
-import com.traid.market.query.DailyBarView
+import com.traid.market.query.CandlePageView
+import com.traid.market.query.CandleView
 import com.traid.market.query.IndexConstituentQuery
 import com.traid.market.query.IndexMemberView
 import com.traid.market.query.IndexQuoteView
@@ -65,7 +66,10 @@ class TeamMeetingEventTest {
     private val newsClusters = mutableListOf<EventClusterView>()
     private val judgments = mutableMapOf<UUID, MutableList<JudgmentView>>()
     private val positions = mutableListOf<PositionView>()
-    private val bars = mutableMapOf<Symbol, List<DailyBarView>>()
+    private val disclosureClusters = mutableListOf<EventClusterView>()
+    private val bars = mutableMapOf<Symbol, List<CandleView>>()
+    private val candleCalls = mutableListOf<Pair<Symbol, Int>>()
+    private var candlesFail = false
     private val board = mutableListOf<IndexQuoteView>()
 
     private val messages =
@@ -80,6 +84,8 @@ class TeamMeetingEventTest {
                 kind: ClusterKindView?,
                 marketWide: Boolean?,
             ) = newsClusters.filter { !it.createdAt.isBefore(since) && (kind == null || it.kind == kind) }
+
+            override fun clusters(ids: Collection<UUID>) = (newsClusters + disclosureClusters).filter { it.id in ids }
         }
 
     private val judgmentQuery =
@@ -93,12 +99,17 @@ class TeamMeetingEventTest {
         object : MarketQuery by mockk() {
             override fun indexBoard() = board.toList()
 
-            override fun dailyBars(
+            override fun instrumentCandlePage(
                 symbol: Symbol,
-                market: Market,
-                from: LocalDate,
-                to: LocalDate,
-            ) = bars[symbol].orEmpty()
+                interval: String,
+                count: Int,
+                before: Instant?,
+            ): CandlePageView {
+                assertEquals("1d", interval)
+                candleCalls += symbol to count
+                if (candlesFail) error("toss down")
+                return CandlePageView(bars[symbol].orEmpty(), null)
+            }
         }
 
     private val trading =
@@ -221,8 +232,27 @@ class TeamMeetingEventTest {
         materiality: Materiality = Materiality.HIGH,
         probability: String = "0.9",
         ago: Duration = Duration.ofMinutes(2),
+        publishedBefore: Duration = Duration.ofSeconds(60),
+        late: Boolean = false,
     ): AgentMessage {
         val at = clock.now.minus(ago)
+        val published = at.minus(publishedBefore)
+        val article = UUID.randomUUID()
+        val cluster =
+            EventClusterView(
+                UUID.randomUUID(),
+                Market.KR,
+                symbol,
+                ClusterKindView.DISCLOSURE,
+                article,
+                published,
+                false,
+                null,
+                "cluster-v2",
+                published,
+                1,
+            )
+        disclosureClusters += cluster
         return DisclosureAssessment
             .message(
                 UUID.randomUUID(),
@@ -230,11 +260,11 @@ class TeamMeetingEventTest {
                 "ollama:test",
                 Market.KR,
                 symbol,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                at.minusSeconds(60),
+                article,
+                cluster.id,
+                published,
                 BigDecimal("0.6"),
-                Duration.ofHours(6),
+                if (late) publishedBefore.minusSeconds(1) else Duration.ofHours(6),
                 emptyMap(),
                 100,
                 at,
@@ -307,10 +337,17 @@ class TeamMeetingEventTest {
                 "team",
                 BigDecimal("95000"),
             )
+
+        // 토스 일봉의 timestamp는 그 시장 날짜의 자정(UTC로 온다): 국내는 전날 15:00Z. 오늘 봉은 진행 중이다.
+        fun day(
+            d: LocalDate,
+            close: String,
+        ) = CandleView(d.minusDays(1).atTime(15, 0).toInstant(java.time.ZoneOffset.UTC), bd("1"), bd("1"), bd("1"), bd(close), bd("1"))
         bars[symbol] =
             listOf(
-                DailyBarView(sessionDate.minusDays(4), bd("1"), bd("1"), bd("1"), bd("90000"), bd("1")),
-                DailyBarView(sessionDate.minusDays(3), bd("1"), bd("1"), bd("1"), bd(previousClose), bd("1")),
+                day(sessionDate.minusDays(4), "90000"),
+                day(sessionDate.minusDays(3), previousClose),
+                day(sessionDate, "1"),
             )
     }
 
@@ -340,6 +377,8 @@ class TeamMeetingEventTest {
         assertEquals(MeetingTriggerKind.DISCLOSURE, t.kind)
         assertEquals("disclosure:${msg.id}", t.inputRef)
         assertEquals(Duration.ofMinutes(2), m.triggerDelay)
+        assertEquals("high", t.values["minMateriality"], "the applied materiality bar")
+        assertEquals(BigDecimal("0.6"), t.values["threshold"], "the disclosure assessment's withhold threshold")
         assertEquals(listOf(held, member), m.agendaPool)
     }
 
@@ -355,6 +394,7 @@ class TeamMeetingEventTest {
         assertEquals(MeetingTriggerKind.NEWS, t.kind)
         assertEquals("cluster:${c.id}", t.inputRef)
         assertEquals(BigDecimal("0.85"), t.values["probability"])
+        assertEquals(BigDecimal("0.8"), t.values["threshold"], "the applied news threshold")
     }
 
     @Test
@@ -370,6 +410,8 @@ class TeamMeetingEventTest {
         assertEquals("price:005930@2026-12-07:+1", t.inputRef)
         assertEquals(BigDecimal("100000"), t.values["previousClose"])
         assertEquals(BigDecimal("105000"), t.values["lastPrice"])
+        assertEquals(BigDecimal("0.05"), t.values["priceMove"], "the applied price threshold")
+        assertEquals(1, t.values["step"])
     }
 
     @Test
@@ -382,6 +424,8 @@ class TeamMeetingEventTest {
         assertEquals(MeetingTriggerKind.INDEX_MOVE, t.kind)
         assertEquals("index:KOSPI@2026-12-07:-1", t.inputRef)
         assertEquals(listOf(held), m.agendaPool)
+        assertEquals(BigDecimal("0.02"), t.values["indexMove"], "the applied index threshold")
+        assertEquals(-1, t.values["step"])
     }
 
     // --- 열지 않는 것 ---
@@ -393,6 +437,7 @@ class TeamMeetingEventTest {
         disclosure(symbol = outsider)
         disclosure(materiality = Materiality.MEDIUM)
         disclosure(probability = "0.5")
+        disclosure(late = true)
         news(symbol = outsider)
         news(withheld = true)
         news(late = true)
@@ -406,6 +451,86 @@ class TeamMeetingEventTest {
         assertTrue(meetings.meetings.isEmpty())
         assertTrue(meetings.skipped.isEmpty())
         assertEquals(0, llm.calls)
+    }
+
+    @Test
+    fun aLateDisclosureAssessmentOpensNoMeeting() {
+        val msg = disclosure(publishedBefore = Duration.ofMinutes(30), late = true)
+        assertTrue(msg.late)
+        assertTrue(eventRuns().isEmpty())
+        assertTrue(meetings.meetings.isEmpty())
+        assertTrue(meetings.skipped.isEmpty())
+    }
+
+    /** 공시가 나온 지 1시간이 넘었으면 방금 판정했어도 STALE이다. 늦음 기준(6시간)보다 짧아도 그렇다. */
+    @Test
+    fun aDisclosureIsStaleFromWhenItWasPublishedNotWhenItWasAssessed() {
+        val old = disclosure(ago = Duration.ofMinutes(1), publishedBefore = Duration.ofMinutes(70))
+        val fresh = disclosure(symbol = held, ago = Duration.ofMinutes(1), publishedBefore = Duration.ofMinutes(50))
+        assertTrue(!old.late)
+
+        eventRuns().single()
+        val s = meetings.skipped.single()
+        assertEquals(TriggerSkipReason.STALE, s.reason)
+        assertEquals("disclosure:${old.id}", s.trigger.inputRef)
+        assertEquals(
+            "disclosure:${fresh.id}",
+            meetings.meetings
+                .single()
+                .triggers
+                .single()
+                .inputRef,
+        )
+    }
+
+    /** 전일 종가는 (종목, 매매일)마다 한 번, 최근 며칠(토스 일봉 count=5)만 받는다. */
+    @Test
+    fun thePreviousCloseIsFetchedOncePerSymbolAndSessionWithAShortRange() {
+        holding(last = "100000")
+        repeat(5) {
+            assertTrue(eventRuns().isEmpty())
+            clock.now = clock.now.plus(Duration.ofMinutes(1))
+        }
+        assertEquals(listOf(held to 5), candleCalls)
+
+        clock.now = Instant.parse("2026-12-08T01:00:00Z")
+        eventRuns()
+        assertEquals(listOf(held to 5, held to 5), candleCalls, "a new session asks again")
+    }
+
+    @Test
+    fun afterAFailedPreviousCloseTheSymbolIsNotAskedForTenMinutes() {
+        holding(last = "106000")
+        candlesFail = true
+        assertTrue(eventRuns().isEmpty())
+        assertEquals(1, candleCalls.size)
+
+        candlesFail = false
+        clock.now = clock.now.plus(Duration.ofMinutes(9))
+        assertTrue(eventRuns().isEmpty())
+        assertEquals(1, candleCalls.size)
+
+        clock.now = clock.now.plus(Duration.ofMinutes(1))
+        eventRuns().single()
+        assertEquals(2, candleCalls.size)
+        assertEquals(
+            MeetingTriggerKind.PRICE_MOVE,
+            meetings.meetings
+                .single()
+                .triggers
+                .single()
+                .kind,
+        )
+    }
+
+    @Test
+    fun noPreviousCloseAlsoWaitsTenMinutes() {
+        holding(last = "106000")
+        bars[held] = emptyList()
+        assertTrue(eventRuns().isEmpty())
+        clock.now = clock.now.plus(Duration.ofMinutes(5))
+        assertTrue(eventRuns().isEmpty())
+        assertEquals(1, candleCalls.size)
     }
 
     @Test
