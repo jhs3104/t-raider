@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -78,7 +79,7 @@ class RuleEvaluatorChartFilterTest {
         rules: RuleSet,
         snap: MarketSnapshot,
         inputs: RuleInputs = RuleInputs(listOf(judgment)),
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
     ) = RuleEvaluatorService.evaluateDetailed(rules, snap, inputs, portfolio, now)
 
     @Test
@@ -177,6 +178,7 @@ class RuleEvaluatorChartFilterTest {
     fun exitsDoNotLookAtTheFilter() {
         val position =
             Position(
+                PaperBook.RULES,
                 sym,
                 Market.KR,
                 3,
@@ -186,7 +188,7 @@ class RuleEvaluatorChartFilterTest {
                 "entry.judgment_sma",
                 OrderId("e1"),
             )
-        val r = eval(on, snapshot("109", emptyList()), RuleInputs(emptyList()), Portfolio(positions = listOf(position)))
+        val r = eval(on, snapshot("109", emptyList()), RuleInputs(emptyList()), Portfolio(PaperBook.RULES, positions = listOf(position)))
         assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), r.intents.map { it.ruleId })
     }
 

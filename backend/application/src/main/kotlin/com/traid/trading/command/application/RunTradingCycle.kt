@@ -27,6 +27,7 @@ import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.Resolution
@@ -78,6 +79,7 @@ data class CycleReport(
  * 정지 단계의 취소는 체결을 가져오기 전에 한다(정지를 읽은 뒤 진입이 체결되어 보호 없이 남지 않게).
  * 입력이 실패하면 빈 입력으로 이어 가서 청산과 보호 주문은 계속 평가한다.
  * 주문은 모두 [OrderGateway]를 거친다. 이 클래스는 [Broker.submit]을 직접 부르지 않는다.
+ * 규칙으로 사고파는 장부는 RULES뿐이다. 비상 정지의 취소, 체결·대사, 추적 손절, 보호 주문은 두 장부 모두에 한다(ADR-0037).
  */
 class RunTradingCycle(
     private val rules: RuleSet,
@@ -220,7 +222,7 @@ class RunTradingCycle(
                 r.guarded("evaluate", emptyList<OrderIntent>()) {
                     val judgments = r.guarded("judgments", emptyList()) { judgmentSource.judgments(now.minus(rules.staleness), now) }
                     val nasdaq = r.guarded("nasdaq", null) { judgmentSource.nasdaqChangePct(now) }
-                    val portfolio = portfolios.load(now)
+                    val portfolio = portfolios.load(PaperBook.RULES, now)
                     val open = openMarkets(now)
                     // 의견이나 분위기를 읽지 못하면 "없음"으로 본다. 의견 경로와 exit.opinion_sell만 멈추고 나머지는 그대로 돈다.
                     val opinionsOn = rules.opinion.enabled && !rules.priceOnly
@@ -369,7 +371,9 @@ class RunTradingCycle(
             val rejected =
                 orders
                     .findCreatedSince(now.minus(REJECT_WINDOW))
-                    .count { it.symbol == intent.symbol && it.kind == intent.kind && it.status == OrderStatus.REJECTED }
+                    .count {
+                        it.book == intent.book && it.symbol == intent.symbol && it.kind == intent.kind && it.status == OrderStatus.REJECTED
+                    }
             if (rejected >= MAX_REJECTS) {
                 r.alerts += "order ${intent.ruleId} for ${intent.symbol.value} rejected $rejected times in the last hour; not retried"
                 return IntentResult(intent.ruleId, intent.symbol, "BACKOFF", "rejected $rejected times")
@@ -473,9 +477,9 @@ class RunTradingCycle(
             orders
                 .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
                 .filter { it.kind == OrderKind.PROTECTIVE }
-                .groupBy { it.symbol }
-        for (position in positions.findAll().sortedBy { it.symbol.value }) {
-            val existing = live[position.symbol].orEmpty()
+                .groupBy { it.book to it.symbol }
+        for (position in positions.findAll().sortedWith(compareBy({ it.book }, { it.symbol.value }))) {
+            val existing = live[position.book to position.symbol].orEmpty()
             val action =
                 RuleEvaluatorService.protectiveAction(
                     rules,
@@ -511,7 +515,7 @@ class RunTradingCycle(
             if (outcome.outcome == "SENT") {
                 val before = existing.map { it.id }.toSet()
                 orders
-                    .findByStatus(setOf(OrderStatus.SUBMITTED))
+                    .findByStatus(position.book, setOf(OrderStatus.SUBMITTED))
                     .filter { it.kind == OrderKind.PROTECTIVE && it.symbol == position.symbol && it.id !in before }
                     .forEach { r.protective += it.id }
                 // 취소가 안 되면(이미 체결 등) 다음 순환의 체결·대사가 정리한다.
@@ -924,9 +928,11 @@ class RunTradingCycle(
         beforeOpinions: EntrySelection = selection,
     ): MarketSnapshot {
         val candidates = selection.candidates.map { Instrument(it.symbol, it.market, it.name) }
-        val held = positions.findAll().map { Instrument(it.symbol, it.market, it.symbol.value) }
+        val held = positions.findAll(PaperBook.RULES).map { Instrument(it.symbol, it.market, it.symbol.value) }
         val openOrders =
-            orders.findByStatus(OrderStatus.entries.filter { it.open }.toSet()).map { Instrument(it.symbol, it.market, it.symbol.value) }
+            orders
+                .findByStatus(PaperBook.RULES, OrderStatus.entries.filter { it.open }.toSet())
+                .map { Instrument(it.symbol, it.market, it.symbol.value) }
         val targets = (candidates + held + openOrders).filter { it.market in open }.distinctBy { it.symbol }
         // 환율을 못 받으면 보유 중인 미국 종목(청산 평가용)만 남기고 나머지 미국 종목은 건너뛴다.
         val usd = if (targets.any { it.market == Market.US }) r.guarded<BigDecimal?>("usdKrw", null) { quotes.usdKrw() } else null

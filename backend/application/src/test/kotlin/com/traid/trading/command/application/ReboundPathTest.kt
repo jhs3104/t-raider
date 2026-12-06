@@ -13,6 +13,7 @@ import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.IndicatorReading
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.ReboundRule
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingLimits
@@ -137,7 +138,7 @@ class ReboundPathTest {
         assertEquals(2, path.scans.single().rejections["drawdown_too_small"])
 
         rig.cycle.run()
-        val position = assertNotNull(rig.store.positions.find(SAMSUNG))
+        val position = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         val stop = assertNotNull(position.stopPrice)
         assertTrue(stop < bd(6_900), "the stop is below the swing low, got $stop")
@@ -151,7 +152,7 @@ class ReboundPathTest {
                 .limitPrice,
         )
 
-        rig.store.positions.delete(SAMSUNG)
+        rig.store.positions.delete(PaperBook.RULES, SAMSUNG)
         rig.broker.cancel(
             rig.store.orders
                 .all()

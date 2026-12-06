@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.NewsGateBlock
 import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import java.math.BigDecimal
 import java.time.Instant
@@ -21,6 +22,7 @@ import java.time.LocalDate
 
 /** 지정가만 있다. 보호 주문(PROTECTIVE)은 [limitPrice]가 발동 가격인 조건주문이다. */
 data class BrokerOrderRequest(
+    val book: PaperBook,
     val orderId: OrderId,
     val symbol: Symbol,
     val market: Market,
@@ -78,6 +80,7 @@ data class BrokerOrderState(
 )
 
 data class BrokerPosition(
+    val book: PaperBook,
     val symbol: Symbol,
     val market: Market,
     val quantity: Int,

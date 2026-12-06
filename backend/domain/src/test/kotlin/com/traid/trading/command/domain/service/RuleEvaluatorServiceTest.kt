@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.NasdaqHalving
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -73,12 +74,12 @@ class RuleEvaluatorServiceTest {
         avg: String = "100",
         qty: Int = 3,
         openedAt: Instant = Instant.parse("2026-11-17T01:00:00Z"),
-    ) = Position(sym, Market.KR, qty, bd(avg), BigDecimal.ZERO, openedAt, "entry.judgment_sma", OrderId("e1"))
+    ) = Position(PaperBook.RULES, sym, Market.KR, qty, bd(avg), BigDecimal.ZERO, openedAt, "entry.judgment_sma", OrderId("e1"))
 
     private fun eval(
         snap: MarketSnapshot = snapshot(),
         inputs: RuleInputs = RuleInputs(listOf(judgment())),
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
         r: RuleSet = rules,
     ) = RuleEvaluatorService.evaluate(r, snap, inputs, portfolio, now)
 
@@ -178,10 +179,10 @@ class RuleEvaluatorServiceTest {
 
     @Test
     fun noReEntryWithSameJudgmentOrWhileHoldingOrOpenOrder() {
-        assertTrue(eval(portfolio = Portfolio(usedJudgmentIds = setOf("j1"))).isEmpty())
-        assertTrue(eval(portfolio = Portfolio(positions = listOf(position()))).none { it.kind == OrderKind.ENTRY })
-        assertTrue(eval(portfolio = Portfolio(openBuySymbols = setOf(sym))).isEmpty())
-        assertTrue(eval(portfolio = Portfolio(unresolvedSymbols = setOf(sym))).isEmpty())
+        assertTrue(eval(portfolio = Portfolio(PaperBook.RULES, usedJudgmentIds = setOf("j1"))).isEmpty())
+        assertTrue(eval(portfolio = Portfolio(PaperBook.RULES, positions = listOf(position()))).none { it.kind == OrderKind.ENTRY })
+        assertTrue(eval(portfolio = Portfolio(PaperBook.RULES, openBuySymbols = setOf(sym))).isEmpty())
+        assertTrue(eval(portfolio = Portfolio(PaperBook.RULES, unresolvedSymbols = setOf(sym))).isEmpty())
     }
 
     @Test
@@ -231,7 +232,7 @@ class RuleEvaluatorServiceTest {
         pos: Position = position(),
         inputs: RuleInputs = RuleInputs(emptyList()),
         r: RuleSet = rules,
-    ) = eval(snapshot(last = last), inputs, Portfolio(positions = listOf(pos)), r).filter { it.kind == OrderKind.EXIT }
+    ) = eval(snapshot(last = last), inputs, Portfolio(PaperBook.RULES, positions = listOf(pos)), r).filter { it.kind == OrderKind.EXIT }
 
     @Test
     fun stopLossAtMinusFivePercent() {
@@ -287,7 +288,7 @@ class RuleEvaluatorServiceTest {
     fun staleInputsStillAllowStopLossAndTakeProfit() {
         val stale = snapshot(last = "94", lastAt = now.minus(Duration.ofHours(3)))
         val inputs = RuleInputs(listOf(judgment(at = now.minus(Duration.ofHours(5)))))
-        val out = eval(stale, inputs, Portfolio(positions = listOf(position())))
+        val out = eval(stale, inputs, Portfolio(PaperBook.RULES, positions = listOf(position())))
         assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), out.map { it.ruleId })
     }
 
@@ -314,7 +315,11 @@ class RuleEvaluatorServiceTest {
     @Test
     fun noSecondExitWhileSellOrderIsOpen() {
         val out =
-            eval(snapshot(last = "90"), RuleInputs(emptyList()), Portfolio(positions = listOf(position()), openSellSymbols = setOf(sym)))
+            eval(
+                snapshot(last = "90"),
+                RuleInputs(emptyList()),
+                Portfolio(PaperBook.RULES, positions = listOf(position()), openSellSymbols = setOf(sym)),
+            )
         assertTrue(out.isEmpty())
     }
 
@@ -342,7 +347,7 @@ class RuleEvaluatorServiceTest {
                 false,
                 true,
             )
-        val out = eval(snap, RuleInputs(listOf(j)), Portfolio(positions = listOf(position(avg = "120"))))
+        val out = eval(snap, RuleInputs(listOf(j)), Portfolio(PaperBook.RULES, positions = listOf(position(avg = "120"))))
         assertEquals(listOf(OrderKind.EXIT, OrderKind.ENTRY), out.map { it.kind })
     }
 
@@ -382,6 +387,7 @@ class RuleEvaluatorServiceTest {
     fun aNegativeJudgmentWrittenBrkDotBExitsAPositionStoredAsBrkDashB() {
         val pos =
             Position(
+                PaperBook.RULES,
                 brkDash,
                 Market.US,
                 3,
@@ -396,7 +402,7 @@ class RuleEvaluatorServiceTest {
                 rules,
                 usSnapshot(brkDash),
                 RuleInputs(listOf(brkJudgment(JudgmentDirection.NEGATIVE))),
-                Portfolio(positions = listOf(pos)),
+                Portfolio(PaperBook.RULES, positions = listOf(pos)),
                 now,
             )
         assertEquals(RuleEvaluatorService.NEGATIVE_JUDGMENT, out.single().ruleId)
@@ -406,6 +412,7 @@ class RuleEvaluatorServiceTest {
     fun aPositiveJudgmentDoesNotBuyAgainWhatIsHeldUnderAnotherForm() {
         val pos =
             Position(
+                PaperBook.RULES,
                 brkDash,
                 Market.US,
                 3,
@@ -421,7 +428,7 @@ class RuleEvaluatorServiceTest {
                 rules,
                 snap,
                 RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
-                Portfolio(positions = listOf(pos)),
+                Portfolio(PaperBook.RULES, positions = listOf(pos)),
                 now,
             )
         assertTrue(out.none { it.kind == OrderKind.ENTRY })
@@ -430,7 +437,7 @@ class RuleEvaluatorServiceTest {
                 rules,
                 snap,
                 RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
-                Portfolio(openBuySymbols = setOf(brkDash)),
+                Portfolio(PaperBook.RULES, openBuySymbols = setOf(brkDash)),
                 now,
             )
         assertTrue(openBuy.none { it.kind == OrderKind.ENTRY })
@@ -439,7 +446,7 @@ class RuleEvaluatorServiceTest {
                 rules,
                 snap,
                 RuleInputs(listOf(brkJudgment(JudgmentDirection.POSITIVE))),
-                Portfolio(positions = listOf(pos)),
+                Portfolio(PaperBook.RULES, positions = listOf(pos)),
                 now,
             )
         assertEquals(1, rej.entryRejections[Rejection.ALREADY_HELD_OR_OPEN])
@@ -449,6 +456,7 @@ class RuleEvaluatorServiceTest {
     fun thePerSymbolLimitSeesBothFormsAsOneHolding() {
         val pos =
             Position(
+                PaperBook.RULES,
                 brkDash,
                 Market.US,
                 3,
@@ -458,9 +466,15 @@ class RuleEvaluatorServiceTest {
                 "entry.judgment_sma",
                 OrderId("e1"),
             )
-        assertEquals(1, LimitCheckService.holdingsCount(Portfolio(positions = listOf(pos), openBuySymbols = setOf(brkDot))))
-        assertEquals(bd("80"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"), brkDot to bd("80"))).pendingBuy(Market.US, brkDot))
-        assertEquals(bd("120"), Portfolio(pendingBuyNative = mapOf(brkDash to bd("120"))).pendingBuy(Market.US, brkDot))
+        assertEquals(
+            1,
+            LimitCheckService.holdingsCount(Portfolio(PaperBook.RULES, positions = listOf(pos), openBuySymbols = setOf(brkDot))),
+        )
+        assertEquals(
+            bd("80"),
+            Portfolio(PaperBook.RULES, pendingBuyNative = mapOf(brkDash to bd("120"), brkDot to bd("80"))).pendingBuy(Market.US, brkDot),
+        )
+        assertEquals(bd("120"), Portfolio(PaperBook.RULES, pendingBuyNative = mapOf(brkDash to bd("120"))).pendingBuy(Market.US, brkDot))
     }
 
     @Test
@@ -469,6 +483,7 @@ class RuleEvaluatorServiceTest {
             s: Symbol,
             q: Int,
         ) = Position(
+            PaperBook.RULES,
             s,
             Market.US,
             q,
@@ -478,13 +493,14 @@ class RuleEvaluatorServiceTest {
             "entry.judgment_sma",
             OrderId("e-${s.value}"),
         )
-        val both = Portfolio(positions = listOf(held(brkDash, 3), held(brkDot, 5)))
+        val both = Portfolio(PaperBook.RULES, positions = listOf(held(brkDash, 3), held(brkDot, 5)))
         assertEquals(5, both.position(Market.US, brkDot)!!.quantity)
         assertEquals(3, both.position(Market.US, brkDash)!!.quantity)
         assertEquals(2, LimitCheckService.holdingsCount(both))
-        assertEquals(3, Portfolio(positions = listOf(held(brkDash, 3))).position(Market.US, brkDot)!!.quantity)
+        assertEquals(3, Portfolio(PaperBook.RULES, positions = listOf(held(brkDash, 3))).position(Market.US, brkDot)!!.quantity)
         val sell =
             OrderIntent(
+                PaperBook.RULES,
                 RuleEvaluatorService.NEGATIVE_JUDGMENT,
                 OrderKind.EXIT,
                 brkDot,
@@ -496,7 +512,7 @@ class RuleEvaluatorServiceTest {
                 bd("700000"),
                 InputSnapshot(now, mapOf("k" to "v")),
             )
-        val ledger = DailyLedger(TradingDayService.of(now))
+        val ledger = DailyLedger(PaperBook.RULES, TradingDayService.of(now))
         val ok = LimitCheckService.check(sell, both, ledger, TradingLimits(), bd("1400"), UnsettledFx.NONE)
         assertTrue(ok is LimitDecision.Approved, ok.toString())
     }

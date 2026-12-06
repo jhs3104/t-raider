@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.OpinionAction
 import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleInputs
@@ -81,7 +82,7 @@ class RuleEvaluatorOpinionTest {
         opinions: List<OpinionInput> = listOf(opinion()),
         moods: List<MoodInput> = listOf(mood()),
         r: RuleSet = rules,
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
         snap: MarketSnapshot = snapshot(),
         judgments: List<JudgmentInput> = emptyList(),
     ): RuleEvaluatorService.Evaluation {
@@ -172,11 +173,11 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun theSameOpinionIdNeverBuysTwice() {
-        val used = Portfolio(usedOpinionIds = setOf("op-1"))
+        val used = Portfolio(PaperBook.RULES, usedOpinionIds = setOf("op-1"))
         val e = eval(portfolio = used)
         assertTrue(e.intents.isEmpty())
         assertEquals(mapOf(Rejection.OPINION_USED to 1), e.opinionRejections)
-        assertEquals(1, eval(portfolio = Portfolio(usedJudgmentIds = setOf("op-1"))).intents.size)
+        assertEquals(1, eval(portfolio = Portfolio(PaperBook.RULES, usedJudgmentIds = setOf("op-1"))).intents.size)
     }
 
     @Test
@@ -204,7 +205,21 @@ class RuleEvaluatorOpinionTest {
             eval(
                 portfolio =
                     Portfolio(
-                        positions = listOf(Position(sym, Market.KR, 1, bd("100"), BigDecimal.ZERO, now, "entry.opinion", OrderId("e1"))),
+                        PaperBook.RULES,
+                        positions =
+                            listOf(
+                                Position(
+                                    PaperBook.RULES,
+                                    sym,
+                                    Market.KR,
+                                    1,
+                                    bd("100"),
+                                    BigDecimal.ZERO,
+                                    now,
+                                    "entry.opinion",
+                                    OrderId("e1"),
+                                ),
+                            ),
                     ),
             )
         assertEquals(mapOf(Rejection.ALREADY_HELD_OR_OPEN to 1), held.opinionRejections)
@@ -272,8 +287,19 @@ class RuleEvaluatorOpinionTest {
 
     @Test
     fun exitsAndProtectiveOrdersIgnoreTheMood() {
-        val pos = Position(sym, Market.KR, 10, bd("120"), BigDecimal.ZERO, now.minus(Duration.ofDays(1)), "entry.opinion", OrderId("e1"))
-        val e = eval(opinions = emptyList(), moods = emptyList(), portfolio = Portfolio(positions = listOf(pos)))
+        val pos =
+            Position(
+                PaperBook.RULES,
+                sym,
+                Market.KR,
+                10,
+                bd("120"),
+                BigDecimal.ZERO,
+                now.minus(Duration.ofDays(1)),
+                "entry.opinion",
+                OrderId("e1"),
+            )
+        val e = eval(opinions = emptyList(), moods = emptyList(), portfolio = Portfolio(PaperBook.RULES, positions = listOf(pos)))
         assertEquals(listOf(RuleEvaluatorService.STOP_LOSS), e.intents.map { it.ruleId })
         assertNull(
             e.intents
@@ -315,7 +341,7 @@ class RuleEvaluatorOpinionTest {
                     rules,
                     snapshot(),
                     RuleInputs(emptyList(), opinions = listOf(op), moods = listOf(mood())),
-                    Portfolio(),
+                    Portfolio(PaperBook.RULES),
                     now,
                 )
             assertTrue(e.intents.isEmpty(), "bought $op")

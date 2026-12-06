@@ -16,6 +16,7 @@ import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.MarketTrendGate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PullbackRule
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingLimits
@@ -149,7 +150,7 @@ class PullbackPathTest {
         assertEquals(2, path.scans.single().rejections["not_in_uptrend"], "the flat members are not in an uptrend")
 
         rig.cycle.run()
-        val position = rig.store.positions.find(SAMSUNG)!!
+        val position = rig.store.positions.find(PaperBook.RULES, SAMSUNG)!!
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         assertTrue(position.stopPrice!! < bd(8_100), "the stop is below the pullback low, got ${position.stopPrice}")
         assertEquals(10, position.maxHoldingTradingDays)
@@ -201,6 +202,7 @@ class PullbackPathTest {
         rig.pullbackScene()
         rig.store.positions.save(
             Position(
+                PaperBook.RULES,
                 symbol = hynix,
                 market = Market.KR,
                 quantity = 10,
@@ -251,7 +253,7 @@ class PullbackPathTest {
         val full = Rig(rules = pullbackOn, limits = TradingLimits(maxOrdersPerDay = 1))
         full.pullbackScene()
         full.cycle.run()
-        full.store.ledgers.save(DailyLedger(DailyLedger.dateOf(full.clock.instant()), ordersSubmitted = 1))
+        full.store.ledgers.save(DailyLedger(PaperBook.RULES, DailyLedger.dateOf(full.clock.instant()), ordersSubmitted = 1))
         val limited = full.cycle.run()
         val refused = limited.intents.single { it.ruleId == "entry.pullback" }
         assertEquals("REFUSED", refused.outcome)

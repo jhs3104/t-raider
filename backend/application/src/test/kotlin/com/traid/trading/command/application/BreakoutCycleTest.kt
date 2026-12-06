@@ -15,6 +15,7 @@ import com.traid.trading.command.domain.vo.JudgmentDirection
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
 import com.traid.trading.command.domain.vo.TradingScope
@@ -135,7 +136,7 @@ class BreakoutCycleTest {
         assertEquals(3750, entry.quantity)
 
         rig.cycle.run()
-        val position = assertNotNull(rig.store.positions.find(SAMSUNG))
+        val position = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(ExitPolicy.LEVEL, position.exitPolicy)
         assertEquals(BigDecimal("108"), position.stopPrice)
         assertEquals(BigDecimal("123"), position.targetPrice)
@@ -149,11 +150,11 @@ class BreakoutCycleTest {
         rig.breakoutScene()
         repeat(3) { rig.cycle.run() }
         assertEquals(1, rig.entries.size)
-        rig.store.positions.delete(SAMSUNG)
+        rig.store.positions.delete(PaperBook.RULES, SAMSUNG)
         rig.broker.cancel(rig.protective.single().id)
         repeat(3) { rig.cycle.run() }
         assertEquals(1, rig.entries.size)
-        val portfolio = rig.portfolios.load(rig.clock.now)
+        val portfolio = rig.portfolios.load(PaperBook.RULES, rig.clock.now)
         assertEquals(setOf("breakout:005930:2026-11-18"), portfolio.usedBreakoutHitIds)
         assertTrue(portfolio.usedJudgmentIds.none { it.startsWith("breakout:") })
         val breakout =
@@ -224,8 +225,8 @@ class BreakoutCycleTest {
         rig.price("112", hynix)
         rig.judge()
         repeat(4) { rig.cycle.run() }
-        val judged = assertNotNull(rig.store.positions.find(SAMSUNG))
-        val broke = assertNotNull(rig.store.positions.find(hynix))
+        val judged = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
+        val broke = assertNotNull(rig.store.positions.find(PaperBook.RULES, hynix))
         assertEquals(listOf("entry.judgment_sma", "entry.breakout"), rig.entries.sortedBy { it.createdAt }.map { it.ruleId })
         assertEquals(ExitPolicy.FIXED, judged.exitPolicy)
         assertNull(judged.stopPrice)
@@ -282,7 +283,7 @@ class BreakoutCycleTest {
         rig.judge()
         rig.cycle.run()
         rig.cycle.run()
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(2, rig.quotes.candleCalls.size)
         rig.clock.now = rig.clock.now.plusSeconds(120)
         rig.judge("j2", JudgmentDirection.NEGATIVE, at = rig.clock.now.minusSeconds(30))
@@ -355,7 +356,7 @@ class BreakoutCycleTest {
     private fun Rig.heldNextDay() {
         breakoutScene()
         repeat(3) { cycle.run() }
-        assertNotNull(store.positions.find(SAMSUNG))
+        assertNotNull(store.positions.find(PaperBook.RULES, SAMSUNG))
         clock.now = Instant.parse("2026-11-20T01:00:00Z")
         // 11/19 종가 120: 진입가 112 + 1 x ATR 2.75 = 114.75를 넘어 추적 시작, 손절은 120 - 2 x 2.75 = 114.5 -> 114.
         quotes.closes[SAMSUNG] =
@@ -370,7 +371,7 @@ class BreakoutCycleTest {
         val old = rig.protective.single()
         val report = rig.cycle.run()
         assertEquals(listOf("005930"), report.raisedStops)
-        val position = assertNotNull(rig.store.positions.find(SAMSUNG))
+        val position = assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(BigDecimal("114.00").setScale(0), position.stopPrice!!.setScale(0))
         assertTrue(position.trailing)
         assertEquals(BigDecimal("120"), position.highestClose)
@@ -410,7 +411,7 @@ class BreakoutCycleTest {
         assertEquals(
             BigDecimal("114"),
             rig.store.positions
-                .find(SAMSUNG)!!
+                .find(PaperBook.RULES, SAMSUNG)!!
                 .stopPrice!!
                 .setScale(0),
         )
@@ -432,7 +433,7 @@ class BreakoutCycleTest {
         rig.cycle.run()
         val raised =
             rig.store.positions
-                .find(SAMSUNG)!!
+                .find(PaperBook.RULES, SAMSUNG)!!
                 .stopPrice!!
         rig.clock.now = Instant.parse("2026-11-23T01:00:00Z") // 월 10:00 KST
         rig.quotes.closes[SAMSUNG] = rig.quotes.closes[SAMSUNG]!! + DailyClose(LocalDate.of(2026, 11, 20), BigDecimal("116"))
@@ -442,7 +443,7 @@ class BreakoutCycleTest {
         assertEquals(
             raised,
             rig.store.positions
-                .find(SAMSUNG)!!
+                .find(PaperBook.RULES, SAMSUNG)!!
                 .stopPrice,
         )
     }
@@ -456,7 +457,7 @@ class BreakoutCycleTest {
         old.judge()
         old.cycle.run()
         old.cycle.run()
-        val held = assertNotNull(old.store.positions.find(SAMSUNG))
+        val held = assertNotNull(old.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(ExitPolicy.FIXED, held.exitPolicy)
         val protective = old.protective.single()
         val next = rules()
@@ -484,18 +485,18 @@ class BreakoutCycleTest {
         old.quotes.candles[SAMSUNG] = flatSeries(wed)
         old.price("112")
         repeat(3) { cycle.run() }
-        val still = assertNotNull(old.store.positions.find(SAMSUNG))
+        val still = assertNotNull(old.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(ExitPolicy.FIXED, still.exitPolicy)
         assertNull(still.stopPrice)
         assertEquals(protective.id, old.protective.single { it.status == OrderStatus.SUBMITTED }.id)
         assertFalse(old.broker.cancels.contains(protective.id), "an existing position is never re-planned")
         old.price("94")
         cycle.run()
-        assertNull(old.store.positions.find(SAMSUNG))
+        assertNull(old.store.positions.find(PaperBook.RULES, SAMSUNG))
         assertEquals(
             "protective.stop_loss",
             old.store.trades
-                .findAll()
+                .findAll(PaperBook.RULES)
                 .single()
                 .exitRuleId,
         )
@@ -567,6 +568,7 @@ class BreakoutCycleTest {
 
         fun level(symbol: Symbol) =
             com.traid.trading.command.domain.entity.Position(
+                PaperBook.RULES,
                 symbol,
                 Market.KR,
                 3,
@@ -592,7 +594,7 @@ class BreakoutCycleTest {
             0,
             BigDecimal("106").compareTo(
                 rig.store.positions
-                    .find(SAMSUNG)!!
+                    .find(PaperBook.RULES, SAMSUNG)!!
                     .stopPrice!!,
             ),
         )
@@ -606,7 +608,7 @@ class BreakoutCycleTest {
         rig.cycle.run() // 손절이 오르고 새 보호 주문(114)이 옛 주문(108)을 대신한다
         val live = rig.protective.single { it.status == OrderStatus.SUBMITTED }
         // 옛 주문 취소가 실패해서 낮은 보호 주문이 겹쳐 살아 있는 상황을 만든다.
-        val held = rig.store.positions.find(SAMSUNG)!!
+        val held = rig.store.positions.find(PaperBook.RULES, SAMSUNG)!!
         val extra =
             rig.gateway.submit(
                 com.traid.trading.command.domain.service.RuleEvaluatorService.protectiveOrder(

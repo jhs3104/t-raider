@@ -1,0 +1,6 @@
+id: ADR-0037#team-always-unmet-go-live-item
+claim: 모드는 모의뿐이고, 실거래 통과 기준에 TEAM 장부의 늘 미충족인 필수 항목이 있다
+source: docs/adr/0037-team-paper-book.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0037 3단계

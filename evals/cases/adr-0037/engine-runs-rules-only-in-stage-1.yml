@@ -1,0 +1,9 @@
+id: ADR-0037#engine-runs-rules-only-in-stage-1
+claim: 1단계의 엔진 순환은 RULES 장부만 규칙으로 사고판다. 규칙 평가(RuleEvaluatorService)는 RULES 장부의 포트폴리오만 받고 진입 주문은 RULES 장부로 낸다. TEAM 보유 종목에는 규칙의 청산을 내지 않지만 보호 주문은 그 장부로 건다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - PaperBookCycleTest.theCycleOpensPositionsOnlyInTheRulesBook
+  - PaperBookCycleTest.aTeamPositionKeepsItsProtectiveOrderButTheRulesDoNotExitIt
+  - PaperBookTest.theRuleEvaluatorOnlyTradesTheRulesBook
+note: 1단계 운영 동작은 바뀌지 않는다(11절 표). 기존 순환 테스트가 그대로 통과한다

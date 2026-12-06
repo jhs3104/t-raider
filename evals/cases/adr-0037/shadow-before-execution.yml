@@ -1,0 +1,6 @@
+id: ADR-0037#shadow-before-execution
+claim: TEAM 장부 실행(3단계) 전에 회의 그림자 운영(2단계)을 1주일 이상 하고 회의 소요 시간, 버린 글과 결정의 비율, 예산 초과 비율, 다른 에이전트 작업이 밀리는지를 본다
+source: docs/adr/0037-team-paper-book.md
+kind: design
+check: evals/rubrics/design-conformance.md
+pending: ADR-0037 3단계

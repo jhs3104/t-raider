@@ -5,20 +5,24 @@ import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PositionRepository
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 
 sealed interface Mismatch {
     data class PositionQuantity(
+        val book: PaperBook,
         val symbol: Symbol,
         val stored: Int,
         val broker: Int,
     ) : Mismatch
 
     data class PositionOnlyAtBroker(
+        val book: PaperBook,
         val symbol: Symbol,
         val quantity: Int,
     ) : Mismatch
 
     data class PositionOnlyInStore(
+        val book: PaperBook,
         val symbol: Symbol,
         val quantity: Int,
     ) : Mismatch
@@ -51,15 +55,19 @@ class ReconcileOnStartup(
 ) {
     fun run(): ReconciliationReport {
         val found = mutableListOf<Mismatch>()
-        val stored = positions.findAll().associateBy { it.symbol }
-        val remote = broker.positions().associateBy { it.symbol }
-        for (symbol in (stored.keys + remote.keys).sortedBy { it.value }) {
-            val s = stored[symbol]
-            val r = remote[symbol]
+        // 같은 종목이 두 장부에 있을 수 있어서 장부와 종목을 함께 견준다.
+        val stored = positions.findAll().associateBy { it.book to it.symbol }
+        val remote = broker.positions().associateBy { it.book to it.symbol }
+        for (key in (stored.keys + remote.keys).sortedWith(compareBy({ it.first }, { it.second.value }))) {
+            val (book, symbol) = key
+            val s = stored[key]
+            val r = remote[key]
             when {
-                s != null && r == null -> found += Mismatch.PositionOnlyInStore(symbol, s.quantity)
-                s == null && r != null -> found += Mismatch.PositionOnlyAtBroker(symbol, r.quantity)
-                s != null && r != null && s.quantity != r.quantity -> found += Mismatch.PositionQuantity(symbol, s.quantity, r.quantity)
+                s != null && r == null -> found += Mismatch.PositionOnlyInStore(book, symbol, s.quantity)
+                s == null && r != null -> found += Mismatch.PositionOnlyAtBroker(book, symbol, r.quantity)
+                s != null && r != null && s.quantity != r.quantity ->
+                    found +=
+                        Mismatch.PositionQuantity(book, symbol, s.quantity, r.quantity)
             }
         }
         val storedOpen = orders.findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN)).associateBy { it.id }

@@ -37,6 +37,7 @@ import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import com.traid.trading.command.domain.vo.TradingMode
 import com.traid.trading.command.domain.vo.UnsettledTrade
@@ -92,8 +93,10 @@ class TradingStoresTest : DbTest() {
         side: Side = Side.BUY,
         qty: Int = 10,
         limit: String = "100",
+        book: PaperBook = PaperBook.RULES,
     ) = Order.create(
         OrderIntent(
+            book,
             "entry.judgment_sma",
             kind,
             samsung,
@@ -166,27 +169,29 @@ class TradingStoresTest : DbTest() {
     @Test
     fun positionsLedgerAndClosedTradesRoundTrip() {
         val positions = JdbcPositionRepository(jdbc)
-        val p = Position(samsung, Market.KR, 10, bd("100.5"), bd("1.2"), t0, "entry.judgment_sma", OrderId("o-1"), 10, bd("0"))
+        val p =
+            Position(PaperBook.RULES, samsung, Market.KR, 10, bd("100.5"), bd("1.2"), t0, "entry.judgment_sma", OrderId("o-1"), 10, bd("0"))
         positions.save(p)
         positions.save(p.copy(quantity = 4, realizedNative = bd("55")))
-        val back = assertNotNull(positions.find(samsung))
+        val back = assertNotNull(positions.find(PaperBook.RULES, samsung))
         assertEquals(4, back.quantity)
         assertEquals(10, back.initialQuantity)
         assertEquals(1, positions.findAll().size)
-        positions.delete(samsung)
-        assertNull(positions.find(samsung))
+        positions.delete(PaperBook.RULES, samsung)
+        assertNull(positions.find(PaperBook.RULES, samsung))
 
         val ledgers = JdbcDailyLedgerRepository(jdbc)
         val day = LocalDate.of(2026, 11, 19)
-        assertEquals(0, ledgers.get(day).ordersSubmitted)
-        ledgers.save(DailyLedger(day, bd("-100"), 3, bd("5")))
-        ledgers.save(DailyLedger(day, bd("-200"), 4, bd("6")))
-        assertEquals(4, ledgers.get(day).ordersSubmitted)
-        assertEquals(0, bd("-200").compareTo(ledgers.get(day).realizedPnlKrw))
+        assertEquals(0, ledgers.get(PaperBook.RULES, day).ordersSubmitted)
+        ledgers.save(DailyLedger(PaperBook.RULES, day, bd("-100"), 3, bd("5")))
+        ledgers.save(DailyLedger(PaperBook.RULES, day, bd("-200"), 4, bd("6")))
+        assertEquals(4, ledgers.get(PaperBook.RULES, day).ordersSubmitted)
+        assertEquals(0, bd("-200").compareTo(ledgers.get(PaperBook.RULES, day).realizedPnlKrw))
 
         val trades = JdbcClosedTradeRepository(jdbc)
         trades.save(
             ClosedTrade(
+                PaperBook.RULES,
                 samsung,
                 Market.KR,
                 10,
@@ -199,7 +204,76 @@ class TradingStoresTest : DbTest() {
                 bd("900"),
             ),
         )
-        assertEquals("exit.take_profit", trades.findAll().single().exitRuleId)
+        assertEquals("exit.take_profit", trades.findAll(PaperBook.RULES).single().exitRuleId)
+    }
+
+    @Test
+    fun eachBookKeepsItsOwnOrdersPositionsLedgerTradesAndPendingFx() {
+        val orders = JdbcOrderRepository(jdbc) { fp }
+        orders.save(order(id = "r-1"))
+        orders.save(order(id = "t-1", book = PaperBook.TEAM))
+        assertEquals(PaperBook.TEAM, orders.find(OrderId("t-1"))!!.book)
+        assertEquals(listOf("t-1"), orders.findByStatus(PaperBook.TEAM, setOf(OrderStatus.CREATED)).map { it.id.value })
+        assertEquals(listOf("r-1"), orders.findCreatedSince(PaperBook.RULES, t0).map { it.id.value })
+        assertEquals(2, orders.findByStatus(setOf(OrderStatus.CREATED)).size)
+
+        val positions = JdbcPositionRepository(jdbc)
+        val rules = Position(PaperBook.RULES, samsung, Market.KR, 10, bd("100"), bd("1"), t0, "entry.breakout", OrderId("r-1"))
+        positions.save(rules)
+        positions.save(rules.copy(book = PaperBook.TEAM, quantity = 3, entryOrderId = OrderId("t-1")))
+        positions.save(rules.copy(quantity = 9))
+        assertEquals(9, positions.find(PaperBook.RULES, samsung)!!.quantity)
+        assertEquals(3, positions.find(PaperBook.TEAM, samsung)!!.quantity)
+        assertEquals(PaperBook.TEAM, positions.findAll(PaperBook.TEAM).single().book)
+        assertEquals(2, positions.findAll().size)
+        positions.delete(PaperBook.TEAM, samsung)
+        assertNull(positions.find(PaperBook.TEAM, samsung))
+        assertNotNull(positions.find(PaperBook.RULES, samsung))
+
+        val ledgers = JdbcDailyLedgerRepository(jdbc)
+        val day = LocalDate.of(2026, 11, 19)
+        ledgers.save(DailyLedger(PaperBook.TEAM, day, bd("-30000"), 2, bd("5")))
+        assertEquals(PaperBook.TEAM, ledgers.get(PaperBook.TEAM, day).book)
+        assertEquals(0, ledgers.get(PaperBook.RULES, day).ordersSubmitted)
+        ledgers.save(DailyLedger(PaperBook.RULES, day, bd("0"), 1, bd("0")))
+        assertEquals(2, ledgers.get(PaperBook.TEAM, day).ordersSubmitted)
+        assertEquals(1, ledgers.get(PaperBook.RULES, day).ordersSubmitted)
+
+        val trades = JdbcClosedTradeRepository(jdbc)
+        trades.save(
+            ClosedTrade(PaperBook.TEAM, samsung, Market.KR, 3, bd("100"), bd("90"), t0, t0.plusSeconds(60), "team", "exit", bd("-30")),
+        )
+        assertEquals(PaperBook.TEAM, trades.findAll(PaperBook.TEAM).single().book)
+        assertTrue(trades.findAll(PaperBook.RULES).isEmpty())
+
+        val pending = JdbcPendingFxRepository(jdbc)
+        val oid = OrderId("fx-team-1")
+        pending.take(oid)
+        pending.save(PendingFxSettlement(PaperBook.TEAM, oid, Symbol("AAPL"), Market.US, t0, bd("-1"), bd("0.1"), null))
+        assertEquals(PaperBook.TEAM, pending.findAll().single { it.orderId == oid }.book)
+        assertEquals(true, pending.unsettled(PaperBook.TEAM).hasLoss)
+        assertEquals(false, pending.unsettled(PaperBook.RULES).hasLoss)
+        pending.take(oid)
+    }
+
+    @Test
+    fun thePaperBrokerStoreKeepsPositionsPerBookAcrossARestart() {
+        val store = JdbcPaperBrokerStore(jdbc)
+        val quotes = FixedQuotes(bd("100"))
+        val first = broker(quotes, store)
+        first.submit(BrokerOrderRequest(PaperBook.RULES, OrderId("rb"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
+        first.submit(BrokerOrderRequest(PaperBook.TEAM, OrderId("tb"), samsung, Market.KR, Side.BUY, 4, bd("100"), OrderKind.ENTRY))
+        assertEquals(2, first.pollFills().size)
+        val second = broker(quotes, store)
+        assertEquals(mapOf(PaperBook.RULES to 10, PaperBook.TEAM to 4), second.positions().associate { it.book to it.quantity })
+        assertEquals(
+            "TEAM",
+            jdbc.queryForObject("select book from trading_paper_order where order_id = 'tb'", String::class.java),
+        )
+        assertTrue(
+            second.submit(BrokerOrderRequest(PaperBook.TEAM, OrderId("ts"), samsung, Market.KR, Side.SELL, 5, bd("100"), OrderKind.EXIT))
+                is BrokerSubmitResult.Rejected,
+        )
     }
 
     @Test
@@ -207,6 +281,7 @@ class TradingStoresTest : DbTest() {
         val pending = JdbcPendingFxRepository(jdbc)
         val trade =
             UnsettledTrade(
+                PaperBook.RULES,
                 Symbol("AAPL"),
                 Market.US,
                 2,
@@ -219,7 +294,7 @@ class TradingStoresTest : DbTest() {
                 bd("-22"),
             )
         val oid = OrderId("fx-order-1")
-        val loss = PendingFxSettlement(oid, Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
+        val loss = PendingFxSettlement(PaperBook.RULES, oid, Symbol("AAPL"), Market.US, t0.plusSeconds(60), bd("-22"), bd("1"), trade)
         pending.take(oid)
         pending.save(loss)
         assertFailsWith<Exception> { pending.save(loss) }
@@ -227,11 +302,11 @@ class TradingStoresTest : DbTest() {
         assertEquals(0, bd("-22").compareTo(back.realizedNative))
         assertEquals(0, bd("-22").compareTo(back.trade!!.netPnlNative))
         assertEquals("protective.stop_loss", back.trade!!.exitRuleId)
-        assertEquals(true, pending.unsettled().hasLoss)
+        assertEquals(true, pending.unsettled(PaperBook.RULES).hasLoss)
         assertEquals(true, pending.take(oid))
         assertEquals(false, pending.take(oid))
         pending.save(loss.copy(orderId = OrderId("fx-order-2"), realizedNative = bd("5"), trade = null))
-        assertEquals(false, pending.unsettled().hasLoss)
+        assertEquals(false, pending.unsettled(PaperBook.RULES).hasLoss)
         pending.take(OrderId("fx-order-2"))
     }
 
@@ -256,7 +331,7 @@ class TradingStoresTest : DbTest() {
                initial_quantity, realized_native) values ('005930', 'KR', 3, 100, 0, ?, 'entry.judgment_sma', 'o-0', 3, 0)""",
             java.sql.Timestamp.from(t0),
         )
-        val old = assertNotNull(positions.find(samsung))
+        val old = assertNotNull(positions.find(PaperBook.RULES, samsung))
         assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.FIXED, old.exitPolicy)
         assertNull(old.stopPrice)
         assertNull(old.maxHoldingTradingDays)
@@ -274,7 +349,7 @@ class TradingStoresTest : DbTest() {
                 maxHoldingTradingDays = 10,
             )
         positions.save(level)
-        val back = assertNotNull(positions.find(samsung))
+        val back = assertNotNull(positions.find(PaperBook.RULES, samsung))
         assertEquals(com.traid.trading.command.domain.vo.ExitPolicy.LEVEL, back.exitPolicy)
         assertEquals(0, bd("94").compareTo(back.stopPrice!!))
         assertEquals(0, bd("110").compareTo(back.targetPrice!!))
@@ -283,8 +358,8 @@ class TradingStoresTest : DbTest() {
         assertEquals(true, back.trailing)
         assertEquals(10, back.maxHoldingTradingDays)
         positions.save(back.copy(stopPrice = bd("99")))
-        assertEquals(0, bd("99").compareTo(positions.find(samsung)!!.stopPrice!!))
-        assertEquals(10, positions.find(samsung)!!.maxHoldingTradingDays)
+        assertEquals(0, bd("99").compareTo(positions.find(PaperBook.RULES, samsung)!!.stopPrice!!))
+        assertEquals(10, positions.find(PaperBook.RULES, samsung)!!.maxHoldingTradingDays)
     }
 
     @Test
@@ -427,6 +502,7 @@ class TradingStoresTest : DbTest() {
         assertNull(store.latest())
         val trade =
             ClosedTrade(
+                PaperBook.RULES,
                 samsung,
                 Market.KR,
                 10,
@@ -517,12 +593,14 @@ class TradingStoresTest : DbTest() {
         val store = JdbcPaperBrokerStore(jdbc)
         val quotes = FixedQuotes(bd("100"))
         val first = broker(quotes, store)
-        first.submit(BrokerOrderRequest(OrderId("b1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
+        first.submit(BrokerOrderRequest(PaperBook.RULES, OrderId("b1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
         val fills: List<BrokerFill> = first.pollFills()
         assertEquals(1, fills.size)
-        first.submit(BrokerOrderRequest(OrderId("p1"), samsung, Market.KR, Side.SELL, 10, bd("95"), OrderKind.PROTECTIVE))
+        first.submit(BrokerOrderRequest(PaperBook.RULES, OrderId("p1"), samsung, Market.KR, Side.SELL, 10, bd("95"), OrderKind.PROTECTIVE))
         quotes.price = bd("200")
-        first.submit(BrokerOrderRequest(OrderId("b2"), Symbol("000660"), Market.KR, Side.BUY, 1, bd("100"), OrderKind.ENTRY))
+        first.submit(
+            BrokerOrderRequest(PaperBook.RULES, OrderId("b2"), Symbol("000660"), Market.KR, Side.BUY, 1, bd("100"), OrderKind.ENTRY),
+        )
 
         val second = broker(quotes, store)
         assertEquals(setOf(OrderId("p1"), OrderId("b2")), second.openOrders().map { it.orderId }.toSet())
@@ -533,7 +611,9 @@ class TradingStoresTest : DbTest() {
         )
         assertEquals(
             BrokerSubmitResult.Accepted,
-            second.submit(BrokerOrderRequest(OrderId("p1"), samsung, Market.KR, Side.SELL, 10, bd("95"), OrderKind.PROTECTIVE)),
+            second.submit(
+                BrokerOrderRequest(PaperBook.RULES, OrderId("p1"), samsung, Market.KR, Side.SELL, 10, bd("95"), OrderKind.PROTECTIVE),
+            ),
         )
         quotes.price = bd("90")
         val after = second.pollFills()
@@ -576,8 +656,8 @@ class TradingStoresTest : DbTest() {
         assertFailsWith<IllegalStateException> { processor.apply(fill) }
 
         assertEquals(OrderStatus.SUBMITTED, orders.find(o.id)!!.status)
-        assertNull(positions.find(samsung))
-        assertEquals(0, ledgers.get(DailyLedger.dateOf(fill.at)).ordersSubmitted)
+        assertNull(positions.find(PaperBook.RULES, samsung))
+        assertEquals(0, ledgers.get(PaperBook.RULES, DailyLedger.dateOf(fill.at)).ordersSubmitted)
 
         val ok =
             FillProcessor(
@@ -593,7 +673,7 @@ class TradingStoresTest : DbTest() {
             )
         assertTrue(ok.apply(fill))
         assertEquals(OrderStatus.FILLED, orders.find(o.id)!!.status)
-        assertNotNull(positions.find(samsung))
+        assertNotNull(positions.find(PaperBook.RULES, samsung))
         assertTrue(!ok.apply(fill), "the same fill is applied once")
     }
 
@@ -617,7 +697,7 @@ class TradingStoresTest : DbTest() {
         val tx = SpringTransactionRunner(txManager)
         val real = JdbcPaperBrokerStore(jdbc)
         val failing = PaperBroker(quotes, CostAssumptions(), Clock.fixed(t0, ZoneOffset.UTC), FailingPositionsStore(real), tx)
-        failing.submit(BrokerOrderRequest(OrderId("a1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
+        failing.submit(BrokerOrderRequest(PaperBook.RULES, OrderId("a1"), samsung, Market.KR, Side.BUY, 10, bd("100"), OrderKind.ENTRY))
         quotes.price = bd("100")
         assertFailsWith<IllegalStateException> { failing.pollFills() }
         val row = jdbc.queryForMap("select status, fill_id from trading_paper_order where order_id = 'a1'")

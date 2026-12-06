@@ -45,6 +45,7 @@ import com.traid.trading.command.domain.vo.LimitsState
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import com.traid.trading.command.domain.vo.TradingMode
 import com.traid.trading.command.domain.vo.UnsettledTrade
@@ -113,11 +114,12 @@ class JdbcOrderRepository(
         if (updated > 0) return
         val fp = fingerprint()
         jdbc.update(
-            """insert into trading_order (id, mode, kind, rule_id, symbol, market, side, quantity, limit_price, last_price_at_decision,
+            """insert into trading_order (id, book, mode, kind, rule_id, symbol, market, side, quantity, limit_price, last_price_at_decision,
                protects, input_snapshot, limits_state, status, reason, created_at, updated_at, rules_version, rules_hash,
                fill_id, fill_quantity, fill_price, fill_fee, filled_at, fill_optimistic)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             order.id.value,
+            order.book.name,
             order.mode.name,
             order.kind.name,
             order.ruleId,
@@ -157,8 +159,28 @@ class JdbcOrderRepository(
         )
     }
 
+    override fun findByStatus(
+        book: PaperBook,
+        statuses: Set<OrderStatus>,
+    ): List<Order> {
+        if (statuses.isEmpty()) return emptyList()
+        val marks = statuses.joinToString(",") { "?" }
+        return jdbc.query(
+            "select * from trading_order where book = ? and status in ($marks) order by created_at, id",
+            ROW,
+            book.name,
+            *statuses.map { it.name }.toTypedArray(),
+        )
+    }
+
     override fun findCreatedSince(from: Instant): List<Order> =
         jdbc.query("select * from trading_order where created_at >= ? order by created_at, id", ROW, ts(from))
+
+    override fun findCreatedSince(
+        book: PaperBook,
+        from: Instant,
+    ): List<Order> =
+        jdbc.query("select * from trading_order where book = ? and created_at >= ? order by created_at, id", ROW, book.name, ts(from))
 
     fun fingerprintOf(id: OrderId): RulesFingerprint? =
         jdbc
@@ -219,6 +241,7 @@ class JdbcOrderRepository(
                     }
                 Order(
                     id = id,
+                    book = PaperBook.valueOf(rs.getString("book")),
                     mode = TradingMode.valueOf(rs.getString("mode")),
                     kind = OrderKind.valueOf(rs.getString("kind")),
                     ruleId = rs.getString("rule_id"),
@@ -265,17 +288,22 @@ class JdbcOrderRepository(
 class JdbcPositionRepository(
     private val jdbc: JdbcTemplate,
 ) : PositionRepository {
-    override fun findAll(): List<Position> = jdbc.query("select * from trading_position order by symbol", ROW)
+    override fun findAll(): List<Position> = jdbc.query("select * from trading_position order by book, symbol", ROW)
 
-    override fun find(symbol: Symbol): Position? =
-        jdbc.query("select * from trading_position where symbol = ?", ROW, symbol.value).firstOrNull()
+    override fun findAll(book: PaperBook): List<Position> =
+        jdbc.query("select * from trading_position where book = ? order by symbol", ROW, book.name)
+
+    override fun find(
+        book: PaperBook,
+        symbol: Symbol,
+    ): Position? = jdbc.query("select * from trading_position where book = ? and symbol = ?", ROW, book.name, symbol.value).firstOrNull()
 
     override fun save(position: Position) {
         val updated =
             jdbc.update(
                 """update trading_position set market = ?, quantity = ?, avg_cost = ?, entry_fee = ?, opened_at = ?, entry_rule_id = ?,
                    entry_order_id = ?, initial_quantity = ?, realized_native = ?, exit_policy = ?, stop_price = ?, target_price = ?,
-                   entry_atr = ?, highest_close = ?, trail_started = ?, max_holding_days = ? where symbol = ?""",
+                   entry_atr = ?, highest_close = ?, trail_started = ?, max_holding_days = ? where book = ? and symbol = ?""",
                 position.market.name,
                 position.quantity,
                 position.avgCost,
@@ -292,13 +320,15 @@ class JdbcPositionRepository(
                 position.highestClose,
                 position.trailing,
                 position.maxHoldingTradingDays,
+                position.book.name,
                 position.symbol.value,
             )
         if (updated > 0) return
         jdbc.update(
-            """insert into trading_position (symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
+            """insert into trading_position (book, symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
                initial_quantity, realized_native, exit_policy, stop_price, target_price, entry_atr, highest_close, trail_started,
-               max_holding_days) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               max_holding_days) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            position.book.name,
             position.symbol.value,
             position.market.name,
             position.quantity,
@@ -319,14 +349,18 @@ class JdbcPositionRepository(
         )
     }
 
-    override fun delete(symbol: Symbol) {
-        jdbc.update("delete from trading_position where symbol = ?", symbol.value)
+    override fun delete(
+        book: PaperBook,
+        symbol: Symbol,
+    ) {
+        jdbc.update("delete from trading_position where book = ? and symbol = ?", book.name, symbol.value)
     }
 
     private companion object {
         val ROW =
             RowMapper<Position> { rs, _ ->
                 Position(
+                    PaperBook.valueOf(rs.getString("book")),
                     Symbol(rs.getString("symbol")),
                     Market.valueOf(rs.getString("market")),
                     rs.getInt("quantity"),
@@ -353,28 +387,40 @@ class JdbcPositionRepository(
 class JdbcDailyLedgerRepository(
     private val jdbc: JdbcTemplate,
 ) : DailyLedgerRepository {
-    override fun get(date: LocalDate): DailyLedger =
+    override fun get(
+        book: PaperBook,
+        date: LocalDate,
+    ): DailyLedger =
         jdbc
             .query(
-                "select * from trading_daily_ledger where ledger_date = ?",
+                "select * from trading_daily_ledger where book = ? and ledger_date = ?",
                 { rs, _ ->
-                    DailyLedger(date, rs.getBigDecimal("realized_pnl_krw"), rs.getInt("orders_submitted"), rs.getBigDecimal("fees_krw"))
+                    DailyLedger(
+                        book,
+                        date,
+                        rs.getBigDecimal("realized_pnl_krw"),
+                        rs.getInt("orders_submitted"),
+                        rs.getBigDecimal("fees_krw"),
+                    )
                 },
+                book.name,
                 java.sql.Date.valueOf(date),
-            ).firstOrNull() ?: DailyLedger(date)
+            ).firstOrNull() ?: DailyLedger(book, date)
 
     override fun save(ledger: DailyLedger) {
         val updated =
             jdbc.update(
-                "update trading_daily_ledger set realized_pnl_krw = ?, orders_submitted = ?, fees_krw = ? where ledger_date = ?",
+                "update trading_daily_ledger set realized_pnl_krw = ?, orders_submitted = ?, fees_krw = ? where book = ? and ledger_date = ?",
                 ledger.realizedPnlKrw,
                 ledger.ordersSubmitted,
                 ledger.feesKrw,
+                ledger.book.name,
                 java.sql.Date.valueOf(ledger.date),
             )
         if (updated > 0) return
         jdbc.update(
-            "insert into trading_daily_ledger (ledger_date, realized_pnl_krw, orders_submitted, fees_krw) values (?, ?, ?, ?)",
+            "insert into trading_daily_ledger (book, ledger_date, realized_pnl_krw, orders_submitted, fees_krw) values (?, ?, ?, ?, ?)",
+            ledger.book.name,
             java.sql.Date.valueOf(ledger.date),
             ledger.realizedPnlKrw,
             ledger.ordersSubmitted,
@@ -389,10 +435,11 @@ class JdbcPendingFxRepository(
     override fun save(pending: PendingFxSettlement) {
         val t = pending.trade
         jdbc.update(
-            """insert into trading_fx_pending (order_id, symbol, market, filled_at, realized_native, fee_native, t_quantity, t_entry_price,
+            """insert into trading_fx_pending (order_id, book, symbol, market, filled_at, realized_native, fee_native, t_quantity, t_entry_price,
                t_exit_price, t_entry_at, t_exit_at, t_entry_rule_id, t_exit_rule_id, t_net_native)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             pending.orderId.value,
+            pending.book.name,
             pending.symbol.value,
             pending.market.name,
             ts(pending.at),
@@ -411,11 +458,13 @@ class JdbcPendingFxRepository(
 
     override fun findAll(): List<PendingFxSettlement> =
         jdbc.query("select * from trading_fx_pending order by filled_at, order_id") { rs, _ ->
+            val book = PaperBook.valueOf(rs.getString("book"))
             val symbol = Symbol(rs.getString("symbol"))
             val market = Market.valueOf(rs.getString("market"))
             val trade =
                 rs.getObject("t_quantity")?.let {
                     UnsettledTrade(
+                        book,
                         symbol,
                         market,
                         rs.getInt("t_quantity"),
@@ -429,6 +478,7 @@ class JdbcPendingFxRepository(
                     )
                 }
             PendingFxSettlement(
+                book,
                 OrderId(rs.getString("order_id")),
                 symbol,
                 market,
@@ -444,8 +494,9 @@ class JdbcPendingFxRepository(
 
     override fun recordSettled(settled: FxSettled) {
         jdbc.update(
-            "insert into trading_fx_settled (order_id, rate, rate_at, settled_at, realized_krw, fee_krw) values (?, ?, ?, ?, ?, ?)",
+            "insert into trading_fx_settled (order_id, book, rate, rate_at, settled_at, realized_krw, fee_krw) values (?, ?, ?, ?, ?, ?, ?)",
             settled.orderId.value,
+            settled.book.name,
             settled.rate,
             ts(settled.rateAt),
             ts(settled.settledAt),
@@ -460,9 +511,10 @@ class JdbcClosedTradeRepository(
 ) : ClosedTradeRepository {
     override fun save(trade: ClosedTrade) {
         jdbc.update(
-            """insert into trading_closed_trade (id, symbol, market, quantity, entry_price, exit_price, entry_at, exit_at,
-               entry_rule_id, exit_rule_id, net_pnl_krw) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            """insert into trading_closed_trade (id, book, symbol, market, quantity, entry_price, exit_price, entry_at, exit_at,
+               entry_rule_id, exit_rule_id, net_pnl_krw) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             UUID.randomUUID().toString(),
+            trade.book.name,
             trade.symbol.value,
             trade.market.name,
             trade.quantity,
@@ -476,11 +528,12 @@ class JdbcClosedTradeRepository(
         )
     }
 
-    override fun findAll(): List<ClosedTrade> =
+    override fun findAll(book: PaperBook): List<ClosedTrade> =
         jdbc.query(
-            "select * from trading_closed_trade order by exit_at, id",
+            "select * from trading_closed_trade where book = ? order by exit_at, id",
             { rs, _ ->
                 ClosedTrade(
+                    PaperBook.valueOf(rs.getString("book")),
                     Symbol(rs.getString("symbol")),
                     Market.valueOf(rs.getString("market")),
                     rs.getInt("quantity"),
@@ -493,6 +546,7 @@ class JdbcClosedTradeRepository(
                     rs.getBigDecimal("net_pnl_krw"),
                 )
             },
+            book.name,
         )
 }
 
@@ -885,6 +939,7 @@ class JdbcBacktestResultStore(
             trades =
                 n.path("trades").values().map {
                     ClosedTrade(
+                        PaperBook.RULES,
                         Symbol(it.str("symbol")!!),
                         Market.valueOf(it.str("market")!!),
                         it.path("quantity").asInt(),
@@ -942,6 +997,7 @@ class JdbcPaperBrokerStore(
                     }
                 PaperEntrySnapshot(
                     BrokerOrderRequest(
+                        PaperBook.valueOf(rs.getString("book")),
                         id,
                         symbol,
                         market,
@@ -956,8 +1012,9 @@ class JdbcPaperBrokerStore(
                 )
             }
         val positions =
-            jdbc.query("select * from trading_paper_position order by symbol") { rs, _ ->
+            jdbc.query("select * from trading_paper_position order by book, symbol") { rs, _ ->
                 BrokerPosition(
+                    PaperBook.valueOf(rs.getString("book")),
                     Symbol(rs.getString("symbol")),
                     Market.valueOf(rs.getString("market")),
                     rs.getInt("quantity"),
@@ -987,9 +1044,10 @@ class JdbcPaperBrokerStore(
             )
         if (updated > 0) return
         jdbc.update(
-            """insert into trading_paper_order (order_id, symbol, market, side, kind, quantity, limit_price, status, reason,
-               fill_id, fill_price, fill_fee, fill_at, fill_optimistic) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            """insert into trading_paper_order (order_id, book, symbol, market, side, kind, quantity, limit_price, status, reason,
+               fill_id, fill_price, fill_fee, fill_at, fill_optimistic) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             r.orderId.value,
+            r.book.name,
             r.symbol.value,
             r.market.name,
             r.side.name,
@@ -1013,7 +1071,8 @@ class JdbcPaperBrokerStore(
         jdbc.update("delete from trading_paper_position")
         for (p in positions.filter { it.quantity > 0 }) {
             jdbc.update(
-                "insert into trading_paper_position (symbol, market, quantity, avg_price) values (?, ?, ?, ?)",
+                "insert into trading_paper_position (book, symbol, market, quantity, avg_price) values (?, ?, ?, ?, ?)",
+                p.book.name,
                 p.symbol.value,
                 p.market.name,
                 p.quantity,

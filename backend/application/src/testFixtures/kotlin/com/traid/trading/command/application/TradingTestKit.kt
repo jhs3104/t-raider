@@ -17,6 +17,7 @@ import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.Side
 import com.traid.trading.command.domain.vo.TradingLimits
@@ -326,12 +327,14 @@ class Rig(
         limit: String = "10000",
         last: String = "10000",
         symbol: Symbol = SAMSUNG,
+        book: PaperBook = PaperBook.RULES,
     ): OrderIntent {
         quotes.prices[symbol] = bd(last)
-        return buildIntent(kind, symbol, side, qty, limit, last)
+        return buildIntent(book, kind, symbol, side, qty, limit, last)
     }
 
     private fun buildIntent(
+        book: PaperBook,
         kind: OrderKind,
         symbol: Symbol,
         side: Side,
@@ -339,6 +342,7 @@ class Rig(
         limit: String,
         last: String,
     ) = OrderIntent(
+        book,
         "entry.judgment_sma",
         kind,
         symbol,

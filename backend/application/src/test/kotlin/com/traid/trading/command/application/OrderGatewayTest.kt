@@ -3,6 +3,7 @@ package com.traid.trading.command.application
 import com.traid.trading.command.domain.entity.DailyLedger
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RejectReason
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.Test
@@ -57,7 +58,7 @@ class OrderGatewayTest {
     @Test
     fun dailyLossLimitStopsBuysButNotSells() {
         val rig = Rig()
-        rig.store.ledgers.save(DailyLedger(DailyLedger.dateOf(rig.clock.instant()), realizedPnlKrw = bd("-30000")))
+        rig.store.ledgers.save(DailyLedger(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()), realizedPnlKrw = bd("-30000")))
         assertEquals(RejectReason.DAILY_LOSS, refused(rig.gateway.submit(rig.intent())).reason)
         assertTrue(rig.broker.submits.isEmpty())
     }
@@ -65,7 +66,7 @@ class OrderGatewayTest {
     @Test
     fun orderCountLimitStopsBuys() {
         val rig = Rig()
-        rig.store.ledgers.save(DailyLedger(DailyLedger.dateOf(rig.clock.instant()), ordersSubmitted = 10))
+        rig.store.ledgers.save(DailyLedger(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()), ordersSubmitted = 10))
         assertEquals(RejectReason.ORDER_COUNT, refused(rig.gateway.submit(rig.intent())).reason)
         assertTrue(rig.broker.submits.isEmpty())
     }
@@ -99,7 +100,7 @@ class OrderGatewayTest {
         assertEquals(
             1,
             rig.store.ledgers
-                .get(DailyLedger.dateOf(rig.clock.instant()))
+                .get(PaperBook.RULES, DailyLedger.dateOf(rig.clock.instant()))
                 .ordersSubmitted,
         )
     }

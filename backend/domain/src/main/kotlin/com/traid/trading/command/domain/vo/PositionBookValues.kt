@@ -28,6 +28,7 @@ sealed interface ClosedOutcome {
 }
 
 data class UnsettledTrade(
+    val book: PaperBook,
     val symbol: Symbol,
     val market: Market,
     val quantity: Int,
@@ -41,6 +42,7 @@ data class UnsettledTrade(
 ) {
     fun settle(rate: BigDecimal): ClosedTrade =
         ClosedTrade(
+            book,
             symbol,
             market,
             quantity,

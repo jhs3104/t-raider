@@ -9,6 +9,7 @@ import com.traid.trading.command.domain.vo.NewsGateBlockedCandidate
 import com.traid.trading.command.domain.vo.NewsGateEvidence
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.Side
 import org.junit.jupiter.api.BeforeEach
@@ -45,6 +46,7 @@ class NewsGateBlockStoreTest : DbTest() {
         ruleId: String = "entry.pullback",
         symbol: String = "005930",
     ) = OrderIntent(
+        PaperBook.RULES,
         ruleId,
         OrderKind.ENTRY,
         Symbol(symbol),

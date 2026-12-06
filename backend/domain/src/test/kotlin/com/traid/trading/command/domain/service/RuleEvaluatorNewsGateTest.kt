@@ -21,6 +21,7 @@ import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OpinionRule
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.PullbackHit
 import com.traid.trading.command.domain.vo.PullbackRule
@@ -115,7 +116,7 @@ class RuleEvaluatorNewsGateTest {
         rules: RuleSet = gateOn,
         inputs: RuleInputs,
         snap: MarketSnapshot = snapshot(),
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
     ) = RuleEvaluatorService.evaluateDetailed(rules, snap, inputs, portfolio, now, limits)
 
     @Test
@@ -312,6 +313,7 @@ class RuleEvaluatorNewsGateTest {
     fun theNewsGateDoesNotTouchExitsOrProtectiveOrders() {
         val position =
             Position(
+                PaperBook.RULES,
                 symbol = held,
                 market = Market.KR,
                 quantity = 10,
@@ -330,7 +332,7 @@ class RuleEvaluatorNewsGateTest {
             eval(
                 inputs = RuleInputs(emptyList(), pullbacks = listOf(pullback), newsGate = againstBoth),
                 snap = snapshot(heldPrice = "9000"),
-                portfolio = Portfolio(positions = listOf(position)),
+                portfolio = Portfolio(PaperBook.RULES, positions = listOf(position)),
             )
         assertTrue(r.intents.none { it.kind == OrderKind.ENTRY }, "the gate blocks the entry")
         val exit = r.intents.single { it.kind == OrderKind.EXIT }
@@ -460,6 +462,7 @@ class RuleEvaluatorNewsGateTest {
             }
         val position =
             Position(
+                PaperBook.RULES,
                 symbol = held,
                 market = Market.KR,
                 quantity = 10,
@@ -480,7 +483,7 @@ class RuleEvaluatorNewsGateTest {
                 gateOn.copy(breakout = BreakoutRule(enabled = false), scope = TradingScope.INDEX_MEMBERS),
                 RuleInputs(emptyList(), pullbacks = listOf(pullback, second), newsGate = NewsGateInputs(failsOnce, emptyList())),
                 snap,
-                Portfolio(positions = listOf(position)),
+                Portfolio(PaperBook.RULES, positions = listOf(position)),
             )
         assertEquals(1, r.pullbackRejections["news_gate_unknown"], "${r.pullbackRejections}")
         assertEquals(1, r.intents.count { it.kind == OrderKind.ENTRY }, "the other candidate is decided normally")

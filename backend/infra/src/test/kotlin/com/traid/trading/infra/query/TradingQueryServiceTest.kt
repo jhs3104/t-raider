@@ -14,6 +14,7 @@ import com.traid.trading.command.application.bd
 import com.traid.trading.command.domain.entity.KillSwitchState
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.TradingMode
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -98,7 +99,7 @@ class TradingQueryServiceTest {
         assertNull(old.stopPrice)
         assertEquals(false, old.trailing)
 
-        val held = rig.store.positions.find(com.traid.trading.command.application.SAMSUNG)!!
+        val held = rig.store.positions.find(PaperBook.RULES, com.traid.trading.command.application.SAMSUNG)!!
         rig.store.positions.save(
             held.copy(
                 exitPolicy = com.traid.trading.command.domain.vo.ExitPolicy.LEVEL,

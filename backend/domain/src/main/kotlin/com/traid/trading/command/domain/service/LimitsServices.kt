@@ -26,7 +26,7 @@ object TradingDayService {
     fun of(at: Instant): LocalDate = at.minus(ROLLOVER).atZone(SEOUL).toLocalDate()
 }
 
-/** 모든 주문이 여기를 지난다. 한도에 닿으면 신규 매수만 막고 청산은 계속 허용한다. */
+/** 모든 주문이 여기를 지난다. 한도에 닿으면 신규 매수만 막고 청산은 계속 허용한다. 한도는 주문의 장부 안에서만 센다(ADR-0037). */
 object LimitCheckService {
     private val HUNDRED = BigDecimal(100)
 
@@ -48,6 +48,12 @@ object LimitCheckService {
             detail: String,
         ): LimitDecision = LimitDecision.Rejected(reason, detail, state)
 
+        if (portfolio.book != intent.book || ledger.book != intent.book) {
+            return reject(
+                RejectReason.INVALID_ORDER,
+                "book mismatch: ${intent.book} order checked against ${portfolio.book} holdings and ${ledger.book} ledger",
+            )
+        }
         if (intent.quantity < 1 || intent.limitPrice.signum() <= 0 || intent.lastPrice.signum() <= 0) {
             return reject(RejectReason.INVALID_ORDER, "quantity and limit price must be positive (limit orders only)")
         }

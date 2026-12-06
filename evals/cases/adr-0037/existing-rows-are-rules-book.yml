@@ -1,0 +1,6 @@
+id: ADR-0037#existing-rows-are-rules-book
+claim: 장부를 나누는 마이그레이션(V44) 전에 쌓인 주문·보유·하루 장부·청산 거래·환율 대기와 확정·모의 증권사 주문과 보유는 모두 RULES 장부가 되고, 같은 종목·같은 날을 두 장부가 따로 가질 수 있으며, RULES·TEAM 밖의 장부 값은 거절된다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - MigrationUpgradeTest.paperStateStoredBeforeV44BecomesTheRulesBookAndEachBookKeysItsOwnRows

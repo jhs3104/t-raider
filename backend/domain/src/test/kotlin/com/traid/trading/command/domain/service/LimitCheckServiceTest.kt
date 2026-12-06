@@ -9,6 +9,7 @@ import com.traid.trading.command.domain.vo.LimitDecision
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.PricingOptions
 import com.traid.trading.command.domain.vo.RejectReason
@@ -28,7 +29,7 @@ class LimitCheckServiceTest {
     private val limits = TradingLimits()
     private val today = LocalDate.of(2026, 11, 19)
     private val at = Instant.parse("2026-11-19T01:00:00Z")
-    private val ledger = DailyLedger(today)
+    private val ledger = DailyLedger(PaperBook.RULES, today)
 
     private fun bd(s: String) = BigDecimal(s)
 
@@ -38,6 +39,7 @@ class LimitCheckServiceTest {
         limit: String = "10000",
         last: String = "10000",
     ) = OrderIntent(
+        PaperBook.RULES,
         ruleId = "entry.judgment_sma",
         kind = OrderKind.ENTRY,
         symbol = Symbol(symbol),
@@ -62,11 +64,11 @@ class LimitCheckServiceTest {
         symbol: String,
         qty: Int = 5,
         avg: String = "10000",
-    ) = Position(Symbol(symbol), Market.KR, qty, bd(avg), BigDecimal.ZERO, at, "entry.judgment_sma", OrderId("e-$symbol"))
+    ) = Position(PaperBook.RULES, Symbol(symbol), Market.KR, qty, bd(avg), BigDecimal.ZERO, at, "entry.judgment_sma", OrderId("e-$symbol"))
 
     private fun check(
         intent: OrderIntent,
-        portfolio: Portfolio = Portfolio(),
+        portfolio: Portfolio = Portfolio(PaperBook.RULES),
         l: DailyLedger = ledger,
         lim: TradingLimits = limits,
         fx: BigDecimal = BigDecimal.ONE,
@@ -103,7 +105,7 @@ class LimitCheckServiceTest {
 
     @Test
     fun priceBandAppliesToSellsToo() {
-        val p = Portfolio(positions = listOf(pos("005930")))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930")))
         assertRejected(RejectReason.PRICE_BAND, check(sell(limit = "9700"), p))
     }
 
@@ -117,7 +119,7 @@ class LimitCheckServiceTest {
     fun dailyLossStopsNewBuysButNotSells() {
         val lost = ledger.copy(realizedPnlKrw = bd("-30000"))
         assertRejected(RejectReason.DAILY_LOSS, check(buy(), l = lost))
-        val p = Portfolio(positions = listOf(pos("005930")))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930")))
         assertIs<LimitDecision.Approved>(check(sell(), p, lost))
         assertEquals(true, check(sell(), p, lost).state.buysHalted)
     }
@@ -131,14 +133,14 @@ class LimitCheckServiceTest {
     fun orderCountStopsNewBuysButNotSells() {
         val busy = ledger.copy(ordersSubmitted = 10)
         assertRejected(RejectReason.ORDER_COUNT, check(buy(), l = busy))
-        val p = Portfolio(positions = listOf(pos("005930")))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930")))
         assertIs<LimitDecision.Approved>(check(sell(), p, busy))
         assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE, limit = "9500"), p, busy))
     }
 
     @Test
     fun maxHoldingsBlocksNewSymbolButNotExistingOne() {
-        val full = Portfolio(positions = listOf("000001", "000002", "000003", "000004", "000005").map { pos(it, qty = 1) })
+        val full = Portfolio(PaperBook.RULES, positions = listOf("000001", "000002", "000003", "000004", "000005").map { pos(it, qty = 1) })
         assertRejected(RejectReason.MAX_HOLDINGS, check(buy("005930"), full))
         assertIs<LimitDecision.Approved>(check(buy("000001", qty = 1), full))
     }
@@ -147,6 +149,7 @@ class LimitCheckServiceTest {
     fun openBuyOrdersCountAsHoldings() {
         val p =
             Portfolio(
+                PaperBook.RULES,
                 positions = listOf("000001", "000002", "000003", "000004").map { pos(it, qty = 1) },
                 openBuySymbols = setOf(Symbol("000009")),
             )
@@ -157,20 +160,20 @@ class LimitCheckServiceTest {
     fun perSymbolAmountCountsExistingExposure() {
         assertIs<LimitDecision.Approved>(check(buy(qty = 50)))
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 51)))
-        val p = Portfolio(positions = listOf(pos("005930", qty = 30)))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930", qty = 30)))
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 21), p))
     }
 
     @Test
     fun sellCannotExceedPosition() {
         assertRejected(RejectReason.SELL_EXCEEDS_POSITION, check(sell()))
-        val p = Portfolio(positions = listOf(pos("005930", qty = 4)))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930", qty = 4)))
         assertRejected(RejectReason.SELL_EXCEEDS_POSITION, check(sell(qty = 5), p))
     }
 
     @Test
     fun protectiveStopTriggerPriceIsNotPriceBanded() {
-        val p = Portfolio(positions = listOf(pos("005930")))
+        val p = Portfolio(PaperBook.RULES, positions = listOf(pos("005930")))
         assertIs<LimitDecision.Approved>(check(sell(kind = OrderKind.PROTECTIVE, limit = "9500"), p))
     }
 
@@ -187,7 +190,7 @@ class LimitCheckServiceTest {
         val usPos = pos("AAPL", qty = 1, avg = "100").copy(market = Market.US)
         assertRejected(
             RejectReason.SYMBOL_MAX_AMOUNT,
-            check(usBuy.copy(symbol = Symbol("AAPL")), Portfolio(positions = listOf(usPos)), fx = bd("1400")),
+            check(usBuy.copy(symbol = Symbol("AAPL")), Portfolio(PaperBook.RULES, positions = listOf(usPos)), fx = bd("1400")),
         )
     }
 
@@ -199,7 +202,15 @@ class LimitCheckServiceTest {
 
     @Test
     fun pendingBuysOnTheSameSymbolCountTowardsTheSymbolLimit() {
-        val pending = Portfolio(openBuySymbols = setOf(Symbol("005930")), pendingBuyNative = mapOf(Symbol("005930") to bd("400000")))
+        val pending =
+            Portfolio(
+                PaperBook.RULES,
+                openBuySymbols = setOf(Symbol("005930")),
+                pendingBuyNative =
+                    mapOf(
+                        Symbol("005930") to bd("400000"),
+                    ),
+            )
         assertRejected(RejectReason.SYMBOL_MAX_AMOUNT, check(buy(qty = 20), pending))
         assertIs<LimitDecision.Approved>(check(buy(qty = 5), pending))
     }
@@ -239,8 +250,9 @@ class LimitCheckServiceTest {
         assertEquals(RejectReason.DAILY_LOSS, (rejected as LimitDecision.Rejected).reason)
         assertTrue(rejected.state.buysHalted)
         assertTrue(check(buy, unsettled = UnsettledFx(count = 1, lossCount = 0)) is LimitDecision.Approved)
-        val exit = check(sell(qty = 5), portfolio = Portfolio(positions = listOf(pos("005930"))), unsettled = UnsettledFx(1, 1))
+        val exit =
+            check(sell(qty = 5), portfolio = Portfolio(PaperBook.RULES, positions = listOf(pos("005930"))), unsettled = UnsettledFx(1, 1))
         assertTrue(exit is LimitDecision.Approved)
-        assertEquals(false, DailyLedger(today).dailyLossReached(limits))
+        assertEquals(false, DailyLedger(PaperBook.RULES, today).dailyLossReached(limits))
     }
 }

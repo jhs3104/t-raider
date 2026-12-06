@@ -3,6 +3,7 @@ package com.traid.engine
 import com.traid.trading.command.application.Broker
 import com.traid.trading.command.application.PaperBroker
 import com.traid.trading.command.application.RunTradingCycle
+import com.traid.trading.command.domain.vo.PaperBook
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -147,6 +148,7 @@ class EngineContextTest {
                 com.traid.trading.command.domain.vo.NewsGateBlock(
                     now,
                     com.traid.trading.command.domain.vo.OrderIntent(
+                        PaperBook.RULES,
                         "entry.breakout",
                         com.traid.trading.command.domain.vo.OrderKind.ENTRY,
                         com.traid.common.Symbol("005930"),

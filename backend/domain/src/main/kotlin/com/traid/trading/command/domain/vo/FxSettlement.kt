@@ -5,6 +5,7 @@ import java.math.BigDecimal
 import java.time.Instant
 
 data class FxSettled(
+    val book: PaperBook,
     val orderId: OrderId,
     val rate: BigDecimal,
     val rateAt: Instant,

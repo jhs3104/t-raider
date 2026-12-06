@@ -42,11 +42,15 @@ object PositionBookService {
         fill: Fill,
         /** 모르면 null이고 원화 금액은 미룬다. */
         fx: BigDecimal?,
-    ): PositionChange =
-        when (fill.side) {
+    ): PositionChange {
+        require(
+            current == null || current.book == order.book,
+        ) { "${order.book} fill ${fill.fillId} cannot change a ${current?.book} position" }
+        return when (fill.side) {
             Side.BUY -> buy(current, order, fill)
             Side.SELL -> sell(checkNotNull(current) { "sell fill without position: ${fill.symbol}" }, order, fill, fx)
         }
+    }
 
     private fun buy(
         current: Position?,
@@ -57,6 +61,7 @@ object PositionBookService {
         val position =
             if (current == null) {
                 Position(
+                    book = order.book,
                     symbol = fill.symbol,
                     market = fill.market,
                     quantity = qty,
@@ -110,6 +115,7 @@ object PositionBookService {
             if (fx != null) {
                 ClosedOutcome.Booked(
                     ClosedTrade(
+                        current.book,
                         current.symbol,
                         current.market,
                         current.initialQuantity,
@@ -125,6 +131,7 @@ object PositionBookService {
             } else {
                 ClosedOutcome.Pending(
                     UnsettledTrade(
+                        current.book,
                         current.symbol,
                         current.market,
                         current.initialQuantity,

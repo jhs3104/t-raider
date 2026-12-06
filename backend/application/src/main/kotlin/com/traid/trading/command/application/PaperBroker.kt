@@ -5,6 +5,7 @@ import com.traid.common.Symbol
 import com.traid.trading.command.domain.vo.CostAssumptions
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Side
 import java.math.BigDecimal
 import java.math.MathContext
@@ -16,6 +17,7 @@ import java.time.Instant
  * 실제로 어디에도 보내지 않고 시세로 체결을 흉내 낸다.
  * 전량 체결만 하고 대기열이 없어서 실제보다 낙관적이다. 체결마다 optimistic을 표시한다.
  * 비용 가정을 체결마다 절반씩 수수료로 붙인다.
+ * 보유 수량은 장부마다 따로 센다. 한 장부의 매도가 다른 장부의 주식을 팔 수 없다(ADR-0037).
  */
 class PaperBroker(
     private val quotes: QuoteSource,
@@ -33,13 +35,13 @@ class PaperBroker(
     )
 
     private val entries = LinkedHashMap<OrderId, Entry>()
-    private val held = LinkedHashMap<Symbol, BrokerPosition>()
+    private val held = LinkedHashMap<Pair<PaperBook, Symbol>, BrokerPosition>()
     private var fillSeq = 0
 
     init {
         store?.load()?.let { snap ->
             for (e in snap.entries) entries[e.request.orderId] = Entry(e.request, e.status, e.fill, e.reason)
-            for (p in snap.positions) held[p.symbol] = p
+            for (p in snap.positions) held[p.book to p.symbol] = p
             fillSeq = snap.fillSeq
         }
     }
@@ -65,7 +67,7 @@ class PaperBroker(
                 request.quantity < 1 -> "quantity"
                 request.limitPrice.signum() <= 0 -> "limit price"
                 request.kind == OrderKind.PROTECTIVE && request.side != Side.SELL -> "protective order must sell"
-                request.side == Side.SELL && (held[request.symbol]?.quantity ?: 0) < request.quantity -> "sell exceeds position"
+                request.side == Side.SELL && heldQuantity(request) < request.quantity -> "sell exceeds position"
                 else -> null
             }
         if (invalid != null) {
@@ -105,7 +107,7 @@ class PaperBroker(
                     else -> last >= r.limitPrice
                 }
             if (!triggered) continue
-            if (r.side == Side.SELL && (held[r.symbol]?.quantity ?: 0) < r.quantity) {
+            if (r.side == Side.SELL && heldQuantity(r) < r.quantity) {
                 // 다른 매도가 먼저 체결되어 팔 수량이 없다. 이중 매도는 하지 않는다.
                 e.status = BrokerOrderStatus.CANCELLED
                 e.reason = "no position left to sell"
@@ -133,7 +135,7 @@ class PaperBroker(
                 )
             e.status = BrokerOrderStatus.FILLED
             e.fill = fill
-            applyToPosition(fill)
+            applyToPosition(r.book, fill)
             tx.inTransaction {
                 persist(e)
                 persistPositions()
@@ -143,18 +145,24 @@ class PaperBroker(
         return out
     }
 
-    private fun applyToPosition(fill: BrokerFill) {
-        val cur = held[fill.symbol]
+    private fun heldQuantity(request: BrokerOrderRequest): Int = held[request.book to request.symbol]?.quantity ?: 0
+
+    private fun applyToPosition(
+        book: PaperBook,
+        fill: BrokerFill,
+    ) {
+        val key = book to fill.symbol
+        val cur = held[key]
         if (fill.side == Side.BUY) {
             val qty = (cur?.quantity ?: 0) + fill.quantity
             val cost =
                 (cur?.avgPrice ?: BigDecimal.ZERO)
                     .multiply(BigDecimal(cur?.quantity ?: 0))
                     .add(fill.price.multiply(BigDecimal(fill.quantity)))
-            held[fill.symbol] = BrokerPosition(fill.symbol, fill.market, qty, cost.divide(BigDecimal(qty), MathContext.DECIMAL64))
+            held[key] = BrokerPosition(book, fill.symbol, fill.market, qty, cost.divide(BigDecimal(qty), MathContext.DECIMAL64))
         } else if (cur != null) {
             val qty = cur.quantity - fill.quantity
-            if (qty <= 0) held.remove(fill.symbol) else held[fill.symbol] = cur.copy(quantity = qty)
+            if (qty <= 0) held.remove(key) else held[key] = cur.copy(quantity = qty)
         }
     }
 

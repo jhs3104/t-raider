@@ -17,6 +17,7 @@ import com.traid.trading.query.GoLiveGateQuery
 import com.traid.trading.query.GoLiveGateView
 import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.OrderView
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.PositionView
 import com.traid.trading.query.TradingQuery
 import com.traid.trading.query.TradingStatusView
@@ -43,8 +44,10 @@ class TradingController(
     fun status(): TradingStatusView = query.status()
 
     @GetMapping("/api/trading/positions")
-    fun positions(): List<PositionView> {
-        val list = query.positions()
+    fun positions(
+        @RequestParam(required = false) book: String?,
+    ): List<PositionView> {
+        val list = query.positions(bookOf(book))
         val byName = names.namesOf(list.map { Symbol(it.symbol) }.distinct())
         return list.map { it.copy(name = byName[Symbol(it.symbol)]) }
     }
@@ -52,18 +55,23 @@ class TradingController(
     @GetMapping("/api/trading/orders")
     fun orders(
         @RequestParam(defaultValue = "50") limit: Int,
+        @RequestParam(required = false) book: String?,
     ): List<OrderView> {
         if (limit !in 1..MAX_ORDERS) throw BadRequestException("limit은 1에서 $MAX_ORDERS 사이여야 합니다")
-        val list = query.orders(limit)
+        val list = query.orders(limit, bookOf(book))
         val byName = names.namesOf(list.map { Symbol(it.symbol) }.distinct())
         return list.map { it.copy(name = byName[Symbol(it.symbol)]) }
     }
 
     @GetMapping("/api/trading/limits")
-    fun limits(): LimitsUsageView = query.limitsToday()
+    fun limits(
+        @RequestParam(required = false) book: String?,
+    ): LimitsUsageView = query.limitsToday(bookOf(book))
 
     @GetMapping("/api/trading/closed-trades")
-    fun closedTrades(): List<ClosedTradeView> = query.closedTrades()
+    fun closedTrades(
+        @RequestParam(required = false) book: String?,
+    ): List<ClosedTradeView> = query.closedTrades(bookOf(book))
 
     @GetMapping("/api/trading/backtests/latest")
     fun latestBacktest(): ResponseEntity<String> {
@@ -113,6 +121,14 @@ class TradingController(
             throw ApiStatusException(HttpStatus.SERVICE_UNAVAILABLE, "백테스트를 돌릴 수 없습니다: ${e.message}")
         }
         return query.latestBacktest() ?: throw ApiStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "백테스트 결과를 저장하지 못했습니다")
+    }
+
+    /** 장부를 적지 않으면 RULES 장부다(ADR-0037). */
+    private fun bookOf(raw: String?): PaperBookView {
+        if (raw == null) return PaperBookView.RULES
+        val name = raw.trim().uppercase()
+        return PaperBookView.entries.firstOrNull { it.name == name }
+            ?: throw BadRequestException("book은 ${PaperBookView.entries.joinToString(", ")} 중 하나여야 합니다")
     }
 
     private companion object {

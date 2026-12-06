@@ -37,9 +37,10 @@ class FxSettler(
                 tx.inTransaction {
                     if (!pending.take(p.orderId)) return@inTransaction false
                     p.trade?.settle(quote.price)?.let(trades::save)
-                    ledgers.save(p.settleInto(ledgers.get(p.ledgerDate), quote.price))
+                    ledgers.save(p.settleInto(ledgers.get(p.book, p.ledgerDate), quote.price))
                     pending.recordSettled(
                         FxSettled(
+                            p.book,
                             p.orderId,
                             quote.price,
                             quote.at,

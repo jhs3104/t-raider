@@ -2,13 +2,16 @@ package com.traid.trading.command.domain.entity
 
 import com.traid.trading.command.domain.service.LimitCheckService
 import com.traid.trading.command.domain.service.TradingDayService
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.UnsettledFx
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
+/** 장부마다 하루 한 줄이다. 한도는 같은 장부의 줄만 본다(ADR-0037). */
 data class DailyLedger(
+    val book: PaperBook,
     val date: LocalDate,
     val realizedPnlKrw: BigDecimal = BigDecimal.ZERO,
     val ordersSubmitted: Int = 0,

@@ -25,6 +25,7 @@ import com.traid.trading.command.domain.vo.OpinionInput
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderIntent
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.PullbackHit
@@ -95,6 +96,8 @@ object RuleEvaluatorService {
         /** 수량을 종목당 한도에 맞출 때만 쓴다. 한도 검사는 주문 게이트가 따로 한다. */
         limits: TradingLimits = TradingLimits(),
     ): Evaluation {
+        // 이 규칙은 RULES 장부의 전략이다. TEAM 장부는 팀이 정하고 규칙은 울타리만 친다(ADR-0037 1절).
+        require(portfolio.book == PaperBook.RULES) { "the rule set trades the RULES book, not ${portfolio.book}" }
         val usable = usableJudgments(rules, inputs, now)
         val rejections = linkedMapOf<String, Int>()
         val breakoutRejections = linkedMapOf<String, Int>()
@@ -232,6 +235,7 @@ object RuleEvaluatorService {
     ): OrderIntent {
         val stop = protectiveOrderPrice(rules, position)
         return OrderIntent(
+            book = position.book,
             ruleId = protectiveRuleId(position),
             kind = OrderKind.PROTECTIVE,
             symbol = position.symbol,
@@ -346,6 +350,7 @@ object RuleEvaluatorService {
             }
             out +=
                 OrderIntent(
+                    book = position.book,
                     ruleId = ruleId,
                     kind = OrderKind.EXIT,
                     symbol = position.symbol,
@@ -775,6 +780,7 @@ object RuleEvaluatorService {
             if (chart != null) putChart(values, rule.chartFilter, chart)
             out +=
                 OrderIntent(
+                    book = PaperBook.RULES,
                     ruleId = rule.id,
                     kind = OrderKind.ENTRY,
                     symbol = symbol,
@@ -1050,6 +1056,7 @@ object RuleEvaluatorService {
             putPlan(values, rules, path.exitPolicy, plan, signal.atr, path.maxHoldingTradingDays)
             out +=
                 OrderIntent(
+                    book = PaperBook.RULES,
                     ruleId = path.ruleId,
                     kind = OrderKind.ENTRY,
                     symbol = symbol,
@@ -1224,6 +1231,7 @@ object RuleEvaluatorService {
             if (planned != null) putPlan(values, rules, ExitPolicy.LEVEL, planned.first, planned.second, rules.exit.maxHoldingTradingDays)
             out +=
                 OrderIntent(
+                    book = PaperBook.RULES,
                     ruleId = rule.id,
                     kind = OrderKind.ENTRY,
                     symbol = symbol,

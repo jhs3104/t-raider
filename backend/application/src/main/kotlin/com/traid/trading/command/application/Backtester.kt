@@ -14,6 +14,7 @@ import com.traid.trading.command.domain.vo.IndicatorReading
 import com.traid.trading.command.domain.vo.JudgmentInput
 import com.traid.trading.command.domain.vo.OrderId
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.TradingLimits
 import java.math.BigDecimal
@@ -244,9 +245,9 @@ class Backtester {
         quotes: TickQuotes,
         usdKrw: BigDecimal,
     ): BigDecimal {
-        val realized = store.trades.findAll().fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) }
+        val realized = store.trades.findAll(PaperBook.RULES).fold(BigDecimal.ZERO) { a, t -> a.add(t.netPnlKrw) }
         val unrealized =
-            store.positions.findAll().fold(BigDecimal.ZERO) { a, p ->
+            store.positions.findAll(PaperBook.RULES).fold(BigDecimal.ZERO) { a, p ->
                 val last = quotes.lastKnown(p.symbol) ?: p.avgCost
                 val fx = if (p.market == Market.US) usdKrw else BigDecimal.ONE
                 a.add(last.subtract(p.avgCost).multiply(BigDecimal(p.quantity)).multiply(fx))
@@ -258,7 +259,7 @@ class Backtester {
         store: InMemoryTradingStore,
         equity: List<EquityPoint>,
     ): BacktestResult {
-        val trades = store.trades.findAll()
+        val trades = store.trades.findAll(PaperBook.RULES)
         var peak = BigDecimal.ZERO
         var maxDd = BigDecimal.ZERO
         for (p in equity) {
@@ -291,7 +292,7 @@ class Backtester {
             byExitRule = stats(trades) { it.exitRuleId },
             refusals = refusals,
             ordersSubmitted = store.ledgers.all().sumOf { it.ordersSubmitted },
-            openPositions = store.positions.findAll(),
+            openPositions = store.positions.findAll(PaperBook.RULES),
             equityCurve = equity,
         )
     }

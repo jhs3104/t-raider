@@ -4,6 +4,7 @@ import com.traid.trading.command.domain.repository.OrderRepository
 import com.traid.trading.command.domain.repository.PositionRepository
 import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.OrderStatus
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PlanKeys
 import com.traid.trading.command.domain.vo.Portfolio
 import com.traid.trading.command.domain.vo.Side
@@ -16,31 +17,21 @@ class PortfolioAssembler(
     /** 같은 판정으로 다시 주문하지 않으려고 거슬러 보는 기간. */
     private val usedJudgmentLookback: Duration = Duration.ofDays(2),
 ) {
-    fun load(now: Instant): Portfolio {
-        val open = orders.findByStatus(OrderStatus.entries.filter { it.open }.toSet())
+    fun load(
+        book: PaperBook,
+        now: Instant,
+    ): Portfolio {
+        val open = orders.findByStatus(book, OrderStatus.entries.filter { it.open }.toSet())
+        val recent = orders.findCreatedSince(book, now.minus(usedJudgmentLookback)).filter { it.kind == OrderKind.ENTRY }
         return Portfolio(
-            positions = positions.findAll(),
+            book = book,
+            positions = positions.findAll(book),
             openBuySymbols = open.filter { it.side == Side.BUY }.map { it.symbol }.toSet(),
             openSellSymbols = open.filter { it.kind == OrderKind.EXIT }.map { it.symbol }.toSet(),
-            usedJudgmentIds =
-                orders
-                    .findCreatedSince(now.minus(usedJudgmentLookback))
-                    .filter { it.kind == OrderKind.ENTRY }
-                    .flatMap { it.inputSnapshot.judgmentIds }
-                    .toSet(),
-            usedBreakoutHitIds =
-                orders
-                    .findCreatedSince(now.minus(usedJudgmentLookback))
-                    .filter { it.kind == OrderKind.ENTRY }
-                    .mapNotNull { it.inputSnapshot.values[PlanKeys.HIT_ID] }
-                    .toSet(),
+            usedJudgmentIds = recent.flatMap { it.inputSnapshot.judgmentIds }.toSet(),
+            usedBreakoutHitIds = recent.mapNotNull { it.inputSnapshot.values[PlanKeys.HIT_ID] }.toSet(),
             // 의견 ID는 판정 ID와 섞지 않는다(ADR-0021).
-            usedOpinionIds =
-                orders
-                    .findCreatedSince(now.minus(usedJudgmentLookback))
-                    .filter { it.kind == OrderKind.ENTRY }
-                    .mapNotNull { it.inputSnapshot.values[PlanKeys.OPINION_ID]?.takeIf { id -> id.isNotBlank() } }
-                    .toSet(),
+            usedOpinionIds = recent.mapNotNull { it.inputSnapshot.values[PlanKeys.OPINION_ID]?.takeIf { id -> id.isNotBlank() } }.toSet(),
             pendingBuyNative =
                 open
                     .filter { it.side == Side.BUY }

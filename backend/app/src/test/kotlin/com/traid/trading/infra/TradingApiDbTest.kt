@@ -4,6 +4,7 @@ import com.traid.evaluation.query.GoLiveSampleQuery
 import com.traid.support.DbTest
 import com.traid.trading.command.application.KillSwitchUseCase
 import com.traid.trading.query.GoLiveGateQuery
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -43,6 +44,8 @@ class TradingApiDbTest : DbTest() {
             "trading_engine_status",
             "trading_order",
             "trading_closed_trade",
+            "trading_position",
+            "trading_daily_ledger",
         ).forEach { jdbc.update("delete from $it") }
         jdbc.update(
             "insert into trading_kill_switch (id, level, reason, changed_at, changed_by) values (1, 'NONE', 'test', current_timestamp, 'test')",
@@ -215,5 +218,72 @@ class TradingApiDbTest : DbTest() {
                 .target!!
                 .toInt(),
         )
+    }
+
+    private fun bookRows(
+        book: String,
+        id: String,
+        symbol: String,
+    ) {
+        val t = Timestamp.from(Instant.parse("2026-12-01T01:00:00Z"))
+        jdbc.update(
+            """insert into trading_order (id, book, mode, kind, rule_id, symbol, market, side, quantity, limit_price, last_price_at_decision,
+               input_snapshot, limits_state, status, created_at, updated_at, rules_version, rules_hash)
+               values (?, ?, 'PAPER', 'ENTRY', 'entry.breakout', ?, 'KR', 'BUY', 3, 100, 100, ?, ?, 'FILLED', ?, ?, 'v1', 'h')""",
+            id,
+            book,
+            symbol,
+            """{"at":"2026-12-01T01:00:00Z","values":{"k":"v"},"judgmentIds":[],"agentMessageIds":[]}""",
+            """{"date":"2026-12-01","ordersToday":0,"maxOrdersPerDay":10,"realizedPnlKrw":"0","dailyLossKrw":"30000","holdings":0,""" +
+                """"maxHoldings":5,"symbolExposureKrw":"0","perSymbolMaxKrw":"500000","buysHalted":false}""",
+            t,
+            t,
+        )
+        jdbc.update(
+            """insert into trading_position (book, symbol, market, quantity, avg_cost, entry_fee, opened_at, entry_rule_id, entry_order_id,
+               initial_quantity, realized_native) values (?, ?, 'KR', 3, 100, 0, ?, 'entry.breakout', ?, 3, 0)""",
+            book,
+            symbol,
+            t,
+            id,
+        )
+        jdbc.update(
+            """insert into trading_closed_trade (id, book, symbol, market, quantity, entry_price, exit_price, entry_at, exit_at, entry_rule_id,
+               exit_rule_id, net_pnl_krw) values (?, ?, ?, 'KR', 1, 100, 90, ?, ?, 'entry.breakout', 'exit.stop_loss', -10)""",
+            "t-$id",
+            book,
+            symbol,
+            t,
+            t,
+        )
+    }
+
+    @Test
+    fun theReadSideDefaultsToTheRulesBookAndServesTheTeamBookOnRequest() {
+        bookRows("RULES", "r-1", "005930")
+        bookRows("TEAM", "t-1", "000660")
+        bookRows("TEAM", "t-2", "035420")
+
+        assertEquals(listOf("005930"), query.positions().map { it.symbol })
+        assertEquals(listOf("000660", "035420"), query.positions(PaperBookView.TEAM).map { it.symbol }.sorted())
+        assertTrue(query.positions(PaperBookView.TEAM).all { it.book == PaperBookView.TEAM })
+        assertEquals(listOf("r-1"), query.orders(50).map { it.id })
+        assertEquals(setOf("t-1", "t-2"), query.orders(50, PaperBookView.TEAM).map { it.id }.toSet())
+        assertEquals(PaperBookView.TEAM, query.order("t-1")!!.book)
+        assertEquals(1, query.closedTrades().size)
+        assertEquals(2, query.closedTrades(PaperBookView.TEAM).size)
+        assertEquals(1, query.limitsToday().holdings)
+        assertEquals(2, query.limitsToday(PaperBookView.TEAM).holdings)
+        assertEquals(PaperBookView.TEAM, query.limitsToday(PaperBookView.TEAM).book)
+        assertEquals(1, query.paperStats().ordersTotal)
+        assertEquals(1, query.paperStats().closedTrades)
+        assertEquals(2, query.paperStats(PaperBookView.TEAM).ordersTotal)
+    }
+
+    @Test
+    fun theGoLiveGateCountsOnlyTheRulesBook() {
+        bookRows("TEAM", "t-1", "000660")
+        val trades = gate.gate().criteria.first { it.id == "paper_closed_trades" }
+        assertEquals(0, trades.current!!.toInt())
     }
 }

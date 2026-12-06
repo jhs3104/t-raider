@@ -8,6 +8,7 @@ import com.traid.trading.command.domain.vo.IndexMember
 import com.traid.trading.command.domain.vo.IndexMemberSet
 import com.traid.trading.command.domain.vo.IndexMembership
 import com.traid.trading.command.domain.vo.OrderKind
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.Rejection
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.SelectionOptions
@@ -101,7 +102,7 @@ class IndexScopeCycleTest {
         rig.judge()
         rig.cycle.run()
         rig.cycle.run()
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         rig.setAll(listOf(hynix))
         rig.price("100.5")
         rig.quotes.priceCalls.clear()
@@ -130,7 +131,7 @@ class IndexScopeCycleTest {
         rig.judge()
         rig.cycle.run()
         rig.cycle.run()
-        assertNotNull(rig.store.positions.find(SAMSUNG))
+        assertNotNull(rig.store.positions.find(PaperBook.RULES, SAMSUNG))
         rig.members =
             IndexMembership(
                 listOf(

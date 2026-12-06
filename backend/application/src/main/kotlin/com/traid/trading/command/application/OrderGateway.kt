@@ -70,9 +70,10 @@ class OrderGateway(
 
     fun submit(intent: OrderIntent): SubmitOutcome {
         val now = clock.instant()
-        val portfolio = portfolios.load(now)
-        val ledger = ledgers.get(DailyLedger.dateOf(now))
-        val unsettled = pendingFx.unsettled()
+        // 한도는 주문의 장부 안에서만 센다. 비상 정지는 장부와 상관없이 건다(ADR-0037).
+        val portfolio = portfolios.load(intent.book, now)
+        val ledger = ledgers.get(intent.book, DailyLedger.dateOf(now))
+        val unsettled = pendingFx.unsettled(intent.book)
 
         val quote = runCatching { quotes.lastPrice(intent.symbol, intent.market) }.getOrNull()
         val ageSeconds = quote?.let { Duration.between(it.at, now).seconds }
@@ -131,6 +132,7 @@ class OrderGateway(
 
         val request =
             BrokerOrderRequest(
+                book = intent.book,
                 orderId = id,
                 symbol = intent.symbol,
                 market = intent.market,

@@ -5,7 +5,11 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
+/** 모의 장부(ADR-0037). 도메인의 PaperBook을 다른 컨텍스트와 화면에 내놓는 이름이다. */
+enum class PaperBookView { RULES, TEAM }
+
 data class PositionView(
+    val book: PaperBookView,
     val symbol: String,
     val market: Market,
     val quantity: Int,
@@ -25,6 +29,7 @@ data class PositionView(
 )
 
 data class LimitsUsageView(
+    val book: PaperBookView,
     val date: LocalDate,
     val ordersToday: Int,
     val maxOrdersPerDay: Int,
@@ -38,6 +43,7 @@ data class LimitsUsageView(
 
 data class OrderView(
     val id: String,
+    val book: PaperBookView,
     val mode: String,
     val status: String,
     val kind: String,
@@ -137,6 +143,7 @@ data class TradingStatusView(
 )
 
 data class ClosedTradeView(
+    val book: PaperBookView,
     val symbol: String,
     val market: Market,
     val quantity: Int,
@@ -185,7 +192,7 @@ data class BacktestSummaryView(
     val chartFilter: Boolean = false,
 )
 
-/** ADR-0016 조건 3용 사실. */
+/** ADR-0016 조건 3용 사실. 실거래 통과 기준은 RULES 장부로만 본다(ADR-0037). */
 data class PaperStatsView(
     val firstOrderAt: Instant?,
     val ordersTotal: Int,
@@ -217,20 +224,25 @@ interface GoLiveGateQuery {
     fun gate(): GoLiveGateView
 }
 
+/** 장부를 받는 조회는 장부를 적지 않으면 RULES 장부를 본다. 비상 정지와 엔진 상태는 장부와 상관없다. */
 interface TradingQuery {
-    fun positions(): List<PositionView>
+    fun positions(book: PaperBookView = PaperBookView.RULES): List<PositionView>
 
-    fun orders(limit: Int): List<OrderView>
+    fun orders(
+        limit: Int,
+        book: PaperBookView = PaperBookView.RULES,
+    ): List<OrderView>
 
-    fun order(id: String): OrderView? = orders(Int.MAX_VALUE).firstOrNull { it.id == id }
+    /** 장부와 상관없이 ID로 찾는다. */
+    fun order(id: String): OrderView?
 
-    fun limitsToday(): LimitsUsageView
+    fun limitsToday(book: PaperBookView = PaperBookView.RULES): LimitsUsageView
 
     fun status(): TradingStatusView
 
-    fun closedTrades(): List<ClosedTradeView>
+    fun closedTrades(book: PaperBookView = PaperBookView.RULES): List<ClosedTradeView>
 
     fun latestBacktest(): BacktestSummaryView?
 
-    fun paperStats(): PaperStatsView
+    fun paperStats(book: PaperBookView = PaperBookView.RULES): PaperStatsView
 }

@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
 
-/** 멱등이다. 포지션이 닫히면 그 종목에 남은 매도 쪽 주문(보호·청산)을 취소한다. */
+/** 멱등이다. 체결은 주문의 장부에 반영한다. 포지션이 닫히면 같은 장부에서 그 종목에 남은 매도 쪽 주문(보호·청산)을 취소한다. */
 class FillProcessor(
     private val broker: Broker,
     private val orders: OrderRepository,
@@ -54,13 +54,13 @@ class FillProcessor(
             } else {
                 order.fill(fill)
             }
-        val change = PositionBookService.apply(positions.find(fill.symbol), filled, fill, fx)
+        val change = PositionBookService.apply(positions.find(order.book, fill.symbol), filled, fill, fx)
         val next = change.position
-        val ledger = ledgers.get(DailyLedger.dateOf(fill.at))
+        val ledger = ledgers.get(order.book, DailyLedger.dateOf(fill.at))
         // 주문, 보유 종목, 하루 장부, 거래 기록은 한 트랜잭션으로 바꾼다(ADR-0018).
         tx.inTransaction {
             orders.save(filled)
-            if (next != null) positions.save(next) else positions.delete(fill.symbol)
+            if (next != null) positions.save(next) else positions.delete(order.book, fill.symbol)
             if (fx != null) {
                 change.closedTrade?.let(trades::save)
                 ledgers.save(ledger.withFill(FxService.toKrw(change.realizedNative, fx), FxService.toKrw(fill.fee, fx)))
@@ -68,6 +68,7 @@ class FillProcessor(
                 log.warn("fill {} booked without an exchange rate; KRW amounts are pending", fill.fillId)
                 pendingFx.save(
                     PendingFxSettlement(
+                        filled.book,
                         filled.id,
                         fill.symbol,
                         fill.market,
@@ -85,7 +86,7 @@ class FillProcessor(
 
     private fun cancelOtherSells(closing: Order) {
         orders
-            .findByStatus(setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
+            .findByStatus(closing.book, setOf(OrderStatus.SUBMITTED, OrderStatus.UNKNOWN))
             .filter { it.symbol == closing.symbol && it.side == Side.SELL && it.id != closing.id }
             .forEach { other ->
                 // UNKNOWN은 대사로만 푼다. 취소 요청은 보내되 상태는 대사가 정한다.

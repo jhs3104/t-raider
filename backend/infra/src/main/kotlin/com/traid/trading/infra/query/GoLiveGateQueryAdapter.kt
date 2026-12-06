@@ -11,6 +11,7 @@ import com.traid.trading.command.domain.vo.PaperFacts
 import com.traid.trading.query.GoLiveCriterionView
 import com.traid.trading.query.GoLiveGateQuery
 import com.traid.trading.query.GoLiveGateView
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import java.math.BigDecimal
 import java.time.Clock
@@ -57,7 +58,8 @@ class GoLiveGateQueryAdapter(
                 costUsPct = costUsPct(),
             )
 
-        val stats = trading.paperStats()
+        // 실거래 통과 기준은 RULES 장부로만 잰다. TEAM 장부의 늘 미충족인 필수 항목은 ADR-0037 3단계에서 더한다.
+        val stats = trading.paperStats(PaperBookView.RULES)
         val paper =
             PaperFacts(
                 paperDays = stats.firstOrderAt?.let { Duration.between(it, clock.instant()).toDays() } ?: 0L,

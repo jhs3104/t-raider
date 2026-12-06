@@ -6,6 +6,7 @@ import com.traid.trading.command.domain.entity.KillSwitchState
 import com.traid.trading.command.domain.entity.Position
 import com.traid.trading.command.domain.vo.KillLevel
 import com.traid.trading.command.domain.vo.OrderId
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.ThresholdSample
 import com.traid.trading.command.domain.vo.TradingMode
 import org.junit.jupiter.api.Test
@@ -127,7 +128,7 @@ class EngineStartupTest {
     private fun mismatch(count: Int = 1) {
         repeat(count) { i ->
             rig.store.positions.save(
-                Position(Symbol("00${i}000"), Market.KR, 3, bd("100"), bd("0"), Instant.EPOCH, "r", OrderId("e$i")),
+                Position(PaperBook.RULES, Symbol("00${i}000"), Market.KR, 3, bd("100"), bd("0"), Instant.EPOCH, "r", OrderId("e$i")),
             )
         }
     }

@@ -6,6 +6,7 @@ import com.traid.trading.command.domain.vo.BreakoutHit
 import com.traid.trading.command.domain.vo.BreakoutKind
 import com.traid.trading.command.domain.vo.ChartSignal
 import com.traid.trading.command.domain.vo.DailyCandle
+import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.PricePoint
 import com.traid.trading.command.domain.vo.PricingOptions
 import com.traid.trading.command.domain.vo.PullbackHit
@@ -229,6 +230,7 @@ class SignalOutcomeServiceTest {
     fun `exits use the engine's order of stop, judgment and opinion, target, then maximum holding`() {
         val position =
             com.traid.trading.command.domain.entity.Position(
+                PaperBook.RULES,
                 Symbol("005930"),
                 Market.KR,
                 1,

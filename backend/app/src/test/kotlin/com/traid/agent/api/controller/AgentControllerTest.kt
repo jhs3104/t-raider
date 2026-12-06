@@ -32,6 +32,7 @@ import com.traid.support.web.ApiTestBeans
 import com.traid.support.web.assembler.OverviewAssembler
 import com.traid.trading.query.LimitsUsageView
 import com.traid.trading.query.OrderView
+import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import io.mockk.clearAllMocks
 import io.mockk.every
@@ -122,13 +123,25 @@ class AgentControllerTest {
     )
 
     private val limits =
-        LimitsUsageView(LocalDate.parse("2026-11-07"), 0, 10, BigDecimal.ZERO, BigDecimal.ZERO, 0, 5, BigDecimal("1000000"), false)
+        LimitsUsageView(
+            PaperBookView.RULES,
+            LocalDate.parse("2026-11-07"),
+            0,
+            10,
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            0,
+            5,
+            BigDecimal("1000000"),
+            false,
+        )
 
     private fun order(
         id: String,
         agentMessageIds: List<String>,
     ) = OrderView(
         id = id,
+        book = PaperBookView.RULES,
         mode = "PAPER",
         status = "FILLED",
         kind = "LIMIT",
