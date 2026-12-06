@@ -3,6 +3,8 @@ package com.traid.agent.command.application
 import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.entity.MeetingPost
 import com.traid.agent.command.domain.entity.MeetingToolCall
+import com.traid.agent.command.domain.entity.MeetingTrigger
+import com.traid.agent.command.domain.entity.SkippedMeetingTrigger
 import com.traid.agent.command.domain.entity.TeamDecision
 import com.traid.agent.command.domain.entity.TeamMeeting
 import com.traid.agent.command.domain.entity.TeamMeetingEnd
@@ -11,11 +13,13 @@ import com.traid.agent.command.domain.repository.TeamMeetingRepository
 import com.traid.agent.command.domain.service.MeetingPostCheckService
 import com.traid.agent.command.domain.vo.AgentKind
 import com.traid.agent.command.domain.vo.AgentMessageInput
+import com.traid.agent.command.domain.vo.EventMeetingHistory
 import com.traid.agent.command.domain.vo.InputKind
 import com.traid.agent.command.domain.vo.MeetingBudget
 import com.traid.agent.command.domain.vo.MeetingEndReason
 import com.traid.agent.command.domain.vo.MeetingPhase
 import com.traid.agent.command.domain.vo.MeetingSlot
+import com.traid.agent.command.domain.vo.MeetingTriggerKind
 import com.traid.agent.command.domain.vo.PostStatus
 import com.traid.agent.command.domain.vo.RejectionReason
 import com.traid.agent.command.domain.vo.TeamAction
@@ -55,6 +59,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -148,6 +153,19 @@ class MeetingChairTest {
             sessionDate: LocalDate,
             slot: MeetingSlot,
         ) = false
+
+        override fun insertSkippedTriggers(skipped: List<SkippedMeetingTrigger>) = Unit
+
+        override fun recordedTriggerRefs(
+            market: Market,
+            inputRefs: Collection<String>,
+        ) = emptySet<String>()
+
+        override fun eventHistory(
+            market: Market,
+            sessionDate: LocalDate,
+            since: Instant,
+        ) = EventMeetingHistory(0, null, emptyMap())
     }
 
     private val tools: TeamMeetingTools =
@@ -239,7 +257,7 @@ class MeetingChairTest {
     private fun hold(
         llm: TeamLlm,
         budget: MeetingBudget = MeetingBudget(),
-    ): MeetingOutcome = chair(llm, budget).hold(Market.KR, sessionDate, MeetingSlot.MIDDAY, listOf(held), listOf(candidate, quiet))
+    ): MeetingOutcome = chair(llm, budget).hold(Market.KR, sessionDate, MeetingSlot.PRE_OPEN, listOf(held), listOf(candidate, quiet))
 
     private fun post(
         text: String,
@@ -338,7 +356,8 @@ class MeetingChairTest {
         assertEquals(TeamDecisionStatus.ACCEPTED, d.status)
         assertFalse(d.budgetExceeded)
         assertEquals("team-decision-v1", d.promptVersion)
-        assertEquals(Instant.parse("2026-12-07T06:00:00Z"), d.validUntil)
+        // 정해진 회의의 결정은 다음 정해진 회의(다음 매매일 장전)까지 유효하다(ADR-0038).
+        assertEquals(Instant.parse("2026-12-07T23:20:00Z"), d.validUntil)
         assertEquals(listOf(candidate to TeamAction.BUY, held to TeamAction.SELL), d.items.map { it.symbol to it.action })
         assertEquals(BigDecimal("0.5000"), d.items[0].targetWeight)
 
@@ -611,4 +630,98 @@ class MeetingChairTest {
         createdAt = start.minusSeconds(600),
         inputs = listOf(AgentMessageInput(InputKind.INDICATOR, "KOSPI@2026-12-07T00:00:00Z")),
     )
+
+    private fun newsTrigger(
+        symbol: Symbol,
+        ago: Duration,
+    ) = MeetingTrigger(
+        UUID.randomUUID(),
+        Market.KR,
+        MeetingTriggerKind.NEWS,
+        symbol,
+        null,
+        "cluster:${UUID.randomUUID()}",
+        mapOf("probability" to BigDecimal("0.85")),
+        start.minus(ago),
+    )
+
+    private fun holdEvent(
+        llm: TeamLlm,
+        triggers: List<MeetingTrigger> = listOf(newsTrigger(candidate, Duration.ofMinutes(3))),
+    ): MeetingOutcome = chair(llm).holdEvent(Market.KR, sessionDate, listOf(held), triggers)
+
+    @Test
+    fun anEventMeetingPutsTheHoldingsAndTheEventSymbolsOnItsAgendaAndKeepsItsTriggers() {
+        val triggers = listOf(newsTrigger(candidate, Duration.ofMinutes(3)), newsTrigger(quiet, Duration.ofMinutes(1)))
+        // 종목 역할은 브리핑에서 quiet에 입장을 내지 않지만, 사건 종목이라 의제에 오른다.
+        val llm = TeamLlm(clock, reply = standard())
+        holdEvent(llm, triggers)
+
+        val m = meetings.meetings.single()
+        assertEquals(MeetingSlot.EVENT, m.slot)
+        assertEquals(MeetingBudget.EVENT, m.budget)
+        assertEquals(triggers, m.triggers)
+        assertEquals(Duration.ofMinutes(3), m.triggerDelay)
+        assertEquals(listOf(held, candidate, quiet), m.agendaPool)
+        assertEquals(listOf(held, candidate, quiet), meetings.ends.single().agenda)
+        assertTrue(llm.seen.all { (it.user["meeting"] as Map<*, *>)["slot"] == "EVENT" })
+        // 사건 회의의 결정은 그 매매일 장 마감까지 유효하다(다음 정해진 회의보다 이르다).
+        assertEquals(Instant.parse("2026-12-07T06:30:00Z"), meetings.decisions.single().validUntil)
+    }
+
+    @Test
+    fun anIndexEventMeetingHasOnlyTheHoldingsOnItsAgenda() {
+        val index =
+            MeetingTrigger(
+                UUID.randomUUID(),
+                Market.KR,
+                MeetingTriggerKind.INDEX_MOVE,
+                null,
+                "KOSPI",
+                "index:KOSPI@2026-12-07:-1",
+                emptyMap(),
+                start,
+            )
+        holdEvent(TeamLlm(clock, reply = standard()), listOf(index))
+        assertEquals(listOf(held), meetings.ends.single().agenda)
+    }
+
+    @Test
+    fun anEventMeetingStaysWithinFourRoundsAndTwentyFiveCalls() {
+        val llm = TeamLlm(clock, reply = standard(traderReady = false))
+        val outcome = holdEvent(llm)
+
+        assertEquals(25, llm.seen.size)
+        assertEquals(25, outcome.llmCalls)
+        assertTrue(outcome.rounds <= 4)
+        assertTrue(llm.seen.all { it.round <= 4 })
+        assertTrue(outcome.end.budgetExceeded)
+        val d = meetings.decisions.single()
+        assertTrue(d.budgetExceeded)
+        assertTrue(d.items.none { it.action == TeamAction.BUY })
+
+        // 정해진 회의라면 같은 진행이 6라운드까지 간다.
+        val scheduled = hold(TeamLlm(clock, reply = standard(traderReady = false)))
+        assertEquals(6, scheduled.rounds)
+    }
+
+    @Test
+    fun anEventMeetingStopsAtTwelveMinutes() {
+        val llm = TeamLlm(clock, after = { Duration.ofMinutes(1) }, reply = standard(traderReady = false))
+        val outcome = holdEvent(llm)
+
+        assertEquals(MeetingEndReason.BUDGET_TIME, outcome.end)
+        assertEquals(12, llm.seen.size)
+        val d = meetings.decisions.single()
+        assertEquals(TeamDecisionDiscard.BUDGET, d.discardReason)
+        assertTrue(d.items.isEmpty())
+        assertTrue(Duration.between(start, meetings.ends.single().endedAt) <= Duration.ofMinutes(12))
+    }
+
+    @Test
+    fun aScheduledMeetingCannotBeHeldAsAnEventMeeting() {
+        assertFailsWith<IllegalArgumentException> {
+            chair(TeamLlm(clock, reply = standard())).hold(Market.KR, sessionDate, MeetingSlot.EVENT, listOf(held), emptyList())
+        }
+    }
 }

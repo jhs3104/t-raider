@@ -1,6 +1,9 @@
 package com.traid.agent.command.domain.entity
 
+import com.traid.agent.command.domain.vo.MeetingBudget
 import com.traid.agent.command.domain.vo.MeetingPhase
+import com.traid.agent.command.domain.vo.MeetingSlot
+import com.traid.agent.command.domain.vo.MeetingTriggerKind
 import com.traid.agent.command.domain.vo.PostFields
 import com.traid.agent.command.domain.vo.PostStatus
 import com.traid.agent.command.domain.vo.TeamAction
@@ -13,7 +16,9 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -141,5 +146,50 @@ class TeamMeetingTest {
         assertFailsWith<IllegalArgumentException> { post(PostStatus.POSTED, pass, null) }
         assertFailsWith<IllegalArgumentException> { post(PostStatus.PASSED, said, null) }
         assertFailsWith<IllegalArgumentException> { post(PostStatus.POSTED, said, "url") }
+    }
+
+    private fun trigger(
+        kind: MeetingTriggerKind,
+        ago: Duration,
+        symbol: String? = "000660",
+        indexId: String? = null,
+        market: Market = Market.KR,
+    ) = MeetingTrigger(UUID.randomUUID(), market, kind, symbol?.let(::Symbol), indexId, "ref:${kind.name}", emptyMap(), now.minus(ago))
+
+    private fun meeting(
+        slot: MeetingSlot,
+        triggers: List<MeetingTrigger>,
+    ) = TeamMeeting(meetingId, Market.KR, LocalDate.of(2026, 12, 7), slot, "ollama:test", MeetingBudget.EVENT, emptyList(), now, triggers)
+
+    @Test
+    fun anEventMeetingKeepsItsEarliestTriggerAndTheDelayFromItToTheStart() {
+        val first = trigger(MeetingTriggerKind.DISCLOSURE, Duration.ofMinutes(4))
+        val m = meeting(MeetingSlot.EVENT, listOf(trigger(MeetingTriggerKind.NEWS, Duration.ofMinutes(1)), first))
+        assertEquals(first, m.firstTrigger)
+        assertEquals(Duration.ofMinutes(4), m.triggerDelay)
+        assertEquals(null, meeting(MeetingSlot.PRE_OPEN, emptyList()).triggerDelay)
+    }
+
+    @Test
+    fun onlyAnEventMeetingHasTriggersAndTheyAreFromItsMarketAndBeforeItsStart() {
+        assertFailsWith<IllegalArgumentException> { meeting(MeetingSlot.EVENT, emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            meeting(MeetingSlot.PRE_OPEN, listOf(trigger(MeetingTriggerKind.NEWS, Duration.ofMinutes(1))))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            meeting(MeetingSlot.EVENT, listOf(trigger(MeetingTriggerKind.NEWS, Duration.ofMinutes(1), "AAPL", market = Market.US)))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            meeting(MeetingSlot.EVENT, listOf(trigger(MeetingTriggerKind.NEWS, Duration.ofMinutes(-1))))
+        }
+    }
+
+    @Test
+    fun anIndexTriggerHasAnIndexAndNoSymbolAndOtherTriggersTheReverse() {
+        trigger(MeetingTriggerKind.INDEX_MOVE, Duration.ZERO, null, "KOSPI")
+        assertFailsWith<IllegalArgumentException> { trigger(MeetingTriggerKind.INDEX_MOVE, Duration.ZERO, "005930", "KOSPI") }
+        assertFailsWith<IllegalArgumentException> { trigger(MeetingTriggerKind.PRICE_MOVE, Duration.ZERO, null, "KOSPI") }
+        assertEquals("KOSPI", trigger(MeetingTriggerKind.INDEX_MOVE, Duration.ZERO, null, "KOSPI").subject)
+        assertEquals("000660", trigger(MeetingTriggerKind.NEWS, Duration.ZERO).subject)
     }
 }

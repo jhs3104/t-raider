@@ -357,4 +357,20 @@ class TeamFenceServiceTest {
         TeamRule(minStopPct = bd("2"), maxStopPct = bd("10"), defaultStopPct = bd("2"), maxHoldingTradingDays = 1)
         TeamRule(minStopPct = bd("3"), maxStopPct = bd("8"), defaultStopPct = bd("8"), maxHoldingTradingDays = 20)
     }
+
+    /** ADR-0038 4절: 같은 종목에 유효한 결정이 둘 이상이면 가장 늦게 정한 것만 쓴다. */
+    @Test
+    fun onlyTheLatestDecisionPerSymbolIsKept() {
+        val early = decision(TeamAction.BUY, decidedAt = now.minusSeconds(3600)).copy(decisionId = "pre-open")
+        val late = decision(TeamAction.SELL, decidedAt = now.minusSeconds(60)).copy(decisionId = "event")
+        val other =
+            decision(
+                TeamAction.HOLD,
+                symbol = Symbol("000660"),
+                decidedAt = now.minusSeconds(3600),
+            ).copy(decisionId = "pre-open", seq = 2)
+        val us = decision(TeamAction.BUY, symbol = samsung, market = Market.US, decidedAt = now.minusSeconds(3600)).copy(decisionId = "us")
+        assertEquals(listOf(other, us, late), TeamFenceService.latestPerSymbol(listOf(late, early, other, us)))
+        assertEquals(listOf(late), TeamFenceService.latestPerSymbol(listOf(early, late)))
+    }
 }

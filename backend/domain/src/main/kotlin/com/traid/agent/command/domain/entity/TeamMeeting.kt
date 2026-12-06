@@ -4,6 +4,7 @@ import com.traid.agent.command.domain.vo.MeetingBudget
 import com.traid.agent.command.domain.vo.MeetingEndReason
 import com.traid.agent.command.domain.vo.MeetingPhase
 import com.traid.agent.command.domain.vo.MeetingSlot
+import com.traid.agent.command.domain.vo.MeetingTriggerKind
 import com.traid.agent.command.domain.vo.PostFields
 import com.traid.agent.command.domain.vo.PostStatus
 import com.traid.agent.command.domain.vo.TeamAction
@@ -11,13 +12,18 @@ import com.traid.agent.command.domain.vo.TeamDecisionItem
 import com.traid.agent.command.domain.vo.TeamDecisionStatus
 import com.traid.agent.command.domain.vo.TeamRole
 import com.traid.agent.command.domain.vo.TeamTool
+import com.traid.agent.command.domain.vo.TriggerSkipReason
 import com.traid.common.Market
 import com.traid.common.Symbol
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** 회의(ADR-0037 3절). 시작할 때 넣고, 끝은 [TeamMeetingEnd]로 따로 넣는다. 넣기만 하고 고치지 않는다. */
+/**
+ * 회의(ADR-0037 3절). 시작할 때 넣고, 끝은 [TeamMeetingEnd]로 따로 넣는다. 넣기만 하고 고치지 않는다.
+ * 사건 회의([MeetingSlot.EVENT])만 [triggers]를 갖는다(ADR-0038 5절). 기다리는 동안 모인 사건이 모두 들어간다.
+ */
 data class TeamMeeting(
     val id: UUID,
     val market: Market,
@@ -27,11 +33,52 @@ data class TeamMeeting(
     val budget: MeetingBudget,
     val agendaPool: List<Symbol>,
     val startedAt: Instant,
+    val triggers: List<MeetingTrigger> = emptyList(),
 ) {
     init {
         require(modelId.isNotBlank() && modelId.length <= 100) { "modelId" }
+        require((slot == MeetingSlot.EVENT) == triggers.isNotEmpty()) { "only an event meeting has triggers" }
+        require(triggers.all { it.market == market && !it.observedAt.isAfter(startedAt) }) { "triggers" }
     }
+
+    val firstTrigger: MeetingTrigger? get() = triggers.minWithOrNull(compareBy({ it.observedAt }, { it.inputRef }))
+
+    /** 사건에서 회의 시작까지(ADR-0038 5절). 가장 이른 사건부터 잰다. */
+    val triggerDelay: Duration? get() = firstTrigger?.let { Duration.between(it.observedAt, startedAt) }
 }
+
+/**
+ * 회의 사건(ADR-0038 2절). [inputRef]는 사건 입력 ID다: 공시 판정(`disclosure:<메시지 ID>`), 사건 묶음(`cluster:<ID>`),
+ * 가격·지수(`price:<종목>@<매매일>:<단계>`, `index:<지수>@<매매일>:<단계>`). 같은 입력은 한 번만 기록한다.
+ * [values]는 사건을 정한 값(확률, 가격, 등락률 등)이다.
+ */
+data class MeetingTrigger(
+    val id: UUID,
+    val market: Market,
+    val kind: MeetingTriggerKind,
+    val symbol: Symbol?,
+    val indexId: String?,
+    val inputRef: String,
+    val values: Map<String, Any?>,
+    val observedAt: Instant,
+) {
+    init {
+        require((kind == MeetingTriggerKind.INDEX_MOVE) == (symbol == null)) { "only an index move has no symbol" }
+        require((kind == MeetingTriggerKind.INDEX_MOVE) == (indexId != null)) { "an index move has an index" }
+        require(indexId == null || indexId.length in 1..20) { "index id" }
+        require(inputRef.isNotBlank() && inputRef.length <= 200) { "input ref" }
+    }
+
+    /** 같은 대상 쉬는 시간(ADR-0038 3절)의 열쇠: 종목 코드나 지수 ID. */
+    val subject: String get() = symbol?.value ?: indexId!!
+}
+
+/** 회의를 열지 못한 사건과 그 이유(ADR-0038 3절). 넣기만 한다. */
+data class SkippedMeetingTrigger(
+    val trigger: MeetingTrigger,
+    val reason: TriggerSkipReason,
+    val recordedAt: Instant,
+)
 
 /** 끝 줄이 없는 회의는 도중에 멈춘 것이다. */
 data class TeamMeetingEnd(

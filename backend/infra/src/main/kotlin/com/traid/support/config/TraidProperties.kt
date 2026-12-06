@@ -180,6 +180,23 @@ data class TraidProperties(
         val maxRounds: Int = 6,
         val maxCalls: Int = 40,
         val maxDuration: Duration = Duration.ofMinutes(20),
+        val event: AgentTeamEvent = AgentTeamEvent(),
+    )
+
+    /** 사건 회의(ADR-0038). 기본값은 ADR-0038 2·3절의 숫자다. 팀 회의(enabled)가 켜져 있을 때만 돈다. */
+    data class AgentTeamEvent(
+        val enabled: Boolean = true,
+        val maxPerDay: Int = 6,
+        val minGap: Duration = Duration.ofMinutes(20),
+        val symbolCooldown: Duration = Duration.ofHours(2),
+        val maxAge: Duration = Duration.ofHours(1),
+        val lookback: Duration = Duration.ofHours(2),
+        val maxRounds: Int = 4,
+        val maxCalls: Int = 25,
+        val maxDuration: Duration = Duration.ofMinutes(12),
+        val newsMinProbability: BigDecimal = BigDecimal("0.8"),
+        val priceMove: BigDecimal = BigDecimal("0.05"),
+        val indexMove: BigDecimal = BigDecimal("0.02"),
     )
 
     /** ADR-0022 1단계(그림자)에서는 엔진이 협의 결과를 쓰지 않는다. */

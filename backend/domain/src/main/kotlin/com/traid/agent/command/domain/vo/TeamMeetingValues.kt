@@ -4,12 +4,54 @@ import com.traid.common.Market
 import com.traid.common.Symbol
 import java.math.BigDecimal
 import java.time.Duration
+import java.time.Instant
 
 /** 회의의 LLM 역할(ADR-0037 2절). 의장은 코드라서 여기에 없다. */
 enum class TeamRole { STOCK_ANALYST, NEWS_ANALYST, MARKET_ANALYST, RISK, TRADER }
 
-/** 시장마다 하루 세 번(ADR-0037 3절). */
-enum class MeetingSlot { PRE_OPEN, MIDDAY, PRE_CLOSE }
+/**
+ * 회의 종류(ADR-0038 1절). 정해진 회의는 [PRE_OPEN] 하나이고, 장중에는 사건이 [EVENT]를 연다.
+ * [MIDDAY]와 [PRE_CLOSE]는 ADR-0037 일정에서 열린 기록을 읽으려고 남긴다. 새로 열지 않는다.
+ */
+enum class MeetingSlot { PRE_OPEN, MIDDAY, PRE_CLOSE, EVENT }
+
+/** 회의 사건(ADR-0038 2절). */
+enum class MeetingTriggerKind { DISCLOSURE, NEWS, PRICE_MOVE, INDEX_MOVE }
+
+/**
+ * 사건이 회의를 열지 못한 이유(ADR-0038 3절). 회의 사이 간격이나 다른 회의 때문에 기다리는 사건은 이유를 남기지 않고 다음 회의로 모은다.
+ * [NO_HOLDINGS]는 지수 사건인데 그 시장에 TEAM 보유 종목이 없어 의제가 없는 것이다.
+ * [STALE]은 앱이 멈췄다 뜬 뒤처럼 사건이 [EventMeetingLimits.maxAge]보다 오래된 것이다.
+ */
+enum class TriggerSkipReason { OUTSIDE_SESSION, DAILY_CAP, SUBJECT_COOLDOWN, STALE, NO_HOLDINGS }
+
+/** 사건 회의의 상한과 사건 기준(ADR-0038 2·3절). */
+data class EventMeetingLimits(
+    val maxPerDay: Int = 6,
+    val minGap: Duration = Duration.ofMinutes(20),
+    val subjectCooldown: Duration = Duration.ofHours(2),
+    val maxAge: Duration = Duration.ofHours(1),
+    /** 한 회의의 의제에 올리는 사건 종목 수. 넘는 사건은 다음 회의를 기다린다. ADR-0037의 후보 수(5)와 같다. */
+    val maxSubjects: Int = 5,
+    /** 뉴스 관문(ADR-0035)과 같은 숫자다. */
+    val newsMinProbability: BigDecimal = BigDecimal("0.8"),
+    val priceMove: BigDecimal = BigDecimal("0.05"),
+    val indexMove: BigDecimal = BigDecimal("0.02"),
+) {
+    init {
+        require(maxPerDay >= 0 && maxSubjects >= 1) { "event meeting caps" }
+        require(!minGap.isNegative && !subjectCooldown.isNegative && maxAge.toMinutes() >= 1) { "event meeting durations" }
+        require(newsMinProbability > BigDecimal.ZERO && newsMinProbability <= BigDecimal.ONE) { "news probability" }
+        require(priceMove.signum() > 0 && indexMove.signum() > 0) { "move thresholds" }
+    }
+}
+
+/** 시장 하나의 사건 회의 기록 요약. [subjectMeetingAt]은 사건 대상(종목 코드나 지수 ID)마다 그 사건이 연 회의의 가장 늦은 시작 시각이다. */
+data class EventMeetingHistory(
+    val eventMeetingsToday: Int,
+    val lastMeetingEndedAt: Instant?,
+    val subjectMeetingAt: Map<String, Instant>,
+)
 
 enum class MeetingPhase { BRIEFING, ROUND, RISK_REVIEW }
 
@@ -91,6 +133,11 @@ data class MeetingBudget(
 
     init {
         require(maxRounds >= 1 && maxCalls > reservedCalls && !maxDuration.isNegative && !maxDuration.isZero) { "meeting budget" }
+    }
+
+    companion object {
+        /** 사건 회의의 예산(ADR-0038 3절). */
+        val EVENT = MeetingBudget(maxRounds = 4, maxCalls = 25, maxDuration = Duration.ofMinutes(12))
     }
 }
 

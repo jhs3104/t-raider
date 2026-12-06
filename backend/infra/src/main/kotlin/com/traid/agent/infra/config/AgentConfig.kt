@@ -10,12 +10,14 @@ import com.traid.agent.command.application.DeliberationFollowUps
 import com.traid.agent.command.application.DeliberationUseCase
 import com.traid.agent.command.application.MarketCalendar
 import com.traid.agent.command.application.MeetingChair
+import com.traid.agent.command.application.MeetingTriggerScanner
 import com.traid.agent.command.application.OpinionSnapshotBuilder
 import com.traid.agent.command.application.TeamMeetingSettings
 import com.traid.agent.command.application.TeamMeetingTools
 import com.traid.agent.command.application.TeamMeetingUseCase
 import com.traid.agent.command.application.TradeOpinionUseCase
 import com.traid.agent.command.domain.repository.AgentRejectionRepository
+import com.traid.agent.command.domain.vo.EventMeetingLimits
 import com.traid.agent.command.domain.vo.MeetingBudget
 import com.traid.agent.command.domain.vo.OpinionTriggerConfig
 import com.traid.agent.infra.client.OllamaAgentLlm
@@ -175,7 +177,7 @@ class AgentConfig {
         transactions: PlatformTransactionManager,
     ) = JdbcTeamMeetingStore(jdbc, transactions)
 
-    /** ADR-0037 2단계(그림자). 회의 도구는 다른 컨텍스트의 query만 읽는다. */
+    /** ADR-0037의 팀 회의와 ADR-0038의 사건 회의. 회의 도구와 사건 찾기는 다른 컨텍스트의 query만 읽는다. */
     @Bean
     fun teamMeetingService(
         props: TraidProperties,
@@ -192,6 +194,7 @@ class AgentConfig {
         clock: Clock,
     ): TeamMeetingUseCase {
         val t = props.agent.team
+        val e = t.event
         val chair =
             MeetingChair(
                 llm,
@@ -199,8 +202,27 @@ class AgentConfig {
                 meetings,
                 clock,
                 MeetingBudget(t.maxRounds, t.maxCalls, t.maxDuration),
+                MeetingBudget(e.maxRounds, e.maxCalls, e.maxDuration),
                 calendar::isTradingDay,
             )
+        val settings =
+            TeamMeetingSettings(
+                enabled = t.enabled,
+                poolSize = t.poolSize,
+                eventsEnabled = e.enabled,
+                eventLimits =
+                    EventMeetingLimits(
+                        maxPerDay = e.maxPerDay,
+                        minGap = e.minGap,
+                        subjectCooldown = e.symbolCooldown,
+                        maxAge = e.maxAge,
+                        newsMinProbability = e.newsMinProbability,
+                        priceMove = e.priceMove,
+                        indexMove = e.indexMove,
+                    ),
+                eventLookback = e.lookback,
+            )
+        val triggers = MeetingTriggerScanner(store, clusters, judgments, market, settings.eventLimits, settings.eventLookback)
         return TeamMeetingUseCase(
             chair,
             meetings,
@@ -208,8 +230,9 @@ class AgentConfig {
             trading,
             index,
             clusters,
+            triggers,
             calendar,
-            TeamMeetingSettings(enabled = t.enabled, poolSize = t.poolSize),
+            settings,
             clock,
         )
     }

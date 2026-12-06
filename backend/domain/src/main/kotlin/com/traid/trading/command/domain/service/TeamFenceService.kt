@@ -37,6 +37,19 @@ object TeamFenceService {
 
     private val HUNDRED = BigDecimal(100)
 
+    /**
+     * 같은 (시장, 종목)에 유효한 결정이 둘 이상이면 가장 늦게 정한 것만 남긴다(ADR-0038 4절). 정해진 회의와 사건 회의의 결정이 겹칠 수 있다.
+     * 결정 시각이 같으면 결정 ID가 큰 쪽이다. 남은 것은 (결정 시각, 결정 ID, 줄 번호) 순이다.
+     */
+    fun latestPerSymbol(decisions: List<TeamDecisionInput>): List<TeamDecisionInput> {
+        val order = compareBy<TeamDecisionInput>({ it.decidedAt }, { it.decisionId }, { it.seq })
+        return decisions
+            .groupBy { it.market to it.symbol }
+            .values
+            .map { it.maxWith(order) }
+            .sortedWith(order)
+    }
+
     fun decide(
         team: TeamRule,
         limits: TradingLimits,
