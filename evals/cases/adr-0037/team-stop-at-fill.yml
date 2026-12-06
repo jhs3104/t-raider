@@ -1,0 +1,8 @@
+id: ADR-0037#team-stop-at-fill
+claim: TEAM 매수의 보호 손절은 주문 때 마지막 가격으로 한 번 추정해 기록하고, 체결 뒤 평균 체결가로 다시 정한다. 팀 손절가가 평균 체결가의 -minStopPct ~ -maxStopPct 안이면 그 값, 아니면 -defaultStopPct라서 체결가가 달라도 범위를 벗어나지 않고 손절가는 체결가보다 낮다. 범위 값이 없거나 ADR보다 느슨하게 고친 기록이면 ADR의 기본 범위를 쓴다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - TeamFenceServiceTest.theStopIsSetAgainAtTheFillPriceAndStaysInsideTheFence
+  - TeamFenceServiceTest.aMissingOrTamperedFenceRecordFallsBackToTheAdrRange
+  - TeamBookCycleTest.theProtectiveStopIsSetAgainAtTheFillPrice

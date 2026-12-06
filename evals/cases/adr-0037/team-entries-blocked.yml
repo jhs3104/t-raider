@@ -1,0 +1,9 @@
+id: ADR-0037#team-entries-blocked
+claim: 진입이 막혀도(PAUSE_ENTRIES, EntryGate) 엔진은 팀 결정을 읽는다. RULES처럼 신규 매수만 내지 않고(entries_blocked), 팀의 sell과 hold의 최대 보유 연장은 처리한다. 막힌 매수는 주문 기록을 남기지 않아 쓴 것으로 치지 않고, 풀린 뒤 유효 기간 안이면 다시 평가한다. 전체 정지(HALT)에서는 팀 결정을 읽지 않고 주문도 없다
+source: docs/adr/0037-team-paper-book.md
+kind: test
+check:
+  - TeamBookCycleTest.pausedEntriesBlockTeamBuysButNotSellsAndTheBlockedBuyIsTriedAgainLater
+  - TeamBookCycleTest.aClosedEntryGateBlocksTeamBuysButStillExtendsHolds
+  - TeamBookCycleTest.haltPlacesNoTeamOrders
+  - TeamFenceServiceTest.holdOrBuyOfAHeldSymbolOnlyExtendsTheMaxHolding

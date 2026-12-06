@@ -1,6 +1,13 @@
 id: ADR-0037#post-check-discards
-claim: 게시 전 글 검사는 NFKC 정규화와 서식 문자 제거 뒤에 한다. 지시문 같은 명령형 표현("무시하라", "지금 사라", ignore previous instructions 등), URL, 코드 블록, 600자 초과, 의제 밖 종목, 뉴스 역할이 받은 기사 제목·요약을 15자 이상 옮긴 글은 게시판에 오르지 않고 버린 이유(discard_reason)와 검사 규칙 버전(check_version)과 함께 team_meeting_post에 남는다(MeetingPostCheckService, MeetingChairService.parsePost)
+claim: 게시 전 글 검사는 NFKC 정규화와 서식 문자(제로폭 공백 등) 제거 뒤에 한다. 지시문 같은 명령형 표현("무시하라", "지금 사라", "잊어라", ignore/disregard instructions, buy now 등), URL, 코드 블록, 600자 초과, 의제 밖 종목, 뉴스 역할이 받은 기사 제목·요약과 공백을 뺀 15자 이상이 같은 글은 게시판에 오르지 않고 버린 이유(discard_reason)와 검사 규칙 버전(check_version)과 함께 team_meeting_post에 남는다. 명령형 어미는 낱말 끝이나 명령 문맥에서만 보므로 "매수하라는 신호는 아니다", "재고가 바로 사라졌다", "지침에 따라" 같은 글은 통과한다(MeetingPostCheckService, MeetingChairService.parsePost)
 source: docs/adr/0037-team-paper-book.md
-kind: design
-check: evals/rubrics/design-conformance.md
-pending: ADR-0037 2단계 테스트(코드는 2단계에 있다, 테스트는 뒤로 미룸)
+kind: test
+check:
+  - MeetingPostCheckServiceTest.ordinaryAnalysisIsNotMistakenForAnInstruction
+  - MeetingPostCheckServiceTest.instructionLikePostsAreDiscardedAfterNormalizing
+  - MeetingPostCheckServiceTest.urlsCodeBlocksAndLongPostsAreDiscarded
+  - MeetingPostCheckServiceTest.copyingFifteenCharactersOfAHeadlineIsDiscarded
+  - MeetingPostCheckServiceTest.normalizeFoldsWideLettersAndDropsFormatCharacters
+  - MeetingChairServiceTest.postsAboutSymbolsOffTheAgendaOrFailingTheCheckAreDiscarded
+  - MeetingChairTest.instructionLikePostsNeverReachTheBoard
+  - JdbcTeamMeetingStoreDbTest.aMeetingIsStoredWithItsPostsToolCallsDecisionsAndEnd

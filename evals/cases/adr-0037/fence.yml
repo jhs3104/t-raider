@@ -1,6 +1,28 @@
 id: ADR-0037#fence
 claim: 엔진은 TEAM 결정에 울타리를 강제한다. 대상 종목 밖은 거절하고, 수량은 목표 비중 × 종목당 한도 안에서 엔진이 계산하며, 손절가가 진입가 -2%~-10% 밖이거나 없으면 -5%를 쓰고, 보호 손절 없이 매수가 나가지 않으며, 20거래일이 지나면 판다(시험한다)
 source: docs/adr/0037-team-paper-book.md
-kind: design
-check: evals/rubrics/design-conformance.md
-pending: ADR-0037 3단계(코드는 있고 테스트는 사용자 결정으로 뒤로 미룸)
+kind: test
+check:
+  - TeamFenceServiceTest.aBuyOutsideTheEngineScopeIsRejected
+  - TeamFenceServiceTest.theQuantityIsTheTargetWeightOfThePerSymbolLimitAtTheLimitPrice
+  - TeamFenceServiceTest.aWeightThatBuysLessThanOneShareOrIsOutOfRangeIsRejected
+  - TeamFenceServiceTest.theLimitPriceIsTheLastPricePlusOrMinusTheBandRoundedInside
+  - TeamFenceServiceTest.theTeamStopIsUsedInsideTwoToTenPercentAndFivePercentOtherwise
+  - TeamFenceServiceTest.everyBuyCarriesAProtectiveStopBelowThePriceAndTheFenceItWasSetIn
+  - TeamFenceServiceTest.anExpiredOrFutureDecisionIsRejected
+  - TeamFenceServiceTest.aDecisionItemIsNotUsedTwice
+  - TeamFenceServiceTest.aSellOfASymbolNotHeldIsRejected
+  - TeamFenceServiceTest.aSellSellsTheWholePosition
+  - TeamFenceServiceTest.holdOrBuyOfAHeldSymbolOnlyExtendsTheMaxHolding
+  - TeamFenceServiceTest.aTeamPositionIsSoldAfterTwentyTradingDays
+  - TeamFenceServiceTest.theTeamRuleRefusesAFenceLooserThanTheAdr
+  - CandidateSelectorScopeTest.indexScopeIsTheFreshIndexMembersOfThatMarket
+  - CandidateSelectorScopeTest.staleOrMissingMembershipPutsNothingInScope
+  - CandidateSelectorScopeTest.watchlistScopeMatchesTheSameSymbolWrittenDifferently
+  - TradingRulesTeamLoaderTest.aFenceLooserThanTheAdrIsRefused
+  - TradingRulesTeamLoaderTest.anUnknownTeamKeyIsRefused
+  - TeamBookCycleTest.aTeamBuyGoesThroughTheGatewayIntoTheTeamBookWithAProtectiveStop
+  - TeamBookCycleTest.teamOrdersUseTheTeamBooksLimitsAndNotTheRulesBooks
+  - TeamBookCycleTest.aDecisionReadByManyCyclesOrdersOnce
+  - TeamBookCycleTest.aDisabledTeamReadsNoDecisionsButTeamPositionsKeepTheirStopAndMaxHolding
+  - TeamBookCycleTest.haltPlacesNoTeamOrders

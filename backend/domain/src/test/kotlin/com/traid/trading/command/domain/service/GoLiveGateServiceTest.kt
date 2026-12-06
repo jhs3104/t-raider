@@ -96,6 +96,35 @@ class GoLiveGateServiceTest {
         assertEquals(false, GoLiveGateService.allMet(all))
     }
 
+    /** ADR-0037: TEAM 장부는 모의 전용이다. 다른 기준이 모두 채워져도, 어느 진입 경로가 켜져 있든 이 필수 항목은 채워지지 않는다. */
+    @Test
+    fun theTeamBookItemIsRequiredAndNeverMet() {
+        val pathSets =
+            listOf(
+                EntryPaths(judgment = true, opinion = false),
+                EntryPaths(judgment = false, opinion = false),
+                EntryPaths(judgment = true, opinion = true),
+                EntryPaths.ALL,
+            )
+        for (paths in pathSets) {
+            val all =
+                GoLiveGateService.evaluate(
+                    ModelCheckFacts(100, 100, 100, true),
+                    sample(1000, "0.02", "0.01"),
+                    paper(60, "x", 100, 100, "9999", 0),
+                    paths = paths,
+                )
+            val team = all.single { it.id == GoLiveGateService.TEAM_BOOK_PAPER_ONLY }
+            assertEquals("team_book_paper_only", team.id)
+            assertTrue(team.required, "required for $paths")
+            assertEquals(false, team.met, "never met for $paths")
+            assertEquals(false, GoLiveGateService.allMet(all))
+            assertEquals(false, GoLiveGateService.allMet(all.map { if (it.id == team.id) it else it.copy(met = true) }))
+        }
+        val nothing = GoLiveGateService.evaluate(null, sample(), paper(), paths = EntryPaths(judgment = false, opinion = false))
+        assertEquals(false, nothing.single { it.id == GoLiveGateService.TEAM_BOOK_PAPER_ONLY }.met)
+    }
+
     @Test
     fun textIsKoreanAndIdsAreStable() {
         val all = GoLiveGateService.evaluate(null, sample(), paper(), paths = EntryPaths(judgment = true, opinion = false))
