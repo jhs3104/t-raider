@@ -568,7 +568,8 @@ class RunTradingCycle(
 
     /**
      * TEAM 장부(ADR-0037 6절). 최대 보유 청산은 팀이 꺼져 있어도 TEAM 보유 종목에 돈다(진입 멈춤이어도 청산은 한다).
-     * 팀 결정은 `team.enabled`이고 진입이 막히지 않았을 때만 읽는다. 결정은 울타리를 거쳐 주문 게이트로 간다.
+     * 팀 결정은 `team.enabled`일 때 읽고 울타리를 거쳐 주문 게이트로 간다. 진입이 막혔으면(PAUSE_ENTRIES, EntryGate)
+     * RULES처럼 신규 매수만 내지 않고, 팀의 sell과 최대 보유 연장은 그대로 한다.
      */
     private fun runTeamBook(
         r: Run,
@@ -577,11 +578,11 @@ class RunTradingCycle(
     ) {
         val team = rules.team
         val held = positions.findAll(PaperBook.TEAM)
-        val decide = team.enabled && !entriesBlocked
+        val decide = team.enabled
         if (held.isEmpty() && !decide) return
         val open = openMarkets(now)
         var portfolio = portfolios.load(PaperBook.TEAM, now)
-        val exited = mutableSetOf<Symbol>()
+        val exited = mutableSetOf<Pair<Market, Symbol>>()
 
         fun snapshotOf(
             symbol: Symbol,
@@ -607,8 +608,10 @@ class RunTradingCycle(
             r.guarded("team maxHolding ${p.symbol.value}", Unit) {
                 val snap = snapshotOf(p.symbol, p.market, closesFor(p)) ?: return@guarded
                 val intent = TeamFenceService.maxHoldingExit(team, limits, p, snap, portfolio, rules.version, now) ?: return@guarded
-                r.results += submit(r, intent, now)
-                exited += p.symbol
+                val result = submit(r, intent, now)
+                r.results += result
+                // 나가지 않은 청산(거절·멈춤) 뒤에는 같은 종목의 팀 결정을 막지 않는다.
+                if (result.outcome == "SENT" || result.outcome == "UNKNOWN") exited += p.market to p.symbol
             }
         }
         if (!decide) return
@@ -633,7 +636,7 @@ class RunTradingCycle(
             val usd =
                 if (buys.any { it.market == Market.US }) r.guarded<BigDecimal?>("team usdKrw", null) { quotes.usdKrw() } else null
             for (d in decisions) {
-                if (d.symbol in exited) {
+                if ((d.market to d.symbol) in exited) {
                     reasons.add(Rejection.ALREADY_HELD_OR_OPEN)
                     continue
                 }
@@ -658,6 +661,10 @@ class RunTradingCycle(
                         )
                     when (outcome) {
                         is TeamFenceOutcome.Submit -> {
+                            if (entriesBlocked && outcome.intent.kind == OrderKind.ENTRY) {
+                                reasons.add(StatusReason.ENTRIES_BLOCKED)
+                                return@guarded
+                            }
                             val result = submit(r, outcome.intent, now)
                             r.results += result
                             outcomes += result
@@ -703,20 +710,21 @@ class RunTradingCycle(
     private fun teamScope(
         r: Run,
         now: Instant,
-    ): (Market, Symbol) -> Boolean =
-        when (rules.scope) {
-            TradingScope.INDEX_MEMBERS -> {
-                val live =
-                    r.guarded("team membership", IndexMembership.EMPTY) { membership.read() }.fresh(now, rules.selection.membershipMaxAge)
-                val f: (Market, Symbol) -> Boolean = { m, s -> live.member(m, s) != null }
-                f
+    ): (Market, Symbol) -> Boolean {
+        val members =
+            if (rules.scope == TradingScope.INDEX_MEMBERS) {
+                r.guarded("team membership", IndexMembership.EMPTY) { membership.read() }
+            } else {
+                IndexMembership.EMPTY
             }
-            TradingScope.WATCHLIST -> {
-                val listed = r.guarded("team watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
-                val f: (Market, Symbol) -> Boolean = { m, s -> listed.any { it.market == m && Symbol.same(m, it.symbol, s) } }
-                f
+        val listed =
+            if (rules.scope == TradingScope.WATCHLIST) {
+                r.guarded("team watchlist", emptyList<Instrument>()) { watchlist.watchlist() }
+            } else {
+                emptyList()
             }
-        }
+        return CandidateSelectorService.scope(rules, members, listed, now)
+    }
 
     private fun notEvaluated(
         reason: String,

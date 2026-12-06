@@ -12,7 +12,7 @@ create table team_meeting (
     max_calls integer not null,
     max_duration_seconds integer not null,
     -- 쉼표로 이은 종목 코드: 브리핑에서 본 후보 범위(TEAM 보유 종목 포함).
-    agenda_pool varchar(400) not null,
+    agenda_pool varchar(1000) not null,
     started_at timestamp with time zone not null
 );
 -- 같은 시장·매매일·회의 때는 한 번만 연다.
@@ -26,11 +26,12 @@ create table team_meeting_end (
     rounds integer not null,
     llm_calls integer not null check (llm_calls >= 0),
     budget_exceeded boolean not null,
-    agenda varchar(200) not null
+    agenda varchar(1000) not null
 );
 
 -- 게시글. fields는 정해진 칸(stances, reasonCodes, to, readyToDecide)이고 버린 글은 null이다.
--- input_refs는 이 글을 쓸 때 본 도구 호출(tool:<id>)과 게시글(post:<id>)이다.
+-- input_refs는 이 글을 쓸 때 본 도구 호출(tool:<id>)과 게시글(post:<id>)이다. check_version은 이 글에 건 글 검사 규칙의 버전이다
+-- (MeetingPostCheckService.VERSION). 버린 글의 비율을 규칙 버전별로 견준다.
 create table team_meeting_post (
     id uuid primary key,
     meeting_id uuid not null references team_meeting (id),
@@ -40,6 +41,7 @@ create table team_meeting_post (
     round integer not null,
     model_id varchar(100) not null,
     prompt_version varchar(50) not null,
+    check_version varchar(30) not null,
     status varchar(10) not null check (status in ('POSTED', 'PASSED', 'DISCARDED')),
     text varchar(600),
     fields jsonb,
@@ -56,7 +58,8 @@ create table team_meeting_post (
 );
 create unique index ux_team_meeting_post_seq on team_meeting_post (meeting_id, seq);
 
--- 도구 호출. 결과는 싣지 않고 결과의 ID만 남긴다.
+-- 도구 호출. 결과의 ID를 남기고, 나중에 바뀌는 값(TEAM 장부, 지수, 글로벌 지표, 분위기, 일봉 지표)은 역할이 본 그대로
+-- result_snapshot에 남긴다. 고치지 않는 기록(판정, 공시 판정, 기사)을 주는 도구는 ID만 남기고 result_snapshot이 null이다.
 create table team_meeting_tool_call (
     id uuid primary key,
     meeting_id uuid not null references team_meeting (id),
@@ -65,6 +68,7 @@ create table team_meeting_tool_call (
         check (tool in ('CHART_LEVELS', 'DISCLOSURES', 'PRIMARY_JUDGMENTS', 'HEADLINES', 'MARKET_MOOD', 'TEAM_BOOK')),
     input jsonb not null,
     result_ids jsonb not null,
+    result_snapshot jsonb,
     failed boolean not null,
     called_at timestamp with time zone not null,
     -- 기사 원문을 주는 도구는 뉴스 역할만 부른다(ADR-0037 4절).
@@ -73,7 +77,7 @@ create table team_meeting_tool_call (
 create index ix_team_meeting_tool_call_meeting on team_meeting_tool_call (meeting_id);
 
 -- 팀 결정. DISCARDED면 줄이 없다. budget_exceeded면 BUY 줄을 넣지 않는다(payload에는 원래 출력이 남는다).
--- valid_until은 그 시장의 다음 회의 예정 시각이다(ADR-0037 6절).
+-- valid_until은 그 시장의 다음 회의 예정 시각이다(ADR-0037 6절). input_refs는 결정을 낼 때 본 도구 호출과 게시글이다.
 create table team_decision (
     id uuid primary key,
     meeting_id uuid not null references team_meeting (id),
@@ -85,6 +89,7 @@ create table team_decision (
     budget_exceeded boolean not null,
     valid_until timestamp with time zone not null,
     payload jsonb not null,
+    input_refs jsonb not null,
     raw_excerpt varchar(500),
     input_hash char(64) not null,
     latency_ms integer,
@@ -93,6 +98,8 @@ create table team_decision (
 );
 create index ix_team_decision_market_created on team_decision (market, created_at);
 create index ix_team_decision_meeting on team_decision (meeting_id);
+-- 엔진은 유효 기간 안의 받아들여진 결정만 읽는다(trading_team_decision_v).
+create index ix_team_decision_valid_until on team_decision (valid_until) where status = 'ACCEPTED';
 
 create table team_decision_item (
     decision_id uuid not null references team_decision (id),
@@ -126,7 +133,13 @@ create trigger team_decision_item_no_update_delete before update or delete on te
     for each row execute function agent_message_insert_only();
 create trigger team_meeting_no_truncate before truncate on team_meeting
     for each statement execute function agent_message_insert_only();
+create trigger team_meeting_end_no_truncate before truncate on team_meeting_end
+    for each statement execute function agent_message_insert_only();
 create trigger team_meeting_post_no_truncate before truncate on team_meeting_post
     for each statement execute function agent_message_insert_only();
+create trigger team_meeting_tool_call_no_truncate before truncate on team_meeting_tool_call
+    for each statement execute function agent_message_insert_only();
 create trigger team_decision_no_truncate before truncate on team_decision
+    for each statement execute function agent_message_insert_only();
+create trigger team_decision_item_no_truncate before truncate on team_decision_item
     for each statement execute function agent_message_insert_only();

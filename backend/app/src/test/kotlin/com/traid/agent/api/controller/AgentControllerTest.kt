@@ -289,7 +289,7 @@ class AgentControllerTest {
                     TargetPriorityView.WATCHLIST,
                 ),
             )
-        every { trading.orders(500) } returns
+        every { trading.orders(500, any()) } returns
             listOf(order("o-1", listOf(opinionId.toString(), moodId.toString())), order("o-2", listOf("other")))
 
         mvc.get("/api/agents/messages/$opinionId/flow").andExpect {
@@ -342,7 +342,7 @@ class AgentControllerTest {
         every { messages.usingInput(InputKindView.MESSAGE, finalId.toString()) } returns emptyList()
         every { judgments.byIds(any()) } returns emptyList()
         every { clusters.clusters(any()) } returns emptyList()
-        every { trading.orders(500) } returns emptyList()
+        every { trading.orders(500, any()) } returns emptyList()
         every { messages.deliberation(deliberationId) } returns listOf(draft, review, final)
         every { messages.byTriggerCluster(clusterId) } returns listOf(oneShot, draft, review, final)
 

@@ -7,6 +7,7 @@ import com.traid.agent.command.domain.entity.TeamMeeting
 import com.traid.agent.command.domain.entity.TeamMeetingEnd
 import com.traid.agent.command.domain.repository.TeamMeetingRepository
 import com.traid.agent.command.domain.service.MeetingChairService
+import com.traid.agent.command.domain.service.MeetingPostCheckService
 import com.traid.agent.command.domain.service.TeamMeetingScheduleService
 import com.traid.agent.command.domain.vo.AgentPrompt
 import com.traid.agent.command.domain.vo.MeetingBudget
@@ -49,7 +50,7 @@ data class MeetingOutcome(
 /**
  * 의장(ADR-0037 2·3절). 코드이고 의견을 내지 않는다. 브리핑 → 게시판 라운드 → 리스크 검토 → 결정 순서로 회의를 열고 닫는다.
  * 역할은 도구를 직접 부르지 않는다: 의장이 역할마다 허용된 도구([TeamTool.allowed])를 불러 그 결과를 그 역할의 입력에만 넣는다.
- * 2단계(그림자)에서는 결정을 저장만 하고 엔진은 읽지 않는다.
+ * 결정은 저장만 한다. 엔진은 계약 뷰 trading_team_decision_v로 읽는다(ADR-0037 3단계).
  */
 class MeetingChair(
     private val llm: AgentLlm,
@@ -67,9 +68,9 @@ class MeetingChair(
         slot: MeetingSlot,
         holdings: List<Symbol>,
         pool: List<Symbol>,
-    ): MeetingOutcome = Session(market, sessionDate, slot, holdings, (holdings + pool).distinct()).run()
+    ): MeetingOutcome = MeetingRun(market, sessionDate, slot, holdings, (holdings + pool).distinct()).run()
 
-    private inner class Session(
+    private inner class MeetingRun(
         val market: Market,
         val sessionDate: LocalDate,
         val slot: MeetingSlot,
@@ -120,9 +121,9 @@ class MeetingChair(
                     }
                     if (role == TeamRole.TRADER && post.status != PostStatus.DISCARDED && post.fields!!.readyToDecide) ready = true
                 }
-                if (end == null) end = MeetingChairService.afterRound(budget, round, ready, newPosts)
+                if (end == null) end = MeetingChairService.afterRound(budget, round, ready, newPosts, elapsed())
             }
-            val reason = end!!
+            var reason = end!!
 
             var decision: TeamDecision? = null
             if (agendaNow.isNotEmpty()) {
@@ -133,6 +134,7 @@ class MeetingChair(
                 }
                 // 4. 결정
                 decision = decide(reason.budgetExceeded)
+                reason = MeetingChairService.closingEnd(reason, decision.budgetExceeded)
                 save("decision") { meetings.insertDecision(decision) }
             }
             save("end") { meetings.insertEnd(TeamMeetingEnd(id, clock.instant(), reason, round, calls, agendaNow)) }
@@ -147,10 +149,12 @@ class MeetingChair(
         private fun toolsFor(role: TeamRole): List<Pair<UUID, ToolResult>> =
             toolResults.getOrPut(role) {
                 TeamTool.allowedFor(role).map { tool ->
-                    val r = tools.run(tool, market, known(), clock.instant())
+                    val r = tools.run(tool, market, sessionDate, known(), clock.instant())
                     val callId = UUID.randomUUID()
                     save("tool call") {
-                        meetings.insertToolCall(MeetingToolCall(callId, id, role, tool, r.input, r.resultIds, r.failed, clock.instant()))
+                        meetings.insertToolCall(
+                            MeetingToolCall(callId, id, role, tool, r.input, r.resultIds, r.snapshot, r.failed, clock.instant()),
+                        )
                     }
                     callId to r
                 }
@@ -244,6 +248,7 @@ class MeetingChair(
                 round,
                 llm.modelId,
                 prompt.version,
+                MeetingPostCheckService.VERSION,
                 status,
                 fields,
                 reason,
@@ -260,7 +265,7 @@ class MeetingChair(
                         when (val v = prompt.schema.validate(reply.parsed)) {
                             is Validation.Invalid -> post(PostStatus.DISCARDED, null, v.reason.wire, reply.raw)
                             is Validation.Valid ->
-                                when (val p = MeetingChairService.parsePost(v.values, known())) {
+                                when (val p = MeetingChairService.parsePost(v.values, known(), headlinesFor(role))) {
                                     is MeetingChairService.PostParse.Discard -> post(PostStatus.DISCARDED, null, p.reason, reply.raw)
                                     is MeetingChairService.PostParse.Ok ->
                                         post(if (p.fields.isPass) PostStatus.PASSED else PostStatus.POSTED, p.fields, null, null)
@@ -276,9 +281,15 @@ class MeetingChair(
             return result
         }
 
-        private fun decide(budgetExceeded: Boolean): TeamDecision {
+        private fun headlinesFor(role: TeamRole): List<String> = toolsFor(role).flatMap { it.second.headlineTexts }
+
+        /**
+         * [roundsExceeded]는 라운드가 예산을 넘겨 끝났는지다. 결정 응답을 받은 뒤 시간이 다했어도 예산 초과로 보고 BUY를 뺀다.
+         * 돌려준 결정의 budgetExceeded가 회의 끝 이유([MeetingChairService.closingEnd])를 정한다.
+         */
+        private fun decide(roundsExceeded: Boolean): TeamDecision {
             val prompt = TeamPrompts.DECISION_PROMPT
-            val (user, _) = userFor(TeamRole.TRADER, null, 0, board.toList())
+            val (user, refs) = userFor(TeamRole.TRADER, null, 0, board.toList())
             val hash = sha256Hex(CanonicalJson.write(user))
             val now = clock.instant()
             val validUntil = TeamMeetingScheduleService.nextAfter(market, now) { isTradingDay(market, it) }
@@ -286,6 +297,7 @@ class MeetingChair(
             fun decision(
                 status: TeamDecisionStatus,
                 reason: String?,
+                budgetExceeded: Boolean,
                 items: List<TeamDecisionItem>,
                 payload: Map<String, Any?>,
                 raw: String?,
@@ -302,27 +314,54 @@ class MeetingChair(
                 validUntil,
                 items,
                 payload,
+                refs,
                 MeetingPost.excerpt(raw),
                 hash,
                 latency,
                 clock.instant(),
             )
             if (!MeetingChairService.closingCallAllowed(budget, calls, elapsed())) {
-                return decision(TeamDecisionStatus.DISCARDED, TeamDecisionDiscard.BUDGET, emptyList(), emptyMap(), null, null)
+                return decision(TeamDecisionStatus.DISCARDED, TeamDecisionDiscard.BUDGET, true, emptyList(), emptyMap(), null, null)
             }
-            return when (val reply = chat(prompt, user)) {
+            val reply = chat(prompt, user)
+            val budgetExceeded = roundsExceeded || elapsed() >= budget.maxDuration
+            return when (reply) {
                 is LlmReply.Failed ->
-                    decision(TeamDecisionStatus.DISCARDED, reply.reason.wire, emptyList(), emptyMap(), null, reply.latencyMs)
+                    decision(
+                        TeamDecisionStatus.DISCARDED,
+                        reply.reason.wire,
+                        budgetExceeded,
+                        emptyList(),
+                        emptyMap(),
+                        null,
+                        reply.latencyMs,
+                    )
                 is LlmReply.Answered ->
                     when (val v = prompt.schema.validate(reply.parsed)) {
                         is Validation.Invalid ->
-                            decision(TeamDecisionStatus.DISCARDED, v.reason.wire, emptyList(), emptyMap(), reply.raw, reply.latencyMs)
+                            decision(
+                                TeamDecisionStatus.DISCARDED,
+                                v.reason.wire,
+                                budgetExceeded,
+                                emptyList(),
+                                emptyMap(),
+                                reply.raw,
+                                reply.latencyMs,
+                            )
                         is Validation.Valid ->
                             when (val d = MeetingChairService.parseDecision(v.values, market, agenda.orEmpty(), budgetExceeded)) {
                                 is MeetingChairService.DecisionParse.Discard ->
-                                    decision(TeamDecisionStatus.DISCARDED, d.reason, emptyList(), emptyMap(), reply.raw, reply.latencyMs)
+                                    decision(
+                                        TeamDecisionStatus.DISCARDED,
+                                        d.reason,
+                                        budgetExceeded,
+                                        emptyList(),
+                                        emptyMap(),
+                                        reply.raw,
+                                        reply.latencyMs,
+                                    )
                                 is MeetingChairService.DecisionParse.Ok ->
-                                    decision(TeamDecisionStatus.ACCEPTED, null, d.items, v.values, null, reply.latencyMs)
+                                    decision(TeamDecisionStatus.ACCEPTED, null, budgetExceeded, d.items, v.values, null, reply.latencyMs)
                             }
                     }
             }

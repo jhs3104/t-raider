@@ -233,7 +233,7 @@ class DeliberationUseCaseTest {
         val account = mockk<AccountQuery>()
         every { account.holdings() } returns emptyList()
         val trading = mockk<TradingQuery>()
-        every { trading.positions() } returns
+        every { trading.positions(any()) } returns
             if (held) {
                 listOf(
                     mockk<PositionView>(relaxed = true).also {

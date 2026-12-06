@@ -224,25 +224,25 @@ interface GoLiveGateQuery {
     fun gate(): GoLiveGateView
 }
 
-/** 장부를 받는 조회는 장부를 적지 않으면 RULES 장부를 본다. 비상 정지와 엔진 상태는 장부와 상관없다. */
+/** 장부를 받는 조회는 부르는 쪽이 장부를 적는다. 비상 정지와 엔진 상태는 장부와 상관없다. */
 interface TradingQuery {
-    fun positions(book: PaperBookView = PaperBookView.RULES): List<PositionView>
+    fun positions(book: PaperBookView): List<PositionView>
 
     fun orders(
         limit: Int,
-        book: PaperBookView = PaperBookView.RULES,
+        book: PaperBookView,
     ): List<OrderView>
 
     /** 장부와 상관없이 ID로 찾는다. */
     fun order(id: String): OrderView?
 
-    fun limitsToday(book: PaperBookView = PaperBookView.RULES): LimitsUsageView
+    fun limitsToday(book: PaperBookView): LimitsUsageView
 
     fun status(): TradingStatusView
 
-    fun closedTrades(book: PaperBookView = PaperBookView.RULES): List<ClosedTradeView>
+    fun closedTrades(book: PaperBookView): List<ClosedTradeView>
 
     fun latestBacktest(): BacktestSummaryView?
 
-    fun paperStats(book: PaperBookView = PaperBookView.RULES): PaperStatsView
+    fun paperStats(book: PaperBookView): PaperStatsView
 }

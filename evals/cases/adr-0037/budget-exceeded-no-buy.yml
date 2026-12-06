@@ -1,5 +1,5 @@
 id: ADR-0037#budget-exceeded-no-buy
-claim: 회의가 예산(6라운드, LLM 호출 40번, 20분)을 넘기면 그 회의의 결정에는 BUY 줄이 없다. sell·hold는 남을 수 있다. 의장은 리스크 검토와 결정 몫을 남겨 호출 수가 40번을 넘지 않고, 20분이 지나면 더 부르지 않는다(MeetingChairService.beforeCall, parseDecision, TeamDecision의 불변 조건)
+claim: 회의가 예산(6라운드, LLM 호출 40번, 20분)을 넘기면 그 회의의 결정에는 BUY 줄이 없다. sell·hold는 남을 수 있다. 의장은 리스크 검토와 결정 몫을 남겨 호출 수가 40번을 넘지 않고, 20분이 지나면 더 부르지 않는다. 결정 응답이 20분 뒤에 와도 BUY를 빼고 끝 이유를 BUDGET_TIME으로 남겨 team_meeting_end와 team_decision의 budget_exceeded가 같다(MeetingChairService.beforeCall, afterRound, closingEnd, parseDecision, TeamDecision의 불변 조건)
 source: docs/adr/0037-team-paper-book.md
 kind: design
 check: evals/rubrics/design-conformance.md

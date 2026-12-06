@@ -12,7 +12,7 @@ create table team_meeting (
     max_rounds integer not null,
     max_calls integer not null,
     max_duration_seconds integer not null,
-    agenda_pool varchar(400) not null,
+    agenda_pool varchar(1000) not null,
     started_at timestamp with time zone not null
 );
 create unique index ux_team_meeting_slot on team_meeting (market, session_date, slot);
@@ -24,7 +24,7 @@ create table team_meeting_end (
     rounds integer not null,
     llm_calls integer not null,
     budget_exceeded boolean not null,
-    agenda varchar(200) not null
+    agenda varchar(1000) not null
 );
 
 create table team_meeting_post (
@@ -36,8 +36,9 @@ create table team_meeting_post (
     round integer not null,
     model_id varchar(100) not null,
     prompt_version varchar(50) not null,
+    check_version varchar(30) not null,
     status varchar(10) not null,
-    text varchar(1200),
+    text varchar(600),
     fields varchar(100000),
     discard_reason varchar(30),
     raw_excerpt varchar(500),
@@ -55,6 +56,7 @@ create table team_meeting_tool_call (
     tool varchar(20) not null,
     input varchar(100000) not null,
     result_ids varchar(100000) not null,
+    result_snapshot varchar(100000),
     failed boolean not null,
     called_at timestamp with time zone not null
 );
@@ -71,6 +73,7 @@ create table team_decision (
     budget_exceeded boolean not null,
     valid_until timestamp with time zone not null,
     payload varchar(100000) not null,
+    input_refs varchar(100000) not null,
     raw_excerpt varchar(500),
     input_hash char(64) not null,
     latency_ms integer,
@@ -78,6 +81,7 @@ create table team_decision (
 );
 create index ix_team_decision_market_created on team_decision (market, created_at);
 create index ix_team_decision_meeting on team_decision (meeting_id);
+create index ix_team_decision_valid_until on team_decision (valid_until);
 
 create table team_decision_item (
     decision_id uuid not null references team_decision (id),

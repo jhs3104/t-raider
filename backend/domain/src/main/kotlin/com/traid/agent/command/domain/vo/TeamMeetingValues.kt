@@ -13,6 +13,7 @@ enum class MeetingSlot { PRE_OPEN, MIDDAY, PRE_CLOSE }
 
 enum class MeetingPhase { BRIEFING, ROUND, RISK_REVIEW }
 
+/** 게시글의 종목별 입장. 판정의 호재·악재(`Verdict`)와 다르고, 기준값·판단 보류가 없다. 확신은 채점에서 같이 쓴다. */
 enum class Stance { POSITIVE, NEUTRAL, NEGATIVE }
 
 /** PASSED는 그 라운드에 할 말이 없다고 낸 것이다. 게시판에 오르지 않고 새 글로 세지 않는다. */
@@ -37,6 +38,9 @@ enum class PostCheckFailure(
     CODE_BLOCK("code_block"),
     TOO_LONG("too_long"),
     UNKNOWN_SYMBOL("unknown_symbol"),
+
+    /** 뉴스 역할이 받은 기사 제목·요약을 옮겨 적었다. 기사 원문은 뉴스 역할 밖으로 나가지 않는다. */
+    COPIES_HEADLINE("copies_headline"),
 }
 
 /** 사유 코드. 칸은 나중에 역할별 채점에 쓰므로(ADR-0037 9절) 바꾸려면 프롬프트 버전을 올린다. */
@@ -111,7 +115,7 @@ data class PostFields(
     val isPass: Boolean get() = text.isBlank() && stances.isEmpty()
 }
 
-/** ADR-0037 6절의 결정 하나. 목표 비중은 종목당 한도에 대한 비율이다. */
+/** ADR-0037 6절의 결정 하나. 목표 비중은 종목당 한도에 대한 비율이고 DB 열(numeric(5,4))과 같은 자리수다. */
 data class TeamDecisionItem(
     val market: Market,
     val symbol: Symbol,
@@ -126,6 +130,7 @@ data class TeamDecisionItem(
 ) {
     init {
         require(targetWeight >= BigDecimal.ZERO && targetWeight <= BigDecimal.ONE) { "target weight" }
+        require(targetWeight.scale() <= TARGET_WEIGHT_SCALE) { "target weight scale" }
         require(holdingDays in 1..MAX_HOLDING_DAYS) { "holding days" }
         require(stopPrice == null || stopPrice.signum() > 0) { "stop price" }
         require(targetPrice == null || targetPrice.signum() > 0) { "target price" }
@@ -135,6 +140,8 @@ data class TeamDecisionItem(
     companion object {
         /** ADR-0037 6절의 최대 보유. */
         const val MAX_HOLDING_DAYS = 20
+
+        const val TARGET_WEIGHT_SCALE = 4
     }
 }
 

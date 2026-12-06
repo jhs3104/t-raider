@@ -15,6 +15,7 @@ import com.traid.agent.command.domain.vo.TeamRole
 import com.traid.common.Market
 import com.traid.common.Symbol
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Duration
 
 /**
@@ -68,18 +69,27 @@ object MeetingChairService {
         elapsed: Duration,
     ): Boolean = elapsed < budget.maxDuration && callsSoFar < budget.maxCalls
 
+    /** 시간이 다했으면 매매가 준비됐어도 예산 초과다(모르면 안 사는 쪽). */
     fun afterRound(
         budget: MeetingBudget,
         round: Int,
         traderReady: Boolean,
         newPosts: Int,
+        elapsed: Duration,
     ): MeetingEndReason? =
         when {
+            elapsed >= budget.maxDuration -> MeetingEndReason.BUDGET_TIME
             traderReady -> MeetingEndReason.TRADER_READY
             newPosts == 0 -> MeetingEndReason.QUIET_ROUND
             round >= budget.maxRounds -> MeetingEndReason.BUDGET_ROUNDS
             else -> null
         }
+
+    /** 결정 응답을 받은 뒤 시간이 다했으면 회의도 시간 초과로 끝난다. team_meeting_end와 team_decision의 budget_exceeded가 같아진다. */
+    fun closingEnd(
+        roundsEnd: MeetingEndReason,
+        decisionBudgetExceeded: Boolean,
+    ): MeetingEndReason = if (decisionBudgetExceeded && !roundsEnd.budgetExceeded) MeetingEndReason.BUDGET_TIME else roundsEnd
 
     /** 보유 종목은 모두 의제다. 후보는 종목 역할이 브리핑에서 입장을 낸 것 가운데 POSITIVE 먼저, 확신 높은 순으로 많아야 [MAX_CANDIDATES]개다. */
     fun agenda(
@@ -99,13 +109,17 @@ object MeetingChairService {
         return (holdings + candidates).distinct()
     }
 
-    /** 스키마를 통과한 값을 글로 바꾸고 게시 전 검사를 한다. 의제 밖 종목에 입장을 낸 글도 버린다. */
+    /**
+     * 스키마를 통과한 값을 글로 바꾸고 게시 전 검사를 한다. 의제 밖 종목에 입장을 낸 글도 버린다.
+     * [headlines]는 그 역할이 받은 기사 제목·요약이다(뉴스 역할만 받는다).
+     */
     fun parsePost(
         values: Map<String, Any?>,
         known: Collection<Symbol>,
+        headlines: Collection<String> = emptyList(),
     ): PostParse {
         val text = values["text"] as String
-        MeetingPostCheckService.check(text)?.let { return PostParse.Discard(it.wire) }
+        MeetingPostCheckService.check(text, headlines)?.let { return PostParse.Discard(it.wire) }
         val stances =
             (values["stances"] as List<*>).map {
                 val m = it as Map<*, *>
@@ -130,6 +144,7 @@ object MeetingChairService {
     /**
      * 결정의 어느 한 줄이라도 어긋나면 결정 전체를 버린다(ADR-0037 4절). 고쳐서 살리지 않는다.
      * 예산을 넘긴 회의는 BUY 줄을 뺀다(ADR-0037 3절: 모르면 안 사는 쪽).
+     * 목표 비중은 DB 자리수(소수 넷째 자리)로 반올림한다. 반올림해서 0이 된 BUY 줄은 살 것이 없으므로 뺀다.
      */
     fun parseDecision(
         values: Map<String, Any?>,
@@ -155,7 +170,7 @@ object MeetingChairService {
                     market = market,
                     symbol = symbol,
                     action = TeamAction.fromWire(m["action"] as String)!!,
-                    targetWeight = m["targetWeight"] as BigDecimal,
+                    targetWeight = (m["targetWeight"] as BigDecimal).setScale(TeamDecisionItem.TARGET_WEIGHT_SCALE, RoundingMode.HALF_UP),
                     stopPrice = stop,
                     targetPrice = target,
                     holdingDays = m["holdingDays"] as Int,
@@ -165,7 +180,8 @@ object MeetingChairService {
                 )
             }
         if (items.map { it.symbol }.toSet().size != items.size) return DecisionParse.Discard(RejectionReason.SCHEMA_INVALID.wire)
-        val kept = if (budgetExceeded) items.filter { it.action != TeamAction.BUY } else items
+        val kept =
+            items.filter { it.action != TeamAction.BUY || (!budgetExceeded && it.targetWeight.signum() > 0) }
         return DecisionParse.Ok(kept, items.size - kept.size)
     }
 

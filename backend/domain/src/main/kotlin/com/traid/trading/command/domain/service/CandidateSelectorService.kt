@@ -284,6 +284,18 @@ object CandidateSelectorService {
         )
     }
 
+    /** 엔진의 대상 종목(ADR-0037 6절). 구성 종목은 [SelectionOptions.membershipMaxAge] 안의 것만, 관심 종목은 표기가 달라도 같은 종목이면 든다. */
+    fun scope(
+        rules: RuleSet,
+        membership: IndexMembership,
+        watchlist: Collection<Instrument>,
+        now: Instant,
+    ): (Market, Symbol) -> Boolean {
+        if (rules.scope == TradingScope.WATCHLIST) return { m, s -> watchlist.any { it.market == m && Symbol.same(m, it.symbol, s) } }
+        val live = membership.fresh(now, rules.selection.membershipMaxAge)
+        return { m, s -> live.member(m, s) != null }
+    }
+
     fun selectWatchlist(
         rules: RuleSet,
         judgments: List<JudgmentInput>,

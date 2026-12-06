@@ -176,8 +176,8 @@ object TeamFenceService {
         val budgetNative = weight.multiply(limits.perSymbolMaxKrw).divide(fx, MathContext.DECIMAL64)
         val quantity = budgetNative.divide(limit, 0, RoundingMode.DOWN).toInt()
         if (quantity < 1) return TeamFenceOutcome.Rejected(Rejection.TOO_SMALL, "weight $weight of ${limits.perSymbolMaxKrw} KRW at $limit")
-        // 모의 체결은 마지막 가격에서 난다. 손절 범위를 지정가(+priceBandPct)로 재면 -2% 손절이 지금 가격에 붙는다.
-        val (stop, stopSource) = protectiveStop(team, d, last)
+        // 주문 시점의 추정이다. 보유 종목의 손절은 체결 뒤 평균 체결가로 다시 정한다(PositionBookService).
+        val (stop, stopSource) = protectiveStop(team, d.market, d.stopPrice, last)
         val values =
             sortedMapOf(
                 PlanKeys.TEAM_DECISION_ID to d.decisionId,
@@ -187,6 +187,9 @@ object TeamFenceService {
                 PlanKeys.STOP_PRICE to stop.toPlainString(),
                 PlanKeys.MAX_HOLDING to team.maxHoldingTradingDays.toString(),
                 "stopSource" to stopSource,
+                PlanKeys.TEAM_MIN_STOP_PCT to team.minStopPct.toPlainString(),
+                PlanKeys.TEAM_MAX_STOP_PCT to team.maxStopPct.toPlainString(),
+                PlanKeys.TEAM_DEFAULT_STOP_PCT to team.defaultStopPct.toPlainString(),
                 "targetWeight" to weight.toPlainString(),
                 "teamHoldingDays" to d.holdingDays.toString(),
                 "lastPrice" to last.toPlainString(),
@@ -194,7 +197,7 @@ object TeamFenceService {
                 "validUntil" to d.validUntil.toString(),
                 "ruleSetVersion" to ruleSetVersion,
             )
-        d.stopPrice?.let { values["teamStopPrice"] = it.toPlainString() }
+        d.stopPrice?.let { values[PlanKeys.TEAM_STOP_PRICE] = it.toPlainString() }
         // 팀의 목표가는 기록만 한다. TEAM 보유 종목은 목표가로 팔지 않는다.
         d.targetPrice?.let { values["teamTargetPrice"] = it.toPlainString() }
         return TeamFenceOutcome.Submit(
@@ -214,21 +217,46 @@ object TeamFenceService {
         )
     }
 
-    /** 보호 손절은 매수마다 반드시 있다. 팀 손절가가 [entry] -minStopPct ~ -maxStopPct 밖이거나 없으면 -defaultStopPct다. */
+    /**
+     * 보호 손절은 매수마다 반드시 있다. 팀 손절가가 [entry] -minStopPct ~ -maxStopPct 밖이거나 없으면 -defaultStopPct다.
+     * minStopPct가 2 이상이고(TeamRule) 아래로 맞추므로 손절가는 늘 [entry]보다 낮다.
+     */
     fun protectiveStop(
         team: TeamRule,
-        d: TeamDecisionInput,
+        market: Market,
+        proposed: BigDecimal?,
         entry: BigDecimal,
     ): Pair<BigDecimal, String> {
         fun below(pct: BigDecimal) = entry.multiply(BigDecimal.ONE.subtract(pct.divide(HUNDRED, MathContext.DECIMAL64)))
         val lowest = below(team.maxStopPct)
         val highest = below(team.minStopPct)
-        val proposed = d.stopPrice
         if (proposed != null && proposed >= lowest && proposed <= highest) {
-            val rounded = proposed.roundTo(d.market, RoundingMode.DOWN)
+            val rounded = proposed.roundTo(market, RoundingMode.DOWN)
             if (rounded >= lowest) return rounded to "team"
         }
-        return below(team.defaultStopPct).roundTo(d.market, RoundingMode.DOWN) to "default"
+        return below(team.defaultStopPct).roundTo(market, RoundingMode.DOWN) to "default"
+    }
+
+    /**
+     * 체결 뒤 평균 체결가 [avgCost]로 보호 손절을 다시 정한다. 주문 시점의 마지막 가격과 체결가가 달라도 -minStopPct ~ -maxStopPct 안에 든다.
+     * 범위 값이 없거나 깨진 기록이면 ADR-0037의 기본 범위([TeamRule] 기본값)를 쓴다.
+     */
+    fun protectiveStopAtFill(
+        values: Map<String, String>,
+        market: Market,
+        avgCost: BigDecimal,
+    ): BigDecimal {
+        fun decimal(key: String) = values[key]?.let { runCatching { BigDecimal(it) }.getOrNull() }
+        val min = decimal(PlanKeys.TEAM_MIN_STOP_PCT)
+        val max = decimal(PlanKeys.TEAM_MAX_STOP_PCT)
+        val default = decimal(PlanKeys.TEAM_DEFAULT_STOP_PCT)
+        val fence =
+            if (min != null && max != null && default != null) {
+                runCatching { TeamRule(defaultStopPct = default, minStopPct = min, maxStopPct = max) }.getOrNull()
+            } else {
+                null
+            }
+        return protectiveStop(fence ?: TeamRule(), market, decimal(PlanKeys.TEAM_STOP_PRICE), avgCost).first
     }
 
     private fun sell(

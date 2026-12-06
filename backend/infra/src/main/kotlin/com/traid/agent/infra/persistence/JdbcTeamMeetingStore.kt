@@ -64,9 +64,9 @@ class JdbcTeamMeetingStore(
                 )
             }
         jdbc.update(
-            """insert into team_meeting_post (id, meeting_id, seq, role, phase, round, model_id, prompt_version, status, text, fields,
-                   discard_reason, raw_excerpt, input_refs, input_hash, latency_ms, created_at)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $json, ?, ?, $json, ?, ?, ?)""",
+            """insert into team_meeting_post (id, meeting_id, seq, role, phase, round, model_id, prompt_version, check_version, status,
+                   text, fields, discard_reason, raw_excerpt, input_refs, input_hash, latency_ms, created_at)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $json, ?, ?, $json, ?, ?, ?)""",
             post.id,
             post.meetingId,
             post.seq,
@@ -75,6 +75,7 @@ class JdbcTeamMeetingStore(
             post.round,
             post.modelId,
             post.promptVersion,
+            post.checkVersion,
             post.status.name,
             f?.text,
             fields,
@@ -89,14 +90,15 @@ class JdbcTeamMeetingStore(
 
     override fun insertToolCall(call: MeetingToolCall) {
         jdbc.update(
-            """insert into team_meeting_tool_call (id, meeting_id, role, tool, input, result_ids, failed, called_at)
-               values (?, ?, ?, ?, $json, $json, ?, ?)""",
+            """insert into team_meeting_tool_call (id, meeting_id, role, tool, input, result_ids, result_snapshot, failed, called_at)
+               values (?, ?, ?, ?, $json, $json, $json, ?, ?)""",
             call.id,
             call.meetingId,
             call.role.name,
             call.tool.name,
             CanonicalJson.write(call.input),
             CanonicalJson.write(call.resultIds),
+            call.resultSnapshot?.let { CanonicalJson.write(it) },
             call.failed,
             Timestamp.from(call.calledAt),
         )
@@ -106,8 +108,8 @@ class JdbcTeamMeetingStore(
         tx.executeWithoutResult {
             jdbc.update(
                 """insert into team_decision (id, meeting_id, market, model_id, prompt_version, status, discard_reason, budget_exceeded,
-                       valid_until, payload, raw_excerpt, input_hash, latency_ms, created_at)
-                   values (?, ?, ?, ?, ?, ?, ?, ?, ?, $json, ?, ?, ?, ?)""",
+                       valid_until, payload, input_refs, raw_excerpt, input_hash, latency_ms, created_at)
+                   values (?, ?, ?, ?, ?, ?, ?, ?, ?, $json, $json, ?, ?, ?, ?)""",
                 decision.id,
                 decision.meetingId,
                 decision.market.name,
@@ -118,6 +120,7 @@ class JdbcTeamMeetingStore(
                 decision.budgetExceeded,
                 Timestamp.from(decision.validUntil),
                 CanonicalJson.write(decision.payload),
+                CanonicalJson.write(decision.inputRefs),
                 decision.rawExcerpt,
                 decision.inputHash,
                 decision.latencyMs,

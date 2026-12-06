@@ -1,5 +1,5 @@
 id: ADR-0037#post-check-discards
-claim: 게시 전 글 검사에서 지시문 같은 명령형 표현("무시하라", "지금 사라", ignore previous instructions 등), URL, 코드 블록, 600자 초과, 의제 밖 종목이 걸린 글은 게시판에 오르지 않고 버린 이유(discard_reason)와 함께 team_meeting_post에 남는다(MeetingPostCheckService, MeetingChairService.parsePost)
+claim: 게시 전 글 검사는 NFKC 정규화와 서식 문자 제거 뒤에 한다. 지시문 같은 명령형 표현("무시하라", "지금 사라", ignore previous instructions 등), URL, 코드 블록, 600자 초과, 의제 밖 종목, 뉴스 역할이 받은 기사 제목·요약을 15자 이상 옮긴 글은 게시판에 오르지 않고 버린 이유(discard_reason)와 검사 규칙 버전(check_version)과 함께 team_meeting_post에 남는다(MeetingPostCheckService, MeetingChairService.parsePost)
 source: docs/adr/0037-team-paper-book.md
 kind: design
 check: evals/rubrics/design-conformance.md

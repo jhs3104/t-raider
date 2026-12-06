@@ -132,7 +132,7 @@ class TradingControllerTest {
 
     @Test
     fun limitsAndEmptyListsAreServed() {
-        every { query.limitsToday() } returns
+        every { query.limitsToday(any()) } returns
             LimitsUsageView(
                 PaperBookView.RULES,
                 LocalDate.of(2026, 11, 19),
@@ -145,9 +145,9 @@ class TradingControllerTest {
                 BigDecimal("500000"),
                 false,
             )
-        every { query.positions() } returns emptyList()
-        every { query.closedTrades() } returns emptyList()
-        every { query.orders(50) } returns emptyList()
+        every { query.positions(any()) } returns emptyList()
+        every { query.closedTrades(any()) } returns emptyList()
+        every { query.orders(50, any()) } returns emptyList()
         mvc.get("/api/trading/limits").andExpect {
             status { isOk() }
             jsonPath("$.ordersToday") { value(2) }
@@ -156,14 +156,14 @@ class TradingControllerTest {
         mvc.get("/api/trading/positions").andExpect { status { isOk() } }
         mvc.get("/api/trading/closed-trades").andExpect { status { isOk() } }
         mvc.get("/api/trading/orders").andExpect { status { isOk() } }
-        verify { query.orders(50) }
+        verify { query.orders(50, any()) }
     }
 
     @Test
     fun ordersLimitIsBounded() {
         mvc.get("/api/trading/orders?limit=0").andExpect { status { isBadRequest() } }
         mvc.get("/api/trading/orders?limit=201").andExpect { status { isBadRequest() } }
-        every { query.orders(200) } returns emptyList()
+        every { query.orders(200, any()) } returns emptyList()
         mvc.get("/api/trading/orders?limit=200").andExpect { status { isOk() } }
     }
 
@@ -296,8 +296,8 @@ class TradingControllerTest {
         val pos =
             com.traid.trading.query
                 .PositionView(PaperBookView.RULES, "005930", Market.KR, 1, BigDecimal("100"), null, null, at, "entry.judgment_sma", null)
-        every { query.positions() } returns listOf(pos)
-        every { query.orders(50) } returns emptyList()
+        every { query.positions(any()) } returns listOf(pos)
+        every { query.orders(50, any()) } returns emptyList()
         every { names.namesOf(any()) } returns mapOf(com.traid.common.Symbol("005930") to "삼성전자")
         mvc.get("/api/trading/positions").andExpect {
             status { isOk() }

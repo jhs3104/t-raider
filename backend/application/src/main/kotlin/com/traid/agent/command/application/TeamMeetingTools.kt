@@ -18,15 +18,22 @@ import com.traid.trading.query.PaperBookView
 import com.traid.trading.query.TradingQuery
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
-/** 도구 한 번의 결과. [data]는 역할의 입력에 들어가고, 기록에는 [resultIds]만 남는다. */
+/**
+ * 도구 한 번의 결과. [data]는 역할의 입력에 들어간다. 기록에는 [resultIds]와, 나중에 바뀌는 값을 주는 도구면 [snapshot](= [data])이 남는다.
+ * [headlineTexts]는 [TeamTool.HEADLINES]가 준 기사 제목·요약이고 글 검사(원문 옮기기)에만 쓴다.
+ */
 data class ToolResult(
     val tool: TeamTool,
     val input: Map<String, Any?>,
     val data: Any?,
     val resultIds: List<String>,
     val failed: Boolean,
-)
+    val headlineTexts: List<String> = emptyList(),
+) {
+    val snapshot: Any? get() = if (!failed && tool in TeamMeetingTools.SNAPSHOT_TOOLS) data else null
+}
 
 /**
  * 회의 도구(ADR-0037 5절). 읽기만 하고, 다른 컨텍스트는 query 인터페이스로만 읽는다.
@@ -43,10 +50,11 @@ class TeamMeetingTools(
     fun run(
         tool: TeamTool,
         m: Market,
+        sessionDate: LocalDate,
         symbols: List<Symbol>,
         now: Instant,
     ): ToolResult {
-        val input = mapOf("market" to m.name, "symbols" to symbols.map { it.value }, "asOf" to now)
+        val input = mapOf("market" to m.name, "sessionDate" to sessionDate, "symbols" to symbols.map { it.value }, "asOf" to now)
         return try {
             val (data, ids) =
                 when (tool) {
@@ -54,10 +62,11 @@ class TeamMeetingTools(
                     TeamTool.DISCLOSURES -> disclosures(m, symbols, now)
                     TeamTool.PRIMARY_JUDGMENTS -> primaryJudgments(m, symbols, now)
                     TeamTool.HEADLINES -> headlines(m, symbols, now)
-                    TeamTool.MARKET_MOOD -> mood(m, now)
+                    TeamTool.MARKET_MOOD -> mood(m, sessionDate, now)
                     TeamTool.TEAM_BOOK -> teamBook(m)
                 }
-            ToolResult(tool, input, data, ids.take(MAX_IDS), false)
+            val texts = if (tool == TeamTool.HEADLINES) headlineTexts(data) else emptyList()
+            ToolResult(tool, input, data, ids.take(MAX_IDS), false, texts)
         } catch (e: Exception) {
             ToolResult(tool, input, null, emptyList(), true)
         }
@@ -168,21 +177,31 @@ class TeamMeetingTools(
         return out to list.map { it.id.toString() }
     }
 
+    /**
+     * 분위기는 이 회의의 매매일 것만 싣는다(국내 장전 회의가 전날 분위기를 받지 않게). 없으면 비운다.
+     * 판단 보류나 늦은 분위기는 방향과 확률을 빼고 그 표시만 싣는다.
+     */
     private fun mood(
         m: Market,
+        sessionDate: LocalDate,
         now: Instant,
     ): Pair<Any?, List<String>> {
         val ids = mutableListOf<String>()
-        val msg = runCatching { messages.latestMood(m, now) }.getOrNull()
+        val msg = runCatching { messages.latestMood(m, now) }.getOrNull()?.takeIf { it.sessionDate == sessionDate }
         val mood =
             msg?.let {
                 ids += it.id.toString()
-                mapOf(
-                    "state" to (MoodState.fromWire(it.label)?.wire ?: it.label),
-                    "probability" to it.probability,
-                    "withheld" to it.withheld,
-                    "sessionDate" to it.sessionDate,
-                )
+                if (it.withheld || it.late) {
+                    mapOf("withheld" to it.withheld, "late" to it.late, "sessionDate" to it.sessionDate)
+                } else {
+                    mapOf(
+                        "state" to (MoodState.fromWire(it.label)?.wire ?: it.label),
+                        "probability" to it.probability,
+                        "withheld" to false,
+                        "late" to false,
+                        "sessionDate" to it.sessionDate,
+                    )
+                }
             }
         val indexIds = if (m == Market.KR) KR_INDEXES else US_INDEXES
         val indexes =
@@ -232,7 +251,16 @@ class TeamMeetingTools(
         return data to (positions.map { "TEAM:${it.symbol}" } + "TEAM-limits@${limits.date}")
     }
 
+    private fun headlineTexts(data: Any?): List<String> =
+        (data as? List<*>).orEmpty().flatMap { row ->
+            val r = row as? Map<*, *> ?: return@flatMap emptyList()
+            listOfNotNull(r["title"] as? String, r["summary"] as? String)
+        }
+
     companion object {
+        /** 결과를 그대로 기록에 남기는 도구: 값이 나중에 바뀌어 ID로는 역할이 본 것을 되살릴 수 없다. */
+        val SNAPSHOT_TOOLS: Set<TeamTool> = setOf(TeamTool.TEAM_BOOK, TeamTool.MARKET_MOOD, TeamTool.CHART_LEVELS)
+
         val LOOKBACK: Duration = Duration.ofDays(3)
         private const val PER_SYMBOL = 5
         private const val MAX_ITEMS = 20

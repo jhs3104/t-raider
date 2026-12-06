@@ -47,7 +47,7 @@ data class TeamMeetingEnd(
 
 /**
  * 게시글(ADR-0037 4절). 버린 글도 이유와 함께 남긴다. 저장하면 고치지 않는다.
- * [inputRefs]는 이 글을 쓸 때 본 도구 호출 ID와 게시글 ID다.
+ * [inputRefs]는 이 글을 쓸 때 본 도구 호출 ID와 게시글 ID다. [checkVersion]은 이 글에 건 글 검사 규칙의 버전이다.
  */
 data class MeetingPost(
     val id: UUID,
@@ -58,6 +58,7 @@ data class MeetingPost(
     val round: Int,
     val modelId: String,
     val promptVersion: String,
+    val checkVersion: String,
     val status: PostStatus,
     val fields: PostFields?,
     val discardReason: String?,
@@ -70,6 +71,7 @@ data class MeetingPost(
     init {
         require(modelId.isNotBlank() && modelId.length <= 100) { "modelId" }
         require(promptVersion.isNotBlank()) { "promptVersion" }
+        require(checkVersion.isNotBlank() && checkVersion.length <= 30) { "checkVersion" }
         when (status) {
             PostStatus.DISCARDED -> require(discardReason != null) { "a discarded post keeps its reason" }
             PostStatus.POSTED -> require(fields != null && discardReason == null && !fields.isPass) { "posted fields" }
@@ -85,7 +87,10 @@ data class MeetingPost(
     }
 }
 
-/** 도구 호출 기록(ADR-0037 5절). 결과는 싣지 않고 결과의 ID만 남긴다. */
+/**
+ * 도구 호출 기록(ADR-0037 5절). 결과의 ID를 남기고, 나중에 바뀌는 값(장부, 지수, 글로벌 지표, 일봉 지표)은
+ * 역할이 본 그대로 [resultSnapshot]에도 남긴다. 고치지 않는 기록(판정, 공시 판정, 기사)은 ID만 남긴다.
+ */
 data class MeetingToolCall(
     val id: UUID,
     val meetingId: UUID,
@@ -93,6 +98,7 @@ data class MeetingToolCall(
     val tool: TeamTool,
     val input: Map<String, Any?>,
     val resultIds: List<String>,
+    val resultSnapshot: Any?,
     val failed: Boolean,
     val calledAt: Instant,
 ) {
@@ -104,6 +110,7 @@ data class MeetingToolCall(
 /**
  * 팀 결정(ADR-0037 6절). 스키마에 어긋나면 DISCARDED이고 [items]가 없다.
  * 예산을 넘긴 회의는 [items]에 BUY가 없다(원래 출력은 [payload]에 남는다).
+ * [inputRefs]는 결정을 낼 때 본 도구 호출 ID와 게시글 ID다.
  */
 data class TeamDecision(
     val id: UUID,
@@ -117,6 +124,7 @@ data class TeamDecision(
     val validUntil: Instant,
     val items: List<TeamDecisionItem>,
     val payload: Map<String, Any?>,
+    val inputRefs: List<String>,
     val rawExcerpt: String?,
     val inputHash: String,
     val latencyMs: Int?,

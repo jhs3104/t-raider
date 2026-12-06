@@ -294,7 +294,7 @@ data class TeamRule(
     val maxHoldingTradingDays: Int = 20,
 ) {
     init {
-        require(minStopPct.signum() > 0) { "team.minStopPct must be positive" }
+        require(minStopPct >= BigDecimal(MIN_STOP_PCT)) { "team.minStopPct must be at least $MIN_STOP_PCT (ADR-0037)" }
         require(maxStopPct <= BigDecimal(MAX_STOP_PCT)) { "team.maxStopPct must be at most $MAX_STOP_PCT (ADR-0037)" }
         require(minStopPct < maxStopPct) { "team.minStopPct must be below team.maxStopPct" }
         require(defaultStopPct >= minStopPct && defaultStopPct <= maxStopPct) {
@@ -304,6 +304,7 @@ data class TeamRule(
     }
 
     companion object {
+        const val MIN_STOP_PCT = 2
         const val MAX_STOP_PCT = 10
         const val MAX_HOLDING_DAYS = 20
     }
