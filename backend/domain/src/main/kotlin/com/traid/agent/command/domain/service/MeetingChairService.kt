@@ -261,9 +261,17 @@ object MeetingChairService {
                 )
             }
         if (items.map { it.symbol }.toSet().size != items.size) return DecisionParse.Discard(RejectionReason.SCHEMA_INVALID.wire)
+        // 뺀 BUY는 HOLD(비중 0)로 남긴다. 줄을 지우면 latestPerSymbol이 같은 종목의 앞선 장전 BUY를 쓴다(ADR-0038 4절).
+        val dropped = items.count { it.action == TeamAction.BUY && (budgetExceeded || it.targetWeight.signum() == 0) }
         val kept =
-            items.filter { it.action != TeamAction.BUY || (!budgetExceeded && it.targetWeight.signum() > 0) }
-        return DecisionParse.Ok(kept, items.size - kept.size)
+            items.map {
+                if (it.action == TeamAction.BUY && (budgetExceeded || it.targetWeight.signum() == 0)) {
+                    it.copy(action = TeamAction.HOLD, targetWeight = BigDecimal.ZERO.setScale(TeamDecisionItem.TARGET_WEIGHT_SCALE))
+                } else {
+                    it
+                }
+            }
+        return DecisionParse.Ok(kept, dropped)
     }
 
     private fun strings(v: Any?): List<String> = (v as List<*>).map { it as String }

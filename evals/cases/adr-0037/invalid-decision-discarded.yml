@@ -4,6 +4,6 @@ source: docs/adr/0037-team-paper-book.md
 kind: test
 check:
   - MeetingChairServiceTest.anyBadRowDiscardsTheWholeDecision
-  - MeetingChairServiceTest.targetWeightIsRoundedToFourPlacesAndABuyRoundedToZeroIsDropped
+  - MeetingChairServiceTest.targetWeightIsRoundedToFourPlacesAndABuyRoundedToZeroBecomesAHold
   - MeetingChairTest.aDecisionOutsideTheSchemaIsDiscardedWholeWithNoItems
   - TeamMeetingTest.aDiscardedDecisionHasAReasonAndNoItems

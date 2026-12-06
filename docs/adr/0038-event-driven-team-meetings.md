@@ -112,3 +112,8 @@
 - **기록:** V47이 `team_meeting`에 `trigger_kind`, `trigger_ref`, `trigger_delay_ms`(가장 이른 사건 기준)를 더하고(사건 회의면 셋 다 not null, PostgreSQL CHECK), 사건마다 한 줄인 `team_meeting_trigger`를 만든다. 회의를 연 사건은 `meeting_id`, 열지 못한 사건은 `skip_reason`을 갖는다. 사건 값(`input_values`)에는 적용한 기준값도 남긴다: 뉴스 `threshold`(0.8), 가격 `priceMove`(0.05)와 `step`, 지수 `indexMove`(0.02)와 `step`, 공시 `minMateriality`(`high`)와 공시 판정의 판단 보류 기준값 `threshold`, 공시 시각 `publishedAt`. 같은 시장의 같은 입력 ID는 한 번만 넣는다. PostgreSQL 판은 V34의 `agent_message_insert_only()`로 넣기만 한다. 정해진 회의의 유일 인덱스는 `slot <> 'EVENT'`인 줄에만 건다. H2 판에는 조건부 유일 인덱스가 없어서 일반 인덱스로 두고, 정해진 회의를 한 번만 여는 것은 코드가 지킨다.
 - **프롬프트:** 역할의 입력에는 회의 종류(`slot: EVENT`)만 바뀌고 사건 내용은 넣지 않았다. 프롬프트 버전은 그대로다. 사건 내용을 역할에게 보여줄지는 운영 숫자를 본 뒤 프롬프트 버전을 올려 정한다.
 - **설정:** `traid.agent.team.event`에 숫자를 두고 기본값은 이 ADR의 숫자다. `event.enabled`(기본 켜짐)로 사건 회의만 끌 수 있다. 팀 회의(`traid.agent.team.enabled`)가 꺼지면 사건 회의도 돌지 않는다.
+
+## 변경 (2026-12-06, 단계 끝 검토)
+
+- **뺀 매수와 앞선 결정:** 예산을 넘겼거나(ADR-0040의 이른 `TIME_RESERVE` 포함) 비중이 0인 `BUY`를 결정에서 지우면, 사건 회의가 그 종목을 사지 않기로 끝났는데 `latestPerSymbol`이 같은 종목의 앞선 장전 `BUY`를 쓸 수 있었다. 그래서 뺀 `BUY`는 줄을 지우지 않고 비중 0의 `HOLD`로 남긴다(`MeetingChairService.parseDecision`). 원래 출력은 그대로 `payload`에 있다. 보유 중이면 `HOLD`도 `BUY`처럼 최대 보유만 늘리므로 그쪽 동작은 같다.
+- **설정에 없는 숫자:** 그 밖의 사건 하루 4번(ADR-0041)과 한 회의의 사건 종목 5개는 설정으로 주지 않고 코드 값이다. `max-per-day`를 4보다 작게 주면 기동하지 않는다.

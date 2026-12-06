@@ -333,7 +333,7 @@ class MeetingChairServiceTest {
     }
 
     @Test
-    fun aBudgetExceededDecisionKeepsSellsAndHoldsButNoBuys() {
+    fun aBudgetExceededDecisionTurnsBuysIntoHoldsSoAnEarlierBuyForTheSymbolIsNotUsed() {
         val agenda = listOf(Symbol("005930"), Symbol("000660"), Symbol("005380"))
         val d =
             MeetingChairService.parseDecision(
@@ -342,12 +342,13 @@ class MeetingChairServiceTest {
                 agenda,
                 budgetExceeded = true,
             ) as MeetingChairService.DecisionParse.Ok
-        assertEquals(listOf(TeamAction.SELL, TeamAction.HOLD), d.items.map { it.action })
+        assertEquals(listOf(TeamAction.HOLD, TeamAction.SELL, TeamAction.HOLD), d.items.map { it.action })
+        assertEquals(BigDecimal("0.0000"), d.items[0].targetWeight)
         assertEquals(1, d.droppedBuys)
     }
 
     @Test
-    fun targetWeightIsRoundedToFourPlacesAndABuyRoundedToZeroIsDropped() {
+    fun targetWeightIsRoundedToFourPlacesAndABuyRoundedToZeroBecomesAHold() {
         val agenda = listOf(Symbol("005930"), Symbol("000660"), Symbol("005380"))
         val d =
             MeetingChairService.parseDecision(
@@ -360,9 +361,10 @@ class MeetingChairServiceTest {
                 agenda,
                 false,
             ) as MeetingChairService.DecisionParse.Ok
-        assertEquals(listOf("000660", "005380"), d.items.map { it.symbol.value })
-        assertEquals(BigDecimal("0.1235"), d.items[0].targetWeight)
-        assertEquals(BigDecimal("0.0000"), d.items[1].targetWeight)
+        assertEquals(listOf("005930", "000660", "005380"), d.items.map { it.symbol.value })
+        assertEquals(listOf(TeamAction.HOLD, TeamAction.BUY, TeamAction.HOLD), d.items.map { it.action })
+        assertEquals(BigDecimal("0.1235"), d.items[1].targetWeight)
+        assertEquals(BigDecimal("0.0000"), d.items[2].targetWeight)
         assertEquals(1, d.droppedBuys)
     }
 

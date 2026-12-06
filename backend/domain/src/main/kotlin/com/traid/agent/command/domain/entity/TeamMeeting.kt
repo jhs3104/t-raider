@@ -57,7 +57,7 @@ data class TeamMeeting(
  * [observedAt]은 사건을 본 때이고 사건에서 회의까지의 시간을 여기서 잰다. [occurredAt]은 오래됨(STALE)을 재는 사건 시각이다:
  * 공시는 공시가 나온 때이고, 나머지는 [observedAt]과 같다. 기록에는 [observedAt]만 열로 남는다(공시 시각은 [values]에 있다).
  * [holding]은 보유 종목 사건인지다(ADR-0041): 가격·지수 사건은 늘 그렇고, 공시·뉴스는 TEAM 보유 종목에 대한 것일 때다.
- * 공시·뉴스의 값은 [com.traid.agent.command.domain.service.EventMeetingService.plan]이 그때의 보유 종목으로 정한다.
+ * 공시·뉴스는 false로 만들고 [com.traid.agent.command.domain.service.EventMeetingService.plan]이 그때의 보유 종목으로 정한다.
  */
 data class MeetingTrigger(
     val id: UUID,
@@ -195,7 +195,8 @@ data class MeetingToolRequest(
 
 /**
  * 팀 결정(ADR-0037 6절). 스키마에 어긋나면 DISCARDED이고 [items]가 없다.
- * 예산을 넘긴 회의는 [items]에 BUY가 없다(원래 출력은 [payload]에 남는다).
+ * [budgetExceeded]면 [items]에 BUY가 없다(원래 출력은 [payload]에 남는다). 예산을 넘긴 회의와, 토론 라운드를 한 번도
+ * 다 돌기 전에 TIME_RESERVE로 끝난 회의다(ADR-0040 변경 2026-12-06 검토).
  * [inputRefs]는 결정을 낼 때 본 도구 호출 ID와 게시글 ID다.
  */
 data class TeamDecision(
@@ -221,7 +222,12 @@ data class TeamDecision(
             TeamDecisionStatus.ACCEPTED -> require(discardReason == null) { "accepted decision" }
             TeamDecisionStatus.DISCARDED -> require(discardReason != null && items.isEmpty()) { "a discarded decision has no items" }
         }
-        require(!budgetExceeded || items.none { it.action == TeamAction.BUY }) { "no new buy after the budget ran out" }
+        require(
+            !budgetExceeded ||
+                items.none {
+                    it.action == TeamAction.BUY
+                },
+        ) { "no new buy when the budget ran out or time ran out before a full round" }
         require(items.all { it.market == market }) { "items are in the meeting's market" }
         require(items.map { it.symbol }.toSet().size == items.size) { "one item per symbol" }
         require(rawExcerpt == null || rawExcerpt.length <= MeetingPost.RAW_EXCERPT_MAX) { "raw excerpt" }

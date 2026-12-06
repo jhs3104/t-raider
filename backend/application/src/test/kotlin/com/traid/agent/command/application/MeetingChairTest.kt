@@ -419,7 +419,7 @@ class MeetingChairTest {
 
         val d = meetings.decisions.single()
         assertTrue(d.budgetExceeded)
-        assertEquals(listOf(TeamAction.SELL), d.items.map { it.action })
+        assertEquals(listOf(TeamAction.HOLD, TeamAction.SELL), d.items.map { it.action })
         assertEquals(2, (d.payload["decisions"] as List<*>).size)
         assertEquals(meetings.ends.single().budgetExceeded, d.budgetExceeded)
     }
@@ -486,7 +486,7 @@ class MeetingChairTest {
         val end = meetings.ends.single()
         assertEquals(TeamDecisionStatus.ACCEPTED, d.status)
         assertTrue(d.budgetExceeded)
-        assertEquals(listOf(held to TeamAction.SELL), d.items.map { it.symbol to it.action })
+        assertEquals(listOf(candidate to TeamAction.HOLD, held to TeamAction.SELL), d.items.map { it.symbol to it.action })
         assertEquals(MeetingEndReason.BUDGET_TIME, end.reason)
         assertEquals(end.budgetExceeded, d.budgetExceeded)
         assertEquals(MeetingEndReason.BUDGET_TIME, outcome.end)
@@ -1145,7 +1145,7 @@ class MeetingChairTest {
         val d = meetings.decisions.single()
         assertEquals(TeamDecisionStatus.ACCEPTED, d.status)
         assertTrue(d.budgetExceeded)
-        assertEquals(listOf(held to TeamAction.SELL), d.items.map { it.symbol to it.action })
+        assertEquals(listOf(candidate to TeamAction.HOLD, held to TeamAction.SELL), d.items.map { it.symbol to it.action })
         assertEquals(2, (d.payload["decisions"] as List<*>).size)
     }
 
