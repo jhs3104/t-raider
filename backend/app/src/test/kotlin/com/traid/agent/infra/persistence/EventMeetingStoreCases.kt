@@ -190,9 +190,9 @@ class EventMeetingStoreCases(
         assertEquals(1, h.otherMeetingsToday)
         val rows =
             jdbc.queryForList(
-                "select holding from team_meeting_trigger where market = 'KR' and observed_at = ? order by kind",
+                "select holding from team_meeting_trigger where market = 'KR' and observed_at = ? order by kind, holding",
                 java.sql.Timestamp.from(at),
             )
-        assertEquals(listOf(false, true, false), rows.map { it["holding"] })
+        assertEquals(listOf(false, false, true), rows.map { it["holding"] })
     }
 }
