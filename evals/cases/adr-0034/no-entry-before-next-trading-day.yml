@@ -3,4 +3,4 @@ claim: 공시 신호 채점은 접수일 다음 거래일 시가보다 앞서 �
 source: docs/adr/0034-disclosure-type-signals.md
 kind: design
 check: evals/rubrics/design-conformance.md
-note: 진입일은 DisclosureOutcomeService.follow가 접수일보다 뒤인 시장의 첫 거래일로 정한다(ADR-0034 변경 2026-12-06). 테스트는 DisclosureOutcomeServiceTest.entryIsTheOpenOfTheFirstTradingDayAfterTheReceiptDateNeverTheReceiptDayBar(접수일 봉의 시가가 달라 그 봉을 쓰면 실패)와 DisclosureScoringRunnerTest.theRunnerBuysTheDayAfterReceiptEvenWhenTheReceiptDayBarExists
+pending: ADR-0034 2단계

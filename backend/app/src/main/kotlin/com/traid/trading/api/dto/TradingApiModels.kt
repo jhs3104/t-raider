@@ -16,12 +16,6 @@ data class DisclosureCountRequest(
     val to: LocalDate? = null,
 )
 
-/** 공시 신호 채점(ADR-0034 2단계). 기간을 비우면 오늘까지 3년이다. */
-data class DisclosureScoreRequest(
-    val from: LocalDate? = null,
-    val to: LocalDate? = null,
-)
-
 /** 신호 채점(ADR-0033). 기간을 비우면 오늘까지 2년이다. */
 data class SignalScoreRequest(
     val from: LocalDate? = null,

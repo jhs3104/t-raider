@@ -118,12 +118,6 @@ class DisclosureCountRunnerTest {
             batches++
             disclosures.forEach { saved[it.rceptNo] = it }
         }
-
-        override fun read(
-            kindRuleVersion: String,
-            from: LocalDate,
-            to: LocalDate,
-        ): List<ClassifiedDisclosure> = error("counting does not read stored disclosures")
     }
 
     private class MemoryCounts : DisclosureCountStore {

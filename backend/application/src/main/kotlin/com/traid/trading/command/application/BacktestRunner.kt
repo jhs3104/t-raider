@@ -211,15 +211,8 @@ class BacktestRunner(
         prepared: PreparedBacktest,
         from: LocalDate,
         to: LocalDate,
-    ): List<BacktestSeries> = fetchBars(prepared.targets, from, to)
-
-    /** 공시 신호 채점(ADR-0034)은 채점 대상이 아니라 국내 구성 종목 전체의 일봉을 받는다. */
-    internal fun fetchBars(
-        instruments: List<Instrument>,
-        from: LocalDate,
-        to: LocalDate,
     ): List<BacktestSeries> =
-        instruments.mapNotNull { inst ->
+        prepared.targets.mapNotNull { inst ->
             if (Thread.currentThread().isInterrupted) throw InterruptedException("backtest cancelled")
             val list = bars.bars(inst.symbol, inst.market, from, to)
             if (list.isEmpty()) null else BacktestSeries(inst.symbol, inst.market, list)

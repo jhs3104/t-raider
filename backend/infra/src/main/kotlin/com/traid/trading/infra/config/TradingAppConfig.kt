@@ -15,8 +15,6 @@ import com.traid.trading.command.application.DisabledDisclosureHistory
 import com.traid.trading.command.application.DisclosureCountRunner
 import com.traid.trading.command.application.DisclosureCountStore
 import com.traid.trading.command.application.DisclosureHistorySource
-import com.traid.trading.command.application.DisclosureScoreStore
-import com.traid.trading.command.application.DisclosureScoringRunner
 import com.traid.trading.command.application.EngineStatusStore
 import com.traid.trading.command.application.KillSwitch
 import com.traid.trading.command.application.KillSwitchStore
@@ -25,7 +23,6 @@ import com.traid.trading.command.application.RollingBacktestRunner
 import com.traid.trading.command.application.RollingBacktestStore
 import com.traid.trading.command.application.RollingBacktestUseCase
 import com.traid.trading.command.application.ScoreChartSignalsUseCase
-import com.traid.trading.command.application.ScoreDisclosureSignalsUseCase
 import com.traid.trading.command.application.SignalScoreStore
 import com.traid.trading.command.application.SignalScoringRunner
 import com.traid.trading.command.domain.repository.ClosedTradeRepository
@@ -44,7 +41,6 @@ import com.traid.trading.infra.client.TossIndexBars
 import com.traid.trading.infra.client.TossQuoteSource
 import com.traid.trading.infra.persistence.JdbcClassifiedDisclosureStore
 import com.traid.trading.infra.persistence.JdbcDisclosureCountStore
-import com.traid.trading.infra.persistence.JdbcDisclosureScoreStore
 import com.traid.trading.infra.persistence.JdbcRollingBacktestStore
 import com.traid.trading.infra.persistence.JdbcSignalScoreStore
 import com.traid.trading.infra.persistence.ViewIndexMembershipSource
@@ -199,9 +195,6 @@ class TradingAppConfig {
     @Bean
     fun tradingDisclosureCounts(jdbc: JdbcTemplate): DisclosureCountStore = JdbcDisclosureCountStore(jdbc)
 
-    @Bean
-    fun tradingDisclosureScores(jdbc: JdbcTemplate): DisclosureScoreStore = JdbcDisclosureScoreStore(jdbc)
-
     /** DART 키가 없으면 꺼진 채로 만들어지고, 실행할 때 409로 거절한다. 앱은 뜬다. */
     @Bean
     @Profile("!fake")
@@ -222,8 +215,7 @@ class TradingAppConfig {
         scores: SignalScoreStore,
         rolling: RollingBacktestStore,
         disclosureCounts: DisclosureCountStore,
-        disclosureScores: DisclosureScoreStore,
-    ): MeasurementQuery = MeasurementQueryService(scores, rolling, disclosureCounts, disclosureScores)
+    ): MeasurementQuery = MeasurementQueryService(scores, rolling, disclosureCounts)
 
     @Bean
     fun tradingCountDisclosureSignals(
@@ -238,22 +230,6 @@ class TradingAppConfig {
         CountDisclosureSignalsUseCase(
             { DisclosureCountRunner(runners.create(), source, disclosures, counts, clock) },
             timeout.coerceIn(java.time.Duration.ofSeconds(30), MAX_DISCLOSURE_TIMEOUT),
-            executor,
-        )
-
-    /** 저장한 공시만 읽으므로 DART 키가 없어도, fake 프로필에서도 돈다. 일봉은 토스에서 받는다. */
-    @Bean
-    fun tradingScoreDisclosureSignals(
-        runners: BacktestRunnerFactory,
-        disclosures: ClassifiedDisclosureStore,
-        scores: DisclosureScoreStore,
-        executor: BacktestExecutor,
-        clock: Clock,
-        @Value("\${traid.backtest.measurement-timeout:PT30M}") timeout: java.time.Duration,
-    ): ScoreDisclosureSignalsUseCase =
-        ScoreDisclosureSignalsUseCase(
-            { DisclosureScoringRunner(runners.create(), disclosures, scores, clock) },
-            timeout.coerceIn(java.time.Duration.ofSeconds(30), MAX_MEASUREMENT_TIMEOUT),
             executor,
         )
 
