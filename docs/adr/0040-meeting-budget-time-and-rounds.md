@@ -48,3 +48,9 @@
 - 좋은 점: 돈이 들지 않는 호출이 토론과 도구 요청을 자르지 않는다. 끝은 여전히 라운드와 시간이 보장한다.
 - 대가: 회의 하나가 GPU를 더 오래 쓸 수 있다(시간 상한 안에서). 다른 에이전트 작업이 그만큼 밀린다.
 - 나중에 볼 것: 회의가 길어지는 만큼 판정 지연이 실제로 커지는지.
+
+## 변경 (2026-12-06, 구현)
+
+- **결정 몫 2분:** 남은 시간이 2분보다 적으면 새 라운드를 열지 않을 뿐 아니라, 라운드 안에서도 다음 역할을 부르지 않고 리스크 검토와 결정으로 간다. 끝 이유는 새 값 `TIME_RESERVE`이고 예산 초과가 아니다(새 매수가 남는다). 결정 응답이 20분을 넘겨 오면 그대로 `BUDGET_TIME`이다.
+- **호출 수:** `MeetingBudget`에서 호출 수와 예비 호출 몫을 뺐다. `MeetingEndReason.BUDGET_CALLS`는 옛 기록을 읽으려고 남기고 새로 쓰지 않는다. `team_meeting.max_calls`는 V48부터 비고(옛 줄은 그대로), 도구 요청 실행 상한은 `team_meeting.max_tool_requests`에 남는다.
+- **설정:** `traid.agent.team.max-calls`, `traid.agent.team.event.max-calls`를 없애고 `max-tool-requests`(30, 15)를 더했다. 이 ADR의 숫자보다 느슨한 값(라운드, 시간, 도구 요청 실행)은 `MeetingBudget`과 `MeetingChair`가 거절해 앱이 기동하지 않는다.

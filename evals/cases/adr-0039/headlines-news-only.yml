@@ -1,0 +1,8 @@
+id: ADR-0039#headlines-news-only
+claim: 도구 요청이 있어도 기사 원문(HEADLINES)은 뉴스 역할의 입력에만 들어간다. 다른 역할의 HEADLINES 요청은 HEADLINES_NEWS_ONLY로 거절하고, 실행한 HEADLINES 요청은 뉴스 역할의 것뿐이다(도메인 불변 조건과 DB CHECK). 다시 부른 뉴스 역할의 글도 받은 기사 제목·요약을 옮겨 쓰면 버린다
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairTest.headlinesReachOnlyTheNewsAnalystEvenWhenRequested
+  - TeamMeetingTest.aToolRequestIsEitherRunOrRejectedAndARunRequestStaysInsideTheRolesTools
+  - TeamToolRequestStoreDbTest.theDatabaseKeepsRequestOutcomesAndHeadlinesWithTheNewsAnalyst

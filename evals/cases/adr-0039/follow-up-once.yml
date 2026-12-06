@@ -1,0 +1,10 @@
+id: ADR-0039#follow-up-once
+claim: 통과한 요청이 있으면 의장이 도구를 실행하고(같은 회의의 같은 도구·인자는 앞 결과를 준다) 그 역할을 한 번만 더 부른다. 다시 부른 입력에는 요청한 도구의 결과가 들고, 다시 부른 출력의 toolRequests는 실행하지 않는다. 다시 부른 글이 그 차례의 글이고, 첫 글은 SUPERSEDED로 기록만 하고 게시판에 오르지 않는다. toolRequests는 출력 스키마의 선택 칸이고 역할 프롬프트는 team-*-v2다(v1 내용은 그대로)
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairTest.aRoleThatRequestsAToolIsAskedOnceMoreWithTheResultAndItsSecondPostIsTheTurn
+  - MeetingChairServiceTest.theSameToolAndArgumentsReuseTheEarlierResultAndDoNotCountAgainstTheCap
+  - MeetingChairServiceTest.toolRequestsAreReadFromTheOptionalField
+  - TeamPromptsTest.rolesUseTheV2PromptsThatTakeToolRequestsAndTheRiskPromptNoLongerSpeaksOfCash
+  - TeamPromptsTest.pinnedTeamPromptVersionsDoNotChange

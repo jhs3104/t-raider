@@ -1,0 +1,8 @@
+id: ADR-0040#calls-do-not-end-meeting
+claim: LLM 호출 수에는 상한이 없다. 호출 수가 옛 상한(정해진 회의 40번, 사건 회의 25번)을 넘어도 라운드와 시간이 남아 있으면 회의가 이어진다. 호출 수는 계속 team_meeting_end.llm_calls에 기록한다
+source: docs/adr/0040-meeting-budget-time-and-rounds.md
+kind: test
+check:
+  - MeetingChairTest.manyLlmCallsDoNotEndTheMeetingWhileRoundsAndTimeRemain
+  - MeetingChairTest.anEventMeetingStaysWithinFourRoundsWithoutACallCap
+  - MeetingChairServiceTest.theChairKeepsTwoMinutesForTheRiskReviewAndTheDecisionAndDoesNotCountCalls

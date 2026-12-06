@@ -104,13 +104,14 @@ traid:
       enabled: true
       max-per-cycle: 3
     # 에이전트 팀 회의(ADR-0037, 일정은 ADR-0038). 시장마다 장전에 한 번, 장중에는 사건이 생기면 회의를 열고 결정을 저장한다. 엔진은 규칙 파일의 team.enabled가 켜졌을 때만 읽는다.
-    # 2026-12-06 사용자 결정으로 켰다(ADR-0037 변경 2026-12-06, 켜기). 예산은 ADR-0037 3절의 숫자다(6라운드, LLM 호출 40번, 20분).
+    # 2026-12-06 사용자 결정으로 켰다(ADR-0037 변경 2026-12-06, 켜기). 예산은 라운드와 시간이고 LLM 호출 수 상한은 없다(ADR-0040).
+    # max-tool-requests는 회의 하나에서 역할의 도구 요청을 실행하는 상한이다(ADR-0039, 0040). ADR 숫자보다 느슨한 값이면 기동하지 않는다.
     team:
       enabled: true
       pool-size: 10
       max-rounds: 6
-      max-calls: 40
       max-duration: PT20M
+      max-tool-requests: 30
       # 사건 회의(ADR-0038). 정해진 회의는 장전 하나뿐이고, 장중에는 큰 공시·강한 뉴스·급등락이 회의를 연다. 숫자는 ADR-0038 2·3절이다.
       event:
         enabled: true
@@ -120,8 +121,8 @@ traid:
         max-age: PT1H
         lookback: PT2H
         max-rounds: 4
-        max-calls: 25
         max-duration: PT12M
+        max-tool-requests: 15
         news-min-probability: 0.8
         price-move: 0.05
         index-move: 0.02

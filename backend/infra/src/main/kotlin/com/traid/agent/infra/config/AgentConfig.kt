@@ -201,8 +201,8 @@ class AgentConfig {
                 TeamMeetingTools(market, clusters, judgments, articles, trading, store),
                 meetings,
                 clock,
-                MeetingBudget(t.maxRounds, t.maxCalls, t.maxDuration),
-                MeetingBudget(e.maxRounds, e.maxCalls, e.maxDuration),
+                MeetingBudget(t.maxRounds, t.maxDuration, t.maxToolRequests),
+                MeetingBudget(e.maxRounds, e.maxDuration, e.maxToolRequests),
                 calendar::isTradingDay,
             )
         val settings =
@@ -374,7 +374,7 @@ class AgentScheduler(
         }
     }
 
-    /** 꺼져 있으면(출고 설정) 아무것도 하지 않는다. */
+    /** traid.agent.team.enabled가 꺼져 있으면 아무것도 하지 않는다. */
     @Scheduled(initialDelayString = "PT90S", fixedDelayString = "PT1M")
     fun teamMeetings() {
         try {

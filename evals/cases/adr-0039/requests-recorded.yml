@@ -1,0 +1,9 @@
+id: ADR-0039#requests-recorded
+claim: 요청마다 역할, 도구, 인자(시장, 종목), 요청을 낸 글, 실행한(또는 앞 결과를 준) 도구 호출 ID나 거절 이유를 team_meeting_tool_request에 넣기만 한다(PostgreSQL 트리거가 UPDATE·DELETE·TRUNCATE를 거절한다). team_meeting_tool_call의 origin이 회의 처음의 기본 호출(BASE)과 요청으로 부른 호출(REQUEST)을 가른다. H2 판도 같은 줄을 넣는다
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - TeamToolRequestStoreDbTest.toolRequestsAreStoredWithTheirCallsAndReasons
+  - TeamToolRequestStoreDbTest.toolRequestsAreInsertOnly
+  - TeamToolRequestStoreH2Test.toolRequestsAreStoredWithTheirCallsAndReasons
+  - MeetingChairTest.aRoleThatRequestsAToolIsAskedOnceMoreWithTheResultAndItsSecondPostIsTheTurn

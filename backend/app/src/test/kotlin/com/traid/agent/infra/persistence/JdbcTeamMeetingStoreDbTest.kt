@@ -211,7 +211,11 @@ class JdbcTeamMeetingStoreDbTest : DbTest() {
 
         val meeting = jdbc.queryForMap("select * from team_meeting where id = ?", id)
         assertEquals("005930,000660", meeting["agenda_pool"])
-        assertEquals(listOf(6, 40, 1200), listOf(meeting["max_rounds"], meeting["max_calls"], meeting["max_duration_seconds"]))
+        // ADR-0040: 호출 수 상한이 없어 max_calls는 비고, 도구 요청 실행 상한을 남긴다.
+        assertEquals(
+            listOf(6, null, 1200, 30),
+            listOf(meeting["max_rounds"], meeting["max_calls"], meeting["max_duration_seconds"], meeting["max_tool_requests"]),
+        )
 
         val posts =
             jdbc.queryForList(
@@ -306,13 +310,13 @@ class JdbcTeamMeetingStoreDbTest : DbTest() {
         val truncates =
             listOf(
                 "team_meeting_end" to "team_meeting_end",
-                "team_meeting_post" to "team_meeting_post",
-                "team_meeting_tool_call" to "team_meeting_tool_call",
+                "team_meeting_post" to "team_meeting_post, team_meeting_tool_request",
+                "team_meeting_tool_call" to "team_meeting_tool_call, team_meeting_tool_request",
                 "team_decision_item" to "team_decision_item",
                 "team_decision" to "team_decision, team_decision_item",
                 "team_meeting" to
                     "team_meeting, team_meeting_end, team_meeting_post, team_meeting_tool_call, team_decision, team_decision_item, " +
-                    "team_meeting_trigger",
+                    "team_meeting_trigger, team_meeting_tool_request",
             )
         for ((table, statement) in truncates) {
             assertRefused("TRUNCATE", table) { jdbc.execute("truncate $statement") }

@@ -2,6 +2,7 @@ package com.traid.agent.command.domain.repository
 
 import com.traid.agent.command.domain.entity.MeetingPost
 import com.traid.agent.command.domain.entity.MeetingToolCall
+import com.traid.agent.command.domain.entity.MeetingToolRequest
 import com.traid.agent.command.domain.entity.SkippedMeetingTrigger
 import com.traid.agent.command.domain.entity.TeamDecision
 import com.traid.agent.command.domain.entity.TeamMeeting
@@ -39,6 +40,9 @@ interface TeamMeetingRepository {
     fun insertPost(post: MeetingPost)
 
     fun insertToolCall(call: MeetingToolCall)
+
+    /** 한 글의 도구 요청들을 한 트랜잭션으로 넣는다(ADR-0039 4절). */
+    fun insertToolRequests(requests: List<MeetingToolRequest>)
 
     /** 결정과 그 줄들을 한 트랜잭션으로 넣는다. */
     fun insertDecision(decision: TeamDecision)

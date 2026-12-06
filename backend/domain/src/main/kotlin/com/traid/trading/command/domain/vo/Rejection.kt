@@ -73,4 +73,7 @@ object Rejection {
     const val TEAM_DECISION_EXPIRED = "team_decision_expired"
     const val TEAM_DECISION_USED = "team_decision_already_used"
     const val TEAM_SELL_NOT_HELD = "team_sell_not_held"
+
+    /** 목표 비중이 종목당 한도(1)를 넘는다. 계약 뷰와 DB CHECK가 막아 보통은 오지 않는다. */
+    const val TEAM_WEIGHT_OUT_OF_RANGE = "team_weight_out_of_range"
 }

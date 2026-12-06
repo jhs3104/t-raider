@@ -2,6 +2,7 @@ package com.traid.agent.infra.persistence
 
 import com.traid.agent.command.domain.entity.MeetingPost
 import com.traid.agent.command.domain.entity.MeetingToolCall
+import com.traid.agent.command.domain.entity.MeetingToolRequest
 import com.traid.agent.command.domain.entity.MeetingTrigger
 import com.traid.agent.command.domain.entity.SkippedMeetingTrigger
 import com.traid.agent.command.domain.entity.TeamDecision
@@ -38,7 +39,7 @@ class JdbcTeamMeetingStore(
         val first = meeting.firstTrigger
         tx.executeWithoutResult {
             jdbc.update(
-                """insert into team_meeting (id, market, session_date, slot, model_id, max_rounds, max_calls, max_duration_seconds,
+                """insert into team_meeting (id, market, session_date, slot, model_id, max_rounds, max_tool_requests, max_duration_seconds,
                        agenda_pool, started_at, trigger_kind, trigger_ref, trigger_delay_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 meeting.id,
                 meeting.market.name,
@@ -46,7 +47,7 @@ class JdbcTeamMeetingStore(
                 meeting.slot.name,
                 meeting.modelId,
                 meeting.budget.maxRounds,
-                meeting.budget.maxCalls,
+                meeting.budget.maxToolRequests,
                 meeting.budget.maxDuration
                     .toSeconds()
                     .toInt(),
@@ -196,8 +197,8 @@ class JdbcTeamMeetingStore(
 
     override fun insertToolCall(call: MeetingToolCall) {
         jdbc.update(
-            """insert into team_meeting_tool_call (id, meeting_id, role, tool, input, result_ids, result_snapshot, failed, called_at)
-               values (?, ?, ?, ?, $json, $json, $json, ?, ?)""",
+            """insert into team_meeting_tool_call (id, meeting_id, role, tool, input, result_ids, result_snapshot, failed, called_at, origin)
+               values (?, ?, ?, ?, $json, $json, $json, ?, ?, ?)""",
             call.id,
             call.meetingId,
             call.role.name,
@@ -207,7 +208,32 @@ class JdbcTeamMeetingStore(
             call.resultSnapshot?.let { CanonicalJson.write(it) },
             call.failed,
             Timestamp.from(call.calledAt),
+            call.origin.name,
         )
+    }
+
+    override fun insertToolRequests(requests: List<MeetingToolRequest>) {
+        if (requests.isEmpty()) return
+        tx.executeWithoutResult {
+            requests.forEach { r ->
+                jdbc.update(
+                    """insert into team_meeting_tool_request (id, meeting_id, post_id, seq, role, tool, market, symbols, tool_call_id, reused,
+                           reject_reason, requested_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    r.id,
+                    r.meetingId,
+                    r.postId,
+                    r.seq,
+                    r.role.name,
+                    r.request.tool.name,
+                    r.request.market.name,
+                    r.request.symbols.joinToString(",") { it.value },
+                    r.toolCallId,
+                    r.reused,
+                    r.rejection?.name,
+                    Timestamp.from(r.requestedAt),
+                )
+            }
+        }
     }
 
     override fun insertDecision(decision: TeamDecision) {

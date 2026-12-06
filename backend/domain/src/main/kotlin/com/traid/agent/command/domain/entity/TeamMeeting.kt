@@ -12,6 +12,9 @@ import com.traid.agent.command.domain.vo.TeamDecisionItem
 import com.traid.agent.command.domain.vo.TeamDecisionStatus
 import com.traid.agent.command.domain.vo.TeamRole
 import com.traid.agent.command.domain.vo.TeamTool
+import com.traid.agent.command.domain.vo.ToolCallOrigin
+import com.traid.agent.command.domain.vo.ToolRequest
+import com.traid.agent.command.domain.vo.ToolRequestRejection
 import com.traid.agent.command.domain.vo.TriggerSkipReason
 import com.traid.common.Market
 import com.traid.common.Symbol
@@ -123,6 +126,7 @@ data class MeetingPost(
             PostStatus.DISCARDED -> require(discardReason != null) { "a discarded post keeps its reason" }
             PostStatus.POSTED -> require(fields != null && discardReason == null && !fields.isPass) { "posted fields" }
             PostStatus.PASSED -> require(fields != null && discardReason == null && fields.isPass) { "passed fields" }
+            PostStatus.SUPERSEDED -> require(fields != null && discardReason == null) { "superseded fields" }
         }
         require(rawExcerpt == null || rawExcerpt.length <= RAW_EXCERPT_MAX) { "raw excerpt" }
     }
@@ -137,6 +141,7 @@ data class MeetingPost(
 /**
  * 도구 호출 기록(ADR-0037 5절). 결과의 ID를 남기고, 나중에 바뀌는 값(장부, 지수, 글로벌 지표, 일봉 지표)은
  * 역할이 본 그대로 [resultSnapshot]에도 남긴다. 고치지 않는 기록(판정, 공시 판정, 기사)은 ID만 남긴다.
+ * [origin]은 회의 처음의 기본 호출인지 역할의 요청으로 부른 것인지다(ADR-0039 4절).
  */
 data class MeetingToolCall(
     val id: UUID,
@@ -148,9 +153,33 @@ data class MeetingToolCall(
     val resultSnapshot: Any?,
     val failed: Boolean,
     val calledAt: Instant,
+    val origin: ToolCallOrigin = ToolCallOrigin.BASE,
 ) {
     init {
         require(tool in TeamTool.allowedFor(role)) { "$role may not call $tool" }
+    }
+}
+
+/**
+ * 역할이 낸 도구 요청 하나의 기록(ADR-0039 4절). [postId]는 요청과 함께 낸 글이다. 넣기만 한다.
+ * 실행했거나 앞 결과를 줬으면 [toolCallId]가 그 도구 호출이고([reused]면 앞 호출), 거절했으면 [rejection]이 이유다.
+ */
+data class MeetingToolRequest(
+    val id: UUID,
+    val meetingId: UUID,
+    val postId: UUID,
+    val seq: Int,
+    val role: TeamRole,
+    val request: ToolRequest,
+    val toolCallId: UUID?,
+    val reused: Boolean,
+    val rejection: ToolRequestRejection?,
+    val requestedAt: Instant,
+) {
+    init {
+        require((toolCallId == null) == (rejection != null)) { "a request is either run or rejected" }
+        require(!reused || toolCallId != null) { "a reused request points at the earlier call" }
+        require(toolCallId == null || request.tool in TeamTool.allowedFor(role)) { "$role may not call ${request.tool}" }
     }
 }
 

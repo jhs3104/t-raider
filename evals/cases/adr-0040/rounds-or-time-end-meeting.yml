@@ -1,0 +1,10 @@
+id: ADR-0040#rounds-or-time-end-meeting
+claim: 라운드 상한(정해진 회의 6, 사건 회의 4)이나 시간(20분, 12분)이 다하면 회의가 끝나고, 라운드 상한이나 시간 초과로 끝난 회의의 결정에는 새 매수가 없다
+source: docs/adr/0040-meeting-budget-time-and-rounds.md
+kind: test
+check:
+  - MeetingChairTest.theChairEndsAfterSixRoundsEvenIfEveryoneKeepsPosting
+  - MeetingChairTest.anEventMeetingStopsAtTwelveMinutes
+  - MeetingChairTest.aDecisionThatArrivesAfterTwentyMinutesHasNoBuyAndEndsAsBudgetTime
+  - MeetingChairTest.whenTimeRunsOutInARoundTheDecisionIsNotAskedAndHasNoItems
+  - MeetingChairServiceTest.aRoundEndsTheMeetingOnTimeReadinessQuietOrTheLastRound
