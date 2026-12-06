@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class TeamMeetingSettings(
-    /** 출고 설정은 false다. 켜면 2단계(그림자)로 회의만 연다(ADR-0037 11절). */
+    /** 코드 기본값은 false다. 출고 설정은 켠다(ADR-0037 변경 2026-12-06, 켜기). */
     val enabled: Boolean = false,
     /** 종목 역할이 브리핑에서 볼 후보 수(보유 종목 제외). 의제에 오르는 후보는 많아야 5개다. */
     val poolSize: Int = 10,

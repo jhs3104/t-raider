@@ -196,7 +196,8 @@ object TeamFenceService {
         if (snapshot == null || snapshot.lastPrice.signum() <= 0) return TeamFenceOutcome.Rejected(Rejection.NO_QUOTE)
         if (fx == null) return TeamFenceOutcome.Rejected(Rejection.NO_FX)
         val weight = d.targetWeight
-        if (weight.signum() <= 0 || weight > BigDecimal.ONE) return TeamFenceOutcome.Rejected(Rejection.TOO_SMALL, "target weight $weight")
+        if (weight > BigDecimal.ONE) return TeamFenceOutcome.Rejected(Rejection.TEAM_WEIGHT_OUT_OF_RANGE, "target weight $weight")
+        if (weight.signum() <= 0) return TeamFenceOutcome.Rejected(Rejection.TOO_SMALL, "target weight $weight")
         val last = snapshot.lastPrice
         // 아래로 맞춰서 가격 범위 검사(limits.priceBandPct)를 반올림으로 넘지 않게 한다.
         val limit =

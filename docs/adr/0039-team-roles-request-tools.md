@@ -67,3 +67,14 @@
 - 대가: 차례마다 LLM 호출이 하나 늘 수 있어 회의가 길어진다. 예산 안에서 라운드가 줄 수 있다.
 - 대가: 조작된 글이 도구 요청을 부풀릴 수 있다. 허용 목록, 의제 안 종목, 회의당 상한으로 묶는다.
 - 나중에 볼 것: 차례 안에서 여러 번 요청을 주고받는 (다)로 갈지. 도구를 더할지(업종 흐름, 지난 복기).
+
+## 변경 (2026-12-06, 구현)
+
+구현하면서 정한 것이다.
+
+- **스키마:** `toolRequests`는 선택 칸이다(`OutputSchema.optional`, 없으면 빈 목록). 항목은 `tool`(모든 `TeamTool` 이름), `market`, `symbols`(종목 코드 목록, 비면 의제 전체)다. 스키마는 5개까지 받고, 의장은 앞의 2개만 검사하고 나머지는 `PER_TURN_LIMIT`으로 기록한다. 허용 밖 도구나 다른 시장도 스키마에서 버리지 않고 의장이 거절로 기록한다. `MARKET_MOOD`·`TEAM_BOOK`은 종목 인자를 보지 않는다.
+- **입력:** 도구 설명은 역할의 system 프롬프트(v2)에 넣어 프롬프트 버전으로 고정하고, user JSON에는 `requestableTools`(이름), `requestedTools`(요청한 결과), `meeting.followUp`을 넣는다. 결정 프롬프트(`team-decision-v1`)와 그 입력은 바뀌지 않는다.
+- **검사 순서:** 차례당 2개 → 허용 목록(`HEADLINES`면 `HEADLINES_NEWS_ONLY`) → 회의 시장 → 의제 안 종목 → 글이 글 검사에 걸렸는지(`POST_DISCARDED`) → 다시 부를 시간(`NO_TIME`) → 회의당 실행 상한(`MEETING_LIMIT`). 의제는 브리핑 동안은 후보 범위, 그 뒤는 정한 의제다.
+- **같은 인자:** 같은 회의의 기본 호출과 요청 호출을 (도구, 시장, 정렬한 종목)으로 모아, 같은 것은 앞 호출 ID를 주고 `reused`로 기록한다. 실행으로 세지 않는다. 회의 처음의 기본 호출이 역할의 허용 도구를 모두 의제 전체로 부르므로, 종목을 좁히지 않은 요청은 대개 앞 결과를 받는다.
+- **다시 부르기:** 통과한 요청이 하나라도 있으면(앞 결과를 준 것 포함) 다시 부른다. 첫 글은 `SUPERSEDED` 상태로 넣고, 다시 부른 글이 실패하거나 버려져도 첫 글로 돌아가지 않는다. 다시 부른 글의 `input_refs`에는 요청으로 받은 도구 호출이 들어간다. 다시 부르는 조건은 남은 시간이 결정 몫(ADR-0040의 2분)보다 많은 것이다. 리스크 검토(`RISK_REVIEW`)에서도 같은 규칙이다.
+- **기록:** V48이 `team_meeting_tool_request`(요청을 낸 글 `post_id`, 순서, 역할, 도구, 시장, 종목, `tool_call_id`, `reused`, `reject_reason`)와 `team_meeting_tool_call.origin`(`BASE`, `REQUEST`)을 더한다. PostgreSQL 판은 V34의 `agent_message_insert_only()`로 넣기만 하고, 실행한 `HEADLINES`는 뉴스 역할만 갖는다는 CHECK를 둔다. H2 판에는 CHECK와 트리거가 없다.

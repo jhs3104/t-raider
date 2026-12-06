@@ -3,6 +3,7 @@ package com.traid.agent.command.application
 import com.traid.agent.command.domain.entity.AgentMessage
 import com.traid.agent.command.domain.entity.MeetingPost
 import com.traid.agent.command.domain.entity.MeetingToolCall
+import com.traid.agent.command.domain.entity.MeetingToolRequest
 import com.traid.agent.command.domain.entity.SkippedMeetingTrigger
 import com.traid.agent.command.domain.entity.TeamDecision
 import com.traid.agent.command.domain.entity.TeamMeeting
@@ -153,6 +154,8 @@ class TeamMeetingEventTest {
         override fun insertPost(post: MeetingPost) = Unit
 
         override fun insertToolCall(call: MeetingToolCall) = Unit
+
+        override fun insertToolRequests(requests: List<MeetingToolRequest>) = Unit
 
         override fun insertDecision(decision: TeamDecision) {
             decisions += decision

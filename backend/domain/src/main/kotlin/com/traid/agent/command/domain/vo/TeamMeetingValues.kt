@@ -65,14 +65,22 @@ enum class MeetingPhase { BRIEFING, ROUND, RISK_REVIEW }
 /** 게시글의 종목별 입장. 판정의 호재·악재(`Verdict`)와 다르고, 기준값·판단 보류가 없다. 확신은 채점에서 같이 쓴다. */
 enum class Stance { POSITIVE, NEUTRAL, NEGATIVE }
 
-/** PASSED는 그 라운드에 할 말이 없다고 낸 것이다. 게시판에 오르지 않고 새 글로 세지 않는다. */
-enum class PostStatus { POSTED, PASSED, DISCARDED }
+/**
+ * PASSED는 그 라운드에 할 말이 없다고 낸 것이다. 게시판에 오르지 않고 새 글로 세지 않는다.
+ * SUPERSEDED는 도구를 요청해서 다시 부른 차례의 첫 글이다(ADR-0039 3절). 기록만 하고 게시판에 오르지 않는다.
+ */
+enum class PostStatus { POSTED, PASSED, DISCARDED, SUPERSEDED }
 
+/**
+ * [TIME_RESERVE]는 남은 시간이 [MeetingBudget.CLOSING_RESERVE]보다 적어 토론을 멈추고 리스크 검토와 결정으로 간 것이다(ADR-0040). 예산 초과가 아니다.
+ * [BUDGET_CALLS]는 ADR-0040 전의 호출 수 상한으로 끝난 옛 기록을 읽으려고 남긴다. 새로 쓰지 않는다.
+ */
 enum class MeetingEndReason(
     val budgetExceeded: Boolean,
 ) {
     TRADER_READY(false),
     QUIET_ROUND(false),
+    TIME_RESERVE(false),
     BUDGET_ROUNDS(true),
     BUDGET_CALLS(true),
     BUDGET_TIME(true),
@@ -130,21 +138,33 @@ enum class TeamAction(
     }
 }
 
-/** ADR-0037 3절의 회의 예산. 리스크 검토와 결정에 [reservedCalls]번을 남겨 두어 호출 수가 [maxCalls]를 넘지 않는다. */
+/**
+ * 회의 예산(ADR-0040). 라운드와 시간으로만 묶고 LLM 호출 수 상한은 없다(호출 수는 기록만 한다).
+ * 리스크 검토와 결정에 [CLOSING_RESERVE]를 남긴다. [maxToolRequests]는 회의 하나에서 역할의 도구 요청을 실행하는 상한이다(ADR-0039).
+ * 기본값이 ADR의 숫자이고 그보다 느슨한 값은 받지 않는다.
+ */
 data class MeetingBudget(
     val maxRounds: Int = 6,
-    val maxCalls: Int = 40,
     val maxDuration: Duration = Duration.ofMinutes(20),
+    val maxToolRequests: Int = 30,
 ) {
-    val reservedCalls: Int get() = 2
-
     init {
-        require(maxRounds >= 1 && maxCalls > reservedCalls && !maxDuration.isNegative && !maxDuration.isZero) { "meeting budget" }
+        require(maxRounds in 1..MAX_ROUNDS) { "meeting rounds" }
+        require(maxDuration > CLOSING_RESERVE && maxDuration <= MAX_DURATION) { "meeting duration" }
+        require(maxToolRequests in 0..MAX_TOOL_REQUESTS) { "meeting tool requests" }
     }
 
+    fun within(limit: MeetingBudget): Boolean =
+        maxRounds <= limit.maxRounds && maxDuration <= limit.maxDuration && maxToolRequests <= limit.maxToolRequests
+
     companion object {
-        /** 사건 회의의 예산(ADR-0038 3절). */
-        val EVENT = MeetingBudget(maxRounds = 4, maxCalls = 25, maxDuration = Duration.ofMinutes(12))
+        const val MAX_ROUNDS = 6
+        val MAX_DURATION: Duration = Duration.ofMinutes(20)
+        const val MAX_TOOL_REQUESTS = 30
+        val CLOSING_RESERVE: Duration = Duration.ofMinutes(2)
+
+        /** 사건 회의의 예산(ADR-0038 3절, ADR-0040). */
+        val EVENT = MeetingBudget(maxRounds = 4, maxDuration = Duration.ofMinutes(12), maxToolRequests = 15)
     }
 }
 
@@ -206,14 +226,19 @@ object TeamDecisionDiscard {
     const val BUDGET = "budget"
 }
 
-/** 도구(ADR-0037 5절). 읽기만 하고 코드가 부른다. 역할마다 부를 수 있는 도구는 [allowed]에 고정한다. */
-enum class TeamTool {
-    CHART_LEVELS,
-    DISCLOSURES,
-    PRIMARY_JUDGMENTS,
-    HEADLINES,
-    MARKET_MOOD,
-    TEAM_BOOK,
+/**
+ * 도구(ADR-0037 5절). 읽기만 하고 코드가 부른다. 역할마다 부를 수 있는 도구는 [allowed]에 고정한다.
+ * [takesSymbols]가 아니면 종목 인자를 보지 않는다(시장 하나나 TEAM 장부 전체를 준다).
+ */
+enum class TeamTool(
+    val takesSymbols: Boolean,
+) {
+    CHART_LEVELS(true),
+    DISCLOSURES(true),
+    PRIMARY_JUDGMENTS(true),
+    HEADLINES(true),
+    MARKET_MOOD(false),
+    TEAM_BOOK(false),
     ;
 
     companion object {
@@ -229,4 +254,58 @@ enum class TeamTool {
 
         fun allowedFor(role: TeamRole): List<TeamTool> = allowed[role].orEmpty()
     }
+}
+
+/** 도구 호출이 회의 처음의 기본 호출인지, 역할의 요청으로 의장이 부른 것인지(ADR-0039 4절). */
+enum class ToolCallOrigin { BASE, REQUEST }
+
+/** 역할이 글과 함께 낸 도구 요청 하나(ADR-0039 1절). [symbols]가 비면 의제 전체다. */
+data class ToolRequest(
+    val tool: TeamTool,
+    val market: Market,
+    val symbols: List<Symbol>,
+)
+
+/** 같은 회의에서 같은 도구·같은 인자는 다시 부르지 않는다. 종목을 보지 않는 도구는 [symbols]가 비어 있다. */
+data class ToolCallKey(
+    val tool: TeamTool,
+    val market: Market,
+    val symbols: List<Symbol>,
+) {
+    companion object {
+        fun of(
+            tool: TeamTool,
+            market: Market,
+            symbols: Collection<Symbol>,
+        ): ToolCallKey = ToolCallKey(tool, market, if (tool.takesSymbols) symbols.distinct().sortedBy { it.value } else emptyList())
+    }
+}
+
+/**
+ * 의장이 도구 요청을 거절한 이유(ADR-0039 2절, ADR-0040).
+ * [NO_TIME]은 남은 시간이 리스크 검토와 결정 몫뿐이라 다시 부르지 않은 것이고, [POST_DISCARDED]는 요청과 함께 낸 글이 글 검사에 걸린 것이다.
+ */
+enum class ToolRequestRejection {
+    PER_TURN_LIMIT,
+    NOT_ALLOWED,
+    HEADLINES_NEWS_ONLY,
+    OTHER_MARKET,
+    OFF_AGENDA,
+    MEETING_LIMIT,
+    NO_TIME,
+    POST_DISCARDED,
+}
+
+/** 요청 하나의 검사 결과. 거절이 없고 [reuse]가 아니면 의장이 실행한다. [reuse]면 같은 회의의 앞 결과를 준다. */
+data class ToolRequestCheck(
+    val request: ToolRequest,
+    val key: ToolCallKey,
+    val rejection: ToolRequestRejection?,
+    val reuse: Boolean,
+) {
+    init {
+        require(rejection == null || !reuse) { "a rejected request reuses nothing" }
+    }
+
+    val runs: Boolean get() = rejection == null && !reuse
 }

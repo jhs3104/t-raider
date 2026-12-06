@@ -112,6 +112,13 @@ sealed interface FieldSpec {
         override fun jsonSchema(): Map<String, Any> = mapOf("type" to "string", "pattern" to PATTERN.pattern)
     }
 
+    /** 원소마다 [SymbolCode]와 같은 모양이다. */
+    data class SymbolArray(
+        val maxItems: Int,
+    ) : FieldSpec {
+        override fun jsonSchema(): Map<String, Any> = mapOf("type" to "array", "items" to SymbolCode.jsonSchema(), "maxItems" to maxItems)
+    }
+
     /** 원소 하나라도 [item]에 어긋나면 전체가 어긋난 것이다. */
     data class ObjectArray(
         val item: OutputSchema,
@@ -133,21 +140,30 @@ sealed interface Validation {
     ) : Validation
 }
 
-/** 에이전트의 고정 출력 스키마(ADR-0021 5절). Ollama가 format을 어디까지 강제하는지 확인되지 않아서 validate가 기준이다. 하나라도 어긋나면 버리고, 고쳐서 살리지 않는다. */
+/**
+ * 에이전트의 고정 출력 스키마(ADR-0021 5절). Ollama가 format을 어디까지 강제하는지 확인되지 않아서 validate가 기준이다. 하나라도 어긋나면 버리고, 고쳐서 살리지 않는다.
+ * [optional]은 내지 않아도 되는 배열 칸이고, 없으면 빈 목록으로 본다.
+ */
 class OutputSchema(
     val fields: LinkedHashMap<String, FieldSpec>,
+    val optional: Set<String> = emptySet(),
 ) {
+    init {
+        require(optional.all { fields[it] is FieldSpec.ObjectArray }) { "only an object array can be optional" }
+    }
+
     fun format(): Map<String, Any> =
         mapOf(
             "type" to "object",
             "properties" to fields.mapValues { it.value.jsonSchema() },
-            "required" to fields.keys.toList(),
+            "required" to fields.keys.filter { it !in optional },
             "additionalProperties" to false,
         )
 
     fun validate(parsed: Any?): Validation {
         val obj = parsed as? Map<*, *> ?: return Validation.Invalid(RejectionReason.NOT_JSON, "not a JSON object")
-        val values = obj.entries.associate { (k, v) -> k.toString() to v }
+        val given = obj.entries.associate { (k, v) -> k.toString() to v }
+        val values = given + optional.filter { it !in given }.associateWith { emptyList<Any?>() }
         fields.keys.firstOrNull { it !in values }?.let { return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "missing $it") }
         values.keys.firstOrNull { it !in fields }?.let { return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "unknown field") }
         for ((name, spec) in fields) {
@@ -164,6 +180,7 @@ class OutputSchema(
                     is FieldSpec.WholeNumber -> v is Number && decimal(v)?.let { it.stripTrailingZeros().scale() <= 0 } == true
                     is FieldSpec.OptionalNumber -> v == null || v is Number
                     is FieldSpec.SymbolCode -> v is String
+                    is FieldSpec.SymbolArray -> v is List<*> && v.all { it is String }
                     is FieldSpec.ObjectArray -> v is List<*> && v.all { it is Map<*, *> }
                 }
             if (!ok) return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "wrong type for $name")
@@ -244,6 +261,13 @@ class OutputSchema(
                 is FieldSpec.SymbolCode -> {
                     if (!FieldSpec.SymbolCode.PATTERN.matches(values[name] as String)) {
                         return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "$name is not a symbol")
+                    }
+                }
+                is FieldSpec.SymbolArray -> {
+                    val list = values[name] as List<*>
+                    if (list.size > spec.maxItems) return Validation.Invalid(RejectionReason.TOO_LONG, "$name has too many items")
+                    if (list.any { !FieldSpec.SymbolCode.PATTERN.matches(it as String) }) {
+                        return Validation.Invalid(RejectionReason.SCHEMA_INVALID, "$name has a non-symbol")
                     }
                 }
                 is FieldSpec.ObjectArray -> {

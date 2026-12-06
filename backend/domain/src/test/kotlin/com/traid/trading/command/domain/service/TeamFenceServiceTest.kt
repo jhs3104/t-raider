@@ -146,7 +146,7 @@ class TeamFenceServiceTest {
     fun aWeightThatBuysLessThanOneShareOrIsOutOfRangeIsRejected() {
         assertEquals(Rejection.TOO_SMALL, rejected(decide(decision(weight = "0.01"))), "5,000 KRW buys no share at 10,200")
         assertEquals(Rejection.TOO_SMALL, rejected(decide(decision(weight = "0"))))
-        assertEquals(Rejection.TOO_SMALL, rejected(decide(decision(weight = "1.5"))))
+        assertEquals(Rejection.TEAM_WEIGHT_OUT_OF_RANGE, rejected(decide(decision(weight = "1.5"))))
         assertEquals(Rejection.NO_FX, rejected(decide(decision(symbol = apple, market = Market.US), fx = null)))
         assertEquals(Rejection.NO_QUOTE, rejected(decide(snap = null)))
         assertEquals(Rejection.MARKET_CLOSED, rejected(decide(marketOpen = false)))

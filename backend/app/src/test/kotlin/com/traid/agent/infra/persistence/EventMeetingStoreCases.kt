@@ -82,7 +82,9 @@ class EventMeetingStoreCases(
 
         val rows =
             jdbc.queryForList(
-                "select id, slot, trigger_kind, trigger_ref, trigger_delay_ms, max_rounds, max_calls, max_duration_seconds from team_meeting where id in (?, ?) order by started_at",
+                "select id, slot, trigger_kind, trigger_ref, trigger_delay_ms, max_rounds, max_calls, max_duration_seconds, " +
+                    "max_tool_requests " +
+                    "from team_meeting where id in (?, ?) order by started_at",
                 first.id,
                 second.id,
             )
@@ -90,7 +92,10 @@ class EventMeetingStoreCases(
         assertEquals(listOf("NEWS", "DISCLOSURE"), rows.map { it["trigger_kind"] })
         assertEquals(news.inputRef, rows[0]["trigger_ref"])
         assertEquals(listOf(180_000L, 60_000L), rows.map { (it["trigger_delay_ms"] as Number).toLong() })
-        assertEquals(listOf(4, 25, 720), listOf(rows[0]["max_rounds"], rows[0]["max_calls"], rows[0]["max_duration_seconds"]))
+        assertEquals(
+            listOf(4, null, 720, 15),
+            listOf(rows[0]["max_rounds"], rows[0]["max_calls"], rows[0]["max_duration_seconds"], rows[0]["max_tool_requests"]),
+        )
 
         val triggers =
             jdbc.queryForList(

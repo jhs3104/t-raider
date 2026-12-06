@@ -1,9 +1,11 @@
 id: ADR-0038#event-budget
-claim: 사건 회의의 예산은 4라운드, LLM 호출 25번, 12분이고 넘지 않는다(정해진 회의는 ADR-0037 그대로 6라운드, 40번, 20분). 예산에 닿은 사건 회의의 결정에는 BUY 줄이 없고, 12분이 지나면 결정을 묻지 않는다
+claim: 사건 회의의 예산은 4라운드, 12분이고 넘지 않는다(정해진 회의는 6라운드, 20분). LLM 호출 수 상한(옛 25번)은 ADR-0040으로 없어졌다. 예산에 닿은 사건 회의의 결정에는 BUY 줄이 없고, 12분이 지나면 결정을 묻지 않는다. 사건 회의 예산을 ADR 숫자보다 느슨하게 줄 수 없다
 source: docs/adr/0038-event-driven-team-meetings.md
 kind: test
 check:
-  - MeetingChairTest.anEventMeetingStaysWithinFourRoundsAndTwentyFiveCalls
+  - MeetingChairTest.anEventMeetingStaysWithinFourRoundsWithoutACallCap
   - MeetingChairTest.anEventMeetingStopsAtTwelveMinutes
   - MeetingChairTest.anEventMeetingPutsTheHoldingsAndTheEventSymbolsOnItsAgendaAndKeepsItsTriggers
+  - MeetingChairTest.anEventBudgetLooserThanTheAdrIsRefused
   - TeamMeetingEventTest.aBigDisclosureAssessmentOpensAnEventMeeting
+note: 2026-12-06 ADR-0040이 호출 수 상한을 없앴다. claim과 첫 테스트를 바꿨다.

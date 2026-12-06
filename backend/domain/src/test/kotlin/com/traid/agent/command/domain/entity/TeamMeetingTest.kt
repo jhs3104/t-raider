@@ -12,6 +12,8 @@ import com.traid.agent.command.domain.vo.TeamDecisionStatus
 import com.traid.agent.command.domain.vo.TeamReasonCode
 import com.traid.agent.command.domain.vo.TeamRole
 import com.traid.agent.command.domain.vo.TeamTool
+import com.traid.agent.command.domain.vo.ToolRequest
+import com.traid.agent.command.domain.vo.ToolRequestRejection
 import com.traid.common.Market
 import com.traid.common.Symbol
 import org.junit.jupiter.api.Test
@@ -146,6 +148,43 @@ class TeamMeetingTest {
         assertFailsWith<IllegalArgumentException> { post(PostStatus.POSTED, pass, null) }
         assertFailsWith<IllegalArgumentException> { post(PostStatus.PASSED, said, null) }
         assertFailsWith<IllegalArgumentException> { post(PostStatus.POSTED, said, "url") }
+        post(PostStatus.SUPERSEDED, said, null)
+        post(PostStatus.SUPERSEDED, pass, null)
+        assertFailsWith<IllegalArgumentException> { post(PostStatus.SUPERSEDED, null, "url") }
+    }
+
+    @Test
+    fun aToolRequestIsEitherRunOrRejectedAndARunRequestStaysInsideTheRolesTools() {
+        fun request(
+            role: TeamRole,
+            tool: TeamTool,
+            callId: UUID?,
+            rejection: ToolRequestRejection?,
+            reused: Boolean = false,
+        ) = MeetingToolRequest(
+            UUID.randomUUID(),
+            meetingId,
+            UUID.randomUUID(),
+            1,
+            role,
+            ToolRequest(tool, Market.KR, listOf(Symbol("005930"))),
+            callId,
+            reused,
+            rejection,
+            now,
+        )
+
+        request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, UUID.randomUUID(), null)
+        request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, UUID.randomUUID(), null, reused = true)
+        request(TeamRole.RISK, TeamTool.HEADLINES, null, ToolRequestRejection.HEADLINES_NEWS_ONLY)
+        assertFailsWith<IllegalArgumentException> { request(TeamRole.RISK, TeamTool.HEADLINES, UUID.randomUUID(), null) }
+        assertFailsWith<IllegalArgumentException> { request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, null) }
+        assertFailsWith<IllegalArgumentException> {
+            request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, UUID.randomUUID(), ToolRequestRejection.NO_TIME)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            request(TeamRole.STOCK_ANALYST, TeamTool.CHART_LEVELS, null, ToolRequestRejection.NO_TIME, reused = true)
+        }
     }
 
     private fun trigger(
