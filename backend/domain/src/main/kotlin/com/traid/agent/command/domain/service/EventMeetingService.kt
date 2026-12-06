@@ -29,7 +29,10 @@ object EventMeetingService {
         inSession: Boolean,
         limits: EventMeetingLimits,
     ): Plan {
-        val ordered = triggers.sortedWith(compareBy({ it.observedAt }, { it.inputRef }))
+        val ordered =
+            triggers
+                .map { t -> if (t.holding || t.symbol !in holdings) t else t.copy(holding = true) }
+                .sortedWith(compareBy({ it.observedAt }, { it.inputRef }))
         if (!inSession) return Plan(emptyList(), ordered.map { it to TriggerSkipReason.OUTSIDE_SESSION }, emptyList())
 
         val skipped = mutableListOf<Pair<MeetingTrigger, TriggerSkipReason>>()
@@ -50,18 +53,31 @@ object EventMeetingService {
         if (history.eventMeetingsToday >= limits.maxPerDay) {
             return Plan(emptyList(), skipped + live.map { it to TriggerSkipReason.DAILY_CAP }, emptyList())
         }
+        // ADR-0041: 그 밖의 사건은 하루 maxOtherPerDay번까지다. 보유 종목 사건과 같이 와도 같이 열지 않는다(몫을 돌아가지 않게).
+        val allowed =
+            if (history.otherMeetingsToday >= limits.maxOtherPerDay) {
+                val (holdingsEvents, others) = live.partition { it.holding }
+                skipped += others.map { it to TriggerSkipReason.OTHER_CAP }
+                if (holdingsEvents.isEmpty()) return Plan(emptyList(), skipped, emptyList())
+                holdingsEvents
+            } else {
+                live
+            }
         val lastEnd = history.lastMeetingEndedAt
-        if (lastEnd != null && now.isBefore(lastEnd.plus(limits.minGap))) return Plan(emptyList(), skipped, live)
+        if (lastEnd != null && now.isBefore(lastEnd.plus(limits.minGap))) return Plan(emptyList(), skipped, allowed)
 
         val subjects =
-            live
+            allowed
                 .map { it.subject }
                 .distinct()
                 .take(limits.maxSubjects)
                 .toSet()
-        val (open, waiting) = live.partition { it.subject in subjects }
+        val (open, waiting) = allowed.partition { it.subject in subjects }
         return Plan(open, skipped, waiting)
     }
+
+    /** 보유 종목 사건이 하나라도 있으면 보유 종목 사건 회의다(ADR-0041). 아니면 그 밖의 사건 회의로 하루 몫을 쓴다. */
+    fun isHoldingsMeeting(triggers: List<MeetingTrigger>): Boolean = triggers.any { it.holding }
 
     /** 등락률을 기준값 단위의 단계로 센다(+0.12, 0.05 → 2). 단계가 오를 때마다 새 사건이다. 기준 아래는 0이다. */
     fun moveBand(

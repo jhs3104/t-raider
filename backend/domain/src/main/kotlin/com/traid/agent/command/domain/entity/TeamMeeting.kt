@@ -53,6 +53,8 @@ data class TeamMeeting(
  * [values]는 사건을 정한 값(확률, 가격, 등락률 등)과 적용한 기준값이다.
  * [observedAt]은 사건을 본 때이고 사건에서 회의까지의 시간을 여기서 잰다. [occurredAt]은 오래됨(STALE)을 재는 사건 시각이다:
  * 공시는 공시가 나온 때이고, 나머지는 [observedAt]과 같다. 기록에는 [observedAt]만 열로 남는다(공시 시각은 [values]에 있다).
+ * [holding]은 보유 종목 사건인지다(ADR-0041): 가격·지수 사건은 늘 그렇고, 공시·뉴스는 TEAM 보유 종목에 대한 것일 때다.
+ * 공시·뉴스의 값은 [com.traid.agent.command.domain.service.EventMeetingService.plan]이 그때의 보유 종목으로 정한다.
  */
 data class MeetingTrigger(
     val id: UUID,
@@ -64,8 +66,12 @@ data class MeetingTrigger(
     val values: Map<String, Any?>,
     val observedAt: Instant,
     val occurredAt: Instant = observedAt,
+    val holding: Boolean = kind == MeetingTriggerKind.PRICE_MOVE || kind == MeetingTriggerKind.INDEX_MOVE,
 ) {
     init {
+        require(
+            holding || (kind != MeetingTriggerKind.PRICE_MOVE && kind != MeetingTriggerKind.INDEX_MOVE),
+        ) { "a move is a holdings event" }
         require((kind == MeetingTriggerKind.INDEX_MOVE) == (symbol == null)) { "only an index move has no symbol" }
         require((kind == MeetingTriggerKind.INDEX_MOVE) == (indexId != null)) { "an index move has an index" }
         require(indexId == null || indexId.length in 1..20) { "index id" }

@@ -22,12 +22,15 @@ enum class MeetingTriggerKind { DISCLOSURE, NEWS, PRICE_MOVE, INDEX_MOVE }
  * 사건이 회의를 열지 못한 이유(ADR-0038 3절). 회의 사이 간격이나 다른 회의 때문에 기다리는 사건은 이유를 남기지 않고 다음 회의로 모은다.
  * [NO_HOLDINGS]는 지수 사건인데 그 시장에 TEAM 보유 종목이 없어 의제가 없는 것이다.
  * [STALE]은 앱이 멈췄다 뜬 뒤처럼 사건이 [EventMeetingLimits.maxAge]보다 오래된 것이다.
+ * [OTHER_CAP]은 그 밖의 사건(보유 종목 사건이 아닌 것)이 하루 [EventMeetingLimits.maxOtherPerDay]번에 걸린 것이다(ADR-0041).
  */
-enum class TriggerSkipReason { OUTSIDE_SESSION, DAILY_CAP, SUBJECT_COOLDOWN, STALE, NO_HOLDINGS }
+enum class TriggerSkipReason { OUTSIDE_SESSION, DAILY_CAP, SUBJECT_COOLDOWN, STALE, NO_HOLDINGS, OTHER_CAP }
 
 /** 사건 회의의 상한과 사건 기준(ADR-0038 2·3절). */
 data class EventMeetingLimits(
     val maxPerDay: Int = 6,
+    /** 그 밖의 사건으로 여는 회의의 하루 상한. 남은 [maxPerDay]는 보유 종목 사건 몫이다(ADR-0041). */
+    val maxOtherPerDay: Int = 4,
     val minGap: Duration = Duration.ofMinutes(20),
     val subjectCooldown: Duration = Duration.ofHours(2),
     val maxAge: Duration = Duration.ofHours(1),
@@ -39,18 +42,22 @@ data class EventMeetingLimits(
     val indexMove: BigDecimal = BigDecimal("0.02"),
 ) {
     init {
-        require(maxPerDay >= 0 && maxSubjects >= 1) { "event meeting caps" }
+        require(maxPerDay >= 0 && maxOtherPerDay in 0..maxPerDay && maxSubjects >= 1) { "event meeting caps" }
         require(!minGap.isNegative && !subjectCooldown.isNegative && maxAge.toMinutes() >= 1) { "event meeting durations" }
         require(newsMinProbability > BigDecimal.ZERO && newsMinProbability <= BigDecimal.ONE) { "news probability" }
         require(priceMove.signum() > 0 && indexMove.signum() > 0) { "move thresholds" }
     }
 }
 
-/** 시장 하나의 사건 회의 기록 요약. [subjectMeetingAt]은 사건 대상(종목 코드나 지수 ID)마다 그 사건이 연 회의의 가장 늦은 시작 시각이다. */
+/**
+ * 시장 하나의 사건 회의 기록 요약. [subjectMeetingAt]은 사건 대상(종목 코드나 지수 ID)마다 그 사건이 연 회의의 가장 늦은 시작 시각이다.
+ * [otherMeetingsToday]는 보유 종목 사건이 하나도 없던 사건 회의의 수다(ADR-0041).
+ */
 data class EventMeetingHistory(
     val eventMeetingsToday: Int,
     val lastMeetingEndedAt: Instant?,
     val subjectMeetingAt: Map<String, Instant>,
+    val otherMeetingsToday: Int = 0,
 )
 
 enum class MeetingPhase { BRIEFING, ROUND, RISK_REVIEW }

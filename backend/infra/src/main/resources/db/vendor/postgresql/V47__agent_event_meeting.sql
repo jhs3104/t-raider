@@ -24,6 +24,8 @@ create index ix_team_meeting_market_started on team_meeting (market, started_at)
 -- input_ref는 사건 입력 ID다: disclosure:<공시 판정 ID>, cluster:<사건 묶음 ID>, price:<종목>@<매매일>:<단계>, index:<지수>@<매매일>:<단계>.
 -- 같은 입력은 시장마다 한 번만 기록한다. input_values는 사건을 정한 값(확률, 가격, 등락률 등)이다.
 -- meeting_id가 있으면 그 회의를 연(그 회의에 모인) 사건이고, 없으면 skip_reason이 회의를 열지 못한 이유다.
+-- holding은 보유 종목 사건인지다(ADR-0041): 가격·지수 사건은 늘 true, 공시·뉴스는 그때 TEAM 보유 종목에 대한 것이면 true.
+-- 보유 종목 사건이 하나도 없는 사건 회의가 그 밖의 사건 회의이고, 하루 상한(4번)을 코드가 센다. 걸리면 skip_reason이 OTHER_CAP이다.
 create table team_meeting_trigger (
     id uuid primary key,
     market varchar(2) not null check (market in ('KR', 'US')),
@@ -35,8 +37,10 @@ create table team_meeting_trigger (
     observed_at timestamp with time zone not null,
     meeting_id uuid references team_meeting (id),
     skip_reason varchar(20)
-        check (skip_reason in ('OUTSIDE_SESSION', 'DAILY_CAP', 'SUBJECT_COOLDOWN', 'STALE', 'NO_HOLDINGS')),
+        check (skip_reason in ('OUTSIDE_SESSION', 'DAILY_CAP', 'SUBJECT_COOLDOWN', 'STALE', 'NO_HOLDINGS', 'OTHER_CAP')),
     recorded_at timestamp with time zone not null,
+    holding boolean not null,
+    constraint ck_team_meeting_trigger_holding check (holding or kind not in ('PRICE_MOVE', 'INDEX_MOVE')),
     constraint ck_team_meeting_trigger_outcome check ((meeting_id is null) <> (skip_reason is null)),
     constraint ck_team_meeting_trigger_subject check (
         (kind = 'INDEX_MOVE' and symbol is null and index_id is not null)

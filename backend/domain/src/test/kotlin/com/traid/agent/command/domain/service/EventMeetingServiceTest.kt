@@ -15,7 +15,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** ADR-0038 3절의 상한: 하루 6번, 회의 사이 20분, 같은 종목 2시간, 정규장 안. */
+/** ADR-0038 3절의 상한: 하루 6번, 회의 사이 20분, 같은 종목 2시간, 정규장 안. ADR-0041: 그 밖의 사건은 4번까지. */
 class EventMeetingServiceTest {
     private val now = Instant.parse("2026-12-07T02:30:00Z")
     private val limits = EventMeetingLimits()
@@ -80,6 +80,49 @@ class EventMeetingServiceTest {
         val six = plan(listOf(news("000660")), EventMeetingHistory(6, null, emptyMap()))
         assertTrue(six.open.isEmpty())
         assertEquals(listOf(TriggerSkipReason.DAILY_CAP), reasons(six))
+    }
+
+    /** ADR-0041: 그 밖의 사건 회의가 4번 열린 날에도 보유 종목 사건은 6번까지 회의를 연다. */
+    @Test
+    fun afterFourOtherMeetingsHoldingsEventsStillOpenMeetingsUpToSix() {
+        val four = EventMeetingHistory(4, null, emptyMap(), otherMeetingsToday = 4)
+        val holdingNews = news(held.value)
+        val p = plan(listOf(holdingNews, index()), four)
+        assertEquals(2, p.open.size)
+        assertTrue(p.open.all { it.holding })
+        assertTrue(p.skipped.isEmpty())
+
+        val five = EventMeetingHistory(5, null, emptyMap(), otherMeetingsToday = 4)
+        assertEquals(1, plan(listOf(index()), five).open.size)
+        val six = EventMeetingHistory(6, null, emptyMap(), otherMeetingsToday = 4)
+        assertEquals(listOf(TriggerSkipReason.DAILY_CAP), reasons(plan(listOf(index()), six)))
+    }
+
+    /** ADR-0041: 그 밖의 사건은 5번째 회의부터 OTHER_CAP으로 열지 않는다. 같이 온 보유 종목 사건은 연다. */
+    @Test
+    fun theFifthOtherEventMeetingIsRecordedAsOtherCap() {
+        val three = EventMeetingHistory(3, null, emptyMap(), otherMeetingsToday = 3)
+        val other = news("000660")
+        assertEquals(listOf(other.copy(holding = false)), plan(listOf(other), three).open)
+
+        val four = EventMeetingHistory(4, null, emptyMap(), otherMeetingsToday = 4)
+        val blocked = plan(listOf(other), four)
+        assertTrue(blocked.open.isEmpty())
+        assertEquals(listOf(TriggerSkipReason.OTHER_CAP), reasons(blocked))
+
+        val holdingNews = news(held.value, Duration.ofMinutes(2))
+        val mixed = plan(listOf(other, holdingNews), four)
+        assertEquals(listOf(held), mixed.open.map { it.symbol })
+        assertEquals(listOf(other.inputRef to TriggerSkipReason.OTHER_CAP), mixed.skipped.map { it.first.inputRef to it.second })
+    }
+
+    /** ADR-0041: 보유 종목 사건은 TEAM 보유 종목의 급등락, 지수 급등락, 보유 종목에 대한 공시·뉴스다. */
+    @Test
+    fun holdingsEventsAreMovesAndNewsAboutTeamHoldings() {
+        val p = plan(listOf(news("000660", Duration.ofMinutes(3)), news(held.value, Duration.ofMinutes(2)), index()))
+        assertEquals(listOf(false, true, true), p.open.map { it.holding })
+        assertTrue(EventMeetingService.isHoldingsMeeting(p.open), "a mixed meeting counts as a holdings meeting")
+        assertTrue(!EventMeetingService.isHoldingsMeeting(plan(listOf(news("000660"))).open))
     }
 
     @Test

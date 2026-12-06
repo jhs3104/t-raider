@@ -188,13 +188,15 @@ class TeamMeetingEventTest {
             since: Instant,
         ): EventMeetingHistory {
             val recent = meetings.filter { it.market == market && it.sessionDate == sessionDate && !it.startedAt.isBefore(since) }
+            val today = meetings.filter { it.market == market && it.sessionDate == sessionDate && it.slot == MeetingSlot.EVENT }
             return EventMeetingHistory(
-                meetings.count { it.market == market && it.sessionDate == sessionDate && it.slot == MeetingSlot.EVENT },
+                today.size,
                 recent.maxOfOrNull { m -> ends.firstOrNull { it.meetingId == m.id }?.endedAt ?: m.startedAt },
                 recent
                     .flatMap { m -> m.triggers.map { it.subject to m.startedAt } }
                     .groupBy({ it.first }, { it.second })
                     .mapValues { (_, v) -> v.max() },
+                today.count { m -> m.triggers.none { it.holding } },
             )
         }
     }
@@ -574,10 +576,7 @@ class TeamMeetingEventTest {
         assertEquals(1, meetings.meetings.size)
     }
 
-    @Test
-    fun atMostSixEventMeetingsADayAndTheRestAreRecordedAsDailyCap() {
-        val symbols = (1..7).map { Symbol("00000$it") }
-        positions.clear()
+    private fun wideService(symbols: List<Symbol>): TeamMeetingUseCase {
         val wide =
             object : IndexConstituentQuery by mockk() {
                 override fun tradableMembers() = symbols.map { IndexMemberView("KOSPI200", Market.KR, it, it.value) }
@@ -598,6 +597,15 @@ class TeamMeetingEventTest {
                 settings,
                 clock,
             )
+        return service
+    }
+
+    @Test
+    fun atMostSixEventMeetingsADayAndTheRestAreRecordedAsDailyCap() {
+        val symbols = (1..7).map { Symbol("00000$it") }
+        positions.clear()
+        symbols.forEach { holding(it, last = "100000") }
+        val service = wideService(symbols)
         clock.now = Instant.parse("2026-12-07T00:05:00Z")
         for (s in symbols) {
             news(symbol = s, ago = Duration.ofSeconds(30))
@@ -608,6 +616,28 @@ class TeamMeetingEventTest {
         val capped = meetings.skipped.single()
         assertEquals(TriggerSkipReason.DAILY_CAP, capped.reason)
         assertEquals(symbols.last(), capped.trigger.symbol)
+    }
+
+    /** ADR-0041: 그 밖의 사건은 하루 4번까지 회의를 열고 5번째는 OTHER_CAP이다. 그 뒤에도 보유 종목 사건은 남은 2번을 쓴다. */
+    @Test
+    fun otherEventsOpenFourMeetingsADayAndHoldingsEventsUseTheRest() {
+        val others = (1..5).map { Symbol("00000$it") }
+        val owned = listOf(Symbol("000011"), Symbol("000012"))
+        positions.clear()
+        owned.forEach { holding(it, last = "100000") }
+        val service = wideService(others + owned)
+        clock.now = Instant.parse("2026-12-07T00:05:00Z")
+        for (s in others + owned) {
+            news(symbol = s, ago = Duration.ofSeconds(30))
+            service.runDue()
+            clock.now = clock.now.plus(Duration.ofMinutes(25))
+        }
+        val events = meetings.meetings.filter { it.slot == MeetingSlot.EVENT }
+        assertEquals(6, events.size)
+        assertEquals(others.take(4) + owned, events.map { it.triggers.single().symbol })
+        val capped = meetings.skipped.single()
+        assertEquals(TriggerSkipReason.OTHER_CAP, capped.reason)
+        assertEquals(others.last(), capped.trigger.symbol)
     }
 
     @Test

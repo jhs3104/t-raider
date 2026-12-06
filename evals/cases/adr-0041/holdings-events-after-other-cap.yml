@@ -1,0 +1,9 @@
+id: ADR-0041#holdings-events-after-other-cap
+claim: 그 밖의 사건 회의가 하루 4번 열린 날에도 보유 종목 사건(TEAM 보유 종목의 급등락, 지수 급등락, 보유 종목에 대한 공시·뉴스)은 회의를 연다. 하루 사건 회의는 모두 6번까지 그대로다
+source: docs/adr/0041-event-meeting-holdings-reserve.md
+kind: test
+check:
+  - EventMeetingServiceTest.afterFourOtherMeetingsHoldingsEventsStillOpenMeetingsUpToSix
+  - EventMeetingServiceTest.holdingsEventsAreMovesAndNewsAboutTeamHoldings
+  - TeamMeetingEventTest.otherEventsOpenFourMeetingsADayAndHoldingsEventsUseTheRest
+  - TeamMeetingEventTest.atMostSixEventMeetingsADayAndTheRestAreRecordedAsDailyCap

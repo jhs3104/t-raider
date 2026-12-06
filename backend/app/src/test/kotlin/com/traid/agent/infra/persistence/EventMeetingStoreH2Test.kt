@@ -29,4 +29,7 @@ class EventMeetingStoreH2Test {
     @Test
     fun theEventHistoryCountsTodaysEventMeetingsTheLastEndAndEachSubjectsLastMeeting() =
         cases.theEventHistoryCountsTodaysEventMeetingsTheLastEndAndEachSubjectsLastMeeting()
+
+    @Test
+    fun onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings() = cases.onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings()
 }

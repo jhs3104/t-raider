@@ -40,6 +40,9 @@ class EventMeetingStoreDbTest : DbTest() {
         cases.theEventHistoryCountsTodaysEventMeetingsTheLastEndAndEachSubjectsLastMeeting()
 
     @Test
+    fun onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings() = cases.onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings()
+
+    @Test
     fun aScheduledMeetingIsStillHeldOnceADay() {
         val m =
             TeamMeeting(
@@ -103,9 +106,10 @@ class EventMeetingStoreDbTest : DbTest() {
         kind: String = "NEWS",
         symbol: String? = "005930",
         indexId: String? = null,
+        holding: Boolean = kind == "INDEX_MOVE" || kind == "PRICE_MOVE",
     ) = jdbc.update(
         """insert into team_meeting_trigger (id, market, kind, symbol, index_id, input_ref, input_values, observed_at, meeting_id,
-               skip_reason, recorded_at) values (?, 'KR', ?, ?, ?, ?, '{}'::jsonb, ?, ?, ?, ?)""",
+               skip_reason, recorded_at, holding) values (?, 'KR', ?, ?, ?, ?, '{}'::jsonb, ?, ?, ?, ?, ?)""",
         UUID.randomUUID(),
         kind,
         symbol,
@@ -115,6 +119,7 @@ class EventMeetingStoreDbTest : DbTest() {
         meetingId,
         reason,
         Timestamp.from(at),
+        holding,
     )
 
     @Test
@@ -126,6 +131,9 @@ class EventMeetingStoreDbTest : DbTest() {
         assertFailsWith<Exception> { rawTrigger("cluster:${UUID.randomUUID()}", null, "BORED") }
         assertFailsWith<Exception> { rawTrigger("index:${UUID.randomUUID()}", null, "STALE", "INDEX_MOVE", "005930", null) }
         rawTrigger("index:${UUID.randomUUID()}", null, "STALE", "INDEX_MOVE", null, "KOSPI")
+        rawTrigger("cluster:${UUID.randomUUID()}", null, "OTHER_CAP")
+        // 가격·지수 사건은 늘 보유 종목 사건이다(ADR-0041).
+        assertFailsWith<Exception> { rawTrigger("index:${UUID.randomUUID()}", null, "STALE", "INDEX_MOVE", null, "KOSPI", holding = false) }
         val m = cases.eventMeeting(at, listOf(cases.trigger(MeetingTriggerKind.NEWS, at)))
         assertFailsWith<Exception> { rawTrigger("cluster:${UUID.randomUUID()}", m.id, "STALE") }
     }

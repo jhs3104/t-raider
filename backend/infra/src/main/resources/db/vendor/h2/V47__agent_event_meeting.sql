@@ -22,7 +22,8 @@ create table team_meeting_trigger (
     observed_at timestamp with time zone not null,
     meeting_id uuid references team_meeting (id),
     skip_reason varchar(20),
-    recorded_at timestamp with time zone not null
+    recorded_at timestamp with time zone not null,
+    holding boolean not null
 );
 create unique index ux_team_meeting_trigger_ref on team_meeting_trigger (market, input_ref);
 create index ix_team_meeting_trigger_meeting on team_meeting_trigger (meeting_id);

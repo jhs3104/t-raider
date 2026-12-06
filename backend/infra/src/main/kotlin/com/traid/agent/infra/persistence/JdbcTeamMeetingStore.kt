@@ -73,7 +73,7 @@ class JdbcTeamMeetingStore(
     ) {
         jdbc.update(
             """insert into team_meeting_trigger (id, market, kind, symbol, index_id, input_ref, input_values, observed_at, meeting_id,
-                   skip_reason, recorded_at) values (?, ?, ?, ?, ?, ?, $json, ?, ?, ?, ?)""",
+                   skip_reason, recorded_at, holding) values (?, ?, ?, ?, ?, ?, $json, ?, ?, ?, ?, ?)""",
             t.id,
             t.market.name,
             t.kind.name,
@@ -85,6 +85,7 @@ class JdbcTeamMeetingStore(
             meetingId,
             reason?.name,
             Timestamp.from(recordedAt),
+            t.holding,
         )
     }
 
@@ -142,7 +143,16 @@ class JdbcTeamMeetingStore(
                     Date.valueOf(sessionDate),
                     Timestamp.from(since),
                 ).associate { it["subject"] as String to instantOf(it["at"]) }
-        return EventMeetingHistory(today, lastEnd, subjects)
+        // ADR-0041: 보유 종목 사건이 하나도 없는 사건 회의만 그 밖의 사건 회의로 센다.
+        val others =
+            jdbc.queryForObject(
+                """select count(*) from team_meeting m where m.market = ? and m.session_date = ? and m.slot = 'EVENT'
+                   and not exists (select 1 from team_meeting_trigger t where t.meeting_id = m.id and t.holding)""",
+                Int::class.java,
+                market.name,
+                Date.valueOf(sessionDate),
+            ) ?: 0
+        return EventMeetingHistory(today, lastEnd, subjects, others)
     }
 
     private fun instantOf(v: Any?): Instant =

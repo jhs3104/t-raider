@@ -41,6 +41,7 @@ class EventMeetingStoreCases(
         at: Instant,
         symbol: Symbol? = subject,
         indexId: String? = null,
+        holding: Boolean = kind == MeetingTriggerKind.PRICE_MOVE || kind == MeetingTriggerKind.INDEX_MOVE,
     ) = MeetingTrigger(
         UUID.randomUUID(),
         Market.KR,
@@ -50,6 +51,7 @@ class EventMeetingStoreCases(
         "${kind.name.lowercase()}:${UUID.randomUUID()}",
         mapOf("probability" to BigDecimal("0.85")),
         at,
+        holding = holding,
     )
 
     fun eventMeeting(
@@ -151,6 +153,7 @@ class EventMeetingStoreCases(
 
         val h = store.eventHistory(Market.KR, sessionDate, open.minus(Duration.ofHours(2)))
         assertEquals(2, h.eventMeetingsToday)
+        assertEquals(2, h.otherMeetingsToday)
         assertEquals(secondStart, h.lastMeetingEndedAt)
         assertEquals(mapOf(subject.value to secondStart), h.subjectMeetingAt)
 
@@ -162,5 +165,29 @@ class EventMeetingStoreCases(
         assertEquals(0, none.eventMeetingsToday)
         assertNull(none.lastMeetingEndedAt)
         assertTrue(none.subjectMeetingAt.isEmpty())
+    }
+
+    /** ADR-0041: 보유 종목 사건이 하나라도 있는 회의는 보유 종목 사건 회의다. 나머지만 그 밖의 사건 회의로 센다. */
+    fun onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings() {
+        eventMeeting(open, listOf(trigger(MeetingTriggerKind.NEWS, open)))
+        eventMeeting(
+            open.plus(Duration.ofMinutes(30)),
+            listOf(trigger(MeetingTriggerKind.PRICE_MOVE, open.plus(Duration.ofMinutes(30)), held)),
+        )
+        val at = open.plus(Duration.ofMinutes(60))
+        eventMeeting(at, listOf(trigger(MeetingTriggerKind.DISCLOSURE, at), trigger(MeetingTriggerKind.NEWS, at, held, holding = true)))
+        store.insertSkippedTriggers(
+            listOf(SkippedMeetingTrigger(trigger(MeetingTriggerKind.NEWS, at, Symbol("777777")), TriggerSkipReason.OTHER_CAP, at)),
+        )
+
+        val h = store.eventHistory(Market.KR, sessionDate, open.minus(Duration.ofHours(2)))
+        assertEquals(3, h.eventMeetingsToday)
+        assertEquals(1, h.otherMeetingsToday)
+        val rows =
+            jdbc.queryForList(
+                "select holding from team_meeting_trigger where market = 'KR' and observed_at = ? order by kind",
+                java.sql.Timestamp.from(at),
+            )
+        assertEquals(listOf(false, true, false), rows.map { it["holding"] })
     }
 }
