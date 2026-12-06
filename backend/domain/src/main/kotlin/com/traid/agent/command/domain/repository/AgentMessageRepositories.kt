@@ -22,6 +22,9 @@ interface AgentMessageRepository {
 
     fun disclosuresFor(articleIds: Collection<UUID>): List<AgentMessage>
 
+    /** [since] 뒤에 저장한 공시 판정. 사건 회의(ADR-0038)의 재료다. */
+    fun disclosuresSince(since: Instant): List<AgentMessage>
+
     fun mood(
         market: Market,
         sessionDate: LocalDate,

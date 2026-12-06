@@ -1,0 +1,10 @@
+id: ADR-0040#tool-request-cap
+claim: 도구 요청 실행은 회의당 30번(사건 회의 15번)을 넘지 않고 넘는 요청은 MEETING_LIMIT으로 기록한다. 같은 도구·인자로 앞 결과를 준 요청은 실행으로 세지 않는다. 예산 설정은 ADR 숫자(6라운드·20분·30번, 사건 회의 4라운드·12분·15번)보다 느슨할 수 없다
+source: docs/adr/0040-meeting-budget-time-and-rounds.md
+kind: test
+check:
+  - MeetingChairServiceTest.toolRequestsOutsideTheChairsRulesAreRejectedWithAReason
+  - MeetingChairServiceTest.theSameToolAndArgumentsReuseTheEarlierResultAndDoNotCountAgainstTheCap
+  - MeetingChairTest.anEventMeetingRunsAtMostFifteenRequestedToolsAndRejectsTheRest
+  - MeetingChairServiceTest.aBudgetLooserThanTheAdrIsRefused
+  - MeetingChairTest.anEventBudgetLooserThanTheAdrIsRefused

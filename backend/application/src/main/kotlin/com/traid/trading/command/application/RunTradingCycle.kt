@@ -616,7 +616,8 @@ class RunTradingCycle(
         }
         if (!decide) return
 
-        val decisions = teamDecisions.decisions(now).sortedWith(compareBy({ it.decidedAt }, { it.decisionId }, { it.seq }))
+        // 같은 종목에 유효한 결정이 겹치면 가장 늦게 정한 것만 쓴다(ADR-0038 4절).
+        val decisions = TeamFenceService.latestPerSymbol(teamDecisions.decisions(now))
         val reasons = linkedMapOf<String, Int>()
         val outcomes = mutableListOf<IntentResult>()
         if (decisions.isNotEmpty()) {

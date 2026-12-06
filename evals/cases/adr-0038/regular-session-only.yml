@@ -1,0 +1,12 @@
+id: ADR-0038#regular-session-only
+claim: 사건 회의는 거래일의 정규장(시작부터 마감 전까지) 안에서만 열린다. 장 밖의 공시·뉴스 사건은 회의를 열지 않고 OUTSIDE_SESSION으로 한 번 기록되며, 가격·지수 사건은 장 밖에서 찾지 않는다. 정해진 회의는 정규장 시작 40분 전 하나뿐이고 옛 장중·마감 전 시각에는 열리지 않는다
+source: docs/adr/0038-event-driven-team-meetings.md
+kind: test
+check:
+  - TeamMeetingScheduleServiceTest.theRegularSessionIsFromOpenUntilBeforeTheCloseOnATradingDay
+  - TeamMeetingScheduleServiceTest.theOnlyScheduledMeetingIsFortyMinutesBeforeTheOpen
+  - TeamMeetingScheduleServiceTest.aMeetingIsDueOnlyWithinThirtyMinutesOfThePreOpenTimeOnATradingDay
+  - EventMeetingServiceTest.outsideTheRegularSessionNoEventOpensAMeetingAndEachIsRecorded
+  - TeamMeetingEventTest.outsideTheRegularSessionAnEventIsRecordedOnceWithItsReasonAndOpensNoMeeting
+  - TeamMeetingEventTest.priceAndIndexMovesAreNotLookedAtOutsideTheSession
+  - TeamMeetingEventTest.theScheduledMeetingIsOnlyBeforeTheOpen

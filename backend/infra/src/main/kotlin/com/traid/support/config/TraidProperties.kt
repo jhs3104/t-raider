@@ -173,13 +173,33 @@ data class TraidProperties(
         val team: AgentTeam = AgentTeam(),
     )
 
-    /** ADR-0037 2단계(그림자). 출고 설정은 꺼짐이다. 켜면 회의만 열고 엔진은 결정을 읽지 않는다. */
+    /**
+     * 팀 회의(ADR-0037). 코드 기본값은 꺼짐이고 출고 설정(application.yml)은 켠다(ADR-0037 변경 2026-12-06, 켜기).
+     * 엔진은 규칙 파일의 team.enabled가 켜졌을 때 결정을 읽는다. 예산은 라운드·시간·도구 요청 실행 수이고 LLM 호출 수 상한은 없다(ADR-0040).
+     */
     data class AgentTeam(
         val enabled: Boolean = false,
         val poolSize: Int = 10,
         val maxRounds: Int = 6,
-        val maxCalls: Int = 40,
         val maxDuration: Duration = Duration.ofMinutes(20),
+        val maxToolRequests: Int = 30,
+        val event: AgentTeamEvent = AgentTeamEvent(),
+    )
+
+    /** 사건 회의(ADR-0038). 기본값은 ADR-0038 2·3절의 숫자다. 팀 회의(enabled)가 켜져 있을 때만 돈다. */
+    data class AgentTeamEvent(
+        val enabled: Boolean = true,
+        val maxPerDay: Int = 6,
+        val minGap: Duration = Duration.ofMinutes(20),
+        val symbolCooldown: Duration = Duration.ofHours(2),
+        val maxAge: Duration = Duration.ofHours(1),
+        val lookback: Duration = Duration.ofHours(2),
+        val maxRounds: Int = 4,
+        val maxDuration: Duration = Duration.ofMinutes(12),
+        val maxToolRequests: Int = 15,
+        val newsMinProbability: BigDecimal = BigDecimal("0.8"),
+        val priceMove: BigDecimal = BigDecimal("0.05"),
+        val indexMove: BigDecimal = BigDecimal("0.02"),
     )
 
     /** ADR-0022 1단계(그림자)에서는 엔진이 협의 결과를 쓰지 않는다. */

@@ -1,6 +1,9 @@
 id: ADR-0037#invalid-decision-discarded
-claim: 팀 결정의 출력이 스키마에 어긋나거나 한 줄이라도 의제 밖 종목·범위 밖 값이면 결정 전체를 버리고(DISCARDED, 줄 없음) 이유를 남기며 그 회의는 매매하지 않는다. 고쳐서 살리지 않는다
+claim: 팀 결정의 출력이 스키마에 어긋나거나, 한 줄이라도 의제 밖 종목, 0 이하의 손절가·목표가, 같은 종목 두 줄, 찬성과 반대에 같은 역할을 가지면 결정 전체를 버리고(DISCARDED, 줄 없음, payload 비움) 이유와 원래 출력 일부(raw_excerpt)를 남긴다. 그 회의에는 매매할 줄이 없다. 고쳐서 살리지 않는다. 받아들인 결정의 목표 비중은 소수 넷째 자리로 반올림하고, 반올림해서 0이 된 BUY 줄은 뺀다
 source: docs/adr/0037-team-paper-book.md
-kind: design
-check: evals/rubrics/design-conformance.md
-pending: ADR-0037 2단계 테스트(코드는 2단계에 있다, 테스트는 뒤로 미룸)
+kind: test
+check:
+  - MeetingChairServiceTest.anyBadRowDiscardsTheWholeDecision
+  - MeetingChairServiceTest.targetWeightIsRoundedToFourPlacesAndABuyRoundedToZeroBecomesAHold
+  - MeetingChairTest.aDecisionOutsideTheSchemaIsDiscardedWholeWithNoItems
+  - TeamMeetingTest.aDiscardedDecisionHasAReasonAndNoItems

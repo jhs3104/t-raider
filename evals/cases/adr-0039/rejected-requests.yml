@@ -1,0 +1,9 @@
+id: ADR-0039#rejected-requests
+claim: 의장은 역할의 허용 목록(TeamTool.allowed) 밖 도구, 뉴스 역할이 아닌 쪽의 HEADLINES, 의제 밖 종목, 회의 시장이 아닌 시장, 차례당 2개를 넘는 요청, 회의당 실행 상한(ADR-0040, 정해진 회의 30번, 사건 회의 15번)을 넘는 요청을 실행하지 않고 거절 이유와 함께 기록한다. 글 검사에 걸린 글의 요청도 실행하지 않는다. 걸린 요청만 낸 글은 글 검사를 통과하면 게시판에 오르고 다시 부르지 않는다(가짜 LLM, 고정 시계)
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairServiceTest.toolRequestsOutsideTheChairsRulesAreRejectedWithAReason
+  - MeetingChairTest.requestsTheChairRefusesAreRecordedWithTheirReasonAndNotRun
+  - MeetingChairTest.aPostThatFailsTheCheckGetsNoToolsRun
+  - MeetingChairTest.anEventMeetingRunsAtMostFifteenRequestedToolsAndRejectsTheRest

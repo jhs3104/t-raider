@@ -20,6 +20,7 @@ import com.traid.trading.command.domain.vo.OrderKind
 import com.traid.trading.command.domain.vo.PaperBook
 import com.traid.trading.command.domain.vo.RuleSet
 import com.traid.trading.command.domain.vo.Side
+import com.traid.trading.command.domain.vo.TeamDecisionInput
 import com.traid.trading.command.domain.vo.TradingLimits
 import com.traid.trading.command.domain.vo.TradingScope
 import java.math.BigDecimal
@@ -222,6 +223,10 @@ class Rig(
     val moods = mutableListOf<com.traid.trading.command.domain.vo.MoodInput>()
     var opinionsBroken = false
     val newsGateBlocks = InMemoryNewsGateBlocks()
+
+    /** 계약 뷰 `trading_team_decision_v`처럼 [asOf]에 쓸 수 있는 결정(decidedAt <= asOf < validUntil)만 낸다. */
+    val teamDecisions = mutableListOf<TeamDecisionInput>()
+    var teamDecisionReads = 0
     private var seq = 0
     val portfolios = PortfolioAssembler(store.positions, store.orders)
     private val killSwitch =
@@ -287,6 +292,10 @@ class Rig(
             indexCloses = indexCloses,
             recentJudgments = recentJudgments,
             newsGateBlocks = newsGateBlocks,
+            teamDecisions = { asOf ->
+                teamDecisionReads++
+                teamDecisions.filter { !it.decidedAt.isAfter(asOf) && asOf.isBefore(it.validUntil) }
+            },
         )
 
     init {

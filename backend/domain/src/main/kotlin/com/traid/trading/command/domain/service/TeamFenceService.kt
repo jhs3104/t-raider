@@ -37,6 +37,19 @@ object TeamFenceService {
 
     private val HUNDRED = BigDecimal(100)
 
+    /**
+     * 같은 (시장, 종목)에 유효한 결정이 둘 이상이면 가장 늦게 정한 것만 남긴다(ADR-0038 4절). 정해진 회의와 사건 회의의 결정이 겹칠 수 있다.
+     * 결정 시각이 같으면 결정 ID가 큰 쪽이다. 남은 것은 (결정 시각, 결정 ID, 줄 번호) 순이다.
+     */
+    fun latestPerSymbol(decisions: List<TeamDecisionInput>): List<TeamDecisionInput> {
+        val order = compareBy<TeamDecisionInput>({ it.decidedAt }, { it.decisionId }, { it.seq })
+        return decisions
+            .groupBy { it.market to it.symbol }
+            .values
+            .map { it.maxWith(order) }
+            .sortedWith(order)
+    }
+
     fun decide(
         team: TeamRule,
         limits: TradingLimits,
@@ -63,11 +76,11 @@ object TeamFenceService {
         if (position != null && position.market != decision.market) return TeamFenceOutcome.Rejected(Rejection.MARKET_MISMATCH)
         return when (decision.action) {
             TeamAction.HOLD ->
-                position?.let { extend(team, it, snapshot?.closes.orEmpty(), decision.decidedAt) } ?: TeamFenceOutcome.NoOrder
+                position?.let { extendBeforeClose(team, it, snapshot, decision, now) } ?: TeamFenceOutcome.NoOrder
             TeamAction.BUY ->
                 if (position != null) {
                     // 보유 중이면 더 사지 않는다. 계속 들겠다는 뜻으로 보고 최대 보유만 늘린다.
-                    extend(team, position, snapshot?.closes.orEmpty(), decision.decidedAt)
+                    extendBeforeClose(team, position, snapshot, decision, now)
                 } else {
                     buy(team, limits, decision, portfolio, inScope, marketOpen, snapshot, fx, ruleSetVersion, now)
                 }
@@ -114,6 +127,23 @@ object TeamFenceService {
                     ),
                 ),
         )
+    }
+
+    /**
+     * 최대 보유는 결정한 매매일의 장 마감 전까지만 늘린다(장 시작 전 포함). 장 마감에 사건 회의의 결정이 끝나면 그것에 가려졌던
+     * 장전 결정이 다시 유효해지는데(ADR-0038 4절), 그 결정이 마감 뒤에 최대 보유를 늘리면 팀이 장중에 바꾼 뜻을 되돌린다.
+     */
+    private fun extendBeforeClose(
+        team: TeamRule,
+        position: Position,
+        snapshot: SymbolSnapshot?,
+        decision: TeamDecisionInput,
+        now: Instant,
+    ): TeamFenceOutcome {
+        val decisionDate = MarketSessions.tradingDateOf(decision.market, decision.decidedAt)
+        val close = MarketSessions.regularSession(decision.market, decisionDate).second.toInstant()
+        if (!now.isBefore(close)) return TeamFenceOutcome.NoOrder
+        return extend(team, position, snapshot?.closes.orEmpty(), decision.decidedAt)
     }
 
     /** 결정 시각을 기준으로 늘리므로, 같은 결정이 여러 순환에 읽혀도 한 번 늘린 것과 같다. 줄이지는 않는다. */
@@ -166,7 +196,8 @@ object TeamFenceService {
         if (snapshot == null || snapshot.lastPrice.signum() <= 0) return TeamFenceOutcome.Rejected(Rejection.NO_QUOTE)
         if (fx == null) return TeamFenceOutcome.Rejected(Rejection.NO_FX)
         val weight = d.targetWeight
-        if (weight.signum() <= 0 || weight > BigDecimal.ONE) return TeamFenceOutcome.Rejected(Rejection.TOO_SMALL, "target weight $weight")
+        if (weight > BigDecimal.ONE) return TeamFenceOutcome.Rejected(Rejection.TEAM_WEIGHT_OUT_OF_RANGE, "target weight $weight")
+        if (weight.signum() <= 0) return TeamFenceOutcome.Rejected(Rejection.TOO_SMALL, "target weight $weight")
         val last = snapshot.lastPrice
         // 아래로 맞춰서 가격 범위 검사(limits.priceBandPct)를 반올림으로 넘지 않게 한다.
         val limit =

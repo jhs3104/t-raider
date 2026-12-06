@@ -1,0 +1,9 @@
+id: ADR-0039#follow-up-within-time
+claim: 다시 부르기도 회의 예산 안에서만 한다. ADR-0040으로 예산은 라운드와 시간이라, 남은 시간이 리스크 검토와 결정 몫(2분)뿐이면 다시 부르지 않고 첫 글을 그대로 쓰며 요청은 NO_TIME으로 기록한다. 도구를 실행한 뒤 다시 부르기 직전에도 남은 시간을 다시 보고, 결정 몫뿐이면 다시 부르지 않고 첫 글을 쓴다(실행한 요청은 기록에 남는다). 다시 부르기는 차례마다 한 번이라 회의의 호출 수는 (브리핑 역할 수 + 라운드 수 × 라운드 역할 수) × 2 + 3으로 위가 정해진다
+source: docs/adr/0039-team-roles-request-tools.md
+kind: test
+check:
+  - MeetingChairTest.noFollowUpWhenOnlyTheClosingReserveIsLeft
+  - MeetingChairTest.noFollowUpWhenRunningTheToolsLeavesOnlyTheClosingReserve
+  - MeetingChairTest.manyLlmCallsDoNotEndTheMeetingWhileRoundsAndTimeRemain
+note: ADR-0039 확인 방법의 "LLM 호출 수가 예산을 넘지 않는다"는 ADR-0040이 호출 수 상한을 없애 시간 몫으로 바뀌었다. 호출 수 상한 식은 2026-12-06 검토에서 고쳤다(ADR-0040 변경 2026-12-06 검토).

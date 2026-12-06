@@ -1,0 +1,8 @@
+id: ADR-0040#closing-reserve
+claim: 남은 시간이 2분보다 적으면 새 라운드를 열지 않고(라운드 중이면 다음 역할을 부르지 않고) 리스크 검토와 결정으로 간다. 이때 끝 이유는 TIME_RESERVE이고 예산 초과가 아니다. 한 라운드라도 다 돈 뒤면 결정의 매수가 남는다(다 돌기 전이면 ADR-0040#early-time-reserve-no-buy). 그 2분에는 도구 요청으로 다시 부르지 않는다
+source: docs/adr/0040-meeting-budget-time-and-rounds.md
+kind: test
+check:
+  - MeetingChairTest.withLessThanTwoMinutesLeftNoNewRoundOpensAndTheTeamDecides
+  - MeetingChairServiceTest.aRoundIsNotOpenedWithLessThanTwoMinutesLeft
+  - MeetingChairTest.noFollowUpWhenOnlyTheClosingReserveIsLeft

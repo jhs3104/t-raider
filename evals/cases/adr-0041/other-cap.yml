@@ -1,0 +1,8 @@
+id: ADR-0041#other-cap
+claim: 그 밖의 사건(보유하지 않은 대상 종목의 공시·뉴스)은 하루 5번째 회의부터 열지 않고 이유 OTHER_CAP으로 team_meeting_trigger에 기록한다. 같이 온 보유 종목 사건은 회의를 연다
+source: docs/adr/0041-event-meeting-holdings-reserve.md
+kind: test
+check:
+  - EventMeetingServiceTest.theFifthOtherEventMeetingIsRecordedAsOtherCap
+  - TeamMeetingEventTest.otherEventsOpenFourMeetingsADayAndHoldingsEventsUseTheRest
+  - EventMeetingStoreDbTest.aTriggerEitherOpenedAMeetingOrHasAReasonAndIsRecordedOnce

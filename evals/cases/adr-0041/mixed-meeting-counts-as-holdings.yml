@@ -1,0 +1,8 @@
+id: ADR-0041#mixed-meeting-counts-as-holdings
+claim: 한 회의에 두 종류 사건이 모이면 보유 종목 사건이 하나라도 있으면 보유 종목 사건 회의로 센다. 사건마다 보유 종목 사건인지(holding)를 기록하고, 하루 그 밖의 사건 회의 수는 보유 종목 사건이 하나도 없는 사건 회의만 센다(PostgreSQL 판과 H2 판)
+source: docs/adr/0041-event-meeting-holdings-reserve.md
+kind: test
+check:
+  - EventMeetingServiceTest.holdingsEventsAreMovesAndNewsAboutTeamHoldings
+  - EventMeetingStoreDbTest.onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings
+  - EventMeetingStoreH2Test.onlyMeetingsWithoutAHoldingsEventCountAsOtherMeetings

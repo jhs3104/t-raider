@@ -3,19 +3,16 @@ package com.traid.agent.command.domain.service
 import com.traid.agent.command.domain.vo.MeetingSlot
 import com.traid.common.Market
 import com.traid.common.MarketSessions
-import com.traid.common.zone
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZonedDateTime
 
-/** 회의 일정(ADR-0037 3절): 정규장 시작 40분 전, 장중(국내 11:30, 미국 개장 3시간 뒤), 마감 30분 전. */
+/**
+ * 회의 일정(ADR-0038 1절): 정해진 회의는 정규장 시작 40분 전 하나다. 장중에는 사건 회의가 열린다([EventMeetingService]).
+ * ADR-0037의 장중·마감 전 회의는 없앴다.
+ */
 object TeamMeetingScheduleService {
     val BEFORE_OPEN: Duration = Duration.ofMinutes(40)
-    val BEFORE_CLOSE: Duration = Duration.ofMinutes(30)
-    val US_MIDDAY_AFTER_OPEN: Duration = Duration.ofHours(3)
-    val KR_MIDDAY: LocalTime = LocalTime.of(11, 30)
 
     /** 예정 시각에서 이만큼 지나면 그 회의는 열지 않는다(앱이 늦게 떴을 때 지난 회의를 몰아 열지 않게). */
     val DUE_WINDOW: Duration = Duration.ofMinutes(30)
@@ -32,17 +29,8 @@ object TeamMeetingScheduleService {
         market: Market,
         date: LocalDate,
     ): Map<MeetingSlot, Instant> {
-        val (open, close) = MarketSessions.regularSession(market, date)
-        val midday =
-            when (market) {
-                Market.KR -> ZonedDateTime.of(date, KR_MIDDAY, market.zone())
-                Market.US -> open.plus(US_MIDDAY_AFTER_OPEN)
-            }
-        return linkedMapOf(
-            MeetingSlot.PRE_OPEN to open.minus(BEFORE_OPEN).toInstant(),
-            MeetingSlot.MIDDAY to midday.toInstant(),
-            MeetingSlot.PRE_CLOSE to close.minus(BEFORE_CLOSE).toInstant(),
-        )
+        val (open, _) = MarketSessions.regularSession(market, date)
+        return linkedMapOf(MeetingSlot.PRE_OPEN to open.minus(BEFORE_OPEN).toInstant())
     }
 
     fun due(
@@ -58,7 +46,7 @@ object TeamMeetingScheduleService {
             ?.let { Due(date, it.key, it.value) }
     }
 
-    /** 결정의 유효 기간 끝(ADR-0037 6절: 다음 회의 전까지). */
+    /** 정해진 회의 결정의 유효 기간 끝(ADR-0037 6절: 다음 회의 전까지). 다음 정해진 회의 시각이다. */
     fun nextAfter(
         market: Market,
         at: Instant,
@@ -72,5 +60,33 @@ object TeamMeetingScheduleService {
             date = date.plusDays(1)
         }
         return at.plus(Duration.ofDays(SEARCH_DAYS))
+    }
+
+    /** 사건 회의는 정규장 안에서만 연다(ADR-0038 1절). */
+    fun inRegularSession(
+        market: Market,
+        now: Instant,
+        isTradingDay: (LocalDate) -> Boolean,
+    ): Boolean {
+        val date = MarketSessions.tradingDateOf(market, now)
+        if (!isTradingDay(date)) return false
+        val (open, close) = MarketSessions.regularSession(market, date)
+        return !now.isBefore(open.toInstant()) && now.isBefore(close.toInstant())
+    }
+
+    /**
+     * 사건 회의 결정의 유효 기간 끝. 다음 사건 회의 시각은 미리 알 수 없어서, 다음 정해진 회의와 그 매매일의 장 마감 가운데 이른 것으로 한다.
+     * 같은 종목에 유효한 결정이 겹치면 엔진은 가장 늦게 정한 것만 쓴다(ADR-0038 4절).
+     * 장 마감 뒤에 정한 결정은 곧바로 만료된다([at]). 다음 장전 회의까지 남으면 그 회의의 의제에 없던 종목에 하루 묵은 결정이 남는다.
+     */
+    fun eventValidUntil(
+        market: Market,
+        at: Instant,
+        isTradingDay: (LocalDate) -> Boolean,
+    ): Instant {
+        val close = MarketSessions.regularSession(market, MarketSessions.tradingDateOf(market, at)).second.toInstant()
+        if (!close.isAfter(at)) return at
+        val next = nextAfter(market, at, isTradingDay)
+        return if (close.isAfter(at) && close.isBefore(next)) close else next
     }
 }
