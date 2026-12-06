@@ -1,5 +1,5 @@
 ---
-name: t-raider
+name: T-Raider
 description: 숫자와 판정 근거가 주인공인 개인용 시장 점검판 (1단계 정보 화면)
 colors:
   ground: "#0f1012"
@@ -109,7 +109,7 @@ components:
     rounded: "{rounded.tag}"
 ---
 
-# Design System: t-raider
+# Design System: T-Raider
 
 > impeccable `document`(scan) 결과. 기준은 지은 코드다: `web/src/styles/tokens.css`, `web/src/styles/app.css`, `web/src/components/*`. 이 세션은 서브에이전트를 쓸 수 없어 documenter 역할을 같은 맥락에서 돌렸다. 정성적인 이름(북극성, 색 이름)은 사용자에게 묻지 못해 설계 문서 11절과 승인된 시안에서 골랐다(규칙 R6).
 
