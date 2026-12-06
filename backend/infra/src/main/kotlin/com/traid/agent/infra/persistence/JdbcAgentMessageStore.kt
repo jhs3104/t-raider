@@ -345,6 +345,9 @@ class JdbcAgentMessageStore(
                 }.sortedWith(compareBy<Row> { it.createdAt }.thenBy { it.id }),
         )
 
+    override fun disclosuresSince(since: Instant): List<AgentMessage> =
+        messages(rows("agent = 'DISCLOSURE' and created_at > ? order by created_at, id", Timestamp.from(since)))
+
     override fun mood(
         market: Market,
         sessionDate: LocalDate,

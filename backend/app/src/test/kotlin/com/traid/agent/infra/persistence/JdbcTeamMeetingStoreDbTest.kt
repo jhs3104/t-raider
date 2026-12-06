@@ -311,7 +311,8 @@ class JdbcTeamMeetingStoreDbTest : DbTest() {
                 "team_decision_item" to "team_decision_item",
                 "team_decision" to "team_decision, team_decision_item",
                 "team_meeting" to
-                    "team_meeting, team_meeting_end, team_meeting_post, team_meeting_tool_call, team_decision, team_decision_item",
+                    "team_meeting, team_meeting_end, team_meeting_post, team_meeting_tool_call, team_decision, team_decision_item, " +
+                    "team_meeting_trigger",
             )
         for ((table, statement) in truncates) {
             assertRefused("TRUNCATE", table) { jdbc.execute("truncate $statement") }

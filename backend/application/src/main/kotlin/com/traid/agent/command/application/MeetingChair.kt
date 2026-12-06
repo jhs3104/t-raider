@@ -2,6 +2,7 @@ package com.traid.agent.command.application
 
 import com.traid.agent.command.domain.entity.MeetingPost
 import com.traid.agent.command.domain.entity.MeetingToolCall
+import com.traid.agent.command.domain.entity.MeetingTrigger
 import com.traid.agent.command.domain.entity.TeamDecision
 import com.traid.agent.command.domain.entity.TeamMeeting
 import com.traid.agent.command.domain.entity.TeamMeetingEnd
@@ -51,6 +52,7 @@ data class MeetingOutcome(
  * 의장(ADR-0037 2·3절). 코드이고 의견을 내지 않는다. 브리핑 → 게시판 라운드 → 리스크 검토 → 결정 순서로 회의를 열고 닫는다.
  * 역할은 도구를 직접 부르지 않는다: 의장이 역할마다 허용된 도구([TeamTool.allowed])를 불러 그 결과를 그 역할의 입력에만 넣는다.
  * 결정은 저장만 한다. 엔진은 계약 뷰 trading_team_decision_v로 읽는다(ADR-0037 3단계).
+ * 사건 회의([holdEvent], ADR-0038)는 예산이 [eventBudget]이고 의제가 TEAM 보유 종목과 사건 종목으로 정해져 있다. 진행 순서는 같다.
  */
 class MeetingChair(
     private val llm: AgentLlm,
@@ -58,6 +60,7 @@ class MeetingChair(
     private val meetings: TeamMeetingRepository,
     private val clock: Clock,
     private val budget: MeetingBudget,
+    private val eventBudget: MeetingBudget = MeetingBudget.EVENT,
     private val isTradingDay: (Market, LocalDate) -> Boolean,
 ) {
     private val log = LoggerFactory.getLogger(MeetingChair::class.java)
@@ -68,7 +71,20 @@ class MeetingChair(
         slot: MeetingSlot,
         holdings: List<Symbol>,
         pool: List<Symbol>,
-    ): MeetingOutcome = MeetingRun(market, sessionDate, slot, holdings, (holdings + pool).distinct()).run()
+    ): MeetingOutcome {
+        require(slot != MeetingSlot.EVENT) { "an event meeting is held with holdEvent" }
+        return MeetingRun(market, sessionDate, slot, holdings, (holdings + pool).distinct(), emptyList()).run()
+    }
+
+    fun holdEvent(
+        market: Market,
+        sessionDate: LocalDate,
+        holdings: List<Symbol>,
+        triggers: List<MeetingTrigger>,
+    ): MeetingOutcome {
+        val agenda = MeetingChairService.eventAgenda(holdings, triggers.mapNotNull { it.symbol })
+        return MeetingRun(market, sessionDate, MeetingSlot.EVENT, holdings, agenda, triggers).run()
+    }
 
     private inner class MeetingRun(
         val market: Market,
@@ -76,7 +92,9 @@ class MeetingChair(
         val slot: MeetingSlot,
         val holdings: List<Symbol>,
         val pool: List<Symbol>,
+        val triggers: List<MeetingTrigger>,
     ) {
+        val budget: MeetingBudget = if (slot == MeetingSlot.EVENT) eventBudget else this@MeetingChair.budget
         val id: UUID = UUID.randomUUID()
         val started: Instant = clock.instant()
         var calls = 0
@@ -89,7 +107,7 @@ class MeetingChair(
         fun elapsed(): Duration = Duration.between(started, clock.instant())
 
         fun run(): MeetingOutcome {
-            meetings.insertMeeting(TeamMeeting(id, market, sessionDate, slot, llm.modelId, budget, pool, started))
+            meetings.insertMeeting(TeamMeeting(id, market, sessionDate, slot, llm.modelId, budget, pool, started, triggers))
             var end: MeetingEndReason? = null
             var round = 0
 
@@ -102,7 +120,12 @@ class MeetingChair(
                 if (role == TeamRole.STOCK_ANALYST) stockBriefing = post
             }
             board += boardPostsSoFar
-            val agendaNow = MeetingChairService.agenda(holdings, pool, stockBriefing?.takeIf { it.status == PostStatus.POSTED }?.fields)
+            val agendaNow =
+                if (slot == MeetingSlot.EVENT) {
+                    pool
+                } else {
+                    MeetingChairService.agenda(holdings, pool, stockBriefing?.takeIf { it.status == PostStatus.POSTED }?.fields)
+                }
             agenda = agendaNow
             if (agendaNow.isEmpty() && end == null) end = MeetingEndReason.QUIET_ROUND
 
@@ -292,7 +315,12 @@ class MeetingChair(
             val (user, refs) = userFor(TeamRole.TRADER, null, 0, board.toList())
             val hash = sha256Hex(CanonicalJson.write(user))
             val now = clock.instant()
-            val validUntil = TeamMeetingScheduleService.nextAfter(market, now) { isTradingDay(market, it) }
+            val validUntil =
+                if (slot == MeetingSlot.EVENT) {
+                    TeamMeetingScheduleService.eventValidUntil(market, now) { isTradingDay(market, it) }
+                } else {
+                    TeamMeetingScheduleService.nextAfter(market, now) { isTradingDay(market, it) }
+                }
 
             fun decision(
                 status: TeamDecisionStatus,

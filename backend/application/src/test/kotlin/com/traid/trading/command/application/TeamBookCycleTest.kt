@@ -54,8 +54,9 @@ class TeamBookCycleTest {
         stop: String? = null,
         id: String = "d1",
         seq: Int = 1,
+        ago: Duration = Duration.ofSeconds(60),
     ) {
-        val at = clock.instant().minusSeconds(60)
+        val at = clock.instant().minus(ago)
         teamDecisions +=
             TeamDecisionInput(
                 id,
@@ -368,5 +369,39 @@ class TeamBookCycleTest {
         assertEquals(TradingMode.PAPER, rig.gateway.mode)
         assertTrue(rig.teamOrders().isNotEmpty())
         assertTrue(rig.teamOrders().all { it.mode == TradingMode.PAPER })
+    }
+
+    /** ADR-0038 4절: 정해진 회의와 사건 회의의 결정이 같은 종목에 겹치면 가장 늦게 정한 것만 쓴다. */
+    @Test
+    fun whenTwoValidDecisionsNameTheSameSymbolOnlyTheLaterOneIsUsed() {
+        val rig = teamRig()
+        rig.decide(TeamAction.BUY, id = "pre-open", ago = Duration.ofHours(2))
+        rig.decide(TeamAction.HOLD, id = "event", ago = Duration.ofMinutes(5))
+        rig.cycle.run()
+        assertTrue(rig.teamSubmits(OrderKind.ENTRY).isEmpty(), "the earlier buy is not used")
+        assertNull(rig.teamPosition())
+        val team =
+            assertNotNull(
+                rig.cycle
+                    .run()
+                    .selection
+                    ?.paths
+                    ?.single { it.id == "team" },
+            )
+        assertEquals(1, team.candidates)
+
+        val later = teamRig()
+        later.decide(TeamAction.HOLD, id = "pre-open", ago = Duration.ofHours(2))
+        later.decide(TeamAction.BUY, id = "event", ago = Duration.ofMinutes(5))
+        later.cycle.run()
+        val sent = later.teamSubmits(OrderKind.ENTRY).single()
+        assertEquals(SAMSUNG, sent.symbol)
+        assertEquals(
+            "event",
+            later
+                .teamOrders()
+                .single()
+                .inputSnapshot.values[PlanKeys.TEAM_DECISION_ID],
+        )
     }
 }

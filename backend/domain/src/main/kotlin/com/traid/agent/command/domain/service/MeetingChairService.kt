@@ -91,6 +91,12 @@ object MeetingChairService {
         decisionBudgetExceeded: Boolean,
     ): MeetingEndReason = if (decisionBudgetExceeded && !roundsEnd.budgetExceeded) MeetingEndReason.BUDGET_TIME else roundsEnd
 
+    /** 사건 회의의 의제(ADR-0038 1절): TEAM 보유 종목과 사건 종목. 브리핑으로 거르지 않는다. 지수 사건은 종목이 없어 보유 종목만 남는다. */
+    fun eventAgenda(
+        holdings: List<Symbol>,
+        eventSymbols: List<Symbol>,
+    ): List<Symbol> = (holdings + eventSymbols).distinct()
+
     /** 보유 종목은 모두 의제다. 후보는 종목 역할이 브리핑에서 입장을 낸 것 가운데 POSITIVE 먼저, 확신 높은 순으로 많아야 [MAX_CANDIDATES]개다. */
     fun agenda(
         holdings: List<Symbol>,

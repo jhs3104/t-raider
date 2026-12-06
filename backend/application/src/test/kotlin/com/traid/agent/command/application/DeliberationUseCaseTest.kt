@@ -80,6 +80,8 @@ class DeliberationUseCaseTest {
 
         override fun disclosuresFor(articleIds: Collection<UUID>) = emptyList<AgentMessage>()
 
+        override fun disclosuresSince(since: Instant) = emptyList<AgentMessage>()
+
         override fun mood(
             market: Market,
             sessionDate: LocalDate,
