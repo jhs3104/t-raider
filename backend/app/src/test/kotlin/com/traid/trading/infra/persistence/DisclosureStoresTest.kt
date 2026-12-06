@@ -8,12 +8,22 @@ import com.traid.trading.command.application.DisclosureCountGroup
 import com.traid.trading.command.application.DisclosureCountRecord
 import com.traid.trading.command.application.DisclosureFetchFailure
 import com.traid.trading.command.application.DisclosureGroupCount
+import com.traid.trading.command.application.DisclosureKindScore
 import com.traid.trading.command.application.DisclosureNameCount
+import com.traid.trading.command.application.DisclosureScoreRecord
+import com.traid.trading.command.domain.vo.DisclosureExit
+import com.traid.trading.command.domain.vo.DisclosureOutcome
+import com.traid.trading.command.domain.vo.DisclosureScoreCriteria
+import com.traid.trading.command.domain.vo.DisclosureScoreSummary
+import com.traid.trading.command.domain.vo.DisclosureSignal
 import com.traid.trading.command.domain.vo.DisclosureSignalKind
+import com.traid.trading.command.domain.vo.PricePoint
+import com.traid.trading.command.domain.vo.ScoredDisclosure
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -37,13 +47,14 @@ class DisclosureStoresTest : DbTest() {
         code: String? = "005930",
         at: Instant = t0,
         version: String = "disclosure-kinds-v1",
+        on: LocalDate = LocalDate.of(2025, 3, 4),
     ) = ClassifiedDisclosure(
         no,
         code?.let(::Symbol),
         if (code == null) null else Exchange.KOSPI,
         "삼성전자",
         "주식소각결정",
-        LocalDate.of(2025, 3, 4),
+        on,
         kind,
         version,
         at,
@@ -146,5 +157,115 @@ class DisclosureStoresTest : DbTest() {
         JdbcDisclosureCountStore(jdbc).save(record(t0))
         assertNull(JdbcSignalScoreStore(jdbc).latest())
         assertNull(JdbcRollingBacktestStore(jdbc).latest())
+    }
+
+    @Test
+    fun scoringReadsOnlyTheAskedKindRuleVersionWithinTheRange() {
+        val store = JdbcClassifiedDisclosureStore(jdbc)
+        store.upsert(
+            listOf(
+                disclosure("1", version = "disclosure-kinds-v2", on = LocalDate.of(2025, 3, 5)),
+                disclosure("2", version = "disclosure-kinds-v2", code = null, on = LocalDate.of(2025, 3, 4)),
+                disclosure("3", version = "disclosure-kinds-v1", on = LocalDate.of(2025, 3, 4)),
+                disclosure("4", version = "disclosure-kinds-v2", on = LocalDate.of(2025, 3, 6)),
+                disclosure("5", DisclosureSignalKind.DILUTION, version = "disclosure-kinds-v2", on = LocalDate.of(2025, 3, 3)),
+            ),
+        )
+        val read = store.read("disclosure-kinds-v2", LocalDate.of(2025, 3, 3), LocalDate.of(2025, 3, 5))
+        assertEquals(listOf("5", "2", "1"), read.map { it.rceptNo })
+        assertEquals(disclosure("1", version = "disclosure-kinds-v2", on = LocalDate.of(2025, 3, 5)), read.last())
+        assertNull(read[1].symbol)
+        assertNull(read[1].exchange)
+        assertEquals(DisclosureSignalKind.DILUTION, read[0].kind)
+    }
+
+    private fun scoreRecord(at: Instant): DisclosureScoreRecord {
+        val kind = DisclosureSignalKind.SUPPLY_CONTRACT
+        val scored =
+            ScoredDisclosure(
+                DisclosureSignal("20250304000001", kind, Symbol("005930"), LocalDate.of(2025, 3, 4)),
+                DisclosureOutcome.Closed(
+                    entryDate = LocalDate.of(2025, 3, 5),
+                    entryPrice = BigDecimal("70000"),
+                    stopPrice = BigDecimal("66500"),
+                    exitDate = LocalDate.of(2025, 3, 7),
+                    exitPoint = PricePoint.OPEN,
+                    exitPrice = BigDecimal("66000"),
+                    exit = DisclosureExit.STOP_LOSS,
+                    heldTradingDays = 3,
+                    grossReturnPct = BigDecimal("-5.714285714285714"),
+                    netReturnPct = BigDecimal("-6.014285714285714"),
+                ),
+                BigDecimal("0.5"),
+            )
+        return DisclosureScoreRecord(
+            ranAt = at,
+            ruleSetVersion = "v1",
+            kindRuleVersion = "disclosure-kinds-v2",
+            from = LocalDate.of(2023, 12, 4),
+            to = LocalDate.of(2026, 12, 4),
+            targets = 201,
+            targetsWithBars = 199,
+            disclosures = 1700,
+            outsideTargets = 20,
+            kinds =
+                DisclosureSignalKind.entries.map { k ->
+                    DisclosureKindScore(
+                        kind = k,
+                        criteria = DisclosureScoreCriteria.of(k),
+                        summary =
+                            if (k == kind) {
+                                DisclosureScoreSummary.of(
+                                    listOf(LocalDate.of(2025, 3, 5) to scored.excessOverMembersPct),
+                                    LocalDate.of(2023, 12, 4),
+                                    LocalDate.of(2026, 12, 4),
+                                )
+                            } else {
+                                DisclosureScoreSummary.of(emptyList(), LocalDate.of(2023, 12, 4), LocalDate.of(2026, 12, 4))
+                            },
+                        detected = if (k == kind) 4 else 0,
+                        overlapping = if (k == kind) 1 else 0,
+                        unfinished = 0,
+                        withoutBars = if (k == kind) 1 else 0,
+                        entryMissing = if (k == kind) 1 else 0,
+                        unscored = 0,
+                        scored = if (k == kind) 1 else 0,
+                        exits = if (k == kind) mapOf("STOP_LOSS" to 1) else emptyMap(),
+                        signals = if (k == kind) listOf(scored) else emptyList(),
+                        signalsTruncated = false,
+                    )
+                },
+        )
+    }
+
+    @Test
+    fun scoreResultsRoundTripWithTheirCriteriaAndTheLatestWins() {
+        val store = JdbcDisclosureScoreStore(jdbc)
+        assertNull(store.latest())
+        store.save(scoreRecord(t0))
+        val newer = scoreRecord(t0.plusSeconds(60))
+        store.save(newer)
+        assertEquals(newer, store.latest())
+        assertEquals(
+            DisclosureScoreCriteria.of(DisclosureSignalKind.DILUTION),
+            store
+                .latest()!!
+                .kinds
+                .last()
+                .criteria,
+        )
+        assertEquals(
+            "DISCLOSURE_SCORE",
+            jdbc.queryForObject("select distinct kind from trading_backtest_result", String::class.java),
+        )
+    }
+
+    @Test
+    fun scoreResultsDoNotShowUpAsOtherMeasurements() {
+        JdbcDisclosureScoreStore(jdbc).save(scoreRecord(t0))
+        assertNull(JdbcDisclosureCountStore(jdbc).latest())
+        assertNull(JdbcSignalScoreStore(jdbc).latest())
+        JdbcDisclosureCountStore(jdbc).save(record(t0))
+        assertEquals(scoreRecord(t0), JdbcDisclosureScoreStore(jdbc).latest())
     }
 }

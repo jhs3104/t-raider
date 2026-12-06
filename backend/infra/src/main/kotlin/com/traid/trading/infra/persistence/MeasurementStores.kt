@@ -7,7 +7,10 @@ import com.traid.trading.command.application.DisclosureCountRecord
 import com.traid.trading.command.application.DisclosureCountStore
 import com.traid.trading.command.application.DisclosureFetchFailure
 import com.traid.trading.command.application.DisclosureGroupCount
+import com.traid.trading.command.application.DisclosureKindScore
 import com.traid.trading.command.application.DisclosureNameCount
+import com.traid.trading.command.application.DisclosureScoreRecord
+import com.traid.trading.command.application.DisclosureScoreStore
 import com.traid.trading.command.application.RollingBacktestRecord
 import com.traid.trading.command.application.RollingBacktestStore
 import com.traid.trading.command.application.RollingRun
@@ -15,12 +18,20 @@ import com.traid.trading.command.application.SignalKindScore
 import com.traid.trading.command.application.SignalScoreRecord
 import com.traid.trading.command.application.SignalScoreStore
 import com.traid.trading.command.domain.vo.ChartSignalKind
+import com.traid.trading.command.domain.vo.DisclosureConfidence
+import com.traid.trading.command.domain.vo.DisclosureExit
+import com.traid.trading.command.domain.vo.DisclosureOutcome
+import com.traid.trading.command.domain.vo.DisclosureScoreCriteria
+import com.traid.trading.command.domain.vo.DisclosureScoreSummary
+import com.traid.trading.command.domain.vo.DisclosureSignal
 import com.traid.trading.command.domain.vo.DisclosureSignalKind
+import com.traid.trading.command.domain.vo.DisclosureSignalUse
 import com.traid.trading.command.domain.vo.ExitPolicy
 import com.traid.trading.command.domain.vo.LevelPlan
 import com.traid.trading.command.domain.vo.PricePoint
 import com.traid.trading.command.domain.vo.RollingBacktestSummary
 import com.traid.trading.command.domain.vo.RollingWindow
+import com.traid.trading.command.domain.vo.ScoredDisclosure
 import com.traid.trading.command.domain.vo.ScoredSignal
 import com.traid.trading.command.domain.vo.SignalOutcome
 import com.traid.trading.command.domain.vo.SignalScoreSummary
@@ -464,4 +475,164 @@ class JdbcDisclosureCountStore(
             .properties()
             .mapNotNull { (k, v) -> DisclosureSignalKind.entries.firstOrNull { it.name == k }?.let { it to read(v) } }
             .toMap()
+}
+
+/** 기준([DisclosureScoreCriteria])은 실행할 때의 것을 결과와 같이 남기고 그대로 읽는다. */
+class JdbcDisclosureScoreStore(
+    jdbc: JdbcTemplate,
+) : DisclosureScoreStore {
+    private val rows = MeasurementRows(jdbc, "DISCLOSURE_SCORE")
+
+    override fun save(record: DisclosureScoreRecord) =
+        rows.insert(
+            record.ranAt,
+            record.ruleSetVersion,
+            record.from,
+            record.to,
+            TradingJson.write(
+                mapOf(
+                    "kindRuleVersion" to record.kindRuleVersion,
+                    "targets" to record.targets,
+                    "targetsWithBars" to record.targetsWithBars,
+                    "disclosures" to record.disclosures,
+                    "outsideTargets" to record.outsideTargets,
+                    "kinds" to record.kinds.map(::kindMap),
+                ),
+            ),
+        )
+
+    override fun latest(): DisclosureScoreRecord? =
+        rows.latest { ranAt, version, from, to, n ->
+            DisclosureScoreRecord(
+                ranAt = ranAt,
+                ruleSetVersion = version,
+                kindRuleVersion = n.text("kindRuleVersion")!!,
+                from = from,
+                to = to,
+                targets = n.path("targets").asInt(),
+                targetsWithBars = n.path("targetsWithBars").asInt(),
+                disclosures = n.path("disclosures").asInt(),
+                outsideTargets = n.path("outsideTargets").asInt(),
+                kinds = n.path("kinds").values().map(::readKind),
+            )
+        }
+
+    private fun kindMap(k: DisclosureKindScore) =
+        mapOf(
+            "kind" to k.kind.name,
+            "criteria" to
+                with(k.criteria) {
+                    mapOf("use" to use.name, "minSignals" to minSignals, "confidence" to confidence.name, "bothHalves" to bothHalves)
+                },
+            "passed" to k.passed,
+            "summary" to
+                with(k.summary) {
+                    mapOf(
+                        "signals" to signals,
+                        "days" to days,
+                        "meanExcessOverMembersPct" to meanExcessOverMembersPct?.toPlainString(),
+                        "ci95LowerPct" to ci95LowerPct?.toPlainString(),
+                        "ci95UpperPct" to ci95UpperPct?.toPlainString(),
+                        "ci975LowerPct" to ci975LowerPct?.toPlainString(),
+                        "ci975UpperPct" to ci975UpperPct?.toPlainString(),
+                        "firstHalfMeanPct" to firstHalfMeanPct?.toPlainString(),
+                        "secondHalfMeanPct" to secondHalfMeanPct?.toPlainString(),
+                    )
+                },
+            "detected" to k.detected,
+            "overlapping" to k.overlapping,
+            "unfinished" to k.unfinished,
+            "withoutBars" to k.withoutBars,
+            "entryMissing" to k.entryMissing,
+            "unscored" to k.unscored,
+            "scored" to k.scored,
+            "exits" to k.exits,
+            "signals" to k.signals.map(::signalMap),
+            "signalsTruncated" to k.signalsTruncated,
+        )
+
+    private fun signalMap(s: ScoredDisclosure): Map<String, Any?> {
+        val o = s.outcome
+        return mapOf(
+            "rceptNo" to s.signal.rceptNo,
+            "kind" to s.signal.kind.name,
+            "symbol" to s.signal.symbol.value,
+            "receivedOn" to s.signal.receivedOn.toString(),
+            "entryDate" to o.entryDate.toString(),
+            "entryPrice" to o.entryPrice.toPlainString(),
+            "stopPrice" to o.stopPrice.toPlainString(),
+            "exitDate" to o.exitDate.toString(),
+            "exitPoint" to o.exitPoint.name,
+            "exitPrice" to o.exitPrice.toPlainString(),
+            "exit" to o.exit.name,
+            "heldTradingDays" to o.heldTradingDays,
+            "grossReturnPct" to o.grossReturnPct.toPlainString(),
+            "netReturnPct" to o.netReturnPct.toPlainString(),
+            "membersReturnPct" to s.membersReturnPct.toPlainString(),
+        )
+    }
+
+    private fun readKind(n: JsonNode): DisclosureKindScore {
+        val kind = DisclosureSignalKind.valueOf(n.text("kind")!!)
+        val c = n.path("criteria")
+        val s = n.path("summary")
+        return DisclosureKindScore(
+            kind = kind,
+            criteria =
+                DisclosureScoreCriteria(
+                    kind,
+                    DisclosureSignalUse.valueOf(c.text("use")!!),
+                    c.path("minSignals").asInt(),
+                    DisclosureConfidence.valueOf(c.text("confidence")!!),
+                    c.path("bothHalves").asBoolean(),
+                ),
+            summary =
+                DisclosureScoreSummary(
+                    s.path("signals").asInt(),
+                    s.path("days").asInt(),
+                    s.decimal("meanExcessOverMembersPct"),
+                    s.decimal("ci95LowerPct"),
+                    s.decimal("ci95UpperPct"),
+                    s.decimal("ci975LowerPct"),
+                    s.decimal("ci975UpperPct"),
+                    s.decimal("firstHalfMeanPct"),
+                    s.decimal("secondHalfMeanPct"),
+                ),
+            detected = n.path("detected").asInt(),
+            overlapping = n.path("overlapping").asInt(),
+            unfinished = n.path("unfinished").asInt(),
+            withoutBars = n.path("withoutBars").asInt(),
+            entryMissing = n.path("entryMissing").asInt(),
+            unscored = n.path("unscored").asInt(),
+            scored = n.path("scored").asInt(),
+            exits = n.counts("exits"),
+            signals = n.path("signals").values().map(::readSignal),
+            signalsTruncated = n.path("signalsTruncated").asBoolean(false),
+        )
+    }
+
+    private fun readSignal(n: JsonNode) =
+        ScoredDisclosure(
+            signal =
+                DisclosureSignal(
+                    n.text("rceptNo")!!,
+                    DisclosureSignalKind.valueOf(n.text("kind")!!),
+                    Symbol(n.text("symbol")!!),
+                    n.date("receivedOn"),
+                ),
+            outcome =
+                DisclosureOutcome.Closed(
+                    entryDate = n.date("entryDate"),
+                    entryPrice = n.decimal("entryPrice")!!,
+                    stopPrice = n.decimal("stopPrice")!!,
+                    exitDate = n.date("exitDate"),
+                    exitPoint = PricePoint.valueOf(n.text("exitPoint")!!),
+                    exitPrice = n.decimal("exitPrice")!!,
+                    exit = DisclosureExit.valueOf(n.text("exit")!!),
+                    heldTradingDays = n.path("heldTradingDays").asInt(),
+                    grossReturnPct = n.decimal("grossReturnPct")!!,
+                    netReturnPct = n.decimal("netReturnPct")!!,
+                ),
+            membersReturnPct = n.decimal("membersReturnPct")!!,
+        )
 }

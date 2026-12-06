@@ -1,0 +1,8 @@
+id: ADR-0034#scoring-excess-over-kr-members
+claim: 공시 신호 채점은 오늘 기준 코스피200 구성 종목(채점 대상 일부가 아니라 국내 구성 종목 전체)만 채점하고, 초과수익은 비용을 뺀 수익률에서 같은 보유 기간 국내 구성 종목 균등 평균 수익률을 뺀 값이다
+source: docs/adr/0034-disclosure-type-signals.md
+kind: test
+check:
+  - DisclosureScoringRunnerTest.excessIsNetOfCostsMinusTheEqualWeightAverageOfKrMembersOverTheSameHolding
+  - DisclosureScoringRunnerTest.onlyTodaysKrIndexMembersAreScoredAndAllOfThemNotJustTheScoringTargets
+  - DisclosureScoringRunnerTest.withoutKrMembersTheRunIsRefused
