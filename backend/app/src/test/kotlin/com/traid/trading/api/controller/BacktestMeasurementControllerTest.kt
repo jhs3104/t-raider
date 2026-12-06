@@ -9,14 +9,18 @@ import com.traid.trading.command.application.CountDisclosureSignalsUseCase
 import com.traid.trading.command.application.DisclosureHistoryUnavailable
 import com.traid.trading.command.application.RollingBacktestUseCase
 import com.traid.trading.command.application.ScoreChartSignalsUseCase
+import com.traid.trading.command.application.ScoreDisclosureSignalsUseCase
 import com.traid.trading.query.DisclosureCountView
 import com.traid.trading.query.DisclosureFetchFailureView
 import com.traid.trading.query.DisclosureGroupCountView
+import com.traid.trading.query.DisclosureKindScoreView
 import com.traid.trading.query.DisclosureNameCountView
+import com.traid.trading.query.DisclosureScoreView
 import com.traid.trading.query.MeasurementQuery
 import com.traid.trading.query.RollingBacktestView
 import com.traid.trading.query.RollingRunView
 import com.traid.trading.query.RollingWindowView
+import com.traid.trading.query.ScoredDisclosureView
 import com.traid.trading.query.ScoredSignalView
 import com.traid.trading.query.SignalKindScoreView
 import com.traid.trading.query.SignalScoreView
@@ -49,6 +53,8 @@ class MeasurementTestBeans {
     @Bean fun measurementQuery(): MeasurementQuery = mockk()
 
     @Bean fun countDisclosureSignals(): CountDisclosureSignalsUseCase = mockk()
+
+    @Bean fun scoreDisclosureSignals(): ScoreDisclosureSignalsUseCase = mockk()
 }
 
 @WebMvcTest(controllers = [BacktestMeasurementController::class])
@@ -63,6 +69,8 @@ class BacktestMeasurementControllerTest {
     @Autowired lateinit var query: MeasurementQuery
 
     @Autowired lateinit var disclosures: CountDisclosureSignalsUseCase
+
+    @Autowired lateinit var disclosureScores: ScoreDisclosureSignalsUseCase
 
     private val at = Instant.parse("2026-12-03T01:00:00Z")
     private val from = LocalDate.of(2024, 12, 3)
@@ -322,5 +330,112 @@ class BacktestMeasurementControllerTest {
         post("/api/trading/backtests/disclosure-counts", "{}").andExpect { status { isBadRequest() } }
         every { disclosures.run(any(), any()) } throws BacktestTimedOut(Duration.ofHours(3))
         post("/api/trading/backtests/disclosure-counts", "{}").andExpect { status { isServiceUnavailable() } }
+    }
+
+    private fun disclosureScoreView() =
+        DisclosureScoreView(
+            ranAt = at,
+            ruleSetVersion = "v1",
+            kindRuleVersion = "disclosure-kinds-v2",
+            from = LocalDate.of(2023, 12, 4),
+            to = LocalDate.of(2026, 12, 4),
+            targets = 201,
+            targetsWithBars = 199,
+            disclosures = 1700,
+            outsideTargets = 20,
+            kinds =
+                listOf(
+                    DisclosureKindScoreView(
+                        kind = "SUPPLY_CONTRACT",
+                        use = "ENTRY",
+                        minSignals = 300,
+                        confidencePct = "97.5",
+                        bothHalves = true,
+                        checks = mapOf("signals" to true, "mean" to true, "ci" to false, "halves" to true),
+                        passed = false,
+                        signals = 800,
+                        days = 500,
+                        meanExcessOverMembersPct = BigDecimal("0.2"),
+                        ci95LowerPct = BigDecimal("0.01"),
+                        ci95UpperPct = BigDecimal("0.39"),
+                        ci975LowerPct = BigDecimal("-0.02"),
+                        ci975UpperPct = BigDecimal("0.42"),
+                        firstHalfMeanPct = BigDecimal("0.1"),
+                        secondHalfMeanPct = BigDecimal("0.3"),
+                        detected = 1100,
+                        overlapping = 250,
+                        unfinished = 40,
+                        withoutBars = 10,
+                        entryMissing = 3,
+                        unscored = 0,
+                        exits = mapOf("MAX_HOLDING" to 600, "STOP_LOSS" to 200),
+                        scored =
+                            listOf(
+                                ScoredDisclosureView(
+                                    "20261103000123",
+                                    "005930",
+                                    LocalDate.of(2026, 11, 3),
+                                    LocalDate.of(2026, 11, 4),
+                                    BigDecimal("70000"),
+                                    BigDecimal("66500"),
+                                    LocalDate.of(2026, 12, 2),
+                                    "CLOSE",
+                                    BigDecimal("72000"),
+                                    "MAX_HOLDING",
+                                    20,
+                                    BigDecimal("2.557"),
+                                    BigDecimal("1.0"),
+                                    BigDecimal("1.557"),
+                                ),
+                            ),
+                        scoredTruncated = true,
+                    ),
+                ),
+            note = "disclosure scoring",
+        )
+
+    @Test
+    fun disclosureScoringRunsWithOrWithoutARangeAndReturnsTheStoredResult() {
+        every { disclosureScores.run(any(), any()) } returns mockk()
+        every { query.latestDisclosureScore() } returns disclosureScoreView()
+        post("/api/trading/backtests/disclosure-scores", "{}").andExpect {
+            status { isOk() }
+            jsonPath("$.kindRuleVersion") { value("disclosure-kinds-v2") }
+            jsonPath("$.targets") { value(201) }
+            jsonPath("$.kinds[0].kind") { value("SUPPLY_CONTRACT") }
+            jsonPath("$.kinds[0].use") { value("ENTRY") }
+            jsonPath("$.kinds[0].confidencePct") { value("97.5") }
+            jsonPath("$.kinds[0].checks.ci") { value(false) }
+            jsonPath("$.kinds[0].passed") { value(false) }
+            jsonPath("$.kinds[0].ci975LowerPct") { value(-0.02) }
+            jsonPath("$.kinds[0].overlapping") { value(250) }
+            jsonPath("$.kinds[0].entryMissing") { value(3) }
+            jsonPath("$.kinds[0].exits.STOP_LOSS") { value(200) }
+            jsonPath("$.kinds[0].scored[0].receivedOn") { value("2026-11-03") }
+            jsonPath("$.kinds[0].scored[0].entryDate") { value("2026-11-04") }
+            jsonPath("$.kinds[0].scoredTruncated") { value(true) }
+        }
+        verify { disclosureScores.run(null, null) }
+        post("/api/trading/backtests/disclosure-scores", """{"from":"2024-12-04","to":"2026-12-03"}""").andExpect { status { isOk() } }
+        verify { disclosureScores.run(LocalDate.of(2024, 12, 4), LocalDate.of(2026, 12, 3)) }
+        mvc.get("/api/trading/backtests/disclosure-scores/latest").andExpect {
+            status { isOk() }
+            jsonPath("$.disclosures") { value(1700) }
+        }
+        every { query.latestDisclosureScore() } returns null
+        mvc.get("/api/trading/backtests/disclosure-scores/latest").andExpect {
+            status { isOk() }
+            content { string("null") }
+        }
+    }
+
+    @Test
+    fun disclosureScoringMapsBusyBadAndSlowRunsLikeTheOtherMeasurements() {
+        every { disclosureScores.run(any(), any()) } throws BacktestBusy()
+        post("/api/trading/backtests/disclosure-scores", "{}").andExpect { status { isConflict() } }
+        every { disclosureScores.run(any(), any()) } throws BacktestRequestInvalid("no KR index members to score disclosures against")
+        post("/api/trading/backtests/disclosure-scores", "{}").andExpect { status { isBadRequest() } }
+        every { disclosureScores.run(any(), any()) } throws BacktestTimedOut(Duration.ofMinutes(30))
+        post("/api/trading/backtests/disclosure-scores", "{}").andExpect { status { isServiceUnavailable() } }
     }
 }

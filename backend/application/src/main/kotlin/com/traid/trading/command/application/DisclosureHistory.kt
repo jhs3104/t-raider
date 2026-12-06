@@ -62,6 +62,13 @@ data class ClassifiedDisclosure(
 /** 접수 번호가 같으면 덮어쓴다. 다시 받아도 한 줄이다. */
 interface ClassifiedDisclosureStore {
     fun upsert(disclosures: List<ClassifiedDisclosure>)
+
+    /** 이름 목록 버전이 [kindRuleVersion]이고 접수일이 [from]..[to]인 것. 2단계 채점이 읽는다. */
+    fun read(
+        kindRuleVersion: String,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<ClassifiedDisclosure>
 }
 
 /** fake 프로필과 DART 키가 없을 때 쓴다. */
