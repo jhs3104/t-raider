@@ -3,4 +3,4 @@ claim: 1단계 실행 결과(종류별 건수)를 커밋한 뒤에 2단계(채�
 source: docs/adr/0034-disclosure-type-signals.md
 kind: design
 check: evals/rubrics/design-conformance.md
-pending: ADR-0034 1단계 실행 결과 커밋
+note: 1단계 결과는 docs/backtests/2026-12-06-adr-0034-counts.md. 2단계 채점 코드는 이 문서를 커밋한 뒤에 시작한다
